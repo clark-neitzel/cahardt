@@ -7,6 +7,7 @@ const { caminhosPermitidos } = require('../config/agenteAcesso');
 const politica = require('../services/agentePoliticaService');
 const solicitacoes = require('../services/agenteSolicitacaoService');
 const kit = require('../services/agenteKitService');
+const estoque = require('../services/agenteEstoqueService');
 
 const router = express.Router();
 
@@ -89,6 +90,21 @@ router.get('/solicitacoes', async (req, res) => {
 router.get('/solicitacoes/:id', async (req, res) => {
     try { res.json(await solicitacoes.doAgente(req.user.id, req.params.id)); }
     catch (e) { tratar(res, e, 'Erro ao ler a solicitação.'); }
+});
+
+// Estoque (SÓ LEITURA): produtos com saldo, mínimo e unidade, do menor saldo para o maior.
+//   GET /estoque  ?busca=<nome|código> &abaixoMinimo=true &limite=<1..500, padrão 50> &categoria= &incluirInativos=true
+//   GET /estoque/:chave  um produto pelo id ou pelo código
+// -> { total, retornados, ordenacao, itens: [{ id, codigo, nome, unidade, categoria, saldo, estoqueTotal, estoqueReservado, estoqueMinimo, abaixoMinimo, ativo }] }
+// Todo GET de /api/agente/v1 é LIBERADO (não pede autorização); aqui nada grava.
+router.get('/estoque', async (req, res) => {
+    try { res.json(await estoque.listar(req.user.permissoes, req.query || {})); }
+    catch (e) { tratar(res, e, 'Erro ao consultar o estoque.'); }
+});
+
+router.get('/estoque/:chave', async (req, res) => {
+    try { res.json(await estoque.um(req.user.permissoes, req.params.chave)); }
+    catch (e) { tratar(res, e, 'Erro ao consultar o produto no estoque.'); }
 });
 
 // Catálogo vivo em formato OpenAPI 3.1.0 filtrado para ESTE agente (sem rotas em NÃO nem bloqueios fixos).

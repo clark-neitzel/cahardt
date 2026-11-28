@@ -54,6 +54,8 @@ const ROTULOS = {
     'POST /api/notas-entrada/:p/vincular-parcelas': 'Vincular a nota a parcelas existentes',
     'GET /api/auth/me': 'Quem sou eu (sempre liberado)',
     'GET /api/agente/v1/meu-acesso': 'Meu acesso (sempre liberado)',
+    'GET /api/agente/v1/estoque': 'Estoque: saldo, mínimo e unidade dos produtos (só leitura, sempre liberado)',
+    'GET /api/agente/v1/estoque/:p': 'Estoque de um produto (só leitura, sempre liberado)',
 };
 
 function rotuloDe(chave) {
