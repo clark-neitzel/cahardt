@@ -26,7 +26,9 @@ const PRODUTOS = [
     { id: 'p4', codigo: 'SAL', nome: 'Sal', unidade: 'KG', categoria: 'Matéria-Prima', ativo: true, estoqueTotal: '900', estoqueReservado: '0', estoqueDisponivel: '900', estoqueMinimo: '10' },
     { id: 'p5', codigo: 'VELHO', nome: 'Produto inativo', unidade: 'UN', categoria: 'Embalagens', ativo: false, estoqueTotal: '0', estoqueReservado: '0', estoqueDisponivel: '0', estoqueMinimo: '0' },
     { id: 'p6', codigo: '5290', nome: 'COXINHA LING.BLUMENAU C/25-HF', unidade: 'UN', categoria: 'Produto Acabado', ativo: true, estoqueTotal: '2', estoqueReservado: '2', estoqueDisponivel: '0', estoqueMinimo: '5' },
-    { id: 'p7', codigo: '5182', nome: '2-FR-GG-COXINHA FRANGO C/10 170GR', unidade: 'UN', categoria: 'Produto Acabado', ativo: true, estoqueTotal: '18', estoqueReservado: '12', estoqueDisponivel: '6', estoqueMinimo: '0' },
+    { id: 'p7', codigo: '5182', nome: '2-FR-GG-COXINHA FRANGO C/10 170GR', unidade: 'UN', categoria: 'Produto Acabado', ativo: true, estoqueTotal: '18', estoqueReservado: '12', estoqueDisponivel: '6', estoqueMinimo: '0', itensPcp: [{ id: 'ip7', ativo: true, receitasComoResultado: [{ id: 'r7' }] }] },
+    { id: 'p8', codigo: '3333', nome: '2-FR-ESPETINHO FRANGO C/BAC. C/10', unidade: 'UN', categoria: 'Produto Acabado', ativo: true, estoqueTotal: '8', estoqueReservado: '0', estoqueDisponivel: '8', estoqueMinimo: '0' },
+    { id: 'p9', codigo: 'H22MI1', nome: 'H22 - MINI BOCADINHO PALMITO 2KG', unidade: 'UN', categoria: 'Produto Acabado', ativo: true, estoqueTotal: '0', estoqueReservado: '0', estoqueDisponivel: '0', estoqueMinimo: '0', itensPcp: [{ id: 'ip9', ativo: true, receitasComoResultado: [{ id: 'r9' }] }] },
 ];
 
 // aplica where (ativo, AND[categoria in / categoria equals / OR contains / OR id|codigo]) como o Prisma faria
@@ -46,7 +48,15 @@ function memoria() {
     const vendedores = new Map();
     const tokens = new Map();
     const escritas = [];
-    const pick = (obj, sel) => { if (!sel) return { ...obj }; const o = {}; for (const k of Object.keys(sel)) if (sel[k] === true) o[k] = obj[k]; return o; };
+    const pick = (obj, sel) => {
+        if (!sel) return { ...obj };
+        const o = {};
+        for (const k of Object.keys(sel)) {
+            if (sel[k] === true) o[k] = obj[k];
+            else if (sel[k] && typeof sel[k] === 'object') o[k] = obj[k] === undefined ? (k === 'itensPcp' ? [] : null) : obj[k];
+        }
+        return o;
+    };
     const prisma = makeMockPrisma({
         vendedor: { findUnique: async ({ where, select }) => { const v = vendedores.get(where.id); return v ? pick(v, select) : null; } },
         agenteToken: {
@@ -111,11 +121,11 @@ test('estoque: lista só leitura, menor saldo primeiro, sem inativos, forma docu
         const t = cenario(m);
         const r = await m.srv.request('GET', '/api/agente/v1/estoque', { headers: bearer(t) });
         assert.equal(r.status, 200, JSON.stringify(r.body)); // LIBERADO: nem 202 AGENTE_PEDE_AUTORIZACAO nem 403
-        assert.equal(r.body.total, 6);
-        assert.equal(r.body.retornados, 6);
-        assert.deepEqual(r.body.itens.map((i) => i.codigo), ['CEBOLA', '5290', 'EMB1', '5182', 'FARINHA', 'SAL']);
+        assert.equal(r.body.total, 8);
+        assert.equal(r.body.retornados, 8);
+        assert.deepEqual(r.body.itens.map((i) => i.codigo), ['CEBOLA', '5290', 'H22MI1', 'EMB1', '5182', '3333', 'FARINHA', 'SAL']);
         assert.deepEqual(Object.keys(r.body.itens[0]).sort(),
-            ['abaixoMinimo', 'ativo', 'categoria', 'codigo', 'demandaPendente', 'estoqueMinimo', 'estoqueReservado', 'estoqueTotal', 'faltaProduzir', 'id', 'nome', 'saldo', 'unidade']);
+            ['abaixoMinimo', 'ativo', 'categoria', 'codigo', 'demandaPendente', 'estoqueMinimo', 'estoqueReservado', 'estoqueTotal', 'faltaProduzir', 'id', 'kitFesta', 'nome', 'saldo', 'temReceita', 'unidade']);
         const emb = r.body.itens.find((i) => i.codigo === 'EMB1');
         assert.equal(emb.saldo, 5);
         assert.equal(emb.estoqueMinimo, 20);
@@ -132,6 +142,10 @@ test('estoque: lista só leitura, menor saldo primeiro, sem inativos, forma docu
         const gg = r.body.itens.find((i) => i.codigo === '5182');
         assert.equal(gg.demandaPendente, 12);
         assert.equal(gg.faltaProduzir, 0);
+        assert.equal(cox.kitFesta, true);
+        assert.equal(cox.temReceita, false);
+        assert.equal(gg.kitFesta, false);
+        assert.equal(gg.temReceita, true);
         assert.equal(r.body.itens[0].abaixoMinimo, false, 'mínimo 0 = sem mínimo definido, não conta como abaixo');
         assert.deepEqual(m.escritas, [], 'nenhuma escrita em produto');
     } finally { await m.srv.close(); }
@@ -146,7 +160,7 @@ test('estoque: filtros abaixoMinimo, limite, busca, categoria e incluirInativos'
         assert.deepEqual(abaixo.body.itens.map((i) => i.codigo), ['5290', 'EMB1', 'FARINHA']);
         const lim = await m.srv.request('GET', '/api/agente/v1/estoque?limite=2', h);
         assert.equal(lim.body.retornados, 2);
-        assert.equal(lim.body.total, 6, 'total ignora o limite');
+        assert.equal(lim.body.total, 8, 'total ignora o limite');
         const b = await m.srv.request('GET', '/api/agente/v1/estoque?busca=farin', h);
         assert.deepEqual(b.body.itens.map((i) => i.codigo), ['FARINHA']);
         const bc = await m.srv.request('GET', '/api/agente/v1/estoque?busca=emb1', h);
@@ -154,7 +168,7 @@ test('estoque: filtros abaixoMinimo, limite, busca, categoria e incluirInativos'
         const cat = await m.srv.request('GET', '/api/agente/v1/estoque?categoria=embalagens', h);
         assert.deepEqual(cat.body.itens.map((i) => i.codigo), ['EMB1']);
         const ina = await m.srv.request('GET', '/api/agente/v1/estoque?incluirInativos=true', h);
-        assert.equal(ina.body.total, 7);
+        assert.equal(ina.body.total, 9);
         assert.equal(ina.body.itens.find((i) => i.codigo === 'VELHO').ativo, false);
         for (const ruim of ['0', '-1', 'abc']) {
             assert.equal((await m.srv.request('GET', `/api/agente/v1/estoque?limite=${ruim}`, h)).status, 400);
@@ -185,12 +199,46 @@ test('estoque: somenteAcabados filtra Produto Acabado e expõe demandaPendente /
         const h = { headers: bearer(t) };
         const r = await m.srv.request('GET', '/api/agente/v1/estoque?somenteAcabados=true', h);
         assert.equal(r.status, 200);
-        assert.deepEqual(r.body.itens.map((i) => i.codigo), ['5290', '5182']);
+        assert.deepEqual(r.body.itens.map((i) => i.codigo), ['5290', 'H22MI1', '5182', '3333']);
         assert.ok(r.body.itens.every((i) => i.categoria === 'Produto Acabado'));
         // falta > 0: um acabado com demanda acima do estoque físico
         const falta = await m.srv.request('GET', '/api/agente/v1/estoque/5290', h);
         assert.equal(falta.body.demandaPendente, 2);
         assert.equal(falta.body.faltaProduzir, 0);
+    } finally { await m.srv.close(); }
+});
+
+
+test('estoque: temReceita, semReceita, comReceita, excluirKitFesta (HF e vínculo kitfesta)', async () => {
+    const m = await subir();
+    try {
+        const t = cenario(m);
+        const h = { headers: bearer(t) };
+        const { ehKitFesta, produtoTemReceita, RE_HF } = require('../services/agenteEstoqueService');
+        assert.equal(RE_HF.test('COXINHA LING.BLUMENAU C/25-HF'), true);
+        assert.equal(RE_HF.test('H22 - MINI BOCADINHO PALMITO 2KG'), false, 'H22 não é o token HF');
+        assert.equal(RE_HF.test('H22MI1'), false);
+        assert.equal(ehKitFesta({ nome: 'FOO', codigo: 'X', kitFestaProduto: { id: 'k1' } }), true, 'vínculo na tabela kitfesta_produtos');
+        assert.equal(produtoTemReceita({ itensPcp: [{ ativo: false, receitasComoResultado: [{ id: 'r' }] }] }), false, 'ItemPcp inativo não conta');
+        assert.equal(produtoTemReceita({ itensPcp: [{ ativo: true, receitasComoResultado: [] }] }), false);
+
+        const sem = await m.srv.request('GET', '/api/agente/v1/estoque?somenteAcabados=true&semReceita=true', h);
+        assert.equal(sem.status, 200);
+        assert.deepEqual(sem.body.itens.map((i) => i.codigo), ['5290', '3333']);
+        assert.ok(sem.body.itens.every((i) => i.temReceita === false));
+
+        const com = await m.srv.request('GET', '/api/agente/v1/estoque?somenteAcabados=true&comReceita=true', h);
+        assert.deepEqual(com.body.itens.map((i) => i.codigo), ['H22MI1', '5182']);
+        assert.ok(com.body.itens.every((i) => i.temReceita === true));
+
+        const semHf = await m.srv.request('GET', '/api/agente/v1/estoque?somenteAcabados=true&excluirKitFesta=true', h);
+        assert.deepEqual(semHf.body.itens.map((i) => i.codigo), ['H22MI1', '5182', '3333']);
+        assert.ok(semHf.body.itens.every((i) => i.kitFesta === false));
+
+        const alvo = await m.srv.request('GET', '/api/agente/v1/estoque?somenteAcabados=true&excluirKitFesta=true&semReceita=true', h);
+        assert.deepEqual(alvo.body.itens.map((i) => i.codigo), ['3333']);
+        assert.equal(alvo.body.itens[0].temReceita, false);
+        assert.equal(alvo.body.itens[0].kitFesta, false);
     } finally { await m.srv.close(); }
 });
 

@@ -2,6 +2,17 @@
 
 Registro de cada mudança relevante (mais recente primeiro). Cada PR acrescenta a sua entrada aqui, no mesmo PR.
 
+## 28/11/2026 — Receita e Kit Festa na rota de estoque do Luke
+
+**Por quê:** a Josi precisa ver quais produtos acabados ainda não têm ficha técnica, e os itens HF são Kit Festa (o Clarkson pediu para não enviá-los nessa lista).
+
+**O que foi acrescentado**
+- Campo `temReceita`: o produto tem ficha própria vigente. A regra é a mesma de `indicadoresCustoService`: existe um `ItemPcp` **ativo** ligado ao produto (`produtoId`) com `Receita` `status = ativa` e vigência cobrindo a data de hoje (`dataInicioVigencia ≤ agora` e `dataFimVigencia` nula ou ≥ agora). Não conta ficha só de referência (`produtoCustoReferenciaId`).
+- Campo `kitFesta`: o produto é Kit Festa se está na tabela `kitfesta_produtos` **ou** se o nome ou o código contém o token `HF` (na prática o sufixo `-HF`, ex.: `COXINHA FRANGO C/25-HF`). Códigos como `H22MI1` não entram: `H22` não é o token `HF`.
+- Filtros: `?semReceita=true`, o inverso `?comReceita=true`, e `?excluirKitFesta=true`.
+
+**Removido:** nada. **Mudado:** `agenteEstoqueService.js` e os testes de estoque. **Mantido:** a rota, a autenticação, a ordem, os filtros anteriores. Sem migração e sem variável de ambiente nova. Continua só leitura.
+
 ## 28/11/2026 — Produto acabado e demanda pendente na rota de estoque do Luke
 
 **Por quê:** a Josi avalia o que produzir pelos produtos acabados e pela demanda dos pedidos, não pelo estoque mínimo.
