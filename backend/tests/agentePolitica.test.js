@@ -176,6 +176,7 @@ const SEFAZ = ['POST /api/notas-entrada/consultar-agora', 'POST /api/notas-entra
 
 function esperado(e) {
     const p = e.exemplo;
+    if (e.chave === 'GET /api/agente/v1/estoque/:p') return { status: 404 }; // liberada (só leitura); o produto de teste não existe -> 404 da própria rota
     if (e.chave === 'GET /api/agente/v1/solicitacoes/:p') return { status: 404 }; // liberada; o id de teste não existe -> 404 da própria rota
     if (p.startsWith('/api/agente/v1/chat/')) return { status: 403, codigo: 'AGENTE_CHAT_NAO_HABILITADO', proprioRouter: true }; // passa na política, mas exige agente configurado em AppConfig
     if (e.chave === 'GET /api/auth/me' || p.startsWith('/api/agente/v1')) return { status: 200 };
@@ -193,7 +194,7 @@ test('catálogo real: snapshot (contagem aproximada + chaves conhecidas) protege
     const cat = catalogoReal();
     assert.ok(cat.length >= 1100 && cat.length <= 1600, `catálogo com ${cat.length} rotas`);
     const chaves = new Set(cat.map((e) => e.chave));
-    for (const k of ['GET /api/auth/me', 'GET /api/agente/v1/meu-acesso', 'GET /api/contas-pagar', 'GET /api/contas-pagar/:p/anexos', 'GET /api/anexos/:p/arquivo',
+    for (const k of ['GET /api/auth/me', 'GET /api/agente/v1/meu-acesso', 'GET /api/agente/v1/estoque', 'GET /api/agente/v1/estoque/:p', 'GET /api/contas-pagar', 'GET /api/contas-pagar/:p/anexos', 'GET /api/anexos/:p/arquivo',
         'POST /api/contas-pagar/:p/parcelas/:p/baixar', 'POST /api/notas-entrada/:p/manifestar', 'POST /api/notas-entrada/consultar-agora',
         'GET /api/pcp/itens/:p', 'GET /api/pedidos/:p', 'PUT /api/agentes/:p/politicas', 'GET /api/agentes/:p/politicas/familias', 'POST /api/admin-exec/agente-criar',
         'POST /api/contas-pagar/avaliar-custo', 'POST /api/notas-entrada/:p/avaliar-custo', 'GET /api/contabilidade/pacote-mes']) {
