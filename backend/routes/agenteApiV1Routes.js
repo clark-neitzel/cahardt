@@ -93,9 +93,9 @@ router.get('/solicitacoes/:id', async (req, res) => {
 });
 
 // Estoque (SÓ LEITURA): produtos com saldo, mínimo e unidade, do menor saldo para o maior.
-//   GET /estoque  ?busca=<nome|código> &abaixoMinimo=true &limite=<1..500, padrão 50> &categoria= &incluirInativos=true
+//   GET /estoque  ?busca=<nome|código> &abaixoMinimo=true &somenteAcabados=true &limite=<1..500, padrão 50> &categoria= &incluirInativos=true
 //   GET /estoque/:chave  um produto pelo id ou pelo código
-// -> { total, retornados, ordenacao, itens: [{ id, codigo, nome, unidade, categoria, saldo, estoqueTotal, estoqueReservado, estoqueMinimo, abaixoMinimo, ativo }] }
+// -> { total, retornados, ordenacao, itens: [{ id, codigo, nome, unidade, categoria, saldo, estoqueTotal, estoqueReservado, estoqueMinimo, abaixoMinimo, demandaPendente, faltaProduzir, ativo }] }
 // Todo GET de /api/agente/v1 é LIBERADO (não pede autorização); aqui nada grava.
 router.get('/estoque', async (req, res) => {
     try { res.json(await estoque.listar(req.user.permissoes, req.query || {})); }
