@@ -25,6 +25,8 @@ const PRODUTOS = [
     { id: 'p3', codigo: 'CEBOLA', nome: 'Cebola', unidade: 'KG', categoria: 'Matéria-Prima', ativo: true, estoqueTotal: '-3', estoqueReservado: '0', estoqueDisponivel: '-3', estoqueMinimo: '0' },
     { id: 'p4', codigo: 'SAL', nome: 'Sal', unidade: 'KG', categoria: 'Matéria-Prima', ativo: true, estoqueTotal: '900', estoqueReservado: '0', estoqueDisponivel: '900', estoqueMinimo: '10' },
     { id: 'p5', codigo: 'VELHO', nome: 'Produto inativo', unidade: 'UN', categoria: 'Embalagens', ativo: false, estoqueTotal: '0', estoqueReservado: '0', estoqueDisponivel: '0', estoqueMinimo: '0' },
+    { id: 'p6', codigo: '5290', nome: 'COXINHA LING.BLUMENAU C/25-HF', unidade: 'UN', categoria: 'Produto Acabado', ativo: true, estoqueTotal: '2', estoqueReservado: '2', estoqueDisponivel: '0', estoqueMinimo: '5' },
+    { id: 'p7', codigo: '5182', nome: '2-FR-GG-COXINHA FRANGO C/10 170GR', unidade: 'UN', categoria: 'Produto Acabado', ativo: true, estoqueTotal: '18', estoqueReservado: '12', estoqueDisponivel: '6', estoqueMinimo: '0' },
 ];
 
 // aplica where (ativo, AND[categoria in / categoria equals / OR contains / OR id|codigo]) como o Prisma faria
@@ -109,18 +111,27 @@ test('estoque: lista só leitura, menor saldo primeiro, sem inativos, forma docu
         const t = cenario(m);
         const r = await m.srv.request('GET', '/api/agente/v1/estoque', { headers: bearer(t) });
         assert.equal(r.status, 200, JSON.stringify(r.body)); // LIBERADO: nem 202 AGENTE_PEDE_AUTORIZACAO nem 403
-        assert.equal(r.body.total, 4);
-        assert.equal(r.body.retornados, 4);
-        assert.deepEqual(r.body.itens.map((i) => i.codigo), ['CEBOLA', 'EMB1', 'FARINHA', 'SAL']);
+        assert.equal(r.body.total, 6);
+        assert.equal(r.body.retornados, 6);
+        assert.deepEqual(r.body.itens.map((i) => i.codigo), ['CEBOLA', '5290', 'EMB1', '5182', 'FARINHA', 'SAL']);
         assert.deepEqual(Object.keys(r.body.itens[0]).sort(),
-            ['abaixoMinimo', 'ativo', 'categoria', 'codigo', 'estoqueMinimo', 'estoqueReservado', 'estoqueTotal', 'id', 'nome', 'saldo', 'unidade']);
-        const emb = r.body.itens[1];
+            ['abaixoMinimo', 'ativo', 'categoria', 'codigo', 'demandaPendente', 'estoqueMinimo', 'estoqueReservado', 'estoqueTotal', 'faltaProduzir', 'id', 'nome', 'saldo', 'unidade']);
+        const emb = r.body.itens.find((i) => i.codigo === 'EMB1');
         assert.equal(emb.saldo, 5);
         assert.equal(emb.estoqueMinimo, 20);
         assert.equal(emb.unidade, 'UN');
         assert.equal(emb.abaixoMinimo, true);
         assert.equal(emb.ativo, true);
         assert.equal(typeof emb.saldo, 'number');
+        assert.equal(emb.demandaPendente, 0);
+        assert.equal(emb.faltaProduzir, 0);
+        const cox = r.body.itens.find((i) => i.codigo === '5290');
+        assert.equal(cox.saldo, 0);
+        assert.equal(cox.demandaPendente, 2);
+        assert.equal(cox.faltaProduzir, 0, 'demanda = estoque físico: não falta produzir');
+        const gg = r.body.itens.find((i) => i.codigo === '5182');
+        assert.equal(gg.demandaPendente, 12);
+        assert.equal(gg.faltaProduzir, 0);
         assert.equal(r.body.itens[0].abaixoMinimo, false, 'mínimo 0 = sem mínimo definido, não conta como abaixo');
         assert.deepEqual(m.escritas, [], 'nenhuma escrita em produto');
     } finally { await m.srv.close(); }
@@ -132,10 +143,10 @@ test('estoque: filtros abaixoMinimo, limite, busca, categoria e incluirInativos'
         const t = cenario(m);
         const h = { headers: bearer(t) };
         const abaixo = await m.srv.request('GET', '/api/agente/v1/estoque?abaixoMinimo=true', h);
-        assert.deepEqual(abaixo.body.itens.map((i) => i.codigo), ['EMB1', 'FARINHA']);
+        assert.deepEqual(abaixo.body.itens.map((i) => i.codigo), ['5290', 'EMB1', 'FARINHA']);
         const lim = await m.srv.request('GET', '/api/agente/v1/estoque?limite=2', h);
         assert.equal(lim.body.retornados, 2);
-        assert.equal(lim.body.total, 4, 'total ignora o limite');
+        assert.equal(lim.body.total, 6, 'total ignora o limite');
         const b = await m.srv.request('GET', '/api/agente/v1/estoque?busca=farin', h);
         assert.deepEqual(b.body.itens.map((i) => i.codigo), ['FARINHA']);
         const bc = await m.srv.request('GET', '/api/agente/v1/estoque?busca=emb1', h);
@@ -143,7 +154,7 @@ test('estoque: filtros abaixoMinimo, limite, busca, categoria e incluirInativos'
         const cat = await m.srv.request('GET', '/api/agente/v1/estoque?categoria=embalagens', h);
         assert.deepEqual(cat.body.itens.map((i) => i.codigo), ['EMB1']);
         const ina = await m.srv.request('GET', '/api/agente/v1/estoque?incluirInativos=true', h);
-        assert.equal(ina.body.total, 5);
+        assert.equal(ina.body.total, 7);
         assert.equal(ina.body.itens.find((i) => i.codigo === 'VELHO').ativo, false);
         for (const ruim of ['0', '-1', 'abc']) {
             assert.equal((await m.srv.request('GET', `/api/agente/v1/estoque?limite=${ruim}`, h)).status, 400);
@@ -163,6 +174,23 @@ test('estoque: um produto pelo id ou pelo código; inexistente -> 404', async ()
         const b = await m.srv.request('GET', '/api/agente/v1/estoque/FARINHA', h);
         assert.equal(b.body.id, 'p1');
         assert.equal((await m.srv.request('GET', '/api/agente/v1/estoque/nao-existe', h)).status, 404);
+    } finally { await m.srv.close(); }
+});
+
+
+test('estoque: somenteAcabados filtra Produto Acabado e expõe demandaPendente / faltaProduzir', async () => {
+    const m = await subir();
+    try {
+        const t = cenario(m);
+        const h = { headers: bearer(t) };
+        const r = await m.srv.request('GET', '/api/agente/v1/estoque?somenteAcabados=true', h);
+        assert.equal(r.status, 200);
+        assert.deepEqual(r.body.itens.map((i) => i.codigo), ['5290', '5182']);
+        assert.ok(r.body.itens.every((i) => i.categoria === 'Produto Acabado'));
+        // falta > 0: um acabado com demanda acima do estoque físico
+        const falta = await m.srv.request('GET', '/api/agente/v1/estoque/5290', h);
+        assert.equal(falta.body.demandaPendente, 2);
+        assert.equal(falta.body.faltaProduzir, 0);
     } finally { await m.srv.close(); }
 });
 

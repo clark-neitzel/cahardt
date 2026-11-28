@@ -3,6 +3,7 @@
 // admin vê tudo; os demais só as categorias configuradas em permissoes.estoque.
 const prisma = require('../config/database');
 
+const CATEGORIA_ACABADO = 'Produto Acabado';
 const LIMITE_PADRAO = 50;
 const LIMITE_MAX = 500;
 
@@ -50,17 +51,22 @@ function formatar(p) {
         estoqueReservado: num(p.estoqueReservado),
         estoqueMinimo: minimo,
         abaixoMinimo: minimo > 0 && saldo < minimo,
+        demandaPendente: num(p.estoqueReservado), // pedidos ainda não entregues (ABERTO/ENVIAR/SINCRONIZANDO/ERRO)
+        faltaProduzir: Math.max(0, num(p.estoqueReservado) - num(p.estoqueTotal)),
         ativo: p.ativo !== false,
     };
 }
 
-function whereBase(permissoes, { busca, categoria, incluirInativos }) {
+function whereBase(permissoes, { busca, categoria, incluirInativos, somenteAcabados }) {
     const cats = categoriasPermitidas(permissoes);
     if (cats !== null && cats.length === 0) return null;
     const where = {};
     if (!incluirInativos) where.ativo = true;
     const and = [];
     if (cats !== null) and.push({ categoria: { in: cats } });
+    // Produto acabado = categoria de estoque "Produto Acabado" (o mesmo rótulo da tela Posição).
+    // Não usa ItemPcp.tipo=PA: o catálogo de venda da Josi é o Produto, não o item de PCP.
+    if (bool(somenteAcabados)) and.push({ categoria: { equals: CATEGORIA_ACABADO, mode: 'insensitive' } });
     if (categoria && String(categoria).trim()) and.push({ categoria: { equals: String(categoria).trim(), mode: 'insensitive' } });
     if (busca && String(busca).trim()) {
         const b = String(busca).trim().slice(0, 100);
@@ -70,11 +76,11 @@ function whereBase(permissoes, { busca, categoria, incluirInativos }) {
     return where;
 }
 
-// ?busca= ?abaixoMinimo=true ?limite= (padrão 50, máx. 500) ?categoria= ?incluirInativos=true
+// ?busca= ?abaixoMinimo=true ?somenteAcabados=true ?limite= (padrão 50, máx. 500) ?categoria= ?incluirInativos=true
 // Ordem: menor saldo primeiro (empate: nome).
 async function listar(permissoes, query = {}) {
     const limite = limiteDe(query.limite);
-    const where = whereBase(permissoes, { busca: query.busca, categoria: query.categoria, incluirInativos: bool(query.incluirInativos) });
+    const where = whereBase(permissoes, { busca: query.busca, categoria: query.categoria, incluirInativos: bool(query.incluirInativos), somenteAcabados: query.somenteAcabados });
     if (where === null) return { total: 0, retornados: 0, ordenacao: 'saldo crescente', itens: [] };
     const linhas = await prisma.produto.findMany({ where, select: SELECT });
     let itens = linhas.map(formatar);
@@ -100,4 +106,4 @@ async function um(permissoes, chave) {
     return formatar(p);
 }
 
-module.exports = { listar, um, formatar, categoriasPermitidas, EstoqueErro, LIMITE_PADRAO, LIMITE_MAX };
+module.exports = { listar, um, formatar, categoriasPermitidas, EstoqueErro, LIMITE_PADRAO, LIMITE_MAX, CATEGORIA_ACABADO };

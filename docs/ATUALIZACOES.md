@@ -2,6 +2,16 @@
 
 Registro de cada mudança relevante (mais recente primeiro). Cada PR acrescenta a sua entrada aqui, no mesmo PR.
 
+## 28/11/2026 — Produto acabado e demanda pendente na rota de estoque do Luke
+
+**Por quê:** a Josi avalia o que produzir pelos produtos acabados e pela demanda dos pedidos, não pelo estoque mínimo.
+
+**O que foi acrescentado**
+- Filtro `?somenteAcabados=true`: só produtos com categoria de estoque "Produto Acabado" (o mesmo rótulo da tela Posição). Não usa o item de PCP (`ItemPcp.tipo = PA`).
+- Campos em cada item: `demandaPendente` (igual a `estoqueReservado`: soma das quantidades em pedidos com status ABERTO, ENVIAR, SINCRONIZANDO ou ERRO) e `faltaProduzir` (`max(0, demandaPendente − estoqueTotal)`).
+
+**Removido:** nada. **Mudado:** `agenteEstoqueService.js` (filtro e dois campos) e os testes de estoque. **Mantido:** a rota, a autenticação, a ordem (menor saldo primeiro) e os demais filtros. Sem migração e sem variável de ambiente nova.
+
 ## 28/11/2026 — Estoque só leitura para o Luke (`GET /api/agente/v1/estoque`)
 
 **Por quê:** a Josiane perguntou ao Luke, no chat interno, qual produto estava com o estoque mais baixo e ele não conseguiu responder pelo caminho próprio do agente (`/api/agente/v1` só tinha rotas de conta/solicitação/chat).
