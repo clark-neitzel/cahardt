@@ -33,6 +33,26 @@ Exigem token válido **e** que `req.user.id === AppConfig['chat_luke'].agenteId`
 - Quando o Luke executa uma chamada que cai na fila (`202`), pode enviar os headers `X-Origem-Conversa` e `X-Origem-Mensagem`: o servidor cria o vínculo em `chat_luke_mensagem_solicitacoes` fora da transação (IDs inválidos apenas geram aviso no log, sem impedir o pedido financeiro).
 - Na resposta do chat (`POST .../mensagens`), o Luke também pode informar `solicitacaoIds` (validados como pertencentes ao próprio agente).
 - O estado exibido no cartão da bolha é **derivado na leitura** a partir de `agente_solicitacoes`.
+- Cada solicitação do cartão (`mensagem.solicitacoes[]`, usuário e agente) traz, além de `id`, `status`, `resumo` e `rota`/`consultaUrl`, os campos **aditivos** `rotulo`, `motivoPede` e `descricao` (resumo estruturado legível; ver `docs/contrato-descricao-solicitacao.md`). **Depende de quem lê**: o administrador recebe a descrição completa; o usuário comum só `rotulo`, `motivoPede` e `descricao:{versao,titulo,origem:"reduzida"}` com `resumo` = rótulo; o agente recebe a versão guardada (que só leu o banco se a célula `ver` do módulo estava em SIM). O `resumo` agora é frase humana (sem `[Pede por segurança: …]`).
+
+### Aviso de andamento no chat (mensagem do SISTEMA)
+
+Quando uma solicitação **ligada a uma conversa** muda de estado, o servidor grava na conversa do usuário uma mensagem `autor: "SISTEMA"`, `tipo: "STATUS_SOLICITACAO"` (texto humano pronto + `dados`), para quem não vê a aba Autorizações saber o que acontece:
+
+| estado (`dados.status`) | `texto` |
+|---|---|
+| `EXECUTANDO` | `✅ <Nome> autorizou: <título>. O Luke está executando…` |
+| `AUTORIZADA` | `✔️ Feito: <título>.` (lote que fez só parte: `⚠️ Feito em parte: <título> — N de M. A administração vai conferir o restante.`; que não fez nada: `⚠️ Nada foi feito: <título>. A administração vai conferir.` — ver `dados.desfecho`) |
+| `RECUSADA` | `🚫 <Nome> recusou: <título>. Motivo: …` (decisão automática: `🚫 O pedido foi recusado automaticamente: …`) |
+| `ERRO` | `⚠️ Deu erro ao executar: <título>. A administração vai conferir.` |
+| `ERRO_INDETERMINADO` | `❓ Resultado incerto: <título>. A administração vai conferir.` |
+| `EXPIRADA` | `⌛ O pedido expirou sem decisão: <título>.` |
+
+- `dados` = `{ solicitacaoId, status, titulo, quando, porNome?, observacao?, desfecho? }` (`desfecho` = `{tipo:TOTAL|PARCIAL|NADA, feitos?, falhas?}`, só números) (só título, nome de quem decidiu e a observação digitada por ele — nunca valor/nome vindo do banco) — coluna nova `chat_luke_mensagens.dados` (Json, nula nas mensagens comuns). `tipo` e `dados` aparecem em **todas** as rotas de mensagens (usuário e agente) como campos aditivos.
+- **Idempotente**: `chaveIdempotencia` = `sol:<id>:<estado>` (repetir a execução ganha sufixo `:r<ms>`); no máximo uma mensagem por solicitação+estado.
+- Gravada **depois** da decisão/execução, fora da transação delas, em `try/catch` próprio (falha aqui jamais desfaz a autorização). Os estados feitos pelo servidor (expirada, recusa em massa por token revogado, indeterminada) saem pela **mesma varredura de 15 s do webhook** (só o que mudou na última hora).
+- **NÃO** gera evento `chat.mensagem` para o Luke (evita laço). O Luke, ao ler pelo polling, vê essas mensagens (`autor:"SISTEMA"`) e deve ignorá-las como pergunta. Conta como não lida para o usuário e atualiza `ultimaMensagemEm`.
+- Pedido sem conversa vinculada (agente chamou a API direto, sem `X-Origem-*`) não gera aviso: não há chat a avisar.
 
 ## 4. Ligar/desligar sem login (`/api/admin-exec/chat-luke-config`)
 

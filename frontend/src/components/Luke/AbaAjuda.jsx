@@ -3,10 +3,11 @@ import { ArrowRight, ArrowUp } from 'lucide-react';
 import copilotoService from '../../services/copilotoService';
 import LukeMascote from './LukeMascote';
 import { formatarResposta } from './lukeHooks';
+import TextoFormatado from './TextoFormatado';
 
 // Aba "Tirar dúvida": resposta NA HORA sobre como/onde fazer cada coisa no sistema (cérebro = copilotoService do backend,
 // que só conhece as telas que a pessoa pode acessar). Sem câmera, sem clipe e sem histórico no servidor.
-// A resposta é TEXTO PURO — nunca dangerouslySetInnerHTML.
+// A resposta é TEXTO PURO — renderizada pelo <TextoFormatado> (sem dangerouslySetInnerHTML).
 const SUGESTOES = [
     'Como lanço um pedido?',
     'Onde vejo o que um cliente me deve?',
@@ -100,7 +101,7 @@ export default function AbaAjuda({ ativa, temChat, compacto, perguntaInicial, on
                     <div key={i} className="lk-m">
                         <span className="lk-avatar p"><LukeMascote parado /></span>
                         <div className="col">
-                            <div className={`lk-bolha ${m.erro ? 'aviso' : ''}`}>{formatarResposta(m.content)}</div>
+                            <div className={`lk-bolha lk-fmt-b ${m.erro ? 'aviso' : ''}`}><TextoFormatado texto={formatarResposta(m.content)} /></div>
                             {!m.erro && (m.atalhos || []).filter((a) => a && rotaInterna(a.rota)).map((a) => (
                                 <button key={a.rota} type="button" className="lk-acao" onClick={() => onIrPara?.(a.rota)}>
                                     <span>Ir para {a.label || 'a tela'}</span><ArrowRight />

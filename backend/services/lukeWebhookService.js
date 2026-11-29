@@ -232,10 +232,19 @@ async function varrerSolicitacoes(agora = new Date()) {
         where: { status: { in: ESTADOS_FINAIS }, updatedAt: { gt: desde } },
         orderBy: { updatedAt: 'asc' },
         take: VARREDURA_LOTE,
-        select: { id: true, status: true, execComecouEm: true, updatedAt: true },
+        select: {
+            id: true, status: true, execComecouEm: true, updatedAt: true,
+            // para o aviso de andamento no chat (mesma varredura; sem outro timer). Só o que o aviso usa — nada de JSON grande a cada 15 s.
+            chave: true, desfecho: true, decididoPorId: true, decididoPorNome: true, observacaoDecisao: true, repetidoEm: true, repetidoPorNome: true,
+        },
     });
     varridoAte = linhas.length >= VARREDURA_LOTE ? linhas[linhas.length - 1].updatedAt : agora;
     if (!linhas.length) return { novos: 0 };
+
+    // Aviso no chat (mensagem do SISTEMA) de quem mudou de estado — rede de segurança do aviso instantâneo (expiradas, recusa em massa,
+    // indeterminadas, falha pontual). Idempotente; NÃO gera evento `chat.mensagem`; nunca atrapalha o webhook.
+    try { await require('./chatLukeStatusService').varrer(prisma, linhas); }
+    catch (e) { console.error('[LukeWebhook] aviso de andamento no chat falhou (segue o webhook):', e.message); }
 
     const chaves = linhas.map(chaveSolicitacao);
     const ja = new Set((await prisma.lukeWebhookEvento.findMany({ where: { chaveDedupe: { in: chaves } }, select: { chaveDedupe: true } })).map((x) => x.chaveDedupe));

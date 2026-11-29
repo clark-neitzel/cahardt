@@ -18,7 +18,8 @@ const RAIZ = path.join(__dirname, '..');
 const DATABASE_MODULE = path.join(RAIZ, 'config/database.js');
 const CACHE = ['middlewares/authMiddleware.js', 'services/agenteTokenService.js', 'routes/agenteRoutes.js', 'routes/agenteApiV1Routes.js',
     'config/agenteAcesso.js', 'services/agentePoliticaService.js', 'services/agenteAuditoriaService.js', 'services/agenteCatalogoRotas.js',
-    'config/agentePoliticaPadrao.js', 'utils/agenteContexto.js', 'services/agenteSolicitacaoService.js', 'config/agenteAntes.js', 'config/agenteTelas.js'];
+    'config/agentePoliticaPadrao.js', 'utils/agenteContexto.js', 'services/agenteSolicitacaoService.js', 'config/agenteAntes.js', 'config/agenteTelas.js',
+    'services/agenteDescricaoService.js', 'services/chatLukeStatusService.js', 'config/agenteRotulos.js'];
 const JWT_SECRET = process.env.JWT_SECRET;
 const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const UUID = '3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d';
@@ -33,6 +34,20 @@ function memoria() {
     };
     const pick = (obj, sel) => { if (!sel) return { ...obj }; const o = {}; for (const k of Object.keys(sel)) if (sel[k] === true) o[k] = obj[k]; return o; };
     const solModelo = modeloSolicitacoes(db);
+    // chat do Luke em memória (aviso de andamento): vínculos solicitação→conversa, mensagens, conversa e o contador de eventos do webhook (deve ficar 0)
+    db.vinculos = []; db.mensagens = []; db.conversas = [{ id: 'conv-1', usuarioId: 'u1', ultimaMensagemEm: null }]; db.eventosWebhook = 0; db.falharMensagem = false;
+    const msgModelo = {
+        findFirst: async ({ where }) => db.mensagens.find((m) => m.conversaId === where.conversaId && m.chaveIdempotencia === where.chaveIdempotencia) || null,
+        create: async ({ data }) => {
+            if (db.falharMensagem) throw new Error('banco do chat fora');
+            if (db.mensagens.some((m) => m.conversaId === data.conversaId && m.chaveIdempotencia === data.chaveIdempotencia)) { const e = new Error('Unique'); e.code = 'P2002'; throw e; }
+            const now = new Date(Date.now() + db.mensagens.length); // criadoEm crescente
+            const row = { id: `msg-${db.mensagens.length + 1}`, criadoEm: now, atualizadoEm: now, ...data };
+            db.mensagens.push(row); return { ...row };
+        },
+    };
+    const convModelo = { update: async ({ where, data }) => { const c = db.conversas.find((x) => x.id === where.id); Object.assign(c, data); return c; } };
+    const txBase = transacaoSolicitacoes(solModelo);
     const prisma = makeMockPrisma({
         vendedor: {
             findUnique: async ({ where, select }) => { const v = vendedores.get(where.id); return v ? pick(v, select) : null; },
@@ -53,7 +68,11 @@ function memoria() {
         agentePolitica: { findMany: async ({ where }) => politicas.filter((p) => p.vendedorId === where.vendedorId).map((p) => ({ ...p })) },
         auditLog: { create: async ({ data }) => { audits.push(data); return data; } },
         agenteSolicitacao: solModelo,
-        $transaction: transacaoSolicitacoes(solModelo),
+        $transaction: (fn) => txBase((tx) => fn({ ...tx, chatLukeMensagem: msgModelo, chatLukeConversa: convModelo })),
+        chatLukeMensagemSolicitacao: { findMany: async ({ where }) => (db.travarChat ? new Promise(() => {}) : db.vinculos.filter((v) => where.solicitacaoId.in.includes(v.solicitacaoId)).map((v) => ({ solicitacaoId: v.solicitacaoId, mensagem: { conversaId: v.conversaId } }))) },
+        chatLukeMensagem: msgModelo,
+        chatLukeConversa: convModelo,
+        lukeWebhookEvento: { createMany: async () => { db.eventosWebhook += 1; return { count: 1 }; } },
         contaPagar: { findUnique: async ({ where, select }) => { const c = contas.get(where.id); return c ? pick(c, select) : null; } },
         parcelaPagar: { findUnique: async () => null },
     });
@@ -102,6 +121,11 @@ async function subir() {
         espia.execucoes += 1;
         if (!req.user.permissoes.Pode_Baixar_Contas_Pagar) return res.status(403).json({ error: 'Sem permissão para alterar contas a pagar.' });
         res.json({ id: 'ok' });
+    });
+    cp.post('/lote-parcial', authMiddleware, (req, res) => { // lote que responde 201 mas fez só parte (caso real: 17 pedidos, 16 lançados)
+        espia.execucoes += 1;
+        const nada = req.body && req.body.nada === true;
+        res.status(201).json({ message: 'lote', criadas: nada ? 0 : 2, totalValor: nada ? 0 : 20, falhas: nada ? [{ id: 'a', descricao: 'POSTO PRIMAVERA', erro: 'Lançamento não encontrado.' }, { id: 'b', descricao: 'POSTO PRIMAVERA', erro: 'x' }] : [{ id: 'a', descricao: 'POSTO PRIMAVERA', erro: 'Lançamento não encontrado.' }] });
     });
     cp.post('/explode', authMiddleware, (req, res) => { espia.execucoes += 1; res.status(500).json({ error: 'Erro ao criar conta a pagar.' }); });
     cp.post('/grande', authMiddleware, (req, res) => { espia.execucoes += 1; res.json({ id: 'g1', lixo: Array.from({ length: 300 }, (_, i) => `item-${i}-${'x'.repeat(90)}`) }); });
@@ -826,5 +850,140 @@ test('redigir: chave __proto__ própria do corpo NÃO é engolida e NÃO altera 
         assert.equal(({}).polluido, undefined);
         const aut = await srv.request('POST', `/api/agentes/solicitacoes/${j.solicitacaoId}/autorizar`, { headers: A, body: {} });
         assert.equal(aut.body.status, 'AUTORIZADA', aut.texto); assert.equal(espia.execucoes, 1);
+    } finally { await srv.close(); }
+});
+
+
+// ───────────────────────── aviso de andamento no chat (mensagem do SISTEMA) ─────────────────────────
+const msgsStatus = (db) => db.mensagens.filter((m) => m.tipo === 'STATUS_SOLICITACAO');
+
+test('CHAT: autorizar pedido VINCULADO grava "autorizou e executando" e depois "Feito" — uma de cada, autor SISTEMA, sem evento de webhook', async () => {
+    const { db, srv } = await subir();
+    try {
+        const { H, A } = cenario(db);
+        const p = await pedir(srv, H);
+        const id = p.body.solicitacaoId;
+        db.vinculos.push({ solicitacaoId: id, conversaId: 'conv-1' });
+        const r = await srv.request('POST', `/api/agentes/solicitacoes/${id}/autorizar`, { headers: A, body: {} });
+        assert.equal(r.status, 200, r.texto);
+        const ms = msgsStatus(db);
+        assert.equal(ms.length, 2, JSON.stringify(ms.map((m) => m.texto)));
+        assert.deepEqual(ms.map((m) => m.dados.status), ['EXECUTANDO', 'AUTORIZADA']);
+        assert.equal(ms[0].texto, '✅ Dono autorizou: Criar conta a pagar. O Luke está executando…');
+        assert.equal(ms[1].texto, '✔️ Feito: Criar conta a pagar.');
+        for (const m of ms) {
+            assert.equal(m.autor, 'SISTEMA'); assert.equal(m.usuarioId, null); assert.equal(m.conversaId, 'conv-1'); assert.equal(m.dados.solicitacaoId, id);
+            assert.equal(m.dados.titulo, 'Criar conta a pagar'); assert.ok(!Number.isNaN(Date.parse(m.dados.quando)));
+            assert.equal(m.chaveIdempotencia, `sol:${id}:${m.dados.status}`);
+        }
+        assert.equal(ms[0].dados.porNome, 'Dono');
+        assert.ok(db.conversas[0].ultimaMensagemEm, 'a conversa foi tocada (ultimaMensagemEm)');
+        assert.equal(db.eventosWebhook, 0, 'mensagem do sistema NUNCA vira evento chat.mensagem');
+    } finally { await srv.close(); }
+});
+
+test('CHAT: recusar pedido vinculado grava "recusou" com o nome e o motivo; pedido SEM conversa vinculada não grava nada', async () => {
+    const { db, srv } = await subir();
+    try {
+        const { H, A } = cenario(db);
+        const a = await pedir(srv, H, '/api/contas-pagar', { descricao: 'Vinculada', valor: 1 });
+        const b = await pedir(srv, H, '/api/contas-pagar', { descricao: 'Solta', valor: 2 });
+        db.vinculos.push({ solicitacaoId: a.body.solicitacaoId, conversaId: 'conv-1' });
+        const ra = await srv.request('POST', `/api/agentes/solicitacoes/${a.body.solicitacaoId}/recusar`, { headers: A, body: { observacao: 'Valor errado' } });
+        assert.equal(ra.status, 200, ra.texto);
+        const rb = await srv.request('POST', `/api/agentes/solicitacoes/${b.body.solicitacaoId}/recusar`, { headers: A, body: {} });
+        assert.equal(rb.status, 200, rb.texto);
+        const ms = msgsStatus(db);
+        assert.equal(ms.length, 1, 'só a vinculada avisa o chat');
+        assert.equal(ms[0].texto, '🚫 Dono recusou: Criar conta a pagar. Motivo: Valor errado');
+        assert.equal(ms[0].dados.status, 'RECUSADA'); assert.equal(ms[0].dados.observacao, 'Valor errado'); assert.equal(ms[0].dados.porNome, 'Dono');
+        assert.equal(db.eventosWebhook, 0);
+    } finally { await srv.close(); }
+});
+
+test('CHAT: falha ao gravar a mensagem NÃO afeta a decisão nem a execução (a rota roda e o item fica AUTORIZADA)', async () => {
+    const { db, srv, espia } = await subir();
+    try {
+        const { H, A } = cenario(db);
+        const p = await pedir(srv, H);
+        const id = p.body.solicitacaoId;
+        db.vinculos.push({ solicitacaoId: id, conversaId: 'conv-1' });
+        db.falharMensagem = true;
+        const r = await srv.request('POST', `/api/agentes/solicitacoes/${id}/autorizar`, { headers: A, body: {} });
+        assert.equal(r.status, 200, r.texto);
+        assert.equal(r.body.status, 'AUTORIZADA'); assert.equal(espia.execucoes, 1);
+        assert.equal(msgsStatus(db).length, 0);
+        // recusar também segue de pé
+        const q = await pedir(srv, H, '/api/contas-pagar', { descricao: 'Outra', valor: 3 });
+        db.vinculos.push({ solicitacaoId: q.body.solicitacaoId, conversaId: 'conv-1' });
+        const rr = await srv.request('POST', `/api/agentes/solicitacoes/${q.body.solicitacaoId}/recusar`, { headers: A, body: {} });
+        assert.equal(rr.status, 200); assert.equal(rr.body.status, 'RECUSADA');
+    } finally { await srv.close(); }
+});
+
+test('CHAT: o item e a resposta 202 trazem rotulo/motivoPede/descricao; ao AGENTE só a genérica (sem `ver`); o ADMIN recebe a completa; resumo sem colchetes', async () => {
+    const { db, srv } = await subir();
+    try {
+        const { H, A } = cenario(db);
+        const p = await pedir(srv, H, '/api/contas-pagar', { descricao: 'Luz', parcelas: [{ valor: 50, dataVencimento: '2026-12-05' }] });
+        assert.equal(p.status, 202); assert.equal(p.body.rotulo, 'Criar conta a pagar'); assert.equal(p.body.descricao.titulo, 'Criar conta a pagar'); assert.equal(p.body.motivoPede, null);
+        assert.equal(p.body.descricao.origem, 'generica', 'sem matriz/`ver` o agente só recebe a descrição montada do corpo');
+        const it = await srv.request('GET', `/api/agentes/solicitacoes/${p.body.solicitacaoId}`, { headers: A });
+        assert.equal(it.body.descricao.origem, 'especifica'); assert.equal(it.body.descricao.total.valor, 'R$ 50,00'); assert.equal(it.body.resumo, 'Criar conta a pagar — Luz · R$ 50,00');
+        const lista = await srv.request('GET', '/api/agentes/solicitacoes', { headers: A });
+        assert.ok(lista.body.data.every((x) => x.descricao && 'motivoPede' in x));
+        const ag = await srv.request('GET', `/api/agente/v1/solicitacoes/${p.body.solicitacaoId}`, { headers: H });
+        assert.equal(ag.body.descricao.titulo, 'Criar conta a pagar'); assert.equal(ag.body.rotulo, 'Criar conta a pagar'); assert.equal(ag.body.descricao.origem, 'generica');
+        assert.equal(db.solicitacoes[0].descricao.origem, 'generica', 'o que é guardado respeita o `ver`');
+    } finally { await srv.close(); }
+});
+
+test('CHAT: aviso "executando" antes da execução tem espera LIMITADA (~2 s): banco do chat travado não segura a autorização', async () => {
+    const { db, srv, espia } = await subir();
+    try {
+        const { H, A } = cenario(db);
+        const p = await pedir(srv, H);
+        const id = p.body.solicitacaoId;
+        db.vinculos.push({ solicitacaoId: id, conversaId: 'conv-1' });
+        db.travarChat = true; // a leitura dos vínculos do chat nunca responde
+        const ini = Date.now();
+        const r = await srv.request('POST', `/api/agentes/solicitacoes/${id}/autorizar`, { headers: A, body: {} });
+        const gasto = Date.now() - ini;
+        assert.equal(r.status, 200, r.texto); assert.equal(r.body.status, 'AUTORIZADA'); assert.equal(espia.execucoes, 1);
+        assert.ok(gasto >= 2800 && gasto < 4800, `esperou ${gasto} ms (2 s antes + 1 s depois da execução)`);
+    } finally { await srv.close(); }
+});
+
+
+test('CHAT: lote que responde 2xx mas fez só PARTE vira "Feito em parte — N de M" (e fez NADA vira "Nada foi feito"), com desfecho em números; nunca nomes', async () => {
+    const { db, srv } = await subir();
+    try {
+        const { H, A } = cenario(db);
+        for (const [corpo, esperado, tipo] of [
+            [{ n: 1 }, /^⚠️ Feito em parte: .+ — 2 de 3\. A administração vai conferir o restante\.$/, 'PARCIAL'],
+            [{ nada: true }, /^⚠️ Nada foi feito: .+\. A administração vai conferir\.$/, 'NADA'],
+        ]) {
+            db.mensagens.length = 0;
+            const p = await pedir(srv, H, '/api/contas-pagar/lote-parcial', corpo);
+            const id = p.body.solicitacaoId;
+            db.vinculos.push({ solicitacaoId: id, conversaId: 'conv-1' });
+            const r = await srv.request('POST', `/api/agentes/solicitacoes/${id}/autorizar`, { headers: A, body: {} });
+            assert.equal(r.status, 200, r.texto);
+            assert.equal(r.body.status, 'AUTORIZADA'); assert.equal(r.body.desfecho.tipo, tipo);
+            const ms = msgsStatus(db);
+            assert.equal(ms.length, 2);
+            assert.match(ms[1].texto, esperado); assert.equal(ms[1].dados.status, 'AUTORIZADA'); assert.equal(ms[1].dados.desfecho.tipo, tipo);
+            assert.ok(!/PRIMAVERA|Lançamento não encontrado/.test(JSON.stringify(ms[1])), 'só números no aviso');
+            assert.equal(ms[1].chaveIdempotencia, `sol:${id}:AUTORIZADA`);
+            const ag = await srv.request('GET', `/api/agente/v1/solicitacoes/${id}`, { headers: H });
+            assert.equal(ag.body.desfecho.tipo, tipo);
+        }
+        // rota que fez tudo continua "Feito"
+        db.mensagens.length = 0;
+        const ok = await pedir(srv, H, '/api/contas-pagar', { descricao: 'tudo ok', valor: 1 });
+        db.vinculos.push({ solicitacaoId: ok.body.solicitacaoId, conversaId: 'conv-1' });
+        const rr = await srv.request('POST', `/api/agentes/solicitacoes/${ok.body.solicitacaoId}/autorizar`, { headers: A, body: {} });
+        assert.equal(rr.body.desfecho.tipo, 'TOTAL');
+        assert.match(msgsStatus(db)[1].texto, /^✔️ Feito: /);
     } finally { await srv.close(); }
 });

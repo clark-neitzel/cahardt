@@ -175,8 +175,10 @@ test('(c) com a matriz: GET 200 · POST sem chave 400 · com chave 201 e repetid
         assert.equal(pago.status, 202);
         assert.equal(pago.body.codigo, 'AGENTE_PEDE_AUTORIZACAO');
         assert.match(pago.body.motivoGuarda, /PAGO/);
-        assert.match(pago.body.resumo, / \[Pede por segurança: .*PAGO.*\]$/, 'o motivo vai no FIM');
-        assert.match(pago.body.resumo, /descrição: Luz de novembro/, 'a descrição do pedido não é cortada pelo motivo');
+        // o motivo agora é campo PRÓPRIO (frase humana), não vai mais colado entre colchetes no resumo
+        assert.match(pago.body.motivoPede, /^Pede autorização por segurança: .*PAGO.*\.$/, 'o motivo vem em campo próprio');
+        assert.ok(!/Pede por segurança|\[/.test(pago.body.resumo), 'o resumo não carrega mais o motivo entre colchetes');
+        assert.match(pago.body.resumo, /Luz de novembro/, 'a descrição do pedido continua no resumo');
         assert.equal(db.execucoes[`POST ${CP}`], 1);
 
         const put = await srv.request('PUT', `${CP}/${UUID}`, { headers: c.luke, body: { descricao: 'x' } });
@@ -357,7 +359,7 @@ test('guardas: categoria fora da DRE / inexistente, duplicata, lote, funções q
         assert.equal(db.idem.length, 0, 'pedido que vai para a fila não reserva chave de idempotência');
         // o motivo aparece para o dono na fila
         const fila = await srv.request('GET', '/api/agentes/solicitacoes', { headers: c.admin });
-        assert.ok(fila.body.data.some((i) => / \[Pede por segurança: .+\]$/.test(i.resumo)));
+        assert.ok(fila.body.data.some((i) => typeof i.motivoPede === 'string' && /^(Pede autorização por segurança|Esta função sempre pede autorização): .+\.$/.test(i.motivoPede) && !/\[Pede por segurança/.test(i.resumo)));
 
         // e o caminho feliz: as mesmas funções, com corpo limpo, passam direto
         const ok = async (url, body) => {
@@ -849,10 +851,11 @@ test('item 10: o motivo da guarda não corta a descrição do pedido, mesmo com 
         const longo = 'Compra de insumos diversos para a produção da semana do Natal '.repeat(3).trim();
         const r = await srv.request('POST', CP, { headers: idem(c.luke, 'resumo-longo-0001'), body: corpoDespesa({ descricao: longo, observacao: 'obs '.repeat(30), categoria: 'Categoria Inventada Com Nome Bem Comprido Para Estourar', pago: true, dataPagamento: '2026-11-27', confirmarCustoForaDaCurva: true }) });
         assert.equal(r.status, 202);
-        const semMotivo = r.body.resumo.slice(0, r.body.resumo.indexOf(' [Pede por segurança: '));
-        assert.ok(semMotivo.includes(longo.slice(0, 80)), 'a descrição está inteira (até o limite de 80 do campo)');
-        assert.match(semMotivo, /valor|vencimento|fornecedor|obs\./, 'os outros campos do resumo continuam lá');
-        assert.match(r.body.resumo, /\]$/);
+        assert.ok(r.body.resumo.includes(longo.slice(0, 70)), 'a descrição está no resumo (até o limite de 80 do campo)');
+        assert.ok(!r.body.resumo.includes('Pede por segurança'), 'o motivo não vai mais no resumo');
+        assert.match(r.body.motivoPede, /^Pede autorização por segurança: .+/, 'o motivo (longo) vai inteiro no campo próprio');
+        assert.ok(r.body.descricao.linhas.some((x) => x.rotulo === 'Descrição' && x.valor.startsWith(longo.slice(0, 70))), 'a descrição estruturada traz a descrição do pedido');
         assert.equal(db.solicitacoes[0].resumo, r.body.resumo);
+        assert.equal(db.solicitacoes[0].motivoPede, r.body.motivoPede);
     } finally { await srv.close(); }
 });

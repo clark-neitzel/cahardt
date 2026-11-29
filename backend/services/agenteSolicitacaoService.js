@@ -17,7 +17,11 @@ const { Prisma } = require('@prisma/client');
 const prisma = require('../config/database');
 const politica = require('./agentePoliticaService');
 const catalogo = require('./agenteCatalogoRotas');
-const { rotuloDe } = require('../config/agenteRotulos');
+const modulosAgente = require('../config/agenteModulos');
+const { rotuloDe, rotuloOuPadrao } = require('../config/agenteRotulos');
+const descricaoSvc = require('./agenteDescricaoService');
+const chatStatus = require('./chatLukeStatusService');
+const { desfechoDe } = require('../config/agenteDesfecho');
 const { lerAntes, temAntes } = require('../config/agenteAntes');
 const { telaDestino } = require('../config/agenteTelas');
 
@@ -146,6 +150,48 @@ function resumoDe(chave, metodo, caminho, body, query) {
     return (partes.length ? `${base} — ${partes.join(' · ')}` : base).slice(0, 300);
 }
 
+/** `resumo` humano: "<Rótulo> — <identificação>" (+ consulta, quando houver). Nunca método+caminho. */
+function resumoParaLista(titulo, descricao, query) {
+    const base = descricaoSvc.resumoHumano(titulo, descricao);
+    const q = redigirQuery(query);
+    if (!q) return base.slice(0, 300);
+    const curto = descricao && descricao.resumoCurto;
+    return `${base}${curto ? ' · ' : ' — '}consulta: ${q.slice(0, 120)}`.slice(0, 300);
+}
+
+/**
+ * O agente pode ter DADOS DO BANCO na descrição do próprio pedido? Só se a matriz está ativa e a célula `ver` do módulo da função é SIM.
+ * (A descrição volta ao agente no 202 e nas consultas: ler por id sem olhar o `ver` vazaria dado que ele não pode ler.) Fecha em qualquer dúvida.
+ */
+async function agentePodeVerDados(decisao, vendedor) {
+    try {
+        if (!decisao || decisao.matriz !== true || decisao.chavesCasadas) return false;
+        const modulo = decisao.modulo || (modulosAgente.moduloDaFamilia(decisao.familia) || {}).chave;
+        if (!modulo) return false;
+        const ov = await politica.overridesDe(vendedor.id);
+        return !!(ov && ov.matrizAtiva && ov.modulo.get(modulosAgente.chaveCelula(modulo, 'ver')) === 'LIBERADO');
+    } catch (e) {
+        console.warn('[AgenteSolicitacao] não foi possível conferir o `ver` do agente (descrição só com o corpo):', e && e.message);
+        return false;
+    }
+}
+
+/** Descrição + resumo + motivo de pedir. Lê o banco (com orçamento curto) — por isso é chamado ANTES da transação. Nunca lança. */
+async function prepararDescricao(pedido, decisao, vendedor) {
+    let descricao = null;
+    try {
+        const lerBanco = descricaoSvc.temResolvedor(decisao.chave) ? await agentePodeVerDados(decisao, vendedor) : true; // sem resolvedor não lê nada
+        descricao = await descricaoSvc.montar({ chave: decisao.chave, caminho: pedido.caminho, body: pedido.body, db: prisma, lerBanco });
+    }
+    catch (e) { console.error('[AgenteSolicitacao] falha ao montar a descrição (segue com o resumo simples):', e.message); }
+    const titulo = rotuloOuPadrao(decisao.chave);
+    let resumo;
+    try { resumo = descricao ? resumoParaLista(titulo, descricao, pedido.query) : resumoDe(decisao.chave, pedido.metodo, pedido.caminho, pedido.body, pedido.query); }
+    catch (_) { resumo = titulo; }
+    const motivoPede = decisao.motivoGuarda ? descricaoSvc.motivoPedeDe(decisao.motivoGuarda, { semprePede: decisao.rebaixada !== true }) : null;
+    return { descricao, resumo, motivoPede };
+}
+
 // ───────────────────────── ids do resultado ─────────────────────────
 const CAMPO_ID = /^(id|numero|.+Id)$/;
 
@@ -205,8 +251,10 @@ function lerPedido(req) {
 const ORIENTACAO = 'O sistema NÃO executou esta ação: ela foi guardada e aguarda a autorização do dono. Consulte o andamento em `consulta`; ao ser AUTORIZADA, `resultado` e `idsResultado` trazem o que a rota devolveu. Não repita o pedido enquanto estiver PENDENTE.';
 
 function resposta202(s, duplicada) {
+    const v = descricaoSvc.visaoLegivel(s);
     return {
-        codigo: 'AGENTE_PEDE_AUTORIZACAO', status: s.status, solicitacaoId: s.id, resumo: s.resumo,
+        codigo: 'AGENTE_PEDE_AUTORIZACAO', status: s.status, solicitacaoId: s.id, resumo: v.resumo,
+        rotulo: v.rotulo, motivoPede: v.motivoPede, descricao: v.descricao,
         consulta: `/api/agente/v1/solicitacoes/${s.id}`, expiraEm: s.expiraEm, duplicada: duplicada === true,
         orientacao: ORIENTACAO,
     };
@@ -241,6 +289,7 @@ async function criarOuReaproveitar({ pedido, decisao, vendedor, tokenPrefixo }) 
         try { antes = await lerAntes(decisao.chave, pedido.caminho); }
         catch (e) { console.error('[AgenteSolicitacao] falha ao ler o "antes" (segue sem ele):', e.message); }
     }
+    const textos = await prepararDescricao(pedido, decisao, vendedor); // leituras ANTES de abrir a transação
     const id = crypto.randomUUID();
     // Só banco aqui dentro. O lock (por agente, até o fim da transação) serializa pedidos simultâneos do mesmo agente:
     // dois pedidos idênticos em paralelo viram UMA solicitação e o teto de pendentes não estoura por corrida.
@@ -257,10 +306,8 @@ async function criarOuReaproveitar({ pedido, decisao, vendedor, tokenPrefixo }) 
                 id, agenteId: vendedor.id, agenteNome: vendedor.nome || 'agente', tokenPrefixo: tokenPrefixo || null,
                 metodo: pedido.metodo, caminho: pedido.caminho, query: pedido.query, chave: decisao.chave,
                 body: pedido.body === null ? undefined : pedido.body, corpoHash: pedido.corpoHash,
-                // guarda da matriz rebaixou um SIM para PEDE: o motivo vai DEPOIS da descrição, com limite próprio
-                // (a descrição do pedido nunca é cortada por causa dele; a coluna é texto livre)
-                resumo: resumoDe(decisao.chave, pedido.metodo, pedido.caminho, pedido.body, pedido.query)
-                    .concat(decisao.motivoGuarda ? ` [Pede por segurança: ${String(decisao.motivoGuarda).slice(0, 220)}]` : ''),
+                // o motivo de pedir (guarda da matriz / função sempre PEDE) é campo próprio, não vai mais colado no resumo
+                resumo: textos.resumo, descricao: textos.descricao === null ? undefined : textos.descricao, motivoPede: textos.motivoPede,
                 antes: antes === null ? undefined : antes,
                 status: 'PENDENTE', expiraEm: new Date(Date.now() + VALIDADE_MS), idempotencyKey: `sol-${id}`,
             },
@@ -269,6 +316,22 @@ async function criarOuReaproveitar({ pedido, decisao, vendedor, tokenPrefixo }) 
     }, { timeout: 20000, maxWait: 10000 });
     await vincularOrigemSegura(res.solicitacao.id, pedido.origem, vendedor.id);
     return res;
+}
+
+// ───────────────────────── aviso de andamento no chat (fora do fluxo principal) ─────────────────────────
+/** Grava no chat do Luke (se a solicitação estiver ligada a uma conversa) o aviso do estado atual. Nunca lança nem atrasa a decisão por erro. */
+const ESPERA_AVISO_MS = 2000;       // o aviso ANTES da execução não pode segurar a chamada se o banco do chat estiver lento
+const ESPERA_AVISO_FINAL_MS = 1000; // idem para o aviso do desfecho / da recusa (a resposta ao dono não espera o chat)
+async function avisarChat(solicitacao, { limiteMs = 0 } = {}) {
+    const trabalho = (async () => {
+        try { await chatStatus.avisar(prisma, solicitacao); }
+        catch (e) { console.error('[AgenteSolicitacao] falha ao avisar o chat (a operação já foi efetivada):', e && e.message); }
+    })(); // nunca rejeita
+    if (!limiteMs) return trabalho;
+    let timer;
+    await Promise.race([trabalho, new Promise((resolve) => { timer = setTimeout(resolve, limiteMs); })]);
+    clearTimeout(timer);
+    return undefined;
 }
 
 // ───────────────────────── auditoria (fora do fluxo principal) ─────────────────────────
@@ -290,19 +353,27 @@ async function auditar(acao, solicitacao, ator, extra) {
     }
 }
 
+/** Desfecho gravado; em AUTORIZADA antiga (sem a coluna) deriva do resultado guardado; fora de AUTORIZADA, null. */
+function desfechoLido(s) {
+    if (s.desfecho && typeof s.desfecho === 'object') return s.desfecho;
+    return s.status === 'AUTORIZADA' ? desfechoDe(s.resultado) : null;
+}
+
 // ───────────────────────── item (contrato com o frontend) ─────────────────────────
 function paraItem(s, { agora } = {}) {
     const familia = catalogo.familiaDe(String(s.chave || '').split(' ')[1] || s.caminho);
     const body = redigir(s.body === undefined ? null : s.body);
+    const v = descricaoSvc.visaoLegivel(s);
     const item = {
         id: s.id, agenteId: s.agenteId, agenteNome: s.agenteNome, metodo: s.metodo, caminho: s.caminho,
-        chave: s.chave, rotulo: rotuloDe(s.chave), resumo: s.resumo, body,
+        chave: s.chave, rotulo: v.rotulo, resumo: v.resumo, motivoPede: v.motivoPede, descricao: v.descricao, body,
         query: redigirQuery(s.query), bodyTruncado: false, // pedido que excederia a exibição é recusado na entrada (422)
         status: s.status, expiraEm: s.expiraEm, createdAt: s.createdAt,
         decididoPorNome: s.decididoPorNome || null, decididoEm: s.decididoEm || null, observacaoDecisao: s.observacaoDecisao || null,
         resultadoStatus: s.resultadoStatus == null ? null : s.resultadoStatus,
         resultado: redigir(s.resultado === undefined ? null : s.resultado),
         idsResultado: s.idsResultado === undefined ? null : s.idsResultado,
+        desfecho: desfechoLido(s),
         telaDestino: telaDestino(familia, body),
         antes: s.antes === undefined ? null : s.antes,
         mudouDesdePedido: null,
@@ -349,11 +420,21 @@ async function temDuplicata(s) {
     }
 }
 
+/** ADMIN: se a descrição guardada é só a genérica (o agente não podia ler esses dados), calcula a completa na hora. Não persiste nem vai ao agente. */
+async function completarItem(item, s) {
+    try {
+        if (item.descricao && item.descricao.origem === 'especifica') return item;
+        const full = await descricaoSvc.completar(s, prisma);
+        if (full) { item.descricao = full; item.resumo = resumoParaLista(item.rotulo, full, s.query); }
+    } catch (_) { /* fica a descrição guardada */ }
+    return item;
+}
+
 async function comAntes(s) {
     const [agora, dup] = await Promise.all([compararAntes(s), temDuplicata(s)]);
     const item = paraItem(s, { agora });
     item.possivelDuplicata = dup;
-    return item;
+    return completarItem(item, s);
 }
 
 // ───────────────────────── leitura (admin) ─────────────────────────
@@ -425,9 +506,10 @@ async function item(id) { return comAntes(await obter(id)); }
 
 // ───────────────────────── leitura (do PRÓPRIO agente) ─────────────────────────
 function paraAgente(s) {
+    const v = descricaoSvc.visaoLegivel(s);
     return {
-        id: s.id, status: s.status, resumo: s.resumo, resultadoStatus: s.resultadoStatus == null ? null : s.resultadoStatus,
-        resultado: redigir(s.resultado === undefined ? null : s.resultado), idsResultado: s.idsResultado === undefined ? null : s.idsResultado,
+        id: s.id, status: s.status, resumo: v.resumo, rotulo: v.rotulo, motivoPede: v.motivoPede, descricao: v.descricao, resultadoStatus: s.resultadoStatus == null ? null : s.resultadoStatus,
+        resultado: redigir(s.resultado === undefined ? null : s.resultado), idsResultado: s.idsResultado === undefined ? null : s.idsResultado, desfecho: desfechoLido(s),
         decididoPorNome: s.decididoPorNome || null, observacaoDecisao: s.observacaoDecisao || null, createdAt: s.createdAt, expiraEm: s.expiraEm,
     };
 }
@@ -508,7 +590,7 @@ function mensagemDe(r, texto) {
 
 /** Decide o estado final a partir da resposta local e grava (só se ainda EXECUTANDO). Devolve a solicitação atualizada. */
 async function finalizar(s, resp) {
-    let status; let resultadoStatus = null; let resultado = null; let ids = null;
+    let status; let resultadoStatus = null; let resultado = null; let ids = null; let desfecho = null;
     if (resp.falha) {
         status = resp.falha === 'recusada' ? 'ERRO' : 'ERRO_INDETERMINADO';
         resultado = { error: resp.falha === 'recusada' ? `Não executou: ${resp.detalhe}.` : `Resultado indeterminado: ${resp.detalhe}. Confira na tela de destino se o efeito aconteceu antes de repetir.` };
@@ -519,7 +601,7 @@ async function finalizar(s, resp) {
         const limpo = redigir(json !== null ? json : (resp.texto ? { texto: resp.texto.slice(0, 500) } : null));
         const ok = resp.status >= 200 && resp.status < 300;
         status = ok ? 'AUTORIZADA' : 'ERRO';
-        if (ok) ids = extrairIds(limpo);
+        if (ok) { ids = extrairIds(limpo); desfecho = desfechoDe(limpo); }
         let grav = limpo;
         if (ok && grav !== null && Buffer.byteLength(JSON.stringify(grav)) > MAX_RESULTADO_BYTES) grav = { truncado: true, bytes: Buffer.byteLength(JSON.stringify(grav)), aviso: 'Resposta grande demais para guardar; os ids foram extraídos.' };
         if (!ok) {
@@ -533,6 +615,7 @@ async function finalizar(s, resp) {
     const dados = { status, resultadoStatus, execHash: null };
     dados.resultado = resultado === null ? undefined : resultado;
     if (ids !== null) dados.idsResultado = ids;
+    if (desfecho !== null) dados.desfecho = desfecho;
     await prisma.agenteSolicitacao.updateMany({ where: { id: s.id, status: 'EXECUTANDO' }, data: dados });
     return prisma.agenteSolicitacao.findUnique({ where: { id: s.id } });
 }
@@ -548,7 +631,7 @@ async function reivindicarEExecutar(s, donoDoStatus, ator, porta) {
         Object.assign(dados, { decididoPorId: String(ator.id), decididoPorNome: String(ator.nome || 'admin'), decididoEm: agora });
     } else { // REPETIR: limpa o resultado da tentativa anterior e registra QUEM repetiu (a decisão original fica como está)
         Object.assign(dados, {
-            resultado: Prisma.DbNull, idsResultado: Prisma.DbNull, resultadoStatus: null,
+            resultado: Prisma.DbNull, idsResultado: Prisma.DbNull, desfecho: Prisma.DbNull, resultadoStatus: null,
             repetidoPorId: String(ator.id), repetidoPorNome: String(ator.nome || 'admin'), repetidoEm: agora,
         });
     }
@@ -565,8 +648,10 @@ async function reivindicarEExecutar(s, donoDoStatus, ator, porta) {
         mensagemAnterior = t ? String(redigir(String(t))).slice(0, 300) : null;
     }
     await auditar('AGENTE_SOLICITACAO_DECIDIDA', atual, ator, { decisao: donoDoStatus === 'PENDENTE' ? 'AUTORIZAR' : 'REPETIR', ...(donoDoStatus !== 'PENDENTE' ? { mensagemAnterior } : {}), repetidoPor: donoDoStatus === 'PENDENTE' ? undefined : String(ator.nome || 'admin'), decididoPor: String(ator.nome || 'admin') });
+    await avisarChat(atual, { limiteMs: ESPERA_AVISO_MS }); // "autorizou e está executando" — antes da chamada, para a mensagem vir antes do desfecho
     const resp = await chamarLoopback(atual, ticket, porta);
     const final = await finalizar(atual, resp);
+    await avisarChat(final, { limiteMs: ESPERA_AVISO_FINAL_MS });
     await auditar('AGENTE_SOLICITACAO_EXECUTADA', final, ator, { statusFinal: final.status, resultadoStatus: final.resultadoStatus == null ? null : final.resultadoStatus, decididoPor: String(ator.nome || 'admin') });
     return final;
 }
@@ -590,7 +675,10 @@ async function autorizar(id, ator, opts = {}) {
             where: { id: s.id, status: 'PENDENTE' },
             data: { status: 'RECUSADA', decididoPorId: 'sistema', decididoPorNome: 'Sistema (política mudou)', decididoEm: new Date(), observacaoDecisao: 'A função passou a ser BLOQUEADA para o agente depois do pedido; nada foi executado.' },
         });
-        if (r.count === 1) await auditar('AGENTE_SOLICITACAO_DECIDIDA', s, ator, { decisao: 'RECUSADA_AUTOMATICA', motivo: 'politica_bloqueada', decididoPor: String(ator?.nome || 'admin') });
+        if (r.count === 1) {
+            await auditar('AGENTE_SOLICITACAO_DECIDIDA', s, ator, { decisao: 'RECUSADA_AUTOMATICA', motivo: 'politica_bloqueada', decididoPor: String(ator?.nome || 'admin') });
+            await avisarChat({ ...s, status: 'RECUSADA', decididoPorId: 'sistema', decididoPorNome: 'Sistema (política mudou)', observacaoDecisao: 'A função passou a ser bloqueada para o agente depois do pedido; nada foi executado.' });
+        }
         throw erro(409, 'Esta função foi bloqueada para o agente depois do pedido: a solicitação foi recusada e nada foi executado.', 'AGENTE_POLITICA_BLOQUEADA');
     }
     const cmp = await compararAntes(s);
@@ -617,7 +705,8 @@ async function recusar(id, ator, observacao) {
     }
     const final = await prisma.agenteSolicitacao.findUnique({ where: { id: s.id } });
     await auditar('AGENTE_SOLICITACAO_DECIDIDA', final, ator, { decisao: 'RECUSAR', decididoPor: String(ator.nome || 'admin') });
-    return paraItem(final);
+    await avisarChat(final, { limiteMs: ESPERA_AVISO_FINAL_MS });
+    return completarItem(paraItem(final), final);
 }
 
 /** REPETIR (admin humano, só ERRO_INDETERMINADO): reexecuta com a MESMA Idempotency-Key e um ticket novo.

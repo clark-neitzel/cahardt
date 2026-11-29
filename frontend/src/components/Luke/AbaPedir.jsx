@@ -4,7 +4,8 @@ import { ArrowUp, Camera, FileText, Image as ImagemIcon, Paperclip, X } from 'lu
 import chatLukeService, { erroDoChat, novaChaveEnvio } from '../../services/chatLukeService';
 import agenteService, { mensagemErro } from '../../services/agenteService';
 import { comprimirFoto } from '../../utils/comprimirFoto';
-import { CartaoSolicitacao } from '../Agentes/CartaoSolicitacao';
+import { CartaoSolicitacao, DescricaoSolicitacao, IconeEstado, estadoVivo, lerDesfecho, tituloDaSolicitacao } from '../Agentes/CartaoSolicitacao';
+import TextoFormatado from './TextoFormatado';
 import LukeMascote from './LukeMascote';
 import { FotoMsg, PdfMsg, VisorAnexo } from './AnexosChat';
 import { horaCurta, rotuloDia, useAbaVisivel } from './lukeHooks';
@@ -30,11 +31,10 @@ const SEM_RETENTATIVA = ['TIPO_NAO_ACEITO', 'ANEXO_GRANDE', 'TEXTO_GRANDE', 'MEN
 
 const pareceDuvida = (t) => /^(como|onde|o que|qual tela)\b/i.test(String(t || '').trim());
 
-const BADGE_SOL = {
-    PENDENTE: ['lk-b-ambar', 'Aguardando autorização'], EXECUTANDO: ['lk-b-ambar', 'Executando…'],
-    AUTORIZADA: ['lk-b-verde', 'Autorizado'], RECUSADA: ['lk-b-verm', 'Recusado'],
-    ERRO: ['lk-b-verm', 'Erro ao executar'], ERRO_INDETERMINADO: ['lk-b-ambar', 'Resultado incerto'], EXPIRADA: ['lk-b-cinza', 'Expirado'],
-};
+// Avisos do sistema na conversa (autor SISTEMA, tipo STATUS_SOLICITACAO): status que a pessoa entende
+const STATUS_AVISO = ['EXECUTANDO', 'AUTORIZADA', 'RECUSADA', 'ERRO', 'ERRO_INDETERMINADO', 'EXPIRADA'];
+const RANK_STATUS = { PENDENTE: 0, EXECUTANDO: 1 }; // o resto (decidido/terminal) = 2
+
 
 const revogarPreviews = (lista) => (lista || []).forEach((p) => { if (p?.url) { try { URL.revokeObjectURL(p.url); } catch { /* ignora */ } } });
 
@@ -47,14 +47,43 @@ function mesclar(atual, novas) {
     return [...mapa.values()].sort((a, b) => new Date(a.criadoEm) - new Date(b.criadoEm));
 }
 
+// ── Aviso do sistema na conversa: linha centralizada e discreta (nunca bolha do Luke nem do usuário) ──
+function MensagemSistema({ m }) {
+    const d = m.tipo === 'STATUS_SOLICITACAO' && m.dados && typeof m.dados === 'object' ? m.dados : null;
+    if (!d || !STATUS_AVISO.includes(d.status)) {
+        return m.texto ? <div className="lk-sis" data-testid="luke-msg-sistema"><span className="lk-sis-txt">{m.texto}</span></div> : null;
+    }
+    const e = estadoVivo({ status: d.status, porNome: d.porNome, observacao: d.observacao, mensagemErro: d.mensagemErro, pilula: true, desfecho: d.desfecho, confere: true });
+    const hora = horaCurta(d.quando || m.criadoEm);
+    const titulo = typeof d.titulo === 'string' ? d.titulo : '';
+    return (
+        <div className="lk-sis" data-testid="luke-msg-sistema" data-status={d.status}>
+            <div className={`lk-sis-pill lk-b-${e.tom}`} role="status">
+                <IconeEstado icone={e.icone} carga={e.carga} className="h-4 w-4" />
+                <div className="min-w-0">
+                    <div className="x">{e.texto}</div>
+                    {(titulo || hora) && <div className="y">{[titulo, hora].filter(Boolean).join(' · ')}</div>}
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // ── Cartão da solicitação dentro da conversa ──
-function SolicitacaoNoChat({ sol, admin, decisao, versao }) {
+function SolicitacaoNoChat({ sol, admin, decisao, versao, vivo }) {
     const [det, setDet] = useState(null);       // item completo (só admin)
     const [abrir, setAbrir] = useState(false);
     const [carregando, setCarregando] = useState(false);
     const [agora, setAgora] = useState(() => Date.now());
-    const [badgeCls, badgeTxt] = BADGE_SOL[sol.status] || ['lk-b-cinza', sol.status];
-    const pendente = sol.status === 'PENDENTE';
+    // estado "ao vivo": vale o mais avançado entre o cartão e o último aviso do sistema (o aviso pode chegar um pouco antes/depois)
+    const statusEf = vivo?.status && (RANK_STATUS[vivo.status] ?? 2) >= (RANK_STATUS[sol.status] ?? 2) ? vivo.status : sol.status;
+    const pendente = statusEf === 'PENDENTE' && sol.status === 'PENDENTE';
+    const executando = !!det && decisao?.decidindoId === sol.id;
+    const estado = estadoVivo({
+        status: statusEf, porNome: vivo?.porNome || det?.decididoPorNome, observacao: vivo?.observacao || det?.observacaoDecisao,
+        mensagemErro: vivo?.mensagemErro, executando, desfecho: vivo?.desfecho || det?.desfecho || sol.desfecho, confere: !admin,
+    });
+    const { titulo, subtitulo } = tituloDaSolicitacao(sol);
 
     const carregar = useCallback(async () => {
         setCarregando(true);
@@ -82,12 +111,19 @@ function SolicitacaoNoChat({ sol, admin, decisao, versao }) {
         <div className="lk-sol" data-testid="luke-solicitacao" data-status={sol.status}>
             <div className="t"><FileText />Solicitação</div>
             <div className="c">
-                <b>{sol.resumo || 'Pedido do Luke'}</b>
-                <div className="st"><span className={`lk-badge ${badgeCls}`}>{badgeTxt}</span></div>
+                <b data-testid="sol-titulo">{titulo}</b>
+                {subtitulo && <div className="d">{subtitulo}</div>}
+                <div className="st">
+                    <span className={`lk-badge lk-estado lk-b-${estado.tom}`} data-testid="sol-estado" aria-live="polite">
+                        <IconeEstado icone={estado.icone} carga={estado.carga} className="h-3.5 w-3.5" />
+                        <span>{estado.texto}{estado.curto === 'Feito ✓' ? ` — ${titulo}` : ''}</span>
+                    </span>
+                </div>
             </div>
+            {!abrir && <div className="lk-sol-desc"><DescricaoSolicitacao item={sol} compacto /></div>}
             {admin ? (
                 <>
-                    {!abrir && pendente && (
+                    {!abrir && pendente && !executando && (
                         <div className="bts">
                             <button type="button" className="lk-b-pri" disabled={carregando} onClick={() => decidir('ok')}>Autorizar</button>
                             <button type="button" className="lk-b-rec" disabled={carregando} onClick={() => decidir('nao')}>Recusar</button>
@@ -100,7 +136,7 @@ function SolicitacaoNoChat({ sol, admin, decisao, versao }) {
                         <div className="det">
                             {!det ? <p className="nota">Carregando…</p> : (
                                 <CartaoSolicitacao
-                                    item={det} agora={agora} compacto liberaEm={decisao.liberaEm[det.id]}
+                                    item={det} agora={agora} compacto liberaEm={decisao.liberaEm[det.id]} executando={decisao.decidindoId === det.id}
                                     onAbrirTela={decisao.abrirTela} onAutorizar={decisao.pedirAutorizar}
                                     onRecusar={decisao.pedirRecusar} onRepetir={decisao.pedirRepetir}
                                 />
@@ -210,7 +246,9 @@ export default function AbaPedir({
     useEffect(() => {
         if (carga.fase !== 'ok') return;
         const doLuke = mensagens.filter((m) => m.autor !== 'USUARIO');
-        if (totalLukeRef.current != null && doLuke.length > totalLukeRef.current) {
+        // feliz quando chega resposta do Luke ou um aviso "Feito"; "autorizou · executando…" e erros não comemoram
+        const novas = totalLukeRef.current != null ? doLuke.slice(totalLukeRef.current) : [];
+        if (novas.some((m) => m.autor !== 'SISTEMA' || (m.tipo === 'STATUS_SOLICITACAO' && m.dados?.status === 'AUTORIZADA' && lerDesfecho(m.dados?.desfecho).tipo === 'TOTAL'))) {
             onHumor?.('feliz');
             clearTimeout(timerFeliz.current);
             timerFeliz.current = setTimeout(() => onHumor?.('idle'), 3200);
@@ -224,6 +262,22 @@ export default function AbaPedir({
     }, [mensagens, carga.fase, pollAtivo, onHumor, onLida]);
 
     useEffect(() => { onDesligado?.(carga.fase === 'desligado'); }, [carga.fase, onDesligado]);
+
+    // o servidor pode listar a MESMA solicitação em duas mensagens (a pergunta e a resposta do Luke): mostra o cartão só na última
+    const donoDoCartao = useMemo(() => {
+        const mapa = {};
+        [...mensagens].sort((a, b) => new Date(a.criadoEm) - new Date(b.criadoEm)).forEach((m) => { if (m.autor === 'SISTEMA') return; (m.solicitacoes || []).forEach((s) => { mapa[s.id] = m.id; }); });
+        return mapa;
+    }, [mensagens]);
+
+    // último aviso do sistema de cada solicitação (quem autorizou, motivo da recusa, erro) — vale para qualquer usuário
+    const vivoPorSol = useMemo(() => {
+        const mapa = {};
+        [...mensagens].sort((a, b) => new Date(a.criadoEm) - new Date(b.criadoEm)).forEach((m) => {
+            if (m.autor === 'SISTEMA' && m.tipo === 'STATUS_SOLICITACAO' && m.dados?.solicitacaoId) mapa[m.dados.solicitacaoId] = m.dados;
+        });
+        return mapa;
+    }, [mensagens]);
 
     // ── "Luke está lendo…" ──
     const aguardando = useMemo(() => {
@@ -477,6 +531,7 @@ export default function AbaPedir({
                                 );
                             }
                             const m = it.m;
+                            if (m.autor === 'SISTEMA') return <MensagemSistema key={it.k} m={m} />;
                             const souEu = m.autor === 'USUARIO';
                             const st = souEu ? statusDaMsg(m) : null;
                             const ex = extras[m.id];
@@ -485,8 +540,8 @@ export default function AbaPedir({
                                     {!souEu && <span className="lk-avatar p"><LukeMascote parado /></span>}
                                     <div className="col">
                                         {renderAnexosMsg(m, souEu)}
-                                        {m.texto ? <div className="lk-bolha">{m.texto}</div> : null}
-                                        {(m.solicitacoes || []).map((s) => <SolicitacaoNoChat key={s.id} sol={s} admin={admin} decisao={decisao} versao={versaoDecisao} />)}
+                                        {m.texto ? (souEu ? <div className="lk-bolha">{m.texto}</div> : <div className="lk-bolha lk-fmt-b"><TextoFormatado texto={m.texto} /></div>) : null}
+                                        {(m.solicitacoes || []).filter((s) => donoDoCartao[s.id] === m.id).map((s) => <SolicitacaoNoChat key={s.id} sol={s} admin={admin} decisao={decisao} versao={versaoDecisao} vivo={vivoPorSol[s.id]} />)}
                                         {(ex?.avisos || []).map((av, i) => <div key={i} className="lk-aviso-dup">{av.mensagem || 'Este comprovante já foi enviado antes.'}{av.arquivo ? ` (${av.arquivo})` : ''}</div>)}
                                         {st && <span className={`lk-status ${st.erro ? 'erro' : ''}`}>{st.t}</span>}
                                     </div>

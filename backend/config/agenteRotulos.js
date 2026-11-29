@@ -52,6 +52,173 @@ const ROTULOS = {
     'POST /api/notas-entrada/:p/desfazer-entrada': 'Desfazer a entrada de estoque de uma nota',
     'POST /api/notas-entrada/:p/ignorar': 'Ignorar uma nota recebida',
     'POST /api/notas-entrada/:p/vincular-parcelas': 'Vincular a nota a parcelas existentes',
+    // ── Escrita: o resto das funções classificadas (rótulo em português simples; o teste exige uma para cada) ──
+    // contas a pagar
+    'POST /api/contas-pagar/:p/anexos': 'Anexar um arquivo a uma conta a pagar',
+    'POST /api/contas-pagar/:p/pdf': 'Anexar o PDF (boleto/nota) a uma conta a pagar',
+    'DELETE /api/contas-pagar/:p/pdf': 'Remover o PDF de uma conta a pagar',
+    'PATCH /api/anexos/:p': 'Renomear/alterar um anexo',
+    'DELETE /api/anexos/:p': 'Excluir um anexo',
+    // notas recebidas
+    'POST /api/notas-entrada/importar-xml': 'Importar o XML de uma nota recebida',
+    'POST /api/notas-entrada/lancar-manual': 'Lançar uma nota recebida manualmente',
+    'POST /api/notas-entrada/:p/desvincular-parcelas': 'Desfazer o vínculo da nota com as parcelas',
+    'POST /api/notas-entrada/:p/criar-produto': 'Criar um produto a partir de um item da nota',
+    'POST /api/notas-entrada/:p/reativar': 'Reativar uma nota que estava ignorada',
+    'POST /api/notas-entrada/:p/cancelar-conferencia': 'Cancelar a conferência de uma nota',
+    'POST /api/notas-entrada/:p/corrigir-entrada-estoque': 'Corrigir a entrada de estoque de uma nota',
+    // fornecedores e clientes
+    'POST /api/fornecedores/da-pessoa/:p': 'Cadastrar fornecedor a partir de um cliente/pessoa',
+    'POST /api/fornecedores/:p/cadastro-pessoa': 'Criar o cadastro de pessoa de um fornecedor',
+    'PUT /api/clientes/:p/local-entrega': 'Definir o local de entrega de um cliente',
+    'DELETE /api/clientes/:p/local-entrega': 'Remover o local de entrega de um cliente',
+    'PUT /api/clientes/:p/local-entrega/ponto': 'Ajustar o ponto de entrega no mapa de um cliente',
+    'POST /api/clientes': 'Cadastrar cliente',
+    'POST /api/clientes/sync': 'Sincronizar clientes (desativada)',
+    'PUT /api/clientes/lote': 'Alterar vários clientes de uma vez',
+    'POST /api/clientes/:p/atualizar-regime': 'Atualizar o regime tributário de um cliente',
+    'POST /api/clientes/:p/endereco-historico/:p/restaurar': 'Voltar o endereço antigo de um cliente',
+    'PATCH /api/clientes/:p/retomar-visitas': 'Retomar as visitas a um cliente',
+    'PUT /api/clientes/:p/telefones/ordem': 'Reordenar os telefones de um cliente',
+    'PUT /api/clientes/:p/telefones/ddd55': 'Corrigir o DDD/55 dos telefones de um cliente',
+    'POST /api/clientes/:p/contatos': 'Adicionar um contato a um cliente',
+    'PATCH /api/clientes/:p/contatos/:p': 'Alterar um contato de um cliente',
+    'DELETE /api/clientes/:p/contatos/:p': 'Excluir um contato de um cliente',
+    'PATCH /api/clientes/:p': 'Alterar o cadastro de um cliente',
+    // conciliação bancária
+    'POST /api/conciliacao-bancaria/importar': 'Importar o extrato do banco (OFX/PDF)',
+    'POST /api/conciliacao-bancaria/conciliar-auto': 'Conciliar automaticamente o extrato',
+    'POST /api/conciliacao-bancaria/corrigir-conta-baixa': 'Mover uma baixa para o banco/caixa certo',
+    'POST /api/conciliacao-bancaria/conciliar-unificado': 'Conciliar lançamentos do extrato com títulos e baixas',
+    'POST /api/conciliacao-bancaria/:p/conciliar': 'Conciliar um lançamento do extrato com uma baixa',
+    'POST /api/conciliacao-bancaria/:p/ignorar': 'Ignorar um lançamento do extrato',
+    'POST /api/conciliacao-bancaria/confirmar-identificadas': 'Confirmar em lote os recebimentos identificados',
+    'POST /api/conciliacao-bancaria/:p/transferencia': 'Registrar transferência entre contas pela conciliação',
+    'POST /api/conciliacao-bancaria/:p/desfazer': 'Desfazer a conciliação de um lançamento do extrato',
+    'POST /api/conciliacao-bancaria/:p/conciliar-varios': 'Conciliar um lançamento do extrato com vários títulos a pagar',
+    'POST /api/conciliacao-bancaria/:p/desfazer-titulo': 'Desfazer a conciliação de um título de um lançamento',
+    'POST /api/conciliacao-bancaria/:p/criar-despesa': 'Criar uma despesa já paga a partir de um lançamento do extrato',
+    'POST /api/conciliacao-bancaria/despesas-lote': 'Lançar despesas em lote pela conciliação',
+    'DELETE /api/conciliacao-bancaria/importacoes/:p': 'Desfazer a importação de um extrato',
+    // financeiro gerencial: por conta, categorias e DRE
+    'PUT /api/financeiro-gerencial/por-conta/lancamento-banco': 'Corrigir um lançamento de banco na visão por conta',
+    'POST /api/financeiro-gerencial/por-conta/ajuste': 'Lançar um ajuste manual de saldo em uma conta',
+    'DELETE /api/financeiro-gerencial/por-conta/ajuste/:p': 'Excluir um ajuste manual de saldo',
+    'PUT /api/financeiro-gerencial/categorias-despesa': 'Alterar a classificação de uma categoria de despesa',
+    'POST /api/financeiro-gerencial/categorias-despesa': 'Criar uma categoria de despesa',
+    'DELETE /api/financeiro-gerencial/categorias-despesa/:p': 'Excluir uma categoria de despesa',
+    'POST /api/financeiro-gerencial/grupos-dre': 'Criar um grupo da DRE',
+    'PUT /api/financeiro-gerencial/grupos-dre/ordem': 'Reordenar os grupos da DRE',
+    'PUT /api/financeiro-gerencial/grupos-dre/:p': 'Alterar um grupo da DRE',
+    'DELETE /api/financeiro-gerencial/grupos-dre/:p': 'Excluir um grupo da DRE',
+    // contas a receber
+    'POST /api/contas-receber/baixa-lote': 'Dar baixa em várias parcelas a receber',
+    'DELETE /api/contas-receber/:p/pagamentos/:p': 'Estornar um pagamento de uma parcela a receber',
+    'DELETE /api/contas-receber/:p/baixa': 'Estornar a baixa de uma parcela a receber',
+    'PATCH /api/contas-receber/:p/cancelar': 'Cancelar uma conta a receber',
+    'PATCH /api/contas-receber/:p/reverter-cancelamento': 'Reverter o cancelamento de uma conta a receber',
+    'PUT /api/contas-receber/:p/reverter-quitacao': 'Reverter a quitação de uma conta a receber',
+    'POST /api/contas-receber/admin/sincronizar': 'Sincronizar contas a receber (só administrador)',
+    // estoque
+    'POST /api/estoque/ajuste': 'Ajustar o estoque de um produto',
+    'POST /api/estoque/codigo-barras/vincular': 'Vincular um código de barras a um produto',
+    'PATCH /api/estoque/produto/:p/minimo': 'Alterar o estoque mínimo de um produto',
+    'POST /api/estoque/produto/:p/recalcular': 'Recalcular o estoque de um produto (só administrador)',
+    'POST /api/estoque/inventario': 'Lançar a contagem de inventário do estoque',
+    'POST /api/pcp/estoque/ajuste': 'Ajustar o estoque de insumos do PCP',
+    // produtos
+    'PATCH /api/categorias-estoque/:p': 'Alterar uma categoria de estoque (só administrador)',
+    'POST /api/produtos': 'Cadastrar produto',
+    'PUT /api/produtos/:p': 'Alterar o cadastro de um produto',
+    'PATCH /api/produtos/:p/status': 'Ativar ou inativar um produto',
+    'PATCH /api/produtos/:p/custo-ca': 'Alterar o custo de um produto',
+    'POST /api/produtos/:p/imagens': 'Adicionar foto a um produto',
+    'DELETE /api/produtos/imagens/:p': 'Excluir a foto de um produto',
+    'PATCH /api/produtos/:p/imagens/reordenar': 'Reordenar as fotos de um produto',
+    'PATCH /api/produtos/:p/imagens/:p/principal': 'Escolher a foto principal de um produto',
+    // PCP
+    'POST /api/pcp/itens': 'Cadastrar item (insumo) do PCP',
+    'POST /api/pcp/itens/importar': 'Importar um item para o PCP',
+    'POST /api/pcp/itens/importar-lote': 'Importar vários itens para o PCP',
+    'PUT /api/pcp/itens/:p': 'Alterar um item do PCP',
+    'POST /api/pcp/itens/:p/promover-produto': 'Transformar um item do PCP em produto',
+    'PATCH /api/pcp/itens/:p/ativo': 'Ativar ou inativar um item do PCP',
+    'DELETE /api/pcp/itens/:p': 'Excluir um item do PCP',
+    'POST /api/pcp/receitas/:p/link-impressao': 'Gerar o link de impressão de uma receita',
+    'POST /api/pcp/receitas': 'Criar uma receita',
+    'PUT /api/pcp/receitas/:p': 'Alterar uma receita',
+    'POST /api/pcp/receitas/:p/nova-versao': 'Criar uma nova versão de uma receita',
+    'POST /api/pcp/receitas/:p/clonar': 'Clonar uma receita',
+    'POST /api/pcp/receitas/:p/escalonar': 'Calcular a receita para outra quantidade (não grava)',
+    'PATCH /api/pcp/receitas/:p/status': 'Mudar o status de uma receita',
+    'DELETE /api/pcp/receitas/:p': 'Excluir uma receita',
+    // indicadores
+    'PUT /api/indicadores-gestao/config': 'Alterar a configuração dos indicadores de gestão (só administrador)',
+    'PUT /api/indicadores-gestao/metas': 'Alterar as metas dos indicadores (só administrador)',
+    'PATCH /api/dashboards/geral/carteira/cliente/:p': 'Alterar o acompanhamento de um cliente na carteira',
+    'POST /api/dashboards/geral/carteira/mesmo-cliente': 'Marcar cadastros como o mesmo cliente',
+    'DELETE /api/dashboards/geral/carteira/mesmo-cliente/:p': 'Desfazer a marcação de mesmo cliente',
+    'POST /api/dashboards/geral/carteira/sugestao-dispensar': 'Dispensar uma sugestão da carteira',
+    'POST /api/dashboards/geral/carteira/silencio': 'Silenciar um cliente na carteira',
+    'DELETE /api/dashboards/geral/carteira/silencio/:p': 'Tirar o silêncio de um cliente na carteira',
+    // pedidos
+    'PUT /api/pedidos/:p/local-entrega': 'Definir o local de entrega de um pedido',
+    'DELETE /api/pedidos/:p/local-entrega': 'Remover o local de entrega de um pedido',
+    'POST /api/pedidos/avisos-convertidos/:p/ciente': 'Dar ciente em um aviso de pedido convertido',
+    'POST /api/pedidos/avisos-pagamento-apos-quitacao/:p/ciente': 'Dar ciente em um aviso de pagamento após a quitação (só administrador)',
+    'POST /api/pedidos': 'Criar um pedido',
+    'PUT /api/pedidos/:p': 'Alterar um pedido',
+    'PUT /api/pedidos/:p/revisado': 'Marcar um pedido como revisado',
+    'PUT /api/pedidos/:p/aprovar-especial': 'Aprovar um pedido especial',
+    'PUT /api/pedidos/:p/reverter-especial': 'Reverter a aprovação de um pedido especial',
+    'POST /api/pedidos/:p/converter-especial': 'Converter um pedido especial em pedido normal',
+    'PUT /api/pedidos/:p/aprovar-bonificacao': 'Aprovar uma bonificação',
+    'PUT /api/pedidos/:p/reverter-bonificacao': 'Reverter a aprovação de uma bonificação',
+    'PATCH /api/pedidos/:p/nf-bonificacao': 'Alterar a nota da bonificação de um pedido',
+    'PUT /api/pedidos/:p/cancelar': 'Cancelar um pedido',
+    'DELETE /api/pedidos/:p': 'Excluir um pedido',
+    'PUT /api/pedidos/:p/reatribuir-vendedor': 'Passar um pedido para outro vendedor',
+    'PUT /api/pedidos/:p/impresso': 'Marcar um pedido como impresso',
+    // expedição
+    'POST /api/embarques/aplicar-divisao': 'Aplicar a divisão de cargas sugerida',
+    'PATCH /api/embarques/:p': 'Alterar uma carga',
+    'POST /api/embarques': 'Criar uma carga',
+    'POST /api/embarques/:p/pedidos': 'Colocar pedidos em uma carga',
+    'DELETE /api/embarques/:p/pedidos/:p': 'Tirar um pedido de uma carga',
+    'POST /api/embarques/:p/amostras': 'Colocar amostras em uma carga',
+    'DELETE /api/embarques/:p/amostras/:p': 'Tirar uma amostra de uma carga',
+    'POST /api/embarques/:p/impressao': 'Registrar a impressão de uma carga',
+    'POST /api/embarques/:p/conferir': 'Conferir (bipar) um item de uma carga',
+    'DELETE /api/embarques/:p/conferir/:p/:p': 'Desfazer a conferência de um item de uma carga',
+    'POST /api/embarques/:p/conferencia/concluir': 'Concluir a conferência de uma carga',
+    'POST /api/entregas/conferir-folha': 'Conferir a folha de entrega (não grava)',
+    'POST /api/entregas/amostra/:p/concluir': 'Concluir a entrega de uma amostra',
+    'POST /api/entregas/:p/concluir': 'Concluir a entrega de um pedido',
+    'PATCH /api/entregas/:p/editar': 'Corrigir uma entrega já concluída',
+    'DELETE /api/entregas/:p/estorno': 'Estornar a conclusão de uma entrega',
+    'PATCH /api/entregas/:p/prioridade': 'Mudar a prioridade de uma entrega',
+    'POST /api/entregas/reordenar-prioridades': 'Reordenar a ordem das entregas',
+    // caixa
+    'POST /api/caixa/autorizacoes-devolucao/:p/responder': 'Responder a um pedido de autorização de devolução',
+    'PUT /api/caixa/conferencia-dinheiro/config': 'Alterar a configuração da conferência do dinheiro (só administrador)',
+    'PATCH /api/caixa/adiantamento': 'Alterar o adiantamento do caixa',
+    'POST /api/caixa/conferencia-dinheiro/enviar': 'Enviar a contagem do dinheiro para conferência',
+    'POST /api/caixa/conferencia-dinheiro/conferir': 'Conferir o dinheiro de um caixa',
+    'POST /api/caixa/contagem-dinheiro': 'Registrar a contagem do dinheiro do caixa',
+    'POST /api/caixa/conferencia-dinheiro/desfazer': 'Desfazer a conferência do dinheiro',
+    'POST /api/caixa/fechar': 'Fechar o caixa do dia',
+    'POST /api/caixa/conferir': 'Conferir o caixa de um motorista/vendedor',
+    'POST /api/caixa/reverter-conferencia': 'Reverter a conferência do caixa',
+    'POST /api/caixa/reabrir': 'Reabrir o caixa',
+    'POST /api/caixa/reabrir-pendentes': 'Reabrir os caixas pendentes (só administrador)',
+    'PATCH /api/caixa/entrega-conferir': 'Conferir uma entrega no caixa',
+    'POST /api/caixa/conferencia-devolucao/autorizar': 'Autorizar uma devolução na conferência do caixa',
+    'POST /api/caixa/conferencia-devolucao/solicitar-autorizacao': 'Pedir autorização para uma devolução',
+    'POST /api/caixa/conferencia-devolucao/cancelar-solicitacao': 'Cancelar o pedido de autorização de devolução',
+    'POST /api/caixa/conferencia-devolucao/confirmar': 'Confirmar a devolução na conferência do caixa',
+    'POST /api/caixa/conferencia-devolucao/reabrir': 'Reabrir a conferência de devolução do caixa',
+    'POST /api/caixa/cobrancas-rota/baixar': 'Dar baixa nas cobranças recebidas na rota',
+    'POST /api/caixa/quitar-ca': 'Quitar títulos pela baixa do caixa',
     'GET /api/auth/me': 'Quem sou eu (sempre liberado)',
     'GET /api/agente/v1/meu-acesso': 'Meu acesso (sempre liberado)',
     'GET /api/agente/v1/estoque': 'Estoque: saldo, mínimo e unidade dos produtos (só leitura, sempre liberado)',
@@ -62,4 +229,27 @@ function rotuloDe(chave) {
     return ROTULOS[chave] || null;
 }
 
-module.exports = { ROTULOS, rotuloDe };
+const VERBO_ACAO = { ver: 'Consultar', criar: 'Criar', editar: 'Alterar', excluir: 'Excluir', estornar: 'Estornar', baixar: 'Dar baixa em' };
+
+/**
+ * Rótulo SEMPRE legível (nunca método+caminho): o específico da função; senão "<Ação> em <Módulo>" pela classificação;
+ * senão um texto genérico. É o que o dono lê na aba Autorizações.
+ */
+function rotuloOuPadrao(chave) {
+    if (ROTULOS[chave]) return ROTULOS[chave];
+    try {
+        const { classificar } = require('./agenteClassificacao');
+        const { moduloDaFamilia, ACOES } = require('./agenteModulos');
+        const catalogo = require('../services/agenteCatalogoRotas');
+        const cls = classificar(chave);
+        const fam = catalogo.familiaDe(String(chave || '').split(' ')[1] || '');
+        const mod = moduloDaFamilia(fam);
+        const ehGet = String(chave || '').startsWith('GET ');
+        if (cls && mod && ACOES.includes(cls.acao)) return `${VERBO_ACAO[cls.acao]} em ${mod.rotulo}`;
+        if (mod) return `${ehGet ? 'Consultar' : 'Alterar dados em'} ${mod.rotulo}`;
+        if (ehGet) return 'Consultar dados do sistema';
+    } catch (_) { /* cai no genérico */ }
+    return String(chave || '').startsWith('GET ') ? 'Consultar dados do sistema' : 'Alterar dados do sistema';
+}
+
+module.exports = { ROTULOS, rotuloDe, rotuloOuPadrao };

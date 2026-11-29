@@ -201,6 +201,7 @@ function Conteudo() {
                             item={item}
                             agora={agora}
                             liberaEm={liberaEm[item.id]}
+                            executando={decisao.decidindoId === item.id}
                             onAbrirTela={abrirTela}
                             onAutorizar={decisao.pedirAutorizar}
                             onRecusar={decisao.pedirRecusar}

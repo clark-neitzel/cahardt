@@ -1141,6 +1141,9 @@ model AgenteSolicitacao {
   corpoHash         String    @map("corpo_hash")
   resumo            String    @db.Text
   antes             Json?
+  descricao         Json? // resumo estruturado legível (título, linhas, total, itens, alerta) — montado na criação; null em pedido antigo
+  motivoPede        String?   @map("motivo_pede") @db.Text // por que pediu autorização mesmo com a permissão liberada (frase pronta)
+  desfecho          Json? // { tipo: TOTAL|PARCIAL|NADA, feitos?, falhas? } — derivado do resultado 2xx (lote que fez só parte não é "Feito"); null em pedido antigo
   status            String    @default("PENDENTE") // PENDENTE | EXECUTANDO | AUTORIZADA | RECUSADA | ERRO | ERRO_INDETERMINADO | EXPIRADA
   expiraEm          DateTime  @map("expira_em")
   decididoPorId     String?   @map("decidido_por_id")
@@ -5761,11 +5764,12 @@ model ChatLukeMensagem {
   usuarioId         String?                       @map("usuario_id")
   texto             String?                       @db.Text
   assunto           String? // LANCAMENTO | NOTA | CORRECAO | DUVIDA | FECHAMENTO
-  tipo              String                        @default("TEXTO") // TEXTO | PENDENCIA (fase 2)
+  tipo              String                        @default("TEXTO") // TEXTO | PENDENCIA (fase 2) | STATUS_SOLICITACAO (aviso do sistema)
   status            String                        @default("ENVIADO") // ENVIADO | PROCESSANDO | RESPONDIDO | ERRO ("aguardando autorização" é derivado na leitura)
   respondeA         String?                       @map("responde_a")
   pendenciaAberta   Boolean                       @default(false) @map("pendencia_aberta")
   chaveIdempotencia String?                       @map("chave_idempotencia")
+  dados             Json? // payload estruturado da mensagem (tipo STATUS_SOLICITACAO: solicitacaoId, status, titulo, porNome, quando); null nas comuns
   qtdAnexos         Int                           @default(0) @map("qtd_anexos")
   criadoEm          DateTime                      @default(now()) @map("criado_em")
   atualizadoEm      DateTime                      @updatedAt @map("atualizado_em")

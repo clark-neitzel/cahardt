@@ -77,7 +77,7 @@ export default function AbaAutorizacoes({ ativa, aberto, decisao, versaoDecisao,
                 <div className="lk-az-lista">
                     {visiveis.map((item) => (
                         <CartaoSolicitacao
-                            key={item.id} item={item} agora={agora} compacto liberaEm={decisao.liberaEm[item.id]}
+                            key={item.id} item={item} agora={agora} compacto liberaEm={decisao.liberaEm[item.id]} executando={decisao.decidindoId === item.id}
                             onAbrirTela={decisao.abrirTela} onAutorizar={decisao.pedirAutorizar}
                             onRecusar={decisao.pedirRecusar} onRepetir={decisao.pedirRepetir}
                         />

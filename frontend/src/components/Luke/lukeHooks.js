@@ -77,13 +77,9 @@ export function dataCurta(iso) {
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 }
 
-// A resposta da ajuda vem com um pouco de markdown: deixa legível (TEXTO PURO — nunca vira HTML)
+// A resposta da ajuda vem com um pouco de markdown. Aqui só separamos "1." / "2." que vieram na mesma linha;
+// negrito, listas e código são interpretados pelo <TextoFormatado> (TEXTO PURO — nunca vira HTML).
 export function formatarResposta(t) {
     if (!t) return '';
-    return String(t)
-        .replace(/\*\*(.*?)\*\*/g, '$1')                 // remove **negrito**
-        .replace(/`([^`]*)`/g, '$1')                      // remove `código`
-        .replace(/([:.!?])\s+(\d{1,2}\.\s)/g, '$1\n$2')   // quebra antes de "1.", "2."...
-        .replace(/(^|\n)\s*[-*]\s+/g, '$1• ')             // listas com - ou * viram •
-        .trim();
+    return String(t).replace(/([:.!?])[ \t]+(\d{1,2}\.\s)/g, '$1\n$2').trim();
 }

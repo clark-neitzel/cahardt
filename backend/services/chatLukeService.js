@@ -13,6 +13,9 @@ const crypto = require('crypto');
 const prisma = require('../config/database');
 const anexoService = require('./anexoService');
 const luke = require('./lukeWebhookService');
+const descricaoSvc = require('./agenteDescricaoService');
+const { desfechoSeguro } = require('./chatLukeStatusService');
+const { desfechoDe } = require('../config/agenteDesfecho');
 const { isoNowTZ, inicioDiaSP } = require('../utils/dataSP');
 
 const CHAVE_CONFIG = 'chat_luke';
@@ -294,10 +297,33 @@ async function enriquecer(mensagens, { visao, admin = false } = {}) {
     ]);
     const solIds = [...new Set(vinculos.map((v) => v.solicitacaoId))];
     const solRows = solIds.length
-        ? await prisma.agenteSolicitacao.findMany({ where: { id: { in: solIds } }, select: { id: true, status: true, resumo: true, expiraEm: true } })
+        ? await prisma.agenteSolicitacao.findMany({ where: { id: { in: solIds } }, select: { id: true, status: true, resumo: true, expiraEm: true, chave: true, metodo: true, caminho: true, body: true, descricao: true, motivoPede: true, desfecho: true } })
         : [];
     const agora = Date.now();
-    const solPorId = new Map(solRows.map((s) => [s.id, { id: s.id, status: resolverStatusSolicitacao(s, agora), resumo: s.resumo }]));
+    // desfecho: o gravado; AUTORIZADA antiga (sem a coluna) deriva do resultado — buscado só para essas poucas linhas. Só inteiros passam.
+    const semDesfecho = solRows.filter((s) => s.status === 'AUTORIZADA' && !(s.desfecho && typeof s.desfecho === 'object'));
+    const derivado = new Map();
+    if (semDesfecho.length) {
+        try {
+            const rs = await prisma.agenteSolicitacao.findMany({ where: { id: { in: semDesfecho.map((s) => s.id) } }, select: { id: true, resultado: true } });
+            for (const x of rs) derivado.set(x.id, desfechoDe(x.resultado));
+        } catch (e) { console.warn('[ChatLuke] não foi possível derivar o desfecho de pedidos antigos:', e && e.message); }
+    }
+    // O que cada visão pode ler do pedido:
+    //  - agente: o que foi guardado (já respeita a célula `ver` do módulo dele);
+    //  - administrador: a descrição COMPLETA (calculada na hora se a guardada era só a genérica);
+    //  - usuário comum: só id, status, rótulo, motivo e título — nada de valores, nomes nem totais (ele não é quem decide, e o dado vem do banco).
+    const comum = visao !== 'agente' && !admin;
+    const solPorId = new Map(await Promise.all(solRows.map(async (s) => {
+        const v = descricaoSvc.visaoLegivel(s); // resumo humano + rótulo + motivo + descrição (linha antiga: montada na leitura)
+        let { resumo, descricao } = v;
+        if (comum) { resumo = v.rotulo; descricao = descricaoSvc.reduzida(v.rotulo); }
+        else if (visao !== 'agente' && descricao.origem !== 'especifica') {
+            const full = await descricaoSvc.completar(s, prisma);
+            if (full) { descricao = full; resumo = descricaoSvc.resumoHumano(v.rotulo, full); }
+        }
+        return [s.id, { id: s.id, status: resolverStatusSolicitacao(s, agora), resumo, rotulo: v.rotulo, motivoPede: v.motivoPede, descricao, desfecho: desfechoSeguro(s.desfecho) || desfechoSeguro(derivado.get(s.id)) }];
+    })));
     const base = visao === 'agente' ? '/api/agente/v1/chat/anexos' : '/api/chat-luke/anexos';
     const anexosPorMsg = new Map();
     for (const a of anexosRows) {
@@ -317,11 +343,11 @@ async function enriquecer(mensagens, { visao, admin = false } = {}) {
         const sols = solPorMsg.get(m.id) || [];
         return {
             id: m.id, conversaId: m.conversaId, autor: m.autor, texto: m.texto, assunto: m.assunto, tipo: m.tipo,
-            status: m.status, estado: derivarEstado(m, sols), respondeA: m.respondeA, qtdAnexos: m.qtdAnexos,
+            status: m.status, estado: derivarEstado(m, sols), respondeA: m.respondeA, qtdAnexos: m.qtdAnexos, dados: m.dados === undefined ? null : m.dados,
             anexos: anexosPorMsg.get(m.id) || [],
             solicitacoes: sols.map((s) => (visao === 'agente'
-                ? { id: s.id, status: s.status, resumo: s.resumo, consultaUrl: `/api/agente/v1/solicitacoes/${s.id}` }
-                : { id: s.id, status: s.status, resumo: s.resumo, rota: admin ? ROTA_SOLICITACOES : null })),
+                ? { id: s.id, status: s.status, resumo: s.resumo, rotulo: s.rotulo, motivoPede: s.motivoPede, descricao: s.descricao, desfecho: s.desfecho, consultaUrl: `/api/agente/v1/solicitacoes/${s.id}` }
+                : { id: s.id, status: s.status, resumo: s.resumo, rotulo: s.rotulo, motivoPede: s.motivoPede, descricao: s.descricao, desfecho: s.desfecho, rota: admin ? ROTA_SOLICITACOES : null })),
             criadoEm: m.criadoEm, atualizadoEm: m.atualizadoEm,
         };
     });
@@ -746,7 +772,7 @@ async function removerLimite(usuarioId, ator) {
 function _resetarParaTeste() { cacheConfig = null; janelaMinuto.clear(); }
 
 module.exports = {
-    ChatErro, ASSUNTOS, PADRAO_LIMITES, LIMITE_ANEXO_BYTES, MAX_ANEXOS_MENSAGEM, LIMITE_POR_MINUTO,
+    ChatErro, lerChave, ASSUNTOS, PADRAO_LIMITES, LIMITE_ANEXO_BYTES, MAX_ANEXOS_MENSAGEM, LIMITE_POR_MINUTO,
     podeUsar, ehAdmin, permissoesDe, lerConfig, salvarConfig, exigirAtivo, limitesDe, saldoDoDia, checarLimiteDuvidas,
     limparTexto, validarArquivo, apagarTemps,
     abrirConversa, listarDoUsuario, enviarMensagemUsuario, marcarLida, naoLidas, resumo, anexoDoUsuario, anexoParaAgente, entregarAnexo,
