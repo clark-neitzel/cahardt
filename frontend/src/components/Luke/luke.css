@@ -18,14 +18,16 @@
 /* ───────── O cachorro ───────── */
 .lk-dog { position: relative; display: block; }
 .lk-dog img { display: block; width: 100%; height: auto; position: relative; z-index: 1; user-select: none; -webkit-user-drag: none; pointer-events: none; }
-.lk-dog.lk-sombra::after { content: ""; position: absolute; left: 14%; width: 72%; bottom: 1%; height: 7%; border-radius: 50%; background: #000; opacity: .13; }
+/* sombra no chão: a tela das animações (240×194) tem o chão a 90% da altura (pés em y=175); a sombra fica centrada nessa linha */
+.lk-dog.lk-sombra::after { content: ""; position: absolute; left: 18%; width: 64%; bottom: 6%; height: 7%; border-radius: 50%; background: #000; opacity: .13; }
 .lk-avatar { position: relative; width: 44px; height: 44px; border-radius: 999px; background: var(--lk-mint); flex-shrink: 0; overflow: hidden; }
 .lk-avatar.p { width: 28px; height: 28px; align-self: flex-end; }
 .lk-avatar .lk-dog { position: absolute; inset: 0; width: auto; }
-.lk-avatar .lk-dog img { position: absolute; width: 230%; max-width: none; left: -92%; top: -68%; }
+/* recorte do rosto (tela 240×194, rosto em ~61%/46% da imagem parada): a % de left/top é da caixa do avatar */
+.lk-avatar .lk-dog img { position: absolute; width: 230%; max-width: none; left: -92%; top: -37%; }
 
 .lk-btn { pointer-events: none; } /* a caixa inteira (com espaço vazio em volta do desenho) NUNCA intercepta clique: só .lk-hit */
-.lk-hit { position: absolute; left: 8%; right: 6%; top: 24%; bottom: 2%; z-index: 2; pointer-events: auto; cursor: inherit; touch-action: inherit; } /* = só o desenho do cachorro */
+.lk-hit { position: absolute; left: 12%; right: 12%; top: 26%; bottom: 6%; z-index: 2; pointer-events: auto; cursor: inherit; touch-action: inherit; } /* = só o desenho do cachorro */
 .lk-btn { position: fixed; z-index: 50; display: block; padding: 0; min-height: 52px; width: 96px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 @media (min-width: 768px) { .lk-btn { width: 106px; touch-action: none; cursor: grab; } .lk-btn.lk-arrastando { cursor: grabbing; } }
 @media (min-width: 1024px) { .lk-btn { width: 118px; } }

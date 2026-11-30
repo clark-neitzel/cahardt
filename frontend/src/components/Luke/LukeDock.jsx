@@ -7,7 +7,7 @@ import { useNovidades } from '../../hooks/useNovidades';
 import { useContagemSolicitacoesAgente } from '../../hooks/useSolicitacoesAgente';
 import { useDecisaoSolicitacao } from '../../hooks/useDecisaoSolicitacao';
 import chatLukeService from '../../services/chatLukeService';
-import LukeMascote, { precarregarLuke } from './LukeMascote';
+import LukeMascote, { precarregarLuke, LUKE_W, LUKE_H } from './LukeMascote';
 import AbaAjuda from './AbaAjuda';
 import AbaPedir from './AbaPedir';
 import AbaAutorizacoes from './AbaAutorizacoes';
@@ -32,6 +32,8 @@ const CHAVE_POS = 'clippy_pos';
 // Padrão do computador: acima das barras fixas de botões (Cadastrar Cliente, Gerar, Salvar produto…), como o Clippy ({20, 92}).
 const POS_PADRAO = { right: 20, bottom: 96 };
 const BAL_AUT = 'luke_balao_aut';
+const CENA_MS = 5100;       // duração das animações de cena do Luke (51 quadros × 100 ms)
+const ACORDANDO_MS = 5000;  // "acordando" (clipe de 5100 ms, em loop): troca um pouco ANTES do fim para não piscar o quadro 0 (deitado)
 
 function lerPos() {
     try {
@@ -79,7 +81,9 @@ function LukeDockInterno({ perms }) {
 
     // ── conversa: contadores ──
     const [resumo, setResumo] = useState({ ativo: true, conectado: true, naoLidas: 0 });
-    const pendentes = useContagemSolicitacoesAgente(admin).pendentes;
+    const contagemAut = useContagemSolicitacoesAgente(admin);
+    const pendentes = contagemAut.pendentes;
+    const contagemCarregada = contagemAut.carregado;   // false até a 1ª resposta do servidor (0 de "ainda carregando" não conta)
     const parouResumo = useRef(false);
     const buscarResumo = useCallback(async () => {
         if (!temChat || parouResumo.current || document.visibilityState !== 'visible') return;
@@ -113,29 +117,46 @@ function LukeDockInterno({ perms }) {
     const ultimaAcao = useRef(Date.now());
     const ociosoRef = useRef('idle');
     ociosoRef.current = ocioso;
+    const acordandoAte = useRef(0);   // até quando a animação "acordando" ainda está tocando (ela toca UMA vez)
+    const timerOcioso = useRef(0);    // timer do ciclo ocioso (compartilhado para o acordar poder reagendar)
+    const passoRef = useRef(null);
     useEffect(() => { precarregarLuke(); }, []);
     useEffect(() => {
-        const acao = () => { ultimaAcao.current = Date.now(); if (ociosoRef.current === 'dormindo') setOcioso('idle'); };
+        const acao = () => {
+            ultimaAcao.current = Date.now();
+            if (ociosoRef.current === 'dormindo') { // acorda com a mexida; ao fim do clipe o ciclo recomeça do zero (idle)
+                acordandoAte.current = Date.now() + ACORDANDO_MS; setOcioso('acordando');
+                clearTimeout(timerOcioso.current); timerOcioso.current = setTimeout(() => passoRef.current?.(), ACORDANDO_MS);
+            }
+        };
         window.addEventListener('pointerdown', acao, { passive: true });
         window.addEventListener('keydown', acao, { passive: true });
         return () => { window.removeEventListener('pointerdown', acao); window.removeEventListener('keydown', acao); };
     }, []);
     useEffect(() => {
         if (!visivel || reduzido) { setOcioso('idle'); return undefined; }
-        const ciclo = [['idle', 4500], ['olhando', 7000], ['idle', 3500], ['preguica', 4000], ['idle', 3000]];
-        let i = 0; let t = 0;
+        // Cada passo dura o tamanho da animação (~5 s) — as de "cena" (olhando, preguiça, brincalhão) tocam inteiras, sem repetir nem cortar.
+        const ciclo = [['idle', 4500], ['olhando', CENA_MS], ['idle', 3500], ['preguica', CENA_MS], ['idle', 3000], ['brincalhao', CENA_MS], ['idle', 3500]];
+        let i = 0;
         const passo = () => {
-            if (Date.now() - ultimaAcao.current > 120000) { setOcioso('dormindo'); t = setTimeout(passo, 5000); return; } // ~2 min sem mexer: dorme
+            const faltaAcordar = acordandoAte.current - Date.now();
+            if (faltaAcordar > 0) { timerOcioso.current = setTimeout(passo, faltaAcordar); return; } // deixa o "acordando" terminar antes de voltar ao ciclo
+            if (acordandoAte.current) { acordandoAte.current = 0; i = 0; }   // acabou de acordar: o próximo estado é SEMPRE idle, ciclo do começo
+            if (Date.now() - ultimaAcao.current > 120000) { setOcioso('dormindo'); timerOcioso.current = setTimeout(passo, 5000); return; } // ~2 min sem mexer: dorme
             const [e, ms] = ciclo[i % ciclo.length]; i += 1;
-            setOcioso(e); t = setTimeout(passo, ms);
+            setOcioso(e); timerOcioso.current = setTimeout(passo, ms);
         };
+        passoRef.current = passo;
         passo();
-        return () => clearTimeout(t);
+        return () => { clearTimeout(timerOcioso.current); passoRef.current = null; };
     }, [visivel, reduzido]);
 
     const pendAdmin = admin ? pendentes : 0;
+    // Acena enquanto houver pedido do Luke esperando o sim/não do administrador que ele ainda NÃO dispensou (mesma regra do balão):
+    // fechar o balão ou abrir o painel para; pendência nova (pendAdmin > dispensado) acena de novo.
+    const chamandoAut = !aberto && admin && pendAdmin > 0 && pendAdmin > balaoAutFechado;
     const chamando = !aberto && ((temAjuda && temNovidade) || (temChat && resumo.naoLidas > 0) || pendAdmin > 0);
-    const estadoCanto = humor !== 'idle' ? humor : (aguardando ? 'pensando' : (chamando ? 'novidade' : ocioso));
+    const estadoCanto = humor !== 'idle' ? humor : (aguardando ? 'pensando' : (chamandoAut ? 'chamando_atencao' : (chamando ? 'novidade' : ocioso)));
     const estadoCab = humor !== 'idle' ? humor : (aguardando ? 'pensando' : 'idle');
     const total = (temAjuda ? qtdNovas : 0) + (temChat ? resumo.naoLidas : 0) + pendAdmin;
 
@@ -145,7 +166,7 @@ function LukeDockInterno({ perms }) {
     const dragRef = useRef(null);
     const moveuRef = useRef(false);
     const dogW = w >= 1024 ? 118 : (w >= 768 ? 106 : 96);
-    const dogH = Math.round(dogW * 217 / 240);
+    const dogH = Math.round(dogW * LUKE_H / LUKE_W);
     const limitar = useCallback((p) => ({
         right: Math.min(Math.max(p.right, 8), Math.max(8, w - dogW - 8)),
         bottom: Math.min(Math.max(p.bottom, 8), Math.max(8, h - dogH - 8)),
@@ -184,6 +205,13 @@ function LukeDockInterno({ perms }) {
         setHumor('idle');
     }
     function fechar() { setAberto(false); }
+    // dispensa dos avisos de autorização (balão + aceno) nesta sessão: vale até chegar pendência MAIOR que a dispensada
+    const dispensarAut = useCallback(() => { gravarSessao(BAL_AUT, pendAdmin); setBalaoAutFechado(pendAdmin); }, [pendAdmin]);
+    // painel aberto (por clique no cachorro, "Ver agora", novidade…) = o admin já viu a pendência atual: ao fechar, não acena nem mostra o balão de novo
+    useEffect(() => { if (aberto && admin && pendAdmin > 0) dispensarAut(); }, [aberto, admin, pendAdmin, dispensarAut]);
+    // a marca de dispensa nunca fica ACIMA da contagem real: se a fila caiu (autorizou, outro admin decidiu, zerou), a marca desce junto —
+    // senão um pedido NOVO que chegasse depois (ex.: 1 > marca 1) não avisaria. Só com contagem já carregada (0 de loading não zera a marca no F5).
+    useEffect(() => { if (admin && contagemCarregada && pendAdmin < balaoAutFechado) dispensarAut(); }, [admin, contagemCarregada, pendAdmin, balaoAutFechado, dispensarAut]);
     // a faixa de novidade some sozinha uns segundos depois de aberto o painel (sobra altura para as mensagens)
     useEffect(() => {
         if (!aberto) return undefined;
@@ -269,11 +297,11 @@ function LukeDockInterno({ perms }) {
                     <div className="lk-balao" style={baseBalao} data-testid="luke-balao-autorizacao" role="status">
                         <div className="topo">
                             <span className="lk-selo ambar">Autorização</span>
-                            <button type="button" className="x" aria-label="Fechar aviso" onClick={() => { gravarSessao(BAL_AUT, pendAdmin); setBalaoAutFechado(pendAdmin); }}><X size={16} strokeWidth={2.4} /></button>
+                            <button type="button" className="x" aria-label="Fechar aviso" onClick={dispensarAut}><X size={16} strokeWidth={2.4} /></button>
                         </div>
                         <h3>{pendAdmin === 1 ? 'Você tem 1 pedido esperando autorização' : `Você tem ${pendAdmin} pedidos esperando autorização`}</h3>
                         <p>O Luke já deixou tudo pronto. Falta só o seu sim ou não.</p>
-                        <button type="button" className="ver" onClick={() => { gravarSessao(BAL_AUT, pendAdmin); setBalaoAutFechado(pendAdmin); abrir('autz'); }}>Ver agora</button>
+                        <button type="button" className="ver" onClick={() => { dispensarAut(); abrir('autz'); }}>Ver agora</button>
                     </div>
                 )}
                 {mostraBalaoNov && (

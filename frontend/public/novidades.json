@@ -1,5 +1,11 @@
 [
   {
+    "slug": "luke-animacoes",
+    "titulo": "Luke com movimentos novos",
+    "resumo": "O cachorrinho do canto da tela agora brinca e acorda se espreguiçando. Para o administrador, ele acena quando há pedido esperando autorização. Nada muda no jeito de usar.",
+    "data": "2026-11-30"
+  },
+  {
     "slug": "luke-mais-claro",
     "titulo": "O Luke agora fala claro",
     "resumo": "O pedido do Luke agora é explicado em português (o administrador vê os detalhes e o total), as respostas vêm organizadas e a conversa avisa a todos quando o pedido foi autorizado e feito.",

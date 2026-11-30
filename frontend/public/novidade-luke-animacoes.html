@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Luke com movimentos novos — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp: só título e descrição (cartão compacto) -->
+<meta property="og:title" content="🐶 Novidade no Hardt App: o Luke ganhou movimentos novos">
+<meta property="og:description" content="O cachorrinho do canto da tela agora brinca, se espreguiça ao acordar e, para o administrador, acena quando tem pedido esperando autorização. Nada muda no jeito de usar.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A; --primary-dark: #006241; --house: #1E3932; --mint: #d4e9e2; --cream: #f2f0eb;
+    --gold: #cba258; --ink: rgba(0,0,0,.87); --ink-soft: #5f6b66; letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 36px 16px 70px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow { display: inline-block; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; padding: 6px 14px; border-radius: 999px; margin-bottom: 14px; }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.78); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+  .hero img { width: 150px; height: auto; display: block; margin: 0 auto 6px; }
+
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS ── */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; }
+  .tela-corpo { padding: 14px; background: #f7f6f2; }
+  .pin.abs { position: absolute; margin: 0; z-index: 3; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* peças dos mockups */
+  .m-fundo { position: relative; height: 260px; border-radius: 12px; background: #fff; border: 1px solid #e5e3dc; overflow: hidden; }
+  .m-fundo .barra { height: 34px; background: var(--house); }
+  .m-fundo .linha { height: 14px; margin: 14px 14px 0; border-radius: 6px; background: #eceae5; }
+  .m-fundo .linha.c { width: 60%; }
+  .m-dog { position: absolute; right: 8px; bottom: 6px; width: 92px; }
+  .m-dog img { width: 100%; display: block; }
+  .m-bol { position: absolute; top: 24%; right: 2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; }
+  .m-balao { position: absolute; right: 10px; bottom: 92px; width: 190px; background: #fff; border: 1px solid #e5e7eb; border-radius: 14px 14px 4px 14px; box-shadow: 0 8px 22px rgba(0,0,0,.16); padding: 10px 12px; }
+  .m-selo { display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--primary-dark); background: var(--mint); padding: 2px 7px; border-radius: 999px; }
+  .m-selo.amb { background: #fef3c7; color: #b45309; }
+  .m-balao b { display: block; font-size: 12.5px; margin-top: 3px; color: #111827; }
+  .m-balao span.t { display: block; font-size: 11px; color: #4b5563; }
+  .m-pill { display: block; text-align: center; background: var(--primary); color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 7px 0; margin-top: 8px; }
+
+  .m-painel { border: 1px solid #e5e3dc; border-radius: 14px; overflow: hidden; background: #fff; }
+  .m-cab { background: var(--house); color: #fff; padding: 10px 12px 8px; }
+  .m-cab .n { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14px; }
+  .m-cab .n img { width: 30px; height: 30px; border-radius: 50%; background: var(--mint); object-fit: cover; object-position: 30% 22%; }
+  .m-cab .n small { font-weight: 500; opacity: .8; font-size: 11px; display: block; }
+  .m-abas { display: flex; gap: 5px; margin-top: 8px; }
+  .m-abas span { flex: 1; text-align: center; font-size: 11px; font-weight: 700; padding: 7px 0; border-radius: 999px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.85); white-space: nowrap; }
+  .m-abas span.on { background: #fff; color: var(--house); }
+  .m-faixa { background: var(--mint); padding: 7px 12px; font-size: 11px; color: #374151; display: flex; align-items: center; gap: 8px; }
+  .m-faixa b { color: var(--house); display: block; font-size: 12px; }
+  .m-faixa .ab { margin-left: auto; background: var(--primary); color: #fff; font-weight: 700; font-size: 11px; padding: 6px 12px; border-radius: 999px; }
+  .m-msgs { background: #faf9f6; padding: 10px; display: flex; flex-direction: column; gap: 7px; }
+  .m-b { max-width: 84%; padding: 7px 10px; font-size: 12px; border-radius: 13px 13px 13px 3px; background: #fff; border: 1px solid #e5e7eb; color: #374151; }
+  .m-b.eu { align-self: flex-end; background: var(--primary); border-color: var(--primary); color: #fff; border-radius: 13px 13px 3px 13px; }
+  .m-st { align-self: flex-end; font-size: 10px; color: #6b7280; font-weight: 600; }
+  .m-foto { align-self: flex-end; background: var(--primary); padding: 4px; border-radius: 12px 12px 3px 12px; }
+  .m-foto div { width: 110px; background: #fff; border-radius: 8px; padding: 8px; font-size: 9.5px; color: #374151; line-height: 1.3; }
+  .m-foto b { display: block; font-size: 12px; color: #111827; }
+  .m-acao { align-self: flex-start; border: 1px solid var(--primary); color: var(--primary); background: #fff; font-size: 11px; font-weight: 700; padding: 6px 12px; border-radius: 999px; }
+  .m-link { align-self: flex-start; font-size: 11px; color: #4b5563; }
+  .m-link b { color: var(--primary); text-decoration: underline; }
+  .m-sol { align-self: flex-start; width: 100%; background: #fff; border: 1px solid #e5e7eb; border-radius: 11px; overflow: hidden; }
+  .m-sol .t { padding: 6px 10px; border-bottom: 1px solid #f3f4f6; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #4b5563; }
+  .m-sol .c { padding: 8px 10px; font-size: 12px; color: #111827; font-weight: 700; }
+  .m-badge { display: inline-block; margin-top: 5px; padding: 3px 8px; font-size: 10.5px; font-weight: 700; border-radius: 999px; background: #fef3c7; color: #b45309; }
+  .m-bts { display: flex; gap: 6px; padding: 0 10px 10px; }
+  .m-bts span { flex: 1; text-align: center; font-size: 11.5px; font-weight: 700; padding: 8px 0; border-radius: 999px; }
+  .m-bts .ok { background: var(--primary); color: #fff; }
+  .m-bts .no { border: 1px solid #fca5a5; color: #b91c1c; background: #fff; }
+  .m-compor { border-top: 1px solid #e5e7eb; padding: 8px 10px; background: #fff; }
+  .m-chips { display: flex; gap: 5px; margin-bottom: 7px; overflow: hidden; }
+  .m-chips span { flex-shrink: 0; font-size: 10.5px; font-weight: 600; padding: 6px 9px; border: 1px solid #e5e7eb; border-radius: 999px; color: #374151; white-space: nowrap; }
+  .m-chips span.on { background: var(--mint); border-color: var(--primary); color: var(--primary-dark); }
+  .m-campo { display: flex; gap: 6px; align-items: center; }
+  .m-campo i { flex: 1; font-style: normal; font-size: 11.5px; color: #9ca3af; border: 1px solid #d1d5db; background: #f9fafb; border-radius: 999px; padding: 8px 12px; }
+  .m-campo u { width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: #fff; text-decoration: none; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+  .m-icons { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 15px; }
+  .m-icons .cam { width: 30px; height: 30px; border-radius: 50%; background: var(--mint); display: flex; align-items: center; justify-content: center; }
+  .m-icons .lim { margin-left: auto; font-size: 10.5px; color: #b45309; font-weight: 700; }
+
+  .m-card { background: #fff; border: 1px solid #e5e3dc; border-radius: 12px; overflow: hidden; }
+  .m-card .h { padding: 9px 12px; border-bottom: 1px solid #f0efe9; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #6b756f; }
+  .m-card .b { padding: 12px; font-size: 12.5px; color: #374151; }
+  .m-sw { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .m-sw b { font-size: 13.5px; color: #111827; display: block; }
+  .m-sw .chave { width: 46px; height: 26px; border-radius: 999px; background: var(--primary); position: relative; flex-shrink: 0; }
+  .m-sw .chave::after { content: ""; position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+  .m-sel { border: 1px solid #d1d5db; border-radius: 999px; padding: 8px 12px; font-size: 12px; margin: 4px 0 10px; display: flex; justify-content: space-between; }
+  .m-lims { display: flex; gap: 6px; }
+  .m-lims div { flex: 1; font-size: 10.5px; color: #4b5563; }
+  .m-lims span { display: block; border: 1px solid #d1d5db; border-radius: 6px; padding: 7px 8px; margin-top: 3px; font-size: 12.5px; color: #111827; }
+  .m-perm { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px; padding: 10px; margin-bottom: 8px; font-size: 12px; color: #115e59; }
+  .m-perm b { display: block; color: #134e4a; font-size: 12.5px; }
+  .m-perm .chave { width: 38px; height: 22px; border-radius: 999px; background: #0d9488; position: relative; flex-shrink: 0; }
+  .m-perm .chave::after { content: ""; position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+  .m-perm .chave.off { background: #e5e7eb; } .m-perm .chave.off::after { right: auto; left: 2px; }
+
+  .m-md { font-size: 12px; color: #374151; line-height: 1.45; }
+  .m-md p { margin: 0 0 6px; } .m-md ul { margin: 2px 0 6px; padding-left: 16px; } .m-md li { margin-bottom: 2px; }
+  .m-md .rs { font-weight: 800; color: #111827; white-space: nowrap; }
+  .m-d { background: #fff; border: 1px solid #e5e7eb; border-radius: 11px; padding: 10px; font-size: 12px; color: #374151; }
+  .m-d .ti { font-size: 13.5px; font-weight: 800; color: #111827; }
+  .m-d .li { margin-top: 6px; } .m-d .li span { color: #6b7280; } .m-d .li b { color: #111827; font-weight: 600; }
+  .m-d .tot { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 0; padding: 7px 9px; border-radius: 8px; background: rgba(212,233,226,.55); border: 1px solid rgba(0,117,74,.2); font-weight: 700; }
+  .m-d .tot i { font-style: normal; color: var(--primary-dark); font-size: 15px; font-weight: 800; }
+  .m-d .am { margin-top: 6px; padding: 6px 9px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 11.5px; }
+  .m-d .mt { margin-top: 8px; font-size: 11px; color: #6b7280; } .m-d .tec { margin-top: 6px; font-size: 11.5px; color: #4b5563; font-weight: 600; }
+  .m-d .stt { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #dbeafe; color: #1e40af; font-weight: 700; font-size: 11px; margin-bottom: 6px; }
+  .m-pil { align-self: center; padding: 6px 12px; border-radius: 12px; font-size: 11.5px; line-height: 1.3; border: 1px solid; text-align: left; }
+  .m-pil small { display: block; font-size: 10.5px; opacity: .85; }
+  .m-pil.am { background: #fef3c7; color: #b45309; border-color: #fde68a; }
+  .m-pil.vd { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+  .m-pil.vm { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+  .m-pil b { font-weight: 800; }
+
+  /* ── animações do Luke ── */
+  .anims { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 480px) { .anims { grid-template-columns: repeat(3, 1fr); } }
+  .anim { background: #fff; border: 1px solid #e5e3dc; border-radius: 12px; padding: 8px 6px 10px; text-align: center; }
+  .anim img { width: 100%; max-width: 120px; height: auto; display: block; margin: 0 auto; }
+  .anim span.l { display: block; font-size: 12px; font-weight: 700; color: #374151; margin-top: 4px; }
+  .anim .pin { margin: 0 4px 0 0; }
+  .m-balao .fx { position: absolute; top: 6px; right: 8px; font-size: 14px; color: #6b7280; font-weight: 700; line-height: 1; }
+  .m-balao { z-index: 2; }
+  .m-fundo.alto { height: 310px; }
+  .m-fundo.alto .m-dog { width: 130px; }
+  .m-fundo.alto .m-balao { bottom: 124px; }
+  .m-fundo.alto .m-bol { right: 6px; bottom: 96px; top: auto; z-index: 3; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <img src="/luke/luke_tranquilo.webp" alt="" width="150" height="121">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>O Luke ganhou<br>movimentos novos</h1>
+    <p>O cachorrinho do canto da tela agora <b>brinca, se espreguiça ao acordar</b> e, para o administrador, <b>acena</b> quando há pedido esperando autorização. <b>Nada muda no jeito de usar.</b></p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="sec-label" style="margin-top:28px">As telas do app</div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 1 · O cachorro no canto, com as animações novas</div>
+    <div class="tela-corpo">
+      <div class="anims" aria-hidden="true">
+        <div class="anim"><img src="/luke/luke_tranquilo.webp" alt="" width="240" height="194" loading="lazy"><span class="l"><span class="pin">1</span>Tranquilo</span></div>
+        <div class="anim"><img src="/luke/luke_curioso.webp" alt="" width="240" height="194" loading="lazy"><span class="l"><span class="pin">2</span>Curioso</span></div>
+        <div class="anim"><img src="/luke/luke_brincalhao.webp" alt="" width="240" height="194" loading="lazy"><span class="l"><span class="pin">3</span>Brincalhão</span></div>
+        <div class="anim"><img src="/luke/luke_dormindo.webp" alt="" width="240" height="194" loading="lazy"><span class="l"><span class="pin">4</span>Dormindo</span></div>
+        <div class="anim"><img src="/luke/luke_acordando.webp" alt="" width="240" height="194" loading="lazy"><span class="l"><span class="pin">5</span>Acordando</span></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Tranquilo:</b> o jeito normal dele, sentado no canto.</span></div>
+      <div><span class="pin">2</span><span><b>Curioso:</b> de vez em quando ele olha ao redor.</span></div>
+      <div><span class="pin">3</span><span><b>Brincalhão:</b> novo! De vez em quando ele brinca e rola.</span></div>
+      <div><span class="pin">4</span><span><b>Dormindo:</b> depois de uns 2 minutos sem mexer no sistema, ele dorme.</span></div>
+      <div><span class="pin">5</span><span><b>Acordando:</b> novo! Ao voltar a mexer, ele acorda se espreguiçando e retoma a rotina.</span></div>
+      <div><span class="pin">i</span><span>Se o seu aparelho estiver com "reduzir movimento" ligado, ou com a aba escondida, ele fica parado.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 2 · Pedido esperando autorização (visão do administrador)</div>
+    <div class="tela-corpo">
+      <div class="m-fundo alto" aria-hidden="true">
+        <div class="barra"></div><div class="linha"></div><div class="linha c"></div>
+        <div class="m-balao">
+          <span class="m-selo amb">Autorização</span><span class="fx">✕</span><span class="pin abs" style="top:-8px;right:-6px">2</span>
+          <b>Você tem 2 pedidos esperando autorização</b>
+          <span class="m-pill">Ver agora</span>
+        </div>
+        <div class="m-dog"><img src="/luke/luke_chamando_atencao.webp" alt="" width="240" height="194"></div>
+        <span class="pin abs" style="right:100px;bottom:44px">1</span>
+        <div class="m-bol">2<span class="pin abs" style="top:-12px;left:-14px">3</span></div>
+      </div>
+      <div style="height:6px"></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>O cachorro fica acenando com a patinha</b> chamando a atenção do administrador enquanto houver pedido do Luke esperando decisão.</span></div>
+      <div><span class="pin">2</span><span>O <b>X</b> fecha o aviso. <b>Ver agora</b> abre a aba Autorizações.</span></div>
+      <div><span class="pin">3</span><span>A <b>bolinha vermelha com o número</b> continua lá enquanto houver pedido pendente.</span></div>
+      <div><span class="pin">i</span><span>Ele para de acenar quando você <b>abre o painel</b> ou <b>fecha o aviso</b>, e volta a acenar quando chega um <b>pedido novo</b>.</span></div>
+    </div>
+  </div>
+
+  <div class="sec-label">Detalhes</div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🐶</span><strong>Mais vida no canto da tela</strong><span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>O Luke ganhou animações novas e mais suaves. É só visual: <b>nada muda no jeito de usar</b> o app nem o Luke.</p>
+      <ul>
+        <li>Ele brinca de vez em quando e acorda se espreguiçando.</li>
+        <li>Vale no computador, no iPad e no celular.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">👋</span><strong>Para o administrador</strong><span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Quando o Luke deixa um pedido esperando sua autorização, o cachorro <b>acena</b> até você ver o aviso. Abrir o painel ou fechar o balão faz ele parar; se chegar pedido novo, ele acena de novo.</p>
+    </div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><span class="passo-n">1</span><div>Nada para ativar: já vale para todo mundo que vê o Luke.</div></div>
+    <div class="passo"><span class="passo-n">2</span><div>Se não aparecer na hora, feche e abra o app (ou use o ícone de atualizar).</div></div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Luke</strong> dentro do app.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    var acc = btn.parentElement;
+    var abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

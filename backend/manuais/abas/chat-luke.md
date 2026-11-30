@@ -20,8 +20,9 @@ Quem só tem "Tirar dúvida" abre direto nela e não vê as outras. Quem desligo
 
 ## Como o cachorro se comporta
 
-- Fica se mexendo sozinho (tranquilo, curioso, espreguiçando); dorme depois de uns 2 minutos sem mexer no sistema.
-- **Pula e mostra um sininho** quando há novidade do sistema, resposta do Luke ou pedido esperando autorização (administrador).
+- Fica se mexendo sozinho (tranquilo, curioso, espreguiçando e, de vez em quando, brincando/rolando); dorme depois de uns 2 minutos sem mexer no sistema. Ao voltar a mexer no sistema com ele dormindo, ele **acorda se espreguiçando** e retoma a rotina do começo.
+- **Pula e mostra um sininho** quando há novidade do sistema ou resposta nova do Luke.
+- **Para o administrador**, pedido esperando autorização faz o cachorro ficar **sentado acenando com a patinha** (não é o sininho). Se o administrador fecha o balão ou abre o painel, ele para de acenar; enquanto houver pedido pendente, ele volta ao pulo com sininho. Chegando pedido novo, volta a acenar.
 - Mostra uma **bolinha vermelha** com o total (novidades + respostas novas + autorizações pendentes).
 - No computador dá para **arrastar** para outro canto (a posição fica salva). No celular ele fica fixo no canto de baixo, acima das barras de botões.
 - Com "reduzir movimento" ligado no aparelho, ou com a aba do navegador escondida, ele fica parado.
@@ -64,7 +65,7 @@ Aqui não há câmera nem anexo: foto e PDF só na aba "Pedir ao Luke".
 
 - Lista os pedidos **PENDENTES** de todos os agentes, com o mesmo cartão da tela Admin → Solicitações dos agentes: título claro, resumo (linhas, total, alerta, motivo), **Ver detalhes técnicos** (fechado), aviso de **"os dados mudaram desde o pedido"** (antes × agora), **Abrir tela**, **Autorizar** e **Recusar** (com observação opcional).
 - **Autorizar executa a ação de verdade**, depois de uma confirmação (que repete o resumo). Em seguida o cartão mostra **"Executando…"** e depois **"Feito ✓ — (nome da ação)"** (ou o erro); ele não some da lista na hora. Se os dados mudaram desde o pedido, só autoriza com "Autorizar mesmo assim".
-- O cachorro avisa com um balão "Você tem N pedidos esperando autorização" e a aba mostra a quantidade.
+- O cachorro avisa com um balão "Você tem N pedidos esperando autorização" (com **Ver agora** e X) e acenando com a patinha; a aba mostra a quantidade. O balão e o aceno **param quando o administrador abre o painel ou fecha o balão** e **voltam quando chega um pedido novo** (mais pedidos que os já vistos). A **bolinha vermelha com o número continua** enquanto houver pedido pendente.
 - **Ver histórico completo** abre Admin → Solicitações dos agentes (lá ficam o histórico, erros, "resultado incerto" e "tentar de novo").
 
 ## Quem liga o quê (administrador)

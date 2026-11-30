@@ -9,7 +9,8 @@ import agenteService from '../services/agenteService';
 // - se o servidor responder 403/404 (sem permissão ou rota ainda não publicada), para de perguntar.
 export const INTERVALO_CONTAGEM_MS = 60000;
 
-const ZERO = { pendentes: 0, comErro: 0 };
+// `carregado`: false até a PRIMEIRA resposta do servidor (distingue "ainda não sei" de "são mesmo 0")
+const ZERO = { pendentes: 0, comErro: 0, carregado: false };
 let estado = ZERO;
 const ouvintes = new Set();
 let consumidores = 0;
@@ -17,7 +18,7 @@ let timer = null;
 let parado = false;
 
 function definir(novo) {
-    if (novo.pendentes === estado.pendentes && novo.comErro === estado.comErro) return;
+    if (novo.pendentes === estado.pendentes && novo.comErro === estado.comErro && novo.carregado === estado.carregado) return;
     estado = novo;
     ouvintes.forEach((f) => f());
 }
@@ -26,7 +27,7 @@ async function buscar() {
     if (parado || consumidores === 0 || document.visibilityState !== 'visible') return;
     try {
         const r = await agenteService.solicitacoesContagem();
-        if (consumidores > 0) definir({ pendentes: Number(r?.pendentes) || 0, comErro: Number(r?.comErro) || 0 });
+        if (consumidores > 0) definir({ pendentes: Number(r?.pendentes) || 0, comErro: Number(r?.comErro) || 0, carregado: true });
     } catch (e) {
         const st = e?.response?.status;
         if (st === 403 || st === 404) { parado = true; if (timer) { clearInterval(timer); timer = null; } }

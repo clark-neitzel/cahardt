@@ -81,7 +81,9 @@
   .m-painel { border: 1px solid #e5e3dc; border-radius: 14px; overflow: hidden; background: #fff; }
   .m-cab { background: var(--house); color: #fff; padding: 10px 12px 8px; }
   .m-cab .n { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14px; }
-  .m-cab .n img { width: 30px; height: 30px; border-radius: 50%; background: var(--mint); object-fit: cover; object-position: 30% 22%; }
+  /* recorte do rosto, igual ao app (.lk-avatar .lk-dog img em luke.css) */
+  .m-cab .n .av { position: relative; width: 30px; height: 30px; border-radius: 50%; background: var(--mint); overflow: hidden; flex-shrink: 0; }
+  .m-cab .n .av img { position: absolute; width: 230%; max-width: none; height: auto; left: -92%; top: -37%; }
   .m-cab .n small { font-weight: 500; opacity: .8; font-size: 11px; display: block; }
   .m-abas { display: flex; gap: 5px; margin-top: 8px; }
   .m-abas span { flex: 1; text-align: center; font-size: 11px; font-weight: 700; padding: 7px 0; border-radius: 999px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.85); white-space: nowrap; }
@@ -140,7 +142,7 @@
 
 <header class="hero">
   <div class="hero-inner">
-    <img src="/luke/luke_feliz.gif" alt="" width="150" height="136">
+    <img src="/luke/luke_feliz.webp" alt="" width="150" height="121">
     <span class="eyebrow">✦ Novidade no Hardt App</span>
     <h1>Conheça o Luke,<br>o cachorro do app</h1>
     <p>Ele tomou o lugar do Clippy e agora mora no canto da tela do computador <b>e do celular</b>: avisa as novidades, tira dúvidas na hora e recebe pedidos do financeiro.</p>
@@ -159,7 +161,7 @@
       <div class="m-fundo" aria-hidden="true">
         <div class="barra"></div><div class="linha"></div><div class="linha c"></div><div class="linha"></div>
         <div class="m-balao"><span class="m-selo">Novidade</span><span class="pin">3</span><b>O Luke chegou</b><span class="t">Novidades e ajuda também no celular.</span><span class="m-pill">Ver novidade</span></div>
-        <div class="m-dog"><img src="/luke/luke_novidade.gif" alt=""><span class="m-bol">2</span><span class="pin abs" style="left:-4px;bottom:4px">1</span><span class="pin abs" style="right:24px;top:20%">2</span></div>
+        <div class="m-dog"><img src="/luke/luke_novidade.webp" alt=""><span class="m-bol">2</span><span class="pin abs" style="left:-4px;bottom:4px">1</span><span class="pin abs" style="right:24px;top:20%">2</span></div>
       </div>
     </div>
     <div class="legenda">
@@ -175,7 +177,7 @@
     <div class="tela-corpo">
       <div class="m-painel" aria-hidden="true">
         <div class="m-cab">
-          <div class="n"><img src="/luke/luke_tranquilo.png" alt=""><span>Luke<small>● online</small></span><span style="margin-left:auto">🔔</span></div>
+          <div class="n"><span class="av"><img src="/luke/luke_tranquilo.png?v=2" alt=""></span><span>Luke<small>● online</small></span><span style="margin-left:auto">🔔</span></div>
           <div class="m-abas"><span class="on">Tirar dúvida<span class="pin">1</span></span><span>Pedir ao Luke</span></div>
         </div>
         <div class="m-faixa"><span><span class="m-selo" style="background:#fff">Novidade</span><b>O Luke chegou<span class="pin">2</span></b></span><span class="ab">Abrir</span></div>
@@ -202,7 +204,7 @@
     <div class="tela-corpo">
       <div class="m-painel" aria-hidden="true">
         <div class="m-cab">
-          <div class="n"><img src="/luke/luke_tranquilo.png" alt=""><span>Luke<small>● online</small></span></div>
+          <div class="n"><span class="av"><img src="/luke/luke_tranquilo.png?v=2" alt=""></span><span>Luke<small>● online</small></span></div>
           <div class="m-abas"><span>Tirar dúvida</span><span class="on">Pedir ao Luke</span></div>
         </div>
         <div class="m-msgs">
@@ -234,7 +236,7 @@
     <div class="tela-corpo">
       <div class="m-painel" aria-hidden="true">
         <div class="m-cab">
-          <div class="n"><img src="/luke/luke_tranquilo.png" alt=""><span>Luke<small>● online</small></span></div>
+          <div class="n"><span class="av"><img src="/luke/luke_tranquilo.png?v=2" alt=""></span><span>Luke<small>● online</small></span></div>
           <div class="m-abas"><span>Dúvida</span><span>Pedir</span><span class="on">Autorizar 2<span class="pin">1</span></span></div>
         </div>
         <div class="m-msgs">
