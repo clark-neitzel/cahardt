@@ -190,7 +190,7 @@ O cartão **Cobranças da Rota** aparece quando o motorista/vendedor registrou a
 4. Cobrança marcada como **"não conseguiu cobrar"** aparece só como registro (sem box, riscada, com "Escritório resp." ou "Vendedor resp.") — o título continua em aberto e **não gera devolução**
 5. O que foi cobrado em **dinheiro** entra na linha "+ Cobranças da rota (dinheiro)" do **valor a prestar**; PIX/cartão não passam pela mão do motorista e não somam
 6. **O caixa não fecha** com cobrança de rota ainda em "Aberto" — baixe todas antes de fechar o dia. Cobrança de **Pix/cartão já baixada mas aguardando conciliação NÃO é mais "Aberto"** — ela vira "Baixada" na tela mesmo sem ter quitado de verdade, e por isso **não trava** o fechamento
-7. Clicar duas vezes não duplica: cobrança já baixada devolve "já estava baixada" e é ignorada
+7. Clicar duas vezes não duplica: cobrança já baixada devolve "já estava baixada" e é ignorada — vale também quando **duas pessoas (ou dois aparelhos) baixam ao mesmo tempo**: só uma baixa é gravada. Se o motorista **desfizer o registro no meio da baixa**, aparece o aviso de que o registro foi desfeito e **nada é baixado** (atualize o caixa e confira). Duas cobranças do **mesmo título** somam na parcela; a que passar do saldo é recusada e continua "Aberto"
 
 ### Títulos recebidos (baixa manual do Contas a Receber)
 O cartão **Títulos Recebidos** aparece quando alguém quitou um título **em dinheiro ou cheque** pela tela **Financeiro → Contas a Receber** usando o seu login. Como o valor ficou fisicamente com essa pessoa, ele entra no caixa dela **do dia em que a baixa foi feita**.

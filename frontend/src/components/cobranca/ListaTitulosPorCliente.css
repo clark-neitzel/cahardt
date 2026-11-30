@@ -1,0 +1,62 @@
+/* Linha em tela larga, cartão em tela estreita.
+   Container query (e não @media) porque a mesma lista aparece num modal, na Rota
+   em largura total e no painel do motorista, que é uma coluna estreita mesmo no
+   computador. Navegador sem suporte fica no cartão, que serve em qualquer largura. */
+.lt-lista { container-type: inline-size; width: 100%; }
+
+.lt-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "numero valor"
+    "datas  datas"
+    "selos  selos"
+    "acao   acao";
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+  align-items: start;
+}
+.lt-linha--marcar {
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  grid-template-areas:
+    "marca numero valor"
+    "marca datas  datas"
+    "marca selos  selos";
+}
+
+.lt-marca  { grid-area: marca; }
+.lt-numero { grid-area: numero; min-width: 0; }
+.lt-datas  { grid-area: datas; display: flex; flex-wrap: wrap; column-gap: 0.75rem; min-width: 0; }
+.lt-selos  { grid-area: selos; display: flex; flex-wrap: wrap; gap: 0.25rem; min-width: 0; }
+.lt-selos:empty { display: none; }
+.lt-valor  { grid-area: valor; text-align: right; }
+.lt-acao   { grid-area: acao; margin-top: 0.5rem; }
+.lt-acao:empty { display: none; }
+
+/* Marcar várias (escritório): sem coluna de botão, cabe em linha antes */
+@container (min-width: 660px) {
+  .lt-linha--marcar {
+    grid-template-columns: 1.25rem minmax(7.5rem, 1fr) minmax(6.5rem, 0.8fr) minmax(6.5rem, 0.8fr) minmax(0, 1.6fr) 7.5rem;
+    grid-template-areas: "marca numero compra venc selos valor";
+    align-items: center;
+  }
+  .lt-linha--marcar .lt-datas  { display: contents; }
+  .lt-linha--marcar .lt-compra { grid-area: compra; }
+  .lt-linha--marcar .lt-venc   { grid-area: venc; }
+  .lt-linha--marcar .lt-selos:empty { display: flex; }
+}
+
+/* Cobrar uma (motorista): precisa de mais largura por causa do botão */
+@container (min-width: 760px) {
+  .lt-linha--cobrar {
+    grid-template-columns: minmax(7.5rem, 1fr) minmax(6.5rem, 0.8fr) minmax(6.5rem, 0.8fr) minmax(0, 1.6fr) 7.5rem 6rem;
+    grid-template-areas: "numero compra venc selos valor acao";
+    align-items: center;
+  }
+  .lt-linha--cobrar .lt-datas  { display: contents; }
+  .lt-linha--cobrar .lt-compra { grid-area: compra; }
+  .lt-linha--cobrar .lt-venc   { grid-area: venc; }
+  .lt-linha--cobrar .lt-selos:empty { display: flex; }
+  .lt-linha--cobrar .lt-acao   { margin-top: 0; }
+  .lt-linha--cobrar .lt-acao:empty { display: block; }
+}

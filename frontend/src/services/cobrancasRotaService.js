@@ -3,9 +3,10 @@ import api from './api';
 // Cobrança em Rota: títulos em aberto pendurados na carga (ou cobrados por busca livre).
 // A baixa oficial da parcela sai SEMPRE pelo Caixa Diário, nunca por aqui.
 const cobrancasRotaService = {
-    // Busca títulos em aberto por nome do cliente (escritório e cobrador)
-    buscarParcelasAbertas: async (q) => {
-        const response = await api.get('/cobrancas-rota/parcelas-abertas', { params: { q } });
+    // Busca títulos em aberto por nome do cliente (ou por clienteId).
+    // para: 'carga' (escritório pendurando na carga) | 'cobrar' (quem cobra na rua)
+    buscarParcelasAbertas: async (q, { para, clienteId } = {}) => {
+        const response = await api.get('/cobrancas-rota/parcelas-abertas', { params: { q, para, clienteId } });
         return response.data;
     },
 

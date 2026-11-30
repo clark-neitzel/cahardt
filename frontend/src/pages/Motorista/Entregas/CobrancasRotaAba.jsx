@@ -1,17 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Search, HandCoins, CheckCircle, Undo2, AlertCircle } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { X, Search, HandCoins, CheckCircle, Undo2, AlertCircle, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import cobrancasRotaService from '../../../services/cobrancasRotaService';
 import CampoNumero from '../../../components/CampoNumero';
+import ListaTitulosPorCliente from '../../../components/cobranca/ListaTitulosPorCliente';
+import useBuscaTitulos from '../../../components/cobranca/useBuscaTitulos';
+import {
+    fmtMoeda, fmtData, nomeDoTitulo, textoParcela, textoVencimento,
+    seloVencimento, corDoAviso, corDoBloqueio
+} from '../../../components/cobranca/formatos';
 
-const fmtMoeda = (v) => `R$ ${Number(v || 0).toFixed(2).replace('.', ',')}`;
-const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—';
+// 403/404/409: o título mudou de situação no servidor; a lista na tela está velha
+const ERROS_DE_LISTA_VELHA = [403, 404, 409];
 
 const FORMAS = ['Dinheiro', 'Pix', 'Cartão', 'Outro'];
 
 // Modal fullscreen mobile: registrar a cobrança (total/parcial) ou "não consegui cobrar"
-const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
-    // alvo: { cobrancaId? , parcelaId, clienteNome, numeroParcela, totalParcelas, saldo, dataVencimento }
+const CobrarTituloModal = ({ alvo, onClose, onSuccess, onDesatualizado }) => {
+    // alvo: { cobrancaId?, parcelaId, clienteNome, pedidoNumero/numeroExibicao, dataCompra,
+    //         numeroParcela, totalParcelas, dataVencimento, saldo (o que dá para cobrar), avisos }
     const [modo, setModo] = useState('cobrar'); // 'cobrar' | 'nao-cobrada'
     const [tipoValor, setTipoValor] = useState('total'); // 'total' | 'parcial'
     const [valorParcial, setValorParcial] = useState('');
@@ -19,12 +27,16 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
     const [observacao, setObservacao] = useState('');
     const [respTipo, setRespTipo] = useState('ESCRITORIO');
     const [salvando, setSalvando] = useState(false);
+    // Foco entra no modal (sem abrir teclado): Esc fecha e o leitor de tela anuncia o diálogo
+    const dialogoRef = useRef(null);
+    useEffect(() => { dialogoRef.current?.focus(); }, []);
 
     const valor = tipoValor === 'total' ? Number(alvo.saldo) : Number(String(valorParcial).replace(',', '.')) || 0;
 
     const handleCobrar = async () => {
+        if (salvando) return;
         if (!(valor > 0)) { toast.error('Informe o valor recebido.'); return; }
-        if (valor > Number(alvo.saldo) + 0.01) { toast.error('Valor maior que o saldo do título.'); return; }
+        if (valor > Number(alvo.saldo) + 0.01) { toast.error(`Valor maior que o que dá para cobrar (${fmtMoeda(alvo.saldo)}).`); return; }
         try {
             setSalvando(true);
             const dados = { valor, formaPagamentoNome: forma, observacao: observacao.trim() || undefined };
@@ -34,7 +46,9 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
             toast.success(r.message || 'Cobrança registrada!');
             onSuccess();
         } catch (error) {
-            toast.error(error.response?.data?.error || 'Erro ao registrar a cobrança.');
+            // Erro de rede mantém o formulário preenchido; título que mudou volta para a lista atualizada
+            toast.error(error.response?.data?.error || 'Erro ao registrar a cobrança. Confira a internet e tente de novo.', { duration: 6000 });
+            if (ERROS_DE_LISTA_VELHA.includes(error.response?.status)) onDesatualizado();
         } finally {
             setSalvando(false);
         }
@@ -51,42 +65,76 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
             toast.success(r.message || 'Registrado.');
             onSuccess();
         } catch (error) {
-            toast.error(error.response?.data?.error || 'Erro ao registrar.');
+            toast.error(error.response?.data?.error || 'Erro ao registrar. Confira a internet e tente de novo.', { duration: 6000 });
+            if (ERROS_DE_LISTA_VELHA.includes(error.response?.status)) onDesatualizado();
         } finally {
             setSalvando(false);
         }
     };
 
-    return (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center sm:justify-center">
-            <div className="bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl max-h-[92vh] flex flex-col overflow-hidden">
-                <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
-                    <div className="flex items-center gap-2 min-w-0">
+    const parcela = textoParcela(alvo);
+    const compra = fmtData(alvo.dataCompra);
+    const vencimento = textoVencimento(alvo.dataVencimento);
+    // Boleto ativo vem primeiro: é o que evita o cliente pagar duas vezes
+    const avisos = (alvo.avisos || [])
+        .filter(a => a?.texto)
+        .sort((a, b) => Number(b.codigo === 'BOLETO_ATIVO') - Number(a.codigo === 'BOLETO_ATIVO'));
+
+    // Portal + z-[60]: sem isso o Luke (z-50) fica por cima do botão de confirmar
+    return createPortal(
+        <div
+            className="fixed inset-0 z-[60] bg-black/60 flex items-end sm:items-center sm:justify-center"
+            onKeyDown={e => { if (e.key === 'Escape' && !salvando) onClose(); }}
+        >
+            <div
+                ref={dialogoRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="titulo-cobrar"
+                tabIndex={-1}
+                className="bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl max-h-[92vh] flex flex-col overflow-hidden outline-none"
+            >
+                <div className="px-4 py-3 border-b border-gray-100 flex items-start justify-between gap-2 flex-shrink-0">
+                    <div className="flex items-start gap-2 min-w-0">
                         <div className="bg-mint p-1.5 rounded-lg flex-shrink-0"><HandCoins className="h-4 w-4 text-primaryDark" /></div>
                         <div className="min-w-0">
-                            <h3 className="text-sm font-bold text-gray-900 truncate">{alvo.clienteNome}</h3>
+                            <h3 id="titulo-cobrar" className="text-sm font-bold text-gray-900 break-words">{alvo.clienteNome}</h3>
+                            <p className="text-xs font-semibold text-gray-700">
+                                {[nomeDoTitulo(alvo), parcela, compra ? `compra ${compra}` : null].filter(Boolean).join(' · ')}
+                            </p>
                             <p className="text-xs text-gray-500">
-                                Parcela {alvo.numeroParcela}{alvo.totalParcelas ? `/${alvo.totalParcelas}` : ''} · venc. {fmtData(alvo.dataVencimento)} · saldo {fmtMoeda(alvo.saldo)}
+                                {[vencimento, `${fmtMoeda(alvo.saldo)} para cobrar`].filter(Boolean).join(' · ')}
                             </p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="p-2 text-gray-400 active:text-gray-600 rounded-full flex-shrink-0"><X className="h-5 w-5" /></button>
+                    <button type="button" onClick={onClose} aria-label="Fechar" className="h-11 w-11 flex items-center justify-center text-gray-500 active:text-gray-700 rounded-full flex-shrink-0"><X className="h-5 w-5" /></button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 space-y-4">
                     {modo === 'cobrar' ? (
                         <>
+                            {avisos.length > 0 && (
+                                <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-sm text-amber-800">
+                                    <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                                    <ul className="space-y-1 min-w-0">
+                                        {avisos.map(a => <li key={a.codigo || a.texto}>{a.texto}</li>)}
+                                    </ul>
+                                </div>
+                            )}
+
                             <div>
                                 <p className="text-sm font-medium text-gray-700 mb-2">Quanto recebeu?</p>
                                 <div className="flex gap-2">
                                     <button
                                         onClick={() => setTipoValor('total')}
+                                        aria-pressed={tipoValor === 'total'}
                                         className={`flex-1 py-3 rounded-full text-sm font-bold min-h-[44px] ${tipoValor === 'total' ? 'bg-primary text-white' : 'bg-white border border-gray-300 text-gray-600'}`}
                                     >
                                         Total · {fmtMoeda(alvo.saldo)}
                                     </button>
                                     <button
                                         onClick={() => setTipoValor('parcial')}
+                                        aria-pressed={tipoValor === 'parcial'}
                                         className={`flex-1 py-3 rounded-full text-sm font-bold min-h-[44px] ${tipoValor === 'parcial' ? 'bg-primary text-white' : 'bg-white border border-gray-300 text-gray-600'}`}
                                     >
                                         Parcial…
@@ -99,12 +147,16 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
                                         autoFocus
                                         value={valorParcial}
                                         onChange={e => setValorParcial(e.target.value)}
+                                        onKeyDown={e => { if (e.key === 'Enter') handleCobrar(); }}
                                         placeholder="Valor recebido (R$)"
                                         className="mt-2 w-full border border-gray-300 rounded px-3 py-3 text-base focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                                     />
                                 )}
                                 {tipoValor === 'parcial' && valor > 0 && valor <= Number(alvo.saldo) + 0.01 && (
                                     <p className="text-xs text-gray-500 mt-1">Restante em aberto: {fmtMoeda(Number(alvo.saldo) - valor)}</p>
+                                )}
+                                {tipoValor === 'parcial' && valor > Number(alvo.saldo) + 0.01 && (
+                                    <p className="text-xs font-semibold text-red-700 mt-1">Maior que o que dá para cobrar: {fmtMoeda(alvo.saldo)}</p>
                                 )}
                             </div>
 
@@ -115,6 +167,7 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
                                         <button
                                             key={f}
                                             onClick={() => setForma(f)}
+                                            aria-pressed={forma === f}
                                             className={`py-3 rounded-full text-sm font-bold min-h-[44px] ${forma === f ? 'bg-primary text-white' : 'bg-white border border-gray-300 text-gray-600'}`}
                                         >
                                             {f === 'Dinheiro' ? '💵 ' : f === 'Pix' ? '📱 ' : f === 'Cartão' ? '💳 ' : ''}{f}
@@ -147,12 +200,14 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
                             <div className="flex gap-2">
                                 <button
                                     onClick={() => setRespTipo('ESCRITORIO')}
+                                    aria-pressed={respTipo === 'ESCRITORIO'}
                                     className={`flex-1 py-3 rounded-full text-sm font-bold min-h-[44px] ${respTipo === 'ESCRITORIO' ? 'bg-primary text-white' : 'bg-white border border-gray-300 text-gray-600'}`}
                                 >
                                     Escritório responsável
                                 </button>
                                 <button
                                     onClick={() => setRespTipo('VENDEDOR')}
+                                    aria-pressed={respTipo === 'VENDEDOR'}
                                     className={`flex-1 py-3 rounded-full text-sm font-bold min-h-[44px] ${respTipo === 'VENDEDOR' ? 'bg-primary text-white' : 'bg-white border border-gray-300 text-gray-600'}`}
                                 >
                                     Vendedor responsável
@@ -172,7 +227,7 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
                     )}
                 </div>
 
-                <div className="p-4 border-t border-gray-100 space-y-2 flex-shrink-0">
+                <div className="px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-gray-100 space-y-2 flex-shrink-0">
                     {modo === 'cobrar' ? (
                         <>
                             <button
@@ -185,6 +240,7 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
                             {alvo.cobrancaId && (
                                 <button
                                     onClick={() => setModo('nao-cobrada')}
+                                    disabled={salvando}
                                     className="w-full py-3 bg-white border border-gray-300 text-gray-600 rounded-full font-medium text-sm min-h-[44px]"
                                 >
                                     😕 Não consegui cobrar
@@ -210,22 +266,27 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess }) => {
                     )}
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
+
+// Número do pedido e data da compra, numa linha (o que o cliente reconhece)
+const identificacao = (c) => [
+    nomeDoTitulo(c),
+    textoParcela(c),
+    c.dataCompra ? `compra ${fmtData(c.dataCompra)}` : null
+].filter(Boolean).join(' · ');
 
 // Cobranças em rota. Dois usos:
 //  - `embutido` (padrão de uso real): seção dentro da aba Entregas da tela Rota
 //  - solto: aba própria no painel do motorista (/minhas-entregas)
 const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false }) => {
-    const [dados, setDados] = useState({ pendentes: [], trabalhadasHoje: [], souEu: true });
+    const [dados, setDados] = useState({ pendentes: [], trabalhadasHoje: [], indisponiveis: [], souEu: true });
     const [loading, setLoading] = useState(true);
     const [alvoCobranca, setAlvoCobranca] = useState(null);
     const [q, setQ] = useState('');
     const [buscaAberta, setBuscaAberta] = useState(!embutido);
-    const [resultadosBusca, setResultadosBusca] = useState([]);
-    const [buscando, setBuscando] = useState(false);
-    const debounceRef = useRef(null);
 
     const fetchMinhas = async () => {
         try {
@@ -243,25 +304,10 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
 
     // Só quem está vendo a PRÓPRIA lista cobra (o escritório olhando a rota alheia não registra por ele)
     const podeRegistrar = !somenteLeitura && dados.souEu !== false;
+    const indisponiveis = dados.indisponiveis || [];
 
     // Busca livre por cliente (imprevisto: cliente quer pagar na hora)
-    useEffect(() => {
-        if (debounceRef.current) clearTimeout(debounceRef.current);
-        const termo = q.trim();
-        if (termo.length < 2) { setResultadosBusca([]); return; }
-        debounceRef.current = setTimeout(async () => {
-            try {
-                setBuscando(true);
-                const data = await cobrancasRotaService.buscarParcelasAbertas(termo);
-                setResultadosBusca(data);
-            } catch {
-                toast.error('Erro na busca.');
-            } finally {
-                setBuscando(false);
-            }
-        }, 350);
-        return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-    }, [q]);
+    const busca = useBuscaTitulos(buscaAberta && podeRegistrar ? q : '', 'cobrar');
 
     const handleDesfazer = async (c) => {
         if (!window.confirm(`Desfazer o registro de ${c.clienteNome}?`)) return;
@@ -275,29 +321,23 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
         }
     };
 
+    // Pendente da carga: o que dá para cobrar já desconta o que foi informado no Caixa
     const abrirCobranca = (c) => setAlvoCobranca({
+        ...c,
         cobrancaId: c.id,
-        parcelaId: c.parcelaId,
-        clienteNome: c.clienteNome,
-        numeroParcela: c.numeroParcela,
-        totalParcelas: c.totalParcelas,
-        saldo: c.saldoParcela,
-        dataVencimento: c.dataVencimento
+        saldo: c.saldoCobravel ?? c.saldoParcela
     });
 
-    const abrirAvulsa = (p) => setAlvoCobranca({
-        cobrancaId: null,
-        parcelaId: p.parcelaId,
-        clienteNome: p.clienteNome,
-        numeroParcela: p.numeroParcela,
-        totalParcelas: p.totalParcelas,
-        saldo: p.saldo,
-        dataVencimento: p.dataVencimento
+    // Achado na busca: com cobrancaId cobra a da carga; sem, registra avulsa
+    const abrirDaBusca = (p) => setAlvoCobranca({
+        ...p,
+        cobrancaId: p.cobrancaId || null,
+        saldo: p.saldoCobravel ?? p.saldo
     });
 
     // Embutido na aba Entregas: o cabeçalho "Cobranças a fazer" aparece SEMPRE
     // (senão ninguém descobre a função); só a lista é que ocupa espaço quando existe.
-    const vazio = !loading && dados.pendentes.length === 0 && dados.trabalhadasHoje.length === 0;
+    const vazio = !loading && dados.pendentes.length === 0 && dados.trabalhadasHoje.length === 0 && indisponiveis.length === 0;
 
     return (
         <div className={embutido ? 'mb-4' : 'px-4 space-y-4'}>
@@ -306,22 +346,23 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                     <h3 className="text-[13px] font-bold text-primaryDark flex items-center gap-1.5">
                         <HandCoins className="h-4 w-4" /> Cobranças a fazer
                     </h3>
-                    <span className="bg-mint text-primaryDark text-[11px] font-bold px-2 py-0.5 rounded-full">{dados.pendentes.length}</span>
+                    <span className="bg-mint text-primaryDark text-xs font-bold px-2 py-0.5 rounded-full">{dados.pendentes.length}</span>
                     {vazio && (
-                        <span className="text-[11px] text-gray-500">
+                        <span className="text-xs text-gray-500">
                             {podeRegistrar ? 'nenhum título pendurado na carga' : 'nenhuma cobrança deste motorista hoje'}
                         </span>
                     )}
                     {podeRegistrar && (
                         <button
-                            onClick={() => setBuscaAberta(v => !v)}
-                            className="ml-auto flex items-center gap-1 px-2.5 py-1.5 bg-white border border-primary text-primary hover:bg-mint/40 text-[11px] font-bold rounded-lg"
+                            type="button"
+                            onClick={() => { setBuscaAberta(v => !v); setQ(''); }}
+                            className="ml-auto flex items-center gap-1 px-3 min-h-[44px] bg-white border border-primary text-primary hover:bg-mint/40 text-xs font-bold rounded-full"
                         >
                             <Search className="h-3.5 w-3.5" /> {buscaAberta ? 'Fechar busca' : 'Cobrar um título'}
                         </button>
                     )}
                     {!podeRegistrar && (
-                        <span className="ml-auto text-[11px] text-gray-500">somente visualização</span>
+                        <span className="ml-auto text-xs text-gray-500">somente visualização</span>
                     )}
                 </div>
             )}
@@ -332,38 +373,30 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                 <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                     <input
+                        autoFocus={embutido}
                         value={q}
                         onChange={e => setQ(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Escape') setQ(''); }}
                         placeholder="Buscar cliente para cobrar…"
+                        aria-label="Buscar cliente para cobrar"
                         className="w-full border border-gray-300 rounded px-3 py-2.5 pl-9 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                     />
                 </div>
-                {buscando && <p className="text-xs text-gray-500 mt-2">Buscando…</p>}
-                {!buscando && q.trim().length >= 2 && resultadosBusca.length === 0 && (
-                    <p className="text-xs text-gray-500 mt-2">Nenhum título em aberto para essa busca.</p>
-                )}
-                {resultadosBusca.map(p => (
-                    <div key={p.parcelaId} className="flex items-center gap-2 border-t border-gray-100 py-2.5 mt-2 first:mt-0">
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold text-gray-900 truncate">{p.clienteNome}</p>
-                            <p className="text-xs text-gray-500">
-                                Parc. {p.numeroParcela}/{p.totalParcelas} · venc. {fmtData(p.dataVencimento)}
-                                {p.vencida ? ' · vencida' : ''}
-                            </p>
-                        </div>
-                        <span className="text-sm font-bold text-gray-900 whitespace-nowrap">{fmtMoeda(p.saldo)}</span>
-                        {p.jaEmRota ? (
-                            <span className="px-2 py-1 text-[10px] font-semibold rounded-full bg-gray-100 text-gray-700 whitespace-nowrap">Já em rota</span>
-                        ) : (
-                            <button
-                                onClick={() => abrirAvulsa(p)}
-                                className="px-3 py-2 bg-primary active:bg-primaryDark text-white rounded-full text-xs font-bold min-h-[36px]"
-                            >
-                                Cobrar
-                            </button>
-                        )}
+                {busca.carregando && <p className="text-xs text-gray-500 mt-2">Buscando…</p>}
+                {busca.erro && (
+                    <div className="flex flex-wrap items-center gap-2 mt-2">
+                        <p className="text-xs font-semibold text-red-700">{busca.erro}</p>
+                        <button type="button" onClick={busca.recarregar} className="px-3 min-h-[44px] text-xs font-bold text-primary">Tentar novamente</button>
                     </div>
-                ))}
+                )}
+                {busca.semResultado && (
+                    <p className="text-xs text-gray-500 mt-2">Nenhum título em aberto para essa busca. Pedido cancelado e título já quitado não aparecem.</p>
+                )}
+                {busca.titulos.length > 0 && (
+                    <div className="mt-3">
+                        <ListaTitulosPorCliente titulos={busca.titulos} onCobrar={abrirDaBusca} />
+                    </div>
+                )}
             </div>
             )}
 
@@ -388,30 +421,59 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                     )}
 
                     <div className={embutido ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2' : 'space-y-4'}>
-                    {dados.pendentes.map(c => (
-                        <div key={c.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
+                    {dados.pendentes.map(c => {
+                        const atraso = seloVencimento(c.dataVencimento);
+                        return (
+                        <div key={c.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col">
                             <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0 flex-1">
-                                    <h3 className="text-base font-bold text-gray-900 truncate">{c.clienteNome}</h3>
-                                    <p className="text-xs text-gray-500 mt-0.5">
-                                        Parcela {c.numeroParcela}{c.totalParcelas ? `/${c.totalParcelas}` : ''}
-                                        {c.pedidoNumero ? ` · Pedido #${c.pedidoNumero}` : ''} · venc. {fmtData(c.dataVencimento)}
-                                        {c.embarqueNumero ? ` · Carga #${c.embarqueNumero}` : ''}
-                                    </p>
-                                </div>
-                                <span className="text-base font-bold text-gray-900 whitespace-nowrap">{fmtMoeda(c.saldoParcela)}</span>
+                                <h3 className="text-base font-bold text-gray-900 break-words min-w-0">{c.clienteNome}</h3>
+                                <span className="text-base font-bold text-gray-900 whitespace-nowrap">{fmtMoeda(c.saldoCobravel ?? c.saldoParcela)}</span>
                             </div>
+                            <p className="text-sm font-semibold text-gray-700 mt-0.5">{identificacao(c)}</p>
+                            <p className="text-xs text-gray-500">
+                                {[textoVencimento(c.dataVencimento), c.embarqueNumero ? `Carga #${c.embarqueNumero}` : null].filter(Boolean).join(' · ')}
+                            </p>
+                            {(atraso || c.avisos?.length > 0) && (
+                                <div className="flex flex-wrap gap-1 mt-2">
+                                    {atraso && <span className={`px-2 py-1 text-xs font-semibold rounded-xl ${atraso.cls}`}>{atraso.texto}</span>}
+                                    {(c.avisos || []).filter(a => a?.texto).map(a => (
+                                        <span key={a.codigo || a.texto} className={`px-2 py-1 text-xs font-semibold leading-snug rounded-xl ${corDoAviso(a.codigo)}`}>{a.texto}</span>
+                                    ))}
+                                </div>
+                            )}
                             {podeRegistrar && (
-                                <button
-                                    onClick={() => abrirCobranca(c)}
-                                    className="mt-3 w-full py-2.5 bg-primary active:bg-primaryDark text-white rounded-full text-sm font-bold shadow-sm min-h-[44px]"
-                                >
-                                    <HandCoins className="inline h-4 w-4 mr-1 -mt-0.5" /> Cobrar
-                                </button>
+                                <div className="mt-auto pt-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => abrirCobranca(c)}
+                                        className="w-full py-2.5 bg-primary active:bg-primaryDark text-white rounded-full text-sm font-bold shadow-sm min-h-[44px]"
+                                    >
+                                        <HandCoins className="inline h-4 w-4 mr-1 -mt-0.5" /> Cobrar
+                                    </button>
+                                </div>
                             )}
                         </div>
-                    ))}
+                        );
+                    })}
                     </div>
+
+                    {/* Saíram da lista de cobrar (pagas, canceladas, aguardando banco) */}
+                    {indisponiveis.length > 0 && (
+                        <div className={embutido ? 'mt-3' : ''}>
+                            <p className="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2 px-1">Não precisa cobrar</p>
+                            <div className={embutido ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2' : 'space-y-2'}>
+                                {indisponiveis.map(c => (
+                                    <div key={c.id} className="bg-gray-50 rounded-xl border border-gray-200 p-3">
+                                        <p className="text-sm font-semibold text-gray-700 break-words">{c.clienteNome}</p>
+                                        <p className="text-xs text-gray-600">{identificacao(c)}</p>
+                                        <span className={`inline-block mt-1.5 px-2 py-1 text-xs font-semibold leading-snug rounded-xl ${corDoBloqueio(c.codigoBloqueio)}`}>
+                                            {c.motivoBloqueio || 'Fale com o escritório'}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Trabalhadas hoje */}
                     {dados.trabalhadasHoje.length > 0 && (
@@ -419,31 +481,38 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                             <p className="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2 px-1">Registradas hoje</p>
                             <div className={embutido ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2' : 'space-y-2'}>
                                 {dados.trabalhadasHoje.map(c => (
-                                    <div key={c.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 flex items-center gap-2">
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-sm font-semibold text-gray-900 truncate">{c.clienteNome}</p>
-                                            <p className="text-xs text-gray-500">
-                                                {c.status === 'NAO_COBRADA'
-                                                    ? `Não cobrada · ${c.responsavelTipo === 'VENDEDOR' ? 'vendedor responsável' : 'escritório responsável'}`
-                                                    : `${fmtMoeda(c.valorCobrado)} · ${c.formaPagamentoNome || ''}${c.status === 'BAIXADA' ? ' · baixada no caixa' : ' · aguarda caixa'}`}
-                                            </p>
+                                    <div key={c.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-3">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <p className="text-sm font-semibold text-gray-900 break-words min-w-0">{c.clienteNome}</p>
+                                            {c.status === 'NAO_COBRADA' ? (
+                                                <span className="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 whitespace-nowrap">Não cobrada</span>
+                                            ) : c.status === 'BAIXADA' ? (
+                                                <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800 whitespace-nowrap">Baixada ✓</span>
+                                            ) : (
+                                                <span className="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 whitespace-nowrap">Cobrada ✓</span>
+                                            )}
                                         </div>
-                                        {c.status === 'NAO_COBRADA' ? (
-                                            <span className="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 whitespace-nowrap">Não cobrada</span>
-                                        ) : c.status === 'BAIXADA' ? (
-                                            <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800 whitespace-nowrap">Baixada ✓</span>
-                                        ) : (
-                                            <span className="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 whitespace-nowrap">Cobrada ✓</span>
-                                        )}
-                                        {c.status !== 'BAIXADA' && podeRegistrar && (
-                                            <button
-                                                onClick={() => handleDesfazer(c)}
-                                                className="p-2 text-gray-500 active:text-gray-700 rounded-full active:bg-gray-100"
-                                                title="Desfazer registro"
-                                            >
-                                                <Undo2 className="h-4 w-4" />
-                                            </button>
-                                        )}
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="text-xs text-gray-700">{identificacao(c)}</p>
+                                                <p className="text-xs text-gray-500">
+                                                    {c.status === 'NAO_COBRADA'
+                                                        ? `${c.responsavelTipo === 'VENDEDOR' ? 'Vendedor responsável' : 'Escritório responsável'}`
+                                                        : `${fmtMoeda(c.valorCobrado)}${c.formaPagamentoNome ? ` · ${c.formaPagamentoNome}` : ''}${c.status === 'BAIXADA' ? ' · baixada no caixa' : ' · aguarda caixa'}`}
+                                                </p>
+                                            </div>
+                                            {c.status !== 'BAIXADA' && podeRegistrar && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDesfazer(c)}
+                                                    className="h-11 w-11 flex items-center justify-center flex-shrink-0 text-gray-500 active:text-gray-700 rounded-full active:bg-gray-100"
+                                                    title="Desfazer registro"
+                                                    aria-label={`Desfazer registro de ${c.clienteNome}`}
+                                                >
+                                                    <Undo2 className="h-4 w-4" />
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 ))}
                             </div>
@@ -457,6 +526,7 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                     alvo={alvoCobranca}
                     onClose={() => setAlvoCobranca(null)}
                     onSuccess={() => { setAlvoCobranca(null); setQ(''); fetchMinhas(); }}
+                    onDesatualizado={() => { setAlvoCobranca(null); busca.recarregar(); fetchMinhas(); }}
                 />
             )}
         </div>

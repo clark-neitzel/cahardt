@@ -75,14 +75,22 @@ Serve para mandar um título em aberto junto com o motorista, para ele cobrar do
 
 1. Abra o detalhe da carga e vá até a seção **Cobranças na Carga** (embaixo dos pedidos/amostras)
 2. Clique em **Inserir Cobrança** e **busque o cliente pelo nome** (mínimo 2 letras)
-3. A busca mostra **só títulos em aberto**, com parcela, vencimento e saldo; os vencidos vêm marcados em vermelho. A lista **não é limitada aos clientes da carga** — dá para mandar qualquer cobrança
-4. Marque um ou vários e clique em **Adicionar** — eles aparecem na carga com a situação **"A cobrar"**
-5. Título que já está em outra rota aparece bloqueado ("já em rota"), para não cobrar duas vezes
+3. A busca mostra as notas **agrupadas por cliente** (até 20 clientes por busca; se não achar, digite mais letras do nome), cada uma com **número do pedido** (#123, ou ZZ#123 no especial), parcela quando houver, **data da compra**, vencimento (com "Vencida há N dias") e o valor. A lista **não é limitada aos clientes da carga** — dá para mandar qualquer cobrança
+4. Marque uma ou várias (o rodapé mostra quantas e o total) e clique em **Adicionar** — elas aparecem na carga com a situação **"A cobrar"**
+5. Nota que **não pode** ser cobrada agora aparece em **cinza, com o motivo, e não dá para marcar** (ver "Quais notas aparecem para cobrar", logo abaixo)
 6. **Tirar da carga:** clique na lixeira da linha. Só sai enquanto estiver "A cobrar" — depois que o motorista registrou algo na rua (cobrou / não conseguiu cobrar) **ou o caixa já baixou a cobrança**, fica travado. **Tirar apaga o registro** (não existe cobrança "a cobrar" fora de carga): para recolocar, é só inserir de novo pelo mesmo botão
    - O **Mapa das entregas** também move cobrança de uma carga para outra (junto com o resto do cliente) e também **apaga** quando a opção escolhida é "Tirar da carga" — lá ele pede uma confirmação extra antes
 7. Inserir/tirar cobrança **não sobe a versão da carga** (não muda o romaneio impresso), mas fica registrado no Histórico da carga
 8. **Trocar o motorista** da carga leva as cobranças pendentes junto — o novo motorista passa a vê-las na aba Cobranças dele
 9. O motorista cobra na tela **Rota → Entregas** (seção "Cobranças a fazer", junto do roteiro do dia) e a **baixa oficial sai no Caixa Diário**, no cartão "Cobranças da Rota"
+10. **Nota que deixou de ser cobrável depois de entrar na carga** (foi paga, o pedido foi cancelado, o pagamento foi informado no Caixa…) aparece na tabela da carga com o selo vermelho **"Não cobrar: motivo"**. Ela sai sozinha da lista de cobrar do motorista (vai para "Não precisa cobrar"). O registro continua na carga até alguém tirar pela lixeira
+
+### Quais notas aparecem para cobrar (Cobrança em Rota)
+O app confere a nota **na busca e de novo na hora de gravar** (se alguém pagou ou pendurou a mesma nota nesse meio-tempo, a gravação é recusada com o motivo; dois toques ao mesmo tempo não criam cobrança em dobro).
+
+- **Não aparecem na busca:** pedido cancelado ou excluído, bonificação, título já pago ou cancelado, saldo de até R$ 1, compra de funcionário, pedido especial ainda não entregue e nota com dinheiro/Pix/cartão apontado na entrega cobrindo o saldo, ainda esperando a conferência do Caixa
+- **Aparecem em cinza (travadas), com o motivo:** pagamento já informado no Caixa **aguardando o banco**; paga pelo Asaas aguardando a baixa no app; já cobrada na rua aguardando o Caixa; já pendurada numa carga
+- **Aparecem livres, com aviso:** **"Ainda não entregue"**; entrega marcada como **devolvida** (confira antes de cobrar); **parte já informada** (só dá para cobrar o restante); **boleto ativo** (confirme que o cliente não pagou por ele)
 
 ### Imprimir romaneio
 1. Abra o detalhe do embarque
@@ -182,6 +190,7 @@ Apenas usuários com a permissão `Pode_Executar_Entregas` ou `admin` e com stat
 | `frontend/src/pages/Admin/Embarques/DetalhesCargaModal.jsx` | Modal de detalhes, edição, remoção e impressão do romaneio |
 | `frontend/src/pages/Admin/Embarques/AdicionarPedidosModal.jsx` | Modal de seleção de pedidos FATURADOS para adicionar à carga |
 | `frontend/src/pages/Admin/Embarques/CobrancasCargaSection.jsx` | Seção "Cobranças na Carga" + modal de busca de títulos em aberto |
+| `backend/services/tituloCobravelService.js` | Regra única "esta nota pode ser cobrada?" (some, trava ou libera com aviso) |
 | `backend/routes/cobrancasRota.js` | Rotas da Cobrança em Rota (inserir/tirar da carga, cobrar, não-cobrada) |
 | `frontend/src/services/embarqueService.js` | Chamadas de API para embarques |
 | `backend/routes/embarques.js` | Rotas do backend (inclui a conferência por bipagem) |

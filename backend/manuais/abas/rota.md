@@ -144,12 +144,15 @@ Lista de clientes e leads que **já receberam pelo menos um atendimento hoje** p
 ### Cobrança em Rota (dentro da sub-aba Entregas)
 Quem tem `Pode_Cobrar_Titulo_Rota` vê, no topo da sub-aba **Entregas**, a seção **"Cobranças a fazer"** — títulos em aberto para cobrar do cliente na mesma visita da entrega.
 
-1. **Cobranças que o escritório mandou** aparecem como cards junto das entregas, com cliente, parcela, vencimento e saldo. Botão **Cobrar**
-2. **Cliente quer pagar uma conta na hora?** Clique em **Cobrar um título** / **Buscar título**, digite o nome do cliente e cobre — não precisa estar na carga
-3. No modal: **Total** ou **Parcial** (digita quanto recebeu, o resto continua em aberto) + forma (Dinheiro, Pix, Cartão, Outro)
+1. **Cobranças que o escritório mandou** aparecem como cards junto das entregas, com cliente, **número do pedido**, parcela, **data da compra**, vencimento e o valor que dá para cobrar. Botão **Cobrar**
+2. **Cliente quer pagar uma conta na hora?** Clique em **Cobrar um título**, digite o nome do cliente (as notas vêm agrupadas por cliente) e toque em **Cobrar** na nota — não precisa estar na carga. Nota travada aparece em cinza com o motivo, sem botão
+3. No modal: **Total** ou **Parcial** (digita quanto recebeu, o resto continua em aberto) + forma (Dinheiro, Pix, Cartão, Outro). O total é o que **dá para cobrar**: se parte já foi informada no Caixa, ela é descontada. Se a nota tem **boleto ativo**, o modal avisa — confirme que o cliente não pagou por ele
+   - **Aviso na nota não impede cobrar:** "Ainda não entregue", entrega marcada como devolvida, parte já informada e boleto ativo
+   - **Travam ou não aparecem:** pedido cancelado/excluído, bonificação, título pago ou cancelado, compra de funcionário, especial não entregue, pagamento apontado esperando o Caixa ou o banco, nota já cobrada na rua e nota na carga de outro motorista
+   - **Não precisa cobrar:** cobrança da carga que deixou de valer (paga, cancelada, informada no Caixa…) sai da lista de cobrar e aparece nesta parte, com o motivo
 4. **Não consegui cobrar**: marca **escritório** ou **vendedor** responsável. É só registro — **não gera devolução** e o título continua em aberto
 5. **Nada é baixado na rua.** A cobrança entra no Caixa Diário do dia como "Aberto" e a baixa oficial da parcela sai lá, no cartão "Cobranças da Rota"
-6. **Registradas hoje** lista o que já foi feito; a seta **↺** desfaz um registro errado (só antes de o caixa baixar)
+6. **Registradas hoje** lista o que já foi feito; a seta **↺** desfaz um registro errado (só antes de o caixa baixar). Se o título já tem **outra cobrança aberta** (na carga ou já cobrada na rua), o app não devolve esta para a lista e explica o motivo — para não ficarem duas cobranças do mesmo título
 7. Dinheiro cobrado **soma no valor a prestar** do dia; Pix/cartão não passam pela mão do motorista e não somam
 8. Quando o escritório está olhando a rota de outro motorista (filtro de vendedor), a seção fica **somente leitura** — quem registra é quem está na rua
 

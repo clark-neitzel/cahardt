@@ -16,6 +16,7 @@ const {
     aplicarRecebimentoEntrega, contaEspecieId, ehRecebimentoProprio, ehResponsavelPelaCobranca,
     rotuloResponsavel, classificarBaixaPorForma, totalJaRegistradoPorFila
 } = require('../services/recebimentoEntregaService');
+const { travarParcelas } = require('../services/tituloCobravelService');
 const {
     acharRegrasCondicao, carregarMapaFormas, formaPermitida, nomesFormasPermitidas
 } = require('../services/condicaoRecebimentoService');
@@ -2742,10 +2743,21 @@ router.get('/audit-logs', async (req, res) => {
     }
 });
 
+// Interrompe a transação da baixa de rota (rollback total). Sem `motivo` = outra operação
+// chegou antes na mesma cobrança.
+class BaixaRotaInterrompida extends Error {
+    constructor(motivo = null) {
+        super(motivo || 'Cobrança de rota alterada por outra operação.');
+        this.motivo = motivo;
+    }
+}
+
 // ── POST /cobrancas-rota/baixar — Baixa oficial dos títulos cobrados na rua ──
 // O box do caixa: para cada cobrança COBRADA, cria o PagamentoParcela (ledger),
 // atualiza a parcela/conta e marca a cobrança como BAIXADA. Idempotente: cobrança
-// já BAIXADA devolve JA_BAIXADO sem repetir a baixa (clique duplo não duplica).
+// já BAIXADA devolve JA_BAIXADO sem repetir a baixa — vale também para duas requisições
+// SIMULTÂNEAS: a transação começa RESERVANDO a cobrança (update guardado pelo status
+// lido); quem perde a reserva desfaz tudo e não grava pagamento nenhum.
 router.post('/cobrancas-rota/baixar', async (req, res) => {
     const perms = req._perms || await getPerms(req.user.id);
     if (!perms.admin && !perms.Pode_Editar_Caixa && !perms.Pode_Baixar_Caixa) {
@@ -2796,13 +2808,10 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
             if (cobranca.status === 'BAIXADA') { resultados.push({ id, cliente: clienteNome, status: 'JA_BAIXADO' }); continue; }
             if (cobranca.status !== 'COBRADA') { resultados.push({ id, cliente: clienteNome, status: 'ERRO', motivo: 'Cobrança ainda não registrada na rua.' }); continue; }
 
-            const parcela = cobranca.parcela;
-            const saldo = Math.round((Number(parcela.valor) - Number(parcela.valorPago || 0) - Number(parcela.valorDescontoTotal || 0)) * 100) / 100;
+            // Só para identificar o título (histórico) — saldo e valorPago são relidos
+            // dentro da transação, com a parcela travada.
+            const parcelaLida = cobranca.parcela;
             const recebido = Math.round(Number(cobranca.valorCobrado) * 100) / 100;
-            if (recebido > saldo + 0.01) {
-                resultados.push({ id, cliente: clienteNome, status: 'ERRO', motivo: `Valor cobrado (R$ ${recebido.toFixed(2)}) maior que o saldo atual do título (R$ ${saldo.toFixed(2)}) — a parcela pode ter sido baixada no financeiro. Confira no Contas a Receber.` });
-                continue;
-            }
 
             try {
                 // PONTO ÚNICO (mesmo dos outros dois ramos do caixa): só Dinheiro quita
@@ -2811,14 +2820,36 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
                 const { contaCaId, confirmado } = classificarBaixaPorForma({
                     formaNome: cobranca.formaPagamentoNome, contaEspecieId: contaEspecieRota
                 });
-                const novoValorPago = confirmado ? Number(parcela.valorPago || 0) + recebido : Number(parcela.valorPago || 0);
-                const novoStatusParcela = confirmado
-                    ? statusParcelaPos(parcela.valor, novoValorPago, parcela.valorDescontoTotal)
-                    : parcela.status;
                 const dataPgto = cobranca.cobradoEm || new Date();
                 const obsBaixa = `Cobrança em rota — cobrada por ${cobranca.cobradoPor?.nome || 'motorista'} em ${cobranca.dataReferencia || ''}`.trim();
 
-                await prisma.$transaction(async (tx) => {
+                const { statusParcelaAtual, novoStatusParcela } = await prisma.$transaction(async (tx) => {
+                    // Trava a parcela antes de tudo (mesma ordem de cobrar/desfazer: parcela →
+                    // cobrança). Duas cobranças DIFERENTES do mesmo título passam uma de cada vez.
+                    await travarParcelas(tx, [cobranca.parcelaId]);
+
+                    // 1ª escrita: RESERVA a cobrança. Só passa se ela continua exatamente como
+                    // foi lida (COBRADA e com o mesmo registro de rua) — baixa simultânea,
+                    // desfazer ou novo registro no meio do caminho resultam em count 0.
+                    const reserva = await tx.cobrancaRota.updateMany({
+                        where: { id: cobranca.id, status: 'COBRADA', cobradoEm: cobranca.cobradoEm },
+                        data: {
+                            status: 'BAIXADA', baixadoPorId: req.user.id, baixadoEm: new Date(),
+                            aguardandoConciliacao: !confirmado
+                        }
+                    });
+                    if (reserva.count !== 1) throw new BaixaRotaInterrompida();
+
+                    const parcela = await tx.parcela.findUnique({ where: { id: cobranca.parcelaId } });
+                    const saldo = Math.round((Number(parcela.valor) - Number(parcela.valorPago || 0) - Number(parcela.valorDescontoTotal || 0)) * 100) / 100;
+                    if (recebido > saldo + 0.01) {
+                        throw new BaixaRotaInterrompida(`Valor cobrado (R$ ${recebido.toFixed(2)}) maior que o saldo atual do título (R$ ${saldo.toFixed(2)}) — a parcela pode ter sido baixada no financeiro. Confira no Contas a Receber.`);
+                    }
+                    const novoValorPago = confirmado ? Number(parcela.valorPago || 0) + recebido : Number(parcela.valorPago || 0);
+                    const novoStatusParcela = confirmado
+                        ? statusParcelaPos(parcela.valor, novoValorPago, parcela.valorDescontoTotal)
+                        : parcela.status;
+
                     if (confirmado) await garantirContaFinanceira(contaCaId, tx); // conta pode não existir no cadastro local (FK)
                     const pagamento = await tx.pagamentoParcela.create({
                         data: {
@@ -2861,11 +2892,9 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
                     }
                     await tx.cobrancaRota.update({
                         where: { id: cobranca.id },
-                        data: {
-                            status: 'BAIXADA', baixadoPorId: req.user.id, baixadoEm: new Date(),
-                            pagamentoParcelaId: pagamento.id, aguardandoConciliacao: !confirmado
-                        }
+                        data: { pagamentoParcelaId: pagamento.id }
                     });
+                    return { statusParcelaAtual: parcela.status, novoStatusParcela };
                 }, { timeout: 20000, maxWait: 10000 });
 
                 // Histórico no cliente (best-effort, baixa já efetivada)
@@ -2873,11 +2902,11 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
                     await prisma.atendimento.create({
                         data: {
                             tipo: 'FINANCEIRO',
-                            observacao: `Baixa de cobrança em rota — parcela ${parcela.numeroParcela}: R$ ${recebido.toFixed(2)} (${cobranca.formaPagamentoNome || 'N/I'})`
+                            observacao: `Baixa de cobrança em rota — parcela ${parcelaLida.numeroParcela}: R$ ${recebido.toFixed(2)} (${cobranca.formaPagamentoNome || 'N/I'})`
                                 + `${confirmado ? '' : ' — informado, aguardando conciliação bancária'} | ${obsBaixa}`,
-                            clienteId: parcela.contaReceber.clienteId,
+                            clienteId: parcelaLida.contaReceber.clienteId,
                             idVendedor: req.user.id,
-                            pedidoId: parcela.contaReceber.pedidoId || null
+                            pedidoId: parcelaLida.contaReceber.pedidoId || null
                         }
                     });
                 } catch (logErr) {
@@ -2889,16 +2918,28 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
                 // Pix/cartão aguardando conciliação NÃO fecha a parcela — não dispara isto.
                 if (confirmado && novoStatusParcela === 'PAGO') {
                     const asaasService = require('../services/asaasService');
-                    asaasService.cancelarCobrancasDaParcela(parcela.id, 'cobrada na rota e baixada no caixa')
+                    asaasService.cancelarCobrancasDaParcela(cobranca.parcelaId, 'cobrada na rota e baixada no caixa')
                         .catch(e => console.error('[CobrancaRota] Falha ao cancelar cobrança Asaas (baixa já efetivada):', e.message));
                 }
 
                 resultados.push({
                     id, cliente: clienteNome, status: 'OK',
-                    novoStatusParcela: confirmado ? novoStatusParcela : parcela.status,
+                    novoStatusParcela: confirmado ? novoStatusParcela : statusParcelaAtual,
                     aguardandoConciliacao: !confirmado
                 });
             } catch (e) {
+                if (e instanceof BaixaRotaInterrompida) {
+                    // Rollback total já feito: nenhum pagamento nasceu desta tentativa.
+                    if (e.motivo) { resultados.push({ id, cliente: clienteNome, status: 'ERRO', motivo: e.motivo }); continue; }
+                    // Perdeu a reserva: relê para dizer o que de fato aconteceu
+                    const atual = await prisma.cobrancaRota.findUnique({ where: { id }, select: { status: true } })
+                        .catch(() => undefined);
+                    if (atual?.status === 'BAIXADA') { resultados.push({ id, cliente: clienteNome, status: 'JA_BAIXADO' }); continue; }
+                    if (atual !== undefined) {
+                        resultados.push({ id, cliente: clienteNome, status: 'ERRO', motivo: 'O registro foi desfeito ou alterado enquanto a baixa era feita. Nada foi baixado — atualize o caixa e confira.' });
+                        continue;
+                    }
+                }
                 console.error(`[CobrancaRota] Erro ao baixar cobrança ${id}:`, e);
                 resultados.push({ id, cliente: clienteNome, status: 'ERRO', motivo: 'Erro ao efetivar a baixa. Tente novamente.' });
             }

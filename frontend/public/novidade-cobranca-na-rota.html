@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: cobrança na rota mostra só o que pode cobrar — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem og:image de propósito: cartão compacto) -->
+<meta property="og:title" content="🤝 Cobrança na rota: só aparece o que pode cobrar">
+<meta property="og:description" content="Pedido cancelado sumiu da busca, pagamento já informado fica travado com o motivo e cada nota mostra número do pedido, compra e vencimento.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 40px 16px 96px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block; background: var(--gold); color: #2b230f;
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em;
+    padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+  }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.75); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  /* mock flutuando sobre o hero */
+  .mock {
+    max-width: 420px; margin: -68px auto 28px; background: #fff; border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28); overflow: hidden; text-align: left;
+  }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+  .mock-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-soft); margin-bottom: 4px; }
+  .menu { border: 1.5px solid var(--primary); border-radius: 12px; overflow: hidden; }
+  .menu-busca { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #efeee8; font-size: 13px; color: #9aa5a0; }
+  .menu-item { display: flex; align-items: center; gap: 9px; padding: 10px 12px; font-size: 14px; border-top: 1px solid #f4f3ee; }
+  .menu-item:first-of-type { border-top: none; }
+  .menu-item .box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid #cfcdc4; flex-shrink: 0; }
+  .menu-item.on .box { background: var(--primary); border-color: var(--primary); }
+  .menu-item.velho { background: #fbfaf6; color: var(--ink-soft); }
+  .menu-item .tag { margin-left: auto; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #98a29c; }
+  .menu-grupo {
+    padding: 7px 12px; background: #f4f3ee; font-size: 10px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: .12em; color: #8a938e; border-top: 1px solid #eceae3;
+  }
+  .destaque { outline: 2px dashed var(--gold); outline-offset: -2px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card { background: #fff; border: 1px solid #e5e3dc; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
+  .app-card-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #f0efe9; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #6b756f; }
+  .app-card-body { padding: 12px; }
+  .app-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .app-input { border: 1px solid #d8d5cc; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; color: var(--ink); background: #fff; }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.aberto { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,117,74,.12); }
+  .app-input .vazio { color: #9aa5a0; }
+  .app-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--primary); color: #fff; font-size: 12.5px; font-weight: 700; padding: 9px 16px; border-radius: 999px; }
+  .app-linha { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 9px 12px; border-top: 1px solid #f0efe9; }
+  .app-linha b { color: var(--ink); }
+  .app-linha .dim { color: #8a938e; }
+  .app-linha .val { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .telas-lista { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 6px 16px 12px; }
+  .telas-lista div { font-size: 14px; color: var(--ink-soft); padding: 9px 0; display: flex; gap: 9px; align-items: flex-start; }
+  .telas-lista div + div { border-top: 1px dashed #e9e7e0; }
+  .telas-lista b { color: var(--ink); }
+
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── notas de cobrança (mock) ── */
+  .grupo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin: 10px 0 6px; font-size: 12.5px; }
+  .grupo b { color: var(--ink); }
+  .grupo span { color: var(--ink-soft); font-size: 11.5px; }
+  .nota { background: #fff; border: 1px solid #e5e3dc; border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; display: grid; grid-template-columns: 18px minmax(0,1fr) auto; gap: 2px 9px; align-items: start; }
+  .nota.sem-marca { grid-template-columns: minmax(0,1fr) auto; }
+  .nota.marcada { border-color: var(--primary); background: #edf6f2; }
+  .nota.travada { background: #f4f3ee; }
+  .nota .marca { grid-row: 1 / span 3; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #cfcdc4; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; color: #fff; }
+  .nota.marcada .marca { background: var(--primary); border-color: var(--primary); }
+  .nota.travada .marca { background: #e4e2da; border-color: #e4e2da; }
+  .nota .num { font-size: 13px; font-weight: 800; }
+  .nota.travada .num, .nota.travada .valor { color: #55605b; }
+  .nota .valor { font-size: 13px; font-weight: 800; text-align: right; white-space: nowrap; }
+  .nota .datas, .nota .selos { grid-column: 2 / -1; }
+  .nota.sem-marca .datas, .nota.sem-marca .selos, .nota.sem-marca .largo { grid-column: 1 / -1; }
+  .nota .datas { font-size: 11.5px; color: var(--ink-soft); }
+  .selos { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
+  .selo { display: inline-block; font-size: 11px; font-weight: 700; line-height: 1.35; border-radius: 10px; padding: 3px 8px; }
+  .vm { background: #fee2e2; color: #b91c1c; } .am { background: #fef3c7; color: #92400e; }
+  .az { background: #dbeafe; color: #1e40af; } .vd { background: #dcfce7; color: #166534; }
+  .cz { background: #eceae5; color: #374151; }
+  .app-btn.cheio { justify-content: center; width: 100%; margin-top: 6px; }
+  .app-btn.apagado { background: #fff; color: #55605b; border: 1px solid #d8d5cc; }
+  .rod { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #eceae3; padding-top: 10px; margin-top: 8px; font-size: 13px; font-weight: 800; }
+  .aviso { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 12px; padding: 9px 11px; font-size: 12px; margin-bottom: 8px; }
+  .opc { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+  .opc span { border: 1px solid #d8d5cc; background: #fff; border-radius: 999px; text-align: center; padding: 9px 6px; font-size: 12px; font-weight: 700; color: #55605b; }
+  .opc span.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Cobrança na rota:<br>só o que pode cobrar</h1>
+    <p>A busca de cobrança agora esconde o que não existe mais, trava o que já foi pago ou informado e mostra qual é o pedido, quando foi comprado e quando venceu.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">🤝</span>
+      <div><small>Cobrança</small><strong>Notas do cliente</strong></div>
+    </div>
+    <div class="mock-body">
+      <div class="grupo"><b>MERCADO EXEMPLO</b><span>1 nota para cobrar · R$ 250,00 · 1 travada</span></div>
+      <div class="nota  sem-marca"><span class="num">Pedido #1001</span><span class="valor">R$ 250,00</span><span class="datas">Compra 02/10/26 · Venceu 09/10/26</span><span class="selos"><span class="selo vm">Vencida há 52 dias</span></span></div>
+      <div class="nota travada sem-marca"><span class="num">Pedido #1002</span><span class="valor">R$ 180,00</span><span class="datas">Compra 16/11/26 · Venceu 23/11/26</span><span class="selos"><span class="selo az">Pagamento já informado no Caixa (Pix), aguardando o banco.</span></span></div>
+      <p style="font-size:12px;color:#8a938e;margin:10px 0 0">Exemplo com nomes e números fictícios.</p>
+    </div>
+  </div>
+
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧹</span>
+      <strong>Pedido cancelado não aparece mais</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Pedido <b>cancelado</b>, <b>excluído</b> ou de <b>bonificação</b> deixou de aparecer na busca. Título já pago também não aparece.</p>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔒</span>
+      <strong>O que já foi pago ou informado fica travado</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>A nota aparece em cinza, com o motivo, e não dá para marcar nem cobrar. Exemplos:</p>
+      <ul>
+        <li><b>Pagamento já informado no Caixa</b>, aguardando o banco</li>
+        <li><b>Pago pelo Asaas</b> (boleto ou Pix), aguardando a baixa</li>
+        <li><b>Já cobrado na rua</b>, aguardando o Caixa</li>
+        <li><b>Já está em uma carga</b></li>
+      </ul>
+      <p>Se só uma parte foi informada, dá para cobrar <b>apenas o resto</b>.</p>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🏷️</span>
+      <strong>Avisos para conferir antes de cobrar</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Ainda não entregue</b>: pode cobrar, mas confira com o cliente.</li>
+        <li><b>Entrega marcada como devolvida</b>: confira antes de cobrar.</li>
+        <li><b>Há boleto ativo</b>: confirme que o cliente não pagou pelo boleto.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🛡️</span>
+      <strong>Tela desatualizada não deixa cobrar errado</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>O sistema confere de novo na hora de gravar. Se a nota mudou nesse meio-tempo, aparece o motivo e a lista se atualiza.</p>
+      <p><b>O que não mudou:</b> quem pode usar continua igual, e a baixa continua sendo feita <b>só no Caixa</b>.</p>
+    </div>
+  </div>
+
+  <div class="sec-label">As telas do app</div>
+
+  <div class="tela">
+    <div class="tela-titulo">🏢 Tela 1 · Escritório — Carga → Inserir Cobrança</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="app-input aberto">🔍 exem</div>
+      <div class="grupo"><b>MERCADO EXEMPLO <span class="pin">1</span></b><span>2 notas para cobrar · R$ 345,00 · 1 travada</span></div>
+      <div class="nota marcada"><span class="marca">✓</span><span class="num">Pedido #1001</span><span class="valor">R$ 250,00</span><span class="datas">Compra 02/10/26 · Venceu 09/10/26</span><span class="selos"><span class="selo vm">Vencida há 52 dias</span></span></div>
+      <div class="nota "><span class="marca"></span><span class="num">Pedido ZZ#1003</span><span class="valor">R$ 95,00</span><span class="datas">Compra 30/11/26 · Vence 07/12/26</span><span class="selos"><span class="selo am">Ainda não entregue</span><span class="pin">2</span></span></div>
+      <div class="nota travada"><span class="marca"></span><span class="num">Pedido #1002</span><span class="valor">R$ 180,00</span><span class="datas">Compra 16/11/26 · Venceu 23/11/26</span><span class="selos"><span class="selo az">Pagamento já informado no Caixa (Pix), aguardando o banco.</span><span class="pin">3</span></span></div>
+      <div class="rod"><span>1 marcada · R$ 250,00 <span class="pin">4</span></span><span class="app-btn">Adicionar 1 cobrança</span></div>
+    </div>
+    <div class="legenda"><div><span class="pin">1</span><span>As notas vêm <b>juntas por cliente</b>, com o total do que dá para cobrar.</span></div><div><span class="pin">2</span><span>Aviso amarelo: pode marcar, mas atenção.</span></div><div><span class="pin">3</span><span>Nota <b>travada</b>: em cinza, com o motivo. Não marca.</span></div><div><span class="pin">4</span><span>O rodapé mostra <b>quantas notas e quanto</b> você marcou. Dá para buscar outro cliente sem perder as marcações.</span></div></div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📦 Tela 2 · Escritório — Cobranças na Carga</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="nota  sem-marca"><span class="num">Mercado Exemplo · #1001</span><span class="valor">R$ 250,00</span><span class="datas">Compra 02/10/26 · Venceu 09/10/26</span><span class="selos"><span class="selo cz">A cobrar</span></span></div>
+      <div class="nota  sem-marca"><span class="num">Padaria Modelo · #1004</span><span class="valor">R$ 0,00</span><span class="datas">Compra 10/11/26 · Venceu 17/11/26</span><span class="selos"><span class="selo vm">Não cobrar: Este título já foi pago.</span><span class="pin">5</span></span></div>
+    </div>
+    <div class="legenda"><div><span class="pin">5</span><span>Se a nota foi paga, informada ou cancelada <b>depois</b> de ir para a carga, aparece <b>Não cobrar</b> com o motivo.</span></div></div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">🚚 Tela 3 · Motorista — Rota → Entregas</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="grupo"><b>Cobranças a fazer</b><span><span class="app-btn apagado">🔍 Cobrar um título <span class="pin">6</span></span></span></div>
+      <div class="nota sem-marca"><span class="num">Mercado Exemplo</span><span class="valor">R$ 250,00</span><span class="datas">Pedido #1001 · compra 02/10/26 <span class="pin">7</span><br>Venceu 09/10/26 · Carga #12</span><span class="selos"><span class="selo vm">Vencida há 52 dias</span></span><span class="largo"><span class="app-btn cheio">Cobrar</span></span></div>
+      <div class="grupo"><b>Não precisa cobrar <span class="pin">8</span></b></div>
+      <div class="nota sem-marca travada"><span class="num largo">Padaria Modelo</span><span class="datas">Pedido #1004 · compra 10/11/26</span><span class="selos"><span class="selo vd">Este título já foi pago.</span></span></div>
+    </div>
+    <div class="legenda"><div><span class="pin">6</span><span>A busca agora mostra as notas por cliente, com o botão <b>Cobrar</b> só nas que podem ser cobradas.</span></div><div><span class="pin">7</span><span>Cada cobrança mostra o <b>número do pedido</b> e a <b>data da compra</b> para conferir com o cliente.</span></div><div><span class="pin">8</span><span>O que saiu da sua lista fica aqui, com o motivo. <b>Não receba</b> essas notas; em dúvida, fale com o escritório.</span></div></div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">💵 Tela 4 · Motorista — confirmar a cobrança</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="app-card"><div class="app-card-body">
+        <b style="font-size:13px">Mercado Exemplo</b>
+        <div style="font-size:11.5px;color:#55605b;margin-bottom:8px">Pedido #1001 · compra 02/10/26 · R$ 250,00 para cobrar</div>
+        <div class="aviso">⚠️ Há boleto ativo — confirme que o cliente não pagou por ele <span class="pin">9</span></div>
+        <div class="opc"><span class="on">Total · R$ 250,00</span><span>Parcial…</span></div>
+        <div class="opc"><span class="on">💵 Dinheiro</span><span>📱 Pix</span></div>
+        <span class="app-btn cheio">Confirmar cobrança de R$ 250,00 <span class="pin">10</span></span>
+      </div></div>
+    </div>
+    <div class="legenda"><div><span class="pin">9</span><span>Os avisos da nota aparecem <b>antes</b> de confirmar.</span></div><div><span class="pin">10</span><span>O valor não pode passar do que falta cobrar. Cobre uma nota por vez, como antes.</span></div></div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><div class="passo-n">1</div><div>Toque no ícone de <b>atualizar</b> do app, se ele aparecer.</div></div>
+    <div class="passo"><div class="passo-n">2</div><div><b>Escritório:</b> abra a carga, toque em <b>Inserir Cobrança</b> e digite o nome do cliente.</div></div>
+    <div class="passo"><div class="passo-n">3</div><div><b>Motorista:</b> abra <b>Rota → Entregas</b>. Para um cliente fora da lista, toque em <b>Cobrar um título</b>.</div></div>
+  </div>
+
+  <p class="rodape">Dúvida em alguma tela? Pergunte ao <strong>Luke</strong>, o cachorro no canto da tela.</p>
+</div>
+
+<script>
+  function alternar(botao) {
+    var acc = botao.parentElement;
+    var aberto = acc.classList.toggle('aberto');
+    botao.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>
