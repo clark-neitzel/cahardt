@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Nova tela de despesa — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<meta property="og:title" content="🧾 Novidade no Hardt App: nova tela de lançar despesa">
+<meta property="og:description" content="Janela larga, em 3 colunas, com Total e botões Salvar/Cancelar sempre à vista. Veja o passo a passo para lançar uma despesa antiga.">
+<meta property="og:type" content="website">
+<style>
+
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  
+/* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #5f6b66; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+
+  .hero p{max-width:50ch}
+  .nota{background:#fff8e6;border:1px solid #ecd9a0;border-radius:14px;padding:14px 16px;font-size:14px;color:#5b4a14;margin:12px 0}
+  .nota b{color:#3d3000}
+  .wrap{max-width:860px}
+  @media (min-width:800px){.barra{flex-wrap:nowrap}.kpis{flex-wrap:nowrap}}
+  .barra{background:#fff;border:1px solid #e5e3dc;border-radius:12px;padding:9px 12px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .barra h4{margin:0;font-size:12.5px;font-weight:800;white-space:nowrap}
+  .selo{display:inline-block;background:var(--mint);color:var(--primary-dark);font-size:10px;font-weight:800;border-radius:999px;padding:2px 7px;margin-left:4px}
+  .kpis{display:flex;gap:10px;flex:1;flex-wrap:wrap;justify-content:flex-end}
+  .kpi small{display:block;font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#5f6b66}
+  .kpi b{font-size:12px;white-space:nowrap}
+  .botoes{display:flex;gap:6px;align-items:center;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+  .barra .app-btn{padding:7px 11px;font-size:11.5px;white-space:nowrap}
+  .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+  .cols .app-card{margin-bottom:0}
+  .col{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .linha{font-size:11px;color:var(--ink-soft);padding:5px 0;border-bottom:1px dashed #e8e6df;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 6px}
+  .pdf{border:1.5px dashed #b9b5aa;border-radius:8px;padding:9px;font-size:11px;color:#5f6b66;text-align:center}
+  .botao-mini{display:inline-block;border:1.5px solid var(--primary);color:var(--primary);border-radius:999px;font-size:10px;font-weight:800;padding:3px 8px;margin:0 4px 6px 0}
+  .app-pill.mint{background:var(--mint);border-color:var(--primary);color:var(--primary-dark)}
+  .ajuda{font-size:10.5px;color:var(--ink-soft);margin:6px 0 8px}
+  .ajuda b{color:#b45309}
+  .rodape-mock{margin-top:10px;display:flex;gap:8px;font-size:11px}
+  .rodape-mock>span{background:#fff;border:1px solid #e5e3dc;border-radius:10px;padding:7px 10px;color:#5f6b66;flex:1}
+  .rodape-mock>span.aviso{background:#fffbeb;border-color:#fde68a;color:#78350f}
+  .cel{max-width:300px;margin:0 auto;border:6px solid #1E3932;border-radius:26px;background:#f7f6f2;padding:10px;overflow:hidden}
+  .cel .barra{flex-direction:column;align-items:stretch;gap:6px}
+  .cel .topo{display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .cel .acoes{display:flex;gap:6px;align-items:center;justify-content:space-between}
+  .x{width:26px;height:26px;border-radius:50%;background:#eee;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+  @media (max-width:640px){
+    .tela-corpo{padding:10px}
+    .cols{gap:5px}
+    .cols .app-card-head{padding:7px 6px;font-size:8.5px;letter-spacing:.04em;flex-wrap:wrap;gap:3px}
+    .cols .app-card-body{padding:6px}
+    .cols .app-input{font-size:10px;padding:5px 6px;overflow-wrap:anywhere}
+    .cols .app-input small{font-size:7.5px;letter-spacing:.04em}
+    .cols .app-pill{font-size:9px;padding:3px 6px}
+    .cols .linha{font-size:9.5px}
+    .cols .pdf,.cols .ajuda{font-size:9.5px}
+    .cols .app-toggle-linha{font-size:9.5px;padding:6px;flex-wrap:wrap}
+    .cols .pin{width:15px;height:15px;font-size:9px;margin-left:2px}
+    .kpis{flex-basis:100%;order:3;justify-content:flex-start}
+    .rodape-mock{font-size:10px}
+  }
+
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Lançar despesa ficou<br>mais rápido e organizado</h1>
+    <p>A janela de Nova despesa / Editar despesa do Contas a Pagar agora é larga, em 3 colunas, e os botões Salvar e Cancelar nunca somem da tela.</p>
+  </div>
+</header>
+<div class="wrap" style="padding-top:28px">
+
+  <div class="sec-label" style="margin-top:0">O que mudou</div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true"><span class="acc-ico">🖥️</span><strong>No computador: 3 colunas, bem menos rolagem</strong><span class="acc-seta">▼</span></button>
+    <div class="acc-corpo"><ul><li>A janela ficou <b>larga</b> e organizada em <b>3 colunas</b>: <b>Dados</b> | <b>Parcelas e PDF</b> | <b>Produtos e Pagamento</b>. Em tela menor viram 2 colunas.</li><li>A <b>barra do topo é fixa</b>: o <b>Total</b>, o <b>Cancelar</b> e o <b>Criar despesa</b> (ou <b>Salvar alterações</b>) ficam sempre à vista. Em tela grande ela mostra também <b>Parcelas, 1º vencimento e Competência</b>.</li><li><b>Como fazer</b> e <b>Avisos</b> ficam no fim da janela.</li><li>A janela já abre com o cursor no <b>Fornecedor</b>. Em <b>Gerar várias</b> parcelas, o <b>Enter</b> também gera.</li></ul></div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true"><span class="acc-ico">📱</span><strong>No celular: uma coluna só</strong><span class="acc-seta">▼</span></button>
+    <div class="acc-corpo"><ul><li>A janela vira <b>uma coluna</b>, nesta ordem: <b>Dados, Parcelas, Pagamento, Produtos, PDF</b>.</li><li>A barra do topo fica compacta: <b>título e X</b> em cima, <b>total e botões</b> embaixo.</li></ul></div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true"><span class="acc-ico">🔎</span><strong>Na lista: o campo Descrição agora aparece</strong><span class="acc-seta">▼</span></button>
+    <div class="acc-corpo"><ul><li>O filtro <b>Descrição</b>, anunciado em novembro, não estava aparecendo na tela. Agora ele está ao lado de <b>Fornecedor ou nota</b>.</li><li>Use os dois juntos para achar, por exemplo, só os <b>vales</b> de uma pessoa.</li></ul></div>
+  </div>
+
+  <div class="sec-label">Passo a passo — lançar despesa antiga (retroativa)</div>
+  <div class="passos"><div class="passo"><div class="passo-n">1</div><div>Escolha o <b>fornecedor</b> e escreva a <b>descrição</b> da despesa.</div></div><div class="passo"><div class="passo-n">2</div><div>Em <b>Competência</b>, use os atalhos <b>Este mês / Mês passado / Há 2 meses</b> ou escolha o mês da despesa. A competência é só o <b>mês</b>: ela define a data de emissão (dia 1º) e em que mês a despesa conta nos relatórios e na DRE.</div></div><div class="passo"><div class="passo-n">3</div><div>Em <b>Parcelas</b>, coloque <b>vencimento</b> e <b>valor</b>. Data no passado é aceita.</div></div><div class="passo"><div class="passo-n">4</div><div>Em <b>Pagamento</b>, escolha a <b>forma</b> e o <b>banco/caixa</b>. Se já foi paga, toque em <b>“Já paguei”</b> e informe a <b>data REAL do pagamento</b>.</div></div><div class="passo"><div class="passo-n">5</div><div>Confira o total no topo e toque em <b>Criar despesa</b> (no celular o botão diz <b>Criar</b>).</div></div></div>
+  <div class="nota">⚠️ <b>Importante:</b> a <b>data de cadastro</b> é sempre a de <b>hoje</b> e não dá para mudar, nem em lançamento retroativo. O que vale para os relatórios é a <b>competência</b>.</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true"><span class="acc-ico">ℹ️</span><strong>Bom saber</strong><span class="acc-seta">▼</span></button>
+    <div class="acc-corpo"><ul><li>O <b>valor da despesa</b> é a soma das <b>parcelas</b>. Lançar produtos não muda esse valor.</li><li>Em despesa <b>já quitada</b>, <b>valor e parcelas ficam travados</b>. Corrigir fornecedor, descrição, categoria, nota ou competência, ou corrigir os produtos, depende da <b>permissão</b> de cada pessoa.</li><li>As regras de lançar, pagar e estornar <b>não mudaram</b>: mudou o desenho da janela.</li></ul></div>
+  </div>
+
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <div class="tela">
+    <div class="tela-titulo">🖥️ Tela 1 · Computador — 3 colunas</div>
+    <div class="tela-corpo">
+      <div class="barra">
+        <h4>Nova Despesa<span class="selo">Nova</span><span class="pin">1</span></h4>
+        <div class="kpis">
+          <div class="kpi"><small>Total</small><b>R$ 1.250,00</b></div>
+          <div class="kpi"><small>Parcelas</small><b>2</b></div>
+          <div class="kpi"><small>1º vencimento</small><b>10/12/2026</b></div>
+          <div class="kpi"><small>Competência</small><b>Novembro/2026</b></div>
+        </div>
+        <div class="botoes"><span class="app-btn claro">Cancelar</span><span class="app-btn">Criar despesa</span><span class="x">✕</span><span class="pin">2</span></div>
+      </div>
+      <div class="cols">
+        <div class="col"><div class="app-card"><div class="app-card-head">Dados da despesa <span class="pin">3</span></div><div class="app-card-body">
+          <div class="app-input"><small>Fornecedor *</small>Distribuidora Exemplo</div>
+          <div class="app-input"><small>Descrição *</small>Embalagens novembro</div>
+          <div class="app-input"><small>Competência (mês)</small>novembro de 2026</div>
+          <div class="app-pills"><span class="app-pill">Este mês</span><span class="app-pill mint">Mês passado</span><span class="app-pill">Há 2 meses</span></div>
+          <div class="ajuda"><b>Retroativo:</b> entra nos relatórios de Novembro/2026, emissão 01/11/2026.</div></div></div></div>
+        <div class="col"><div class="app-card"><div class="app-card-head">Parcelas <span class="pin">4</span></div><div class="app-card-body">
+          <span class="botao-mini">⚡ Gerar várias</span><span class="botao-mini">+ Adicionar parcela</span>
+          <div class="linha"><span>1/2 · 10/12/2026</span><b>R$ 625,00</b></div><div class="linha"><span>2/2 · 10/01/2027</span><b>R$ 625,00</b></div></div></div>
+          <div class="app-card"><div class="app-card-head">Documento (PDF) <span class="pin">5</span></div><div class="app-card-body"><div class="pdf">Clique para selecionar PDF</div></div></div></div>
+        <div class="col"><div class="app-card"><div class="app-card-head">Produtos comprados <span class="pin">6</span></div><div class="app-card-body">
+          <div class="linha"><span>Caixa 30x20</span><b>R$ 1.250,00</b></div></div></div>
+          <div class="app-card"><div class="app-card-head">Pagamento <span class="pin">7</span></div><div class="app-card-body">
+          <div class="app-input"><small>Forma de pagamento *</small>PIX</div>
+          <div class="app-input"><small>Banco / caixa *</small>Caixinha</div>
+          <div class="app-pills" style="margin-bottom:8px"><span class="app-pill">Ainda vou pagar</span><span class="app-pill mint">Já paguei</span></div>
+          <div class="app-input" style="margin-bottom:0"><small>Data do pagamento *</small>28/11/2026</div></div></div></div>
+      </div>
+      <div class="rodape-mock"><span><b>Como fazer</b> <span class="pin">8</span></span><span class="aviso"><b>Avisos</b></span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Barra do topo fixa</b> — fica no lugar mesmo se você rolar a janela. O selo diz a situação: Nova, Em aberto, Parcial ou Quitada.</span></div>
+      <div><span class="pin">2</span><span><b>Cancelar, Criar despesa e X</b> — sempre à vista, sem precisar descer até o fim.</span></div>
+      <div><span class="pin">3</span><span><b>Dados</b> — fornecedor, descrição, categoria, nota e competência. Os atalhos preenchem o mês para você.</span></div>
+      <div><span class="pin">4</span><span><b>Parcelas</b> — vencimento e valor de cada uma. “Gerar várias” cria todas de uma vez.</span></div>
+      <div><span class="pin">5</span><span><b>Documento (PDF)</b> — boleto, nota ou contrato. É salvo junto com a despesa.</span></div>
+      <div><span class="pin">6</span><span><b>Produtos comprados</b> — opcional. Cada produto entra no estoque e atualiza o custo.</span></div>
+      <div><span class="pin">7</span><span><b>Pagamento</b> — forma e banco/caixa. Em “Já paguei”, ponha a data real.</span></div>
+      <div><span class="pin">8</span><span><b>Como fazer e Avisos</b> — no fim da janela, com o passo a passo da situação.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Celular — uma coluna</div>
+    <div class="tela-corpo"><div class="cel">
+      <div class="barra">
+        <div class="topo"><h4>Nova Despesa<span class="selo">Nova</span><span class="pin">1</span></h4><span class="x">✕</span></div>
+        <div class="acoes"><div class="kpi"><small>Total</small><b>R$ 1.250,00</b></div><div style="display:flex;gap:5px;align-items:center"><span class="app-btn claro" style="padding:7px 9px">Cancelar</span><span class="app-btn" style="padding:7px 10px">Criar</span><span class="pin" style="margin-left:0">2</span></div></div>
+      </div>
+      <div class="app-card"><div class="app-card-head">Dados da despesa <span class="pin">3</span></div><div class="app-card-body"><div class="app-input" style="margin-bottom:0"><small>Fornecedor *</small>Distribuidora Exemplo</div></div></div>
+      <div class="app-card"><div class="app-card-head">Parcelas</div><div class="app-card-body"><div class="linha"><span>1/2 · 10/12/2026</span><b>R$ 625,00</b></div><div class="linha"><span>2/2 · 10/01/2027</span><b>R$ 625,00</b></div></div></div>
+      <div class="app-card"><div class="app-card-head">Pagamento</div><div class="app-card-body"><div class="app-pills"><span class="app-pill">Ainda vou pagar</span><span class="app-pill mint">Já paguei</span></div></div></div>
+      <div class="app-card"><div class="app-card-head">Produtos comprados</div><div class="app-card-body"><div class="linha"><span>Caixa 30x20</span><b>R$ 1.250,00</b></div></div></div>
+      <div class="app-card" style="margin-bottom:0"><div class="app-card-head">Documento (PDF)</div><div class="app-card-body"><div class="pdf">Clique para selecionar PDF</div></div></div>
+    </div></div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Título e X</b> no topo; o X fecha a janela.</span></div>
+      <div><span class="pin">2</span><span><b>Total, Cancelar e Criar</b> logo abaixo, sempre à vista enquanto você rola.</span></div>
+      <div><span class="pin">3</span><span><b>Ordem dos quadros:</b> Dados, Parcelas, Pagamento, Produtos e Documento — um embaixo do outro.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">🔎 Tela 3 · Lista do Contas a Pagar</div>
+    <div class="tela-corpo">
+      <div class="app-card" style="margin-bottom:0"><div class="app-card-body">
+        <div class="app-input">maria <span class="pin">1</span></div>
+        <div class="app-input ok" style="margin-bottom:0">vale <span class="pin">2</span></div>
+      </div></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Fornecedor ou nota</b> — nome da pessoa ou empresa, ou número da nota.</span></div>
+      <div><span class="pin">2</span><span><b>Descrição</b> — procura no texto da descrição (vale, salário…). Os dois juntos filtram melhor.</span></div>
+    </div>
+  </div>
+
+  <p class="rodape"><strong>Hardt App</strong> · Dúvidas? Pergunte ao Luke.</p>
+</div>
+<script>
+  function alternar(btn) {
+    var acc = btn.parentElement;
+    var aberto = acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

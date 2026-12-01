@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import contasPagarService from '../../services/contasPagarService';
 import fornecedorService from '../../services/fornecedorService';
@@ -617,12 +617,19 @@ const ContasPagarPage = () => {
 
                 {/* Filtros */}
                 <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-3 space-y-2">
-                    <div className="flex flex-col md:flex-row gap-2">
+                    {/* md:flex-wrap: sem ele o campo "Descrição" empurrava o período para fora entre 768 e 1280px */}
+                    <div className="flex flex-col md:flex-row md:flex-wrap gap-2">
                         <input
                             value={buscaInput}
                             onChange={e => setBuscaInput(e.target.value)}
                             placeholder="Fornecedor ou nota…"
                             className={`w-full md:w-64 border rounded px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:outline-none ${filtros.busca ? '!border-primary bg-blue-50/60' : 'border-gray-300 focus:border-primary'}`}
+                        />
+                        <input
+                            value={descricaoInput}
+                            onChange={e => setDescricaoInput(e.target.value)}
+                            placeholder="Descrição (vale, salário…)"
+                            className={`w-full md:w-64 border rounded px-3 py-2 text-sm focus:ring-1 focus:ring-primary focus:outline-none ${filtros.descricao ? '!border-primary bg-blue-50/60' : 'border-gray-300 focus:border-primary'}`}
                         />
                         <SelectBusca
                             value={filtros.status}
@@ -920,6 +927,28 @@ const ContasPagarPage = () => {
     );
 };
 
+// ── Apoio visual do modal Nova/Editar Despesa (layout de 3 colunas) ──
+const INPUT_DESPESA = 'w-full min-w-0 border border-gray-300 rounded-lg px-3 py-2 min-h-[44px] md:min-h-[38px] text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-500';
+const MESES_PT = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+// 'YYYY-MM' → 'Setembro/2026'
+const rotuloMes = (ym) => (ym && ym.length >= 7 && MESES_PT[Number(ym.slice(5, 7)) - 1]) ? `${MESES_PT[Number(ym.slice(5, 7)) - 1]}/${ym.slice(0, 4)}` : '';
+// 'YYYY-MM' deslocado n meses (n negativo = passado)
+const mesDeslocado = (ym, n) => {
+    const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+// Dentro desta janela o nome escolhido no menu (banco, forma) quebra a linha em vez de cortar com "…"
+const SELECT_DESPESA = 'w-full [&>button]:min-h-[44px] md:[&>button]:min-h-0 [&>button>span]:whitespace-normal [&>button>span]:break-words';
+const CartaoDespesa = ({ titulo, acao, children, className = '' }) => (
+    <section className={`bg-white rounded-xl border border-gray-200 shadow-sm min-w-0 ${className}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
+            <span className="text-xs font-bold uppercase tracking-widest text-gray-600">{titulo}</span>
+            {acao || null}
+        </div>
+        <div className="p-4">{children}</div>
+    </section>
+);
+
 // ═══════════════════════════════════════════════════════════
 // MODAL NOVA / EDITAR DESPESA
 // ═══════════════════════════════════════════════════════════
@@ -949,6 +978,9 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
     const valorParcelasTravados = contaQuitada || contaCancelada;
 
     const [fornecedorId, setFornecedorId] = useState(conta?.fornecedor?.id || molde?.fornecedor?.id || '');
+    // Escolheu o fornecedor e a descrição está vazia: o cursor segue para ela (senão o foco se perde com o menu).
+    const descricaoRef = useRef(null);
+    const seguirParaDescricao = () => setTimeout(() => { if (!descricaoRef.current?.value) descricaoRef.current?.focus(); }, 0);
     const [descricao, setDescricao] = useState(conta?.descricao || molde?.descricao || '');
     const [categoria, setCategoria] = useState(conta?.categoria || molde?.categoria || '');
     const [numeroNota, setNumeroNota] = useState(conta?.numeroNota || '');
@@ -1009,7 +1041,8 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
                 id: p.id,
                 dataVencimento: toYMD(p.dataVencimento),
                 valor: fmt(p.valor),
-                paga: p.status === 'PAGO' || p.status === 'PARCIAL'
+                paga: p.status === 'PAGO' || p.status === 'PARCIAL',
+                situacao: p.status // só para o selo na tela; não vai no salvamento
             }));
         }
         // Duplicando: copia datas e valores do molde, todas em aberto e sem ids
@@ -1058,13 +1091,14 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
 
     // Escolha no combo: pessoa sem linha em fornecedores é cadastrada na hora (idempotente no servidor).
     const escolherFornecedor = async (valor) => {
-        if (!String(valor || '').startsWith('pessoa:')) { setFornecedorId(valor || ''); return; }
+        if (!String(valor || '').startsWith('pessoa:')) { setFornecedorId(valor || ''); if (valor) seguirParaDescricao(); return; }
         if (criandoPessoaRef.current) return;
         criandoPessoaRef.current = true; setCriandoPessoa(true);
         try {
             const { fornecedor } = await fornecedorService.daPessoa(String(valor).slice(7));
             if (!fornecedor?.id) throw new Error('Resposta sem fornecedor.');
             setFornecedorId(fornecedor.id);
+            seguirParaDescricao();
             await carregarOpcoes();
             if (onFornecedoresChanged) onFornecedoresChanged();
         } catch (err) {
@@ -1178,7 +1212,10 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
             }
             return n;
         }));
-    const removeItemCompra = (idx) => setItensCompra(prev => prev.filter((_, i) => i !== idx));
+    const removeItemCompra = (idx) => {
+        setItensCompra(prev => prev.filter((_, i) => i !== idx));
+        setTimeout(() => comboProdutoRef.current?.querySelector('button')?.focus(), 0);
+    };
 
     // Edição: carrega os produtos que já estão lançados na despesa (GET /:id/detalhe).
     // Enquanto isso o snapshot fica null — sem saber como estava, NÃO se mexe no estoque.
@@ -1302,8 +1339,31 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
     const setParcela = (idx, campo, valor) =>
         setParcelas(prev => prev.map((p, i) => (i === idx ? { ...p, [campo]: valor } : p)));
 
-    const addParcela = () => setParcelas(prev => [...prev, { dataVencimento: hojeYMD(), valor: '', paga: false }]);
-    const removeParcela = (idx) => setParcelas(prev => prev.filter((_, i) => i !== idx));
+    // ── Foco: depois de cada ação o cursor vai para o próximo passo (nunca fica num botão que sumiu) ──
+    const dadosRef = useRef(null);
+    const btnFecharRef = useRef(null);
+    const btnAddParcelaRef = useRef(null);
+    const btnGerarRef = useRef(null);
+    const gerNRef = useRef(null);
+    const comboProdutoRef = useRef(null);
+    const vencRefs = useRef([]);
+    const focarDepois = (fn) => setTimeout(() => fn()?.focus(), 0);
+    // Abre com o cursor no primeiro campo que dá para alterar (Fornecedor; se vier de nota, o seguinte).
+    // Tudo travado: o foco fica no X. No celular o botão do combo não abre o teclado.
+    useEffect(() => {
+        const primeiro = dadosRef.current?.querySelector('input:not([disabled]), button:not([disabled]), textarea:not([disabled])');
+        (primeiro || btnFecharRef.current)?.focus({ preventScroll: true });
+    }, []);
+
+    const addParcela = () => {
+        const novaPosicao = parcelas.length;
+        setParcelas(prev => [...prev, { dataVencimento: hojeYMD(), valor: '', paga: false }]);
+        focarDepois(() => vencRefs.current[novaPosicao]);
+    };
+    const removeParcela = (idx) => {
+        setParcelas(prev => prev.filter((_, i) => i !== idx));
+        focarDepois(() => btnAddParcelaRef.current);
+    };
 
     // ── Gerador de parcelas (assinatura/seguro): nº, valor, 1ª data + recorrência ──
     const [gerAberto, setGerAberto] = useState(false);
@@ -1341,7 +1401,14 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
         setParcelas(prev => [...prev.filter(p => p.paga), ...novas]);
         setGerAberto(false);
         toast.success(`${gerN_int} parcela(s) geradas.`);
+        focarDepois(() => btnGerarRef.current);
     };
+    const alternarGerador = () => {
+        const abrindo = !gerAberto;
+        setGerAberto(abrindo);
+        if (abrindo) setTimeout(() => { gerNRef.current?.focus(); gerNRef.current?.select(); }, 0);
+    };
+    const enterGera = (e) => { if (e.key === 'Enter') { e.preventDefault(); gerarParcelas(); } };
 
     const salvar = async () => {
         if (salvandoRef.current) return; // 2º clique no mesmo tique — barrado antes da rede
@@ -1564,16 +1631,229 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
 
     const fecharModal = () => (despesaSalvaRef.current ? onSuccess() : onClose());
 
+    // ── Apresentação (layout de 3 colunas, publicado em 12/2026) — só visual, nenhuma regra muda ──
+    const situacao = !editando ? 'nova'
+        : contaCancelada ? 'cancelada'
+            : contaQuitada ? (cabecalhoTravado ? 'quitadaTravada' : 'quitada')
+                : 'aberta';
+    const seloSituacao = {
+        nova: { t: 'Nova', c: 'bg-mint text-primaryDark' },
+        aberta: { t: 'Em aberto', c: 'bg-blue-100 text-blue-800' },
+        quitada: { t: 'Quitada', c: 'bg-green-100 text-green-800' },
+        quitadaTravada: { t: 'Quitada', c: 'bg-green-100 text-green-800' },
+        cancelada: { t: 'Cancelada', c: 'bg-red-100 text-red-700' }
+    }[situacao];
+    // Paga em parte continua editável como "em aberto", mas o selo diz "Parcial" (mesmo rótulo da lista).
+    const selo = (situacao === 'aberta' && statusConta === 'PARCIAL')
+        ? { t: 'Parcial', c: 'bg-yellow-100 text-yellow-800' }
+        : seloSituacao;
+    // Selo de cada parcela (null = parcela nova, ainda sem situação)
+    const seloParcela = (p) => {
+        if (p.situacao === 'CANCELADO' || contaCancelada) return { t: 'cancelada', c: 'bg-red-100 text-red-700' };
+        if (p.situacao === 'PARCIAL') return { t: 'em parte', c: 'bg-yellow-100 text-yellow-800' };
+        if (p.paga) return { t: 'paga', c: 'bg-green-100 text-green-800' };
+        return editando && p.id ? { t: 'aberta', c: 'bg-blue-100 text-blue-800' } : null;
+    };
+    const botaoExcluirParcela = (idx, classes) => (
+        <button
+            type="button"
+            onClick={() => removeParcela(idx)}
+            disabled={parcelas.length <= 1}
+            title="Excluir parcela"
+            aria-label={`Excluir parcela ${idx + 1}`}
+            className={`${classes} flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] text-gray-400 hover:text-red-600 rounded-full hover:bg-gray-100 disabled:opacity-30`}
+        >
+            <Trash2 className="h-4 w-4" />
+        </button>
+    );
+    // No computador a 4ª coluna alarga quando alguma parcela precisa mostrar selo no lugar da lixeira; a do
+    // número alarga a partir de 100 parcelas. Medido em 1280px: o valor "999.999,99" tem que caber inteiro.
+    const temSeloNaColuna = parcelas.some(p => p.paga || contaCancelada);
+    const colunasParcela = parcelas.length >= 100
+        ? 'md:grid-cols-[60px_minmax(0,1.05fr)_minmax(0,1fr)_64px]'
+        : temSeloNaColuna
+            ? 'md:grid-cols-[40px_minmax(0,1.05fr)_minmax(0,1fr)_64px]'
+            : 'md:grid-cols-[40px_minmax(0,1.05fr)_minmax(0,1fr)_32px]';
+    const primeiroVenc = parcelas.map(p => p.dataVencimento).filter(Boolean).sort()[0];
+    const rotuloPrimeiroVenc = primeiroVenc ? primeiroVenc.split('-').reverse().join('/') : '—';
+    const mesHoje = hojeYMD().slice(0, 7);
+    // O Safari do Mac não tem o seletor de mês: o campo vira texto livre, então confere o formato.
+    const competenciaValida = /^\d{4}-(0[1-9]|1[0-2])$/.test(competencia);
+    const retroativo = competenciaValida && competencia < mesHoje;
+    // Servidor: ao criar, a emissão é o dia 01 da competência (sem competência, hoje). Ao editar, a
+    // emissão só muda se a competência mudar — e nunca em despesa que veio de nota fiscal.
+    const competenciaMudou = competencia !== competenciaOriginal;
+    const emissaoAcompanha = !editando || (competenciaMudou && !conta?.fornecedorTravado);
+    const emissaoDia1 = competencia ? `01/${competencia.slice(5, 7)}/${competencia.slice(0, 4)}` : '';
+    const rotuloSalvar = salvando
+        ? 'Salvando…'
+        : !editando
+            ? 'Criar despesa'
+            : modalSomenteLeitura
+                ? 'Salvar PDF'
+                : (contaQuitada && cabecalhoTravado) ? 'Salvar correção dos produtos' : 'Salvar alterações';
+    const rotuloSalvarCurto = salvando
+        ? 'Salvando…'
+        : !editando ? 'Criar' : modalSomenteLeitura ? 'Salvar PDF' : 'Salvar';
+
+    // Nome do botão como aparece na tela (no celular é mais curto)
+    const nomeBotao = (completo, curto) => <><b className="hidden md:inline">{completo}</b><b className="md:hidden">{curto}</b></>;
+
+    const comoFazer = {
+        nova: [
+            <>Escolha o <b>fornecedor</b> e escreva a <b>descrição</b>.</>,
+            <>Em <b>Competência</b>, ponha o mês da despesa. Para lançar algo antigo, volte o mês.</>,
+            <>Em <b>Parcelas</b>, ponha vencimento e valor de cada uma.</>,
+            <>Em <b>Pagamento</b>, escolha a forma e o banco/caixa. Já foi paga? Escolha <b>Já paguei</b> e ponha a data real.</>,
+            <>Confira o total no topo da janela e clique em {nomeBotao('Criar despesa', 'Criar')}.</>
+        ],
+        aberta: [
+            <>Corrija o que precisar: quase tudo pode mudar enquanto a despesa está em aberto (parcela já paga e despesa vinda de nota têm travas).</>,
+            <>Mudou o mês? Ajuste a <b>Competência</b>.</>,
+            ...(produtosEditaveis ? [<>Mexeu nos produtos? O estoque é corrigido ao salvar.</>] : []),
+            <>Para pagar, use <b>Baixar</b> na lista de despesas.</>,
+            <>Clique em {nomeBotao('Salvar alterações', 'Salvar')}.</>
+        ],
+        quitada: [
+            <>Corrija fornecedor, descrição, categoria, nota ou <b>competência</b>.</>,
+            ...(produtosEditaveis ? [<>Corrija os <b>produtos</b> se a quantidade ou o valor estavam errados.</>] : []),
+            <>Para mudar data, forma ou banco de um pagamento, use <b>Editar</b> ao lado dele nos detalhes da despesa.</>,
+            <>Quer trocar o PDF? Escolha outro arquivo no quadro Documento.</>,
+            <>Clique em {nomeBotao('Salvar alterações', 'Salvar')}.</>
+        ],
+        quitadaTravada: [
+            <>Esta despesa está quitada: os dados e as parcelas ficam só para consulta.</>,
+            ...(produtosEditaveis ? [<>Dá para corrigir os <b>produtos</b> se a quantidade ou o valor estavam errados.</>] : []),
+            <>Dá para anexar ou trocar o <b>PDF</b> no quadro Documento.</>,
+            modalSomenteLeitura
+                ? <>Para salvar, escolha um <b>PDF</b>: o botão <b>Salvar PDF</b> aparece no topo.</>
+                : <>Para salvar, use o botão no topo da janela.</>
+        ],
+        cancelada: [
+            <>Esta despesa foi cancelada: não dá mais para alterar nada por aqui.</>,
+            <>Feche a janela para voltar à lista.</>
+        ]
+    }[situacao];
+
+    const avisos = {
+        nova: [
+            <><b>Competência é só o mês.</b> Define a emissão e o mês nos relatórios e na DRE.</>,
+            <><b>A data de cadastro é sempre hoje.</b> Não muda, nem em lançamento retroativo.</>,
+            <><b>Vencimento antigo é aceito.</b> Se a despesa já foi paga, registre a data real do pagamento.</>,
+            <><b>Produtos</b> entram no estoque e atualizam o custo. O valor da despesa é a soma das <b>parcelas</b>, não a dos produtos.</>
+        ],
+        aberta: [
+            <><b>Competência é só o mês.</b> Mudar o mês muda o relatório.</>,
+            <><b>A data de cadastro não muda.</b></>,
+            ...(produtosEditaveis ? [<><b>Produtos alterados mexem no estoque:</b> aparece “Estoque será corrigido”.</>] : [])
+        ],
+        quitada: [
+            <><b>Valor e parcelas travados:</b> já foram pagos. Para refazer, estorne o pagamento.</>,
+            <><b>A data de cadastro não muda.</b></>
+        ],
+        quitadaTravada: [
+            <><b>Valor e parcelas travados:</b> já foram pagos. Para refazer, estorne o pagamento.</>,
+            <><b>A data de cadastro não muda.</b></>
+        ],
+        cancelada: [
+            ...(itensCompra.length > 0 || itensDeNota?.length ? [<><b>Os produtos já voltaram do estoque.</b></>] : []),
+            <><b>A data de cadastro não muda.</b></>
+        ]
+    }[situacao];
+    if (editando && conta?.fornecedorTravado) {
+        avisos.push(<><b>Fornecedor de nota fiscal não troca;</b> quem manda é o XML.</>);
+    }
+    if (editando && itensDeNota && itensDeNota.length > 0) {
+        avisos.push(<><b>Produtos de nota:</b> corrija em Notas Recebidas → Corrigir entrada.</>);
+    }
+
+    // Os avisos (toasts) do app saem no canto superior direito, justamente onde ficam Cancelar/Salvar/X.
+    // Com esta janela aberta, o quadro dos avisos passa a começar logo abaixo da barra de ações; a altura é
+    // medida (muda com a largura, o conteúdo e a barra "Site agora").
+    const barraRef = useRef(null);
+    const [topoAvisos, setTopoAvisos] = useState(null);
+    useLayoutEffect(() => {
+        const barra = barraRef.current;
+        const janela = barra.parentElement;
+        const fundo = janela.parentElement; // cobre a tela inteira, a mesma referência do quadro dos avisos
+        const medir = () => setTopoAvisos(Math.ceil(barra.getBoundingClientRect().bottom - fundo.getBoundingClientRect().top) + 8);
+        medir();
+        const observador = new ResizeObserver(medir);
+        [barra, janela, fundo].forEach(el => observador.observe(el));
+        return () => observador.disconnect();
+    }, []);
+
+    // No computador a janela começa ABAIXO da barra "Site agora" (--topo-extra, definida no App.jsx),
+    // senão a barra ficaria por cima de Total/Cancelar/Salvar.
+    // Altura: o valor em vh é a reserva para navegador sem dvh (sem ela a janela cresceria sem limite).
     return (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-end md:items-center justify-center md:p-4" onClick={fecharModal}>
-      <div className="bg-white rounded-t-2xl md:rounded-2xl shadow-xl max-w-2xl w-full max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-        {modalCusto}
-                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white z-10">
-                    <h2 className="font-bold text-gray-900">{editando ? 'Editar Despesa' : 'Nova Despesa'}</h2>
-                    <button onClick={fecharModal} className="p-1.5 text-gray-400 hover:text-gray-600 rounded hover:bg-gray-100"><X className="w-5 h-5" /></button>
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-end md:items-center justify-center md:px-4 md:pb-3 md:pt-[calc(var(--topo-extra,0px)+0.75rem)]" onClick={fecharModal}>
+            <div role="dialog" aria-modal="true" aria-labelledby="titulo-despesa" className="bg-white rounded-t-2xl md:rounded-2xl shadow-xl max-w-[1560px] w-full max-h-[92vh] supports-[height:100dvh]:max-h-[96dvh] md:max-h-[calc(92vh-var(--topo-extra,0px))] md:supports-[height:100dvh]:max-h-[calc(100dvh-var(--topo-extra,0px)-1.5rem)] overflow-y-auto overflow-x-hidden" onClick={e => e.stopPropagation()}>
+                {modalCusto}
+                {/* Vale só enquanto a janela existe: fechou, os avisos voltam ao lugar de sempre. O clip-path
+                    impede a animação de entrada/saída de passar por cima da barra. Com o aviso de custo aberto
+                    (botões embaixo, barra já escondida por ele) os avisos também ficam no lugar de sempre. */}
+                {topoAvisos != null && !modalCusto && (
+                    <style>{`[data-rht-toaster]{top:${topoAvisos}px!important;clip-path:inset(-6px -100vw -100vh -100vw)}`}</style>
+                )}
+
+                {/* Barra de ações NO TOPO e fixa (decisão do dono: o rodapé é o canto do Luke).
+                    Mobile: linha 1 = título + selo + X; linha 2 = total + Cancelar/Salvar. */}
+                <div ref={barraRef} className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 md:px-5 py-2 grid grid-cols-[minmax(0,1fr)_auto] md:flex md:flex-wrap md:items-center gap-x-2 gap-y-1 md:gap-x-5">
+                    <div className="col-start-1 row-start-1 min-w-0 md:shrink-0 flex items-center gap-2 md:gap-3">
+                        <h2 id="titulo-despesa" className="font-bold text-gray-900 text-base md:text-lg whitespace-nowrap">{editando ? 'Editar Despesa' : 'Nova Despesa'}</h2>
+                        <span className={`px-2 py-1 text-xs font-semibold rounded-full whitespace-nowrap ${selo.c}`}>{selo.t}</span>
+                    </div>
+
+                    <div className="col-start-1 row-start-2 md:ml-auto md:shrink-0 flex items-end gap-6 min-w-0">
+                        <div className="leading-tight">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Total</div>
+                            <div className="text-lg md:text-xl font-extrabold text-primaryDark whitespace-nowrap">R$ {fmt(somaParcelas)}</div>
+                        </div>
+                        <div className="hidden xl:block leading-tight">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Parcelas</div>
+                            <div className="text-sm font-bold text-gray-900">{parcelas.length}</div>
+                        </div>
+                        <div className="hidden xl:block leading-tight">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">1º vencimento</div>
+                            <div className="text-sm font-bold text-gray-900 whitespace-nowrap">{rotuloPrimeiroVenc}</div>
+                        </div>
+                        <div className="hidden xl:block leading-tight">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Competência</div>
+                            <div className="text-sm font-bold text-gray-900 whitespace-nowrap">{competencia ? (rotuloMes(competencia) || '—') : (editando ? '—' : 'Hoje')}</div>
+                        </div>
+                    </div>
+
+                    <div className="col-start-2 row-start-2 md:shrink-0 flex items-center gap-2">
+                        <button
+                            onClick={fecharModal}
+                            className="px-3 md:px-4 py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-full font-medium text-sm min-h-[44px] md:min-h-[40px]"
+                        >
+                            {podeSalvar ? 'Cancelar' : 'Fechar'}
+                        </button>
+                        {podeSalvar && (
+                            <button
+                                onClick={salvar}
+                                disabled={salvando || contaCancelada || (!valorParcelasTravados && somaDiverge)}
+                                className="px-3 md:px-5 py-2 bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm font-semibold text-sm min-h-[44px] md:min-h-[40px] disabled:opacity-50 whitespace-nowrap"
+                            >
+                                <span className="md:hidden">{rotuloSalvarCurto}</span>
+                                <span className="hidden md:inline">{rotuloSalvar}</span>
+                            </button>
+                        )}
+                    </div>
+
+                    <button
+                        ref={btnFecharRef}
+                        onClick={fecharModal}
+                        aria-label="Fechar"
+                        className="col-start-2 row-start-1 justify-self-end md:shrink-0 flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[40px] md:min-w-[40px] text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100"
+                    >
+                        <X className="w-5 h-5" />
+                    </button>
                 </div>
 
-                <div className="p-5 space-y-4">
+                <div className="p-3 md:p-5 space-y-4 bg-gray-50">
                     {/* Despesa quitada/cancelada: o backend não deixa mais mexer nos dados nem
                         nas parcelas — mas a CORREÇÃO DOS PRODUTOS continua possível (rota
                         separada). Sem esta explicação o usuário acha que a tela travou. */}
@@ -1593,551 +1873,622 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
                         </div>
                     )}
 
-                    {/* Fornecedor com busca */}
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Fornecedor *</label>
-                        {(cabecalhoTravado || conta?.fornecedorTravado) ? (
-                            <input
-                                value={opcoesFornecedor.find(o => String(o.value) === String(fornecedorId))?.label
-                                    || conta?.fornecedor?.razaoSocial || conta?.fornecedor?.nomeFantasia || '—'}
-                                disabled
-                                className="w-full border border-gray-300 rounded px-3 py-2 text-sm bg-gray-100 text-gray-500"
-                            />
-                        ) : (
-                            <ComboBusca
-                                value={fornecedorId}
-                                options={opcoesFornecedor}
-                                onChange={escolherFornecedor}
-                                placeholder={criandoPessoa ? 'Cadastrando fornecedor…' : 'Selecionar fornecedor…'}
-                                buscaPlaceholder="Digite o nome ou CNPJ…"
-                                vazioTexto="Nenhum fornecedor encontrado — cadastre na tela Fornecedores."
-                            />
-                        )}
-                        {conta?.fornecedorTravado && !cabecalhoTravado && (
-                            <p className="text-xs text-gray-500 mt-1">O fornecedor vem da nota fiscal e não pode ser trocado.</p>
-                        )}
-                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Descrição *</label>
-                            <input
-                                value={descricao}
-                                onChange={e => setDescricao(e.target.value)}
-                                disabled={cabecalhoTravado}
-                                placeholder="Ex.: Farinha de trigo"
-                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Categoria</label>
-                            {cabecalhoTravado ? (
-                                <input
-                                    value={categoria || '—'}
-                                    disabled
-                                    className="w-full border border-gray-300 rounded px-3 py-2 text-sm bg-gray-100 text-gray-500"
-                                />
-                            ) : categoriasErro ? (
-                                <input
-                                    value={categoria}
-                                    onChange={e => setCategoria(e.target.value)}
-                                    placeholder="Ex.: Matéria-prima"
-                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                />
-                            ) : (
-                                <ComboBusca
-                                    value={categoria}
-                                    options={[
-                                        ...(categoria && !categorias.some(c => c.nome === categoria) ? [{ value: categoria, label: categoria }] : []),
-                                        ...categorias.map(c => ({ value: c.nome, label: c.nome }))
-                                    ]}
-                                    onChange={setCategoria}
-                                    placeholder="Selecionar…"
-                                    buscaPlaceholder="Digite a categoria…"
-                                    vazioTexto="Nenhuma categoria encontrada."
-                                />
-                            )}
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Número da nota (opcional)</label>
-                            <input
-                                value={numeroNota}
-                                onChange={e => setNumeroNota(e.target.value)}
-                                disabled={cabecalhoTravado}
-                                placeholder="Ex.: NF-e 48.213"
-                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
-                            />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Competência (opcional)</label>
-                            <input
-                                type="month"
-                                value={competencia}
-                                onChange={e => setCompetencia(e.target.value)}
-                                disabled={cabecalhoTravado}
-                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
-                            />
-                        </div>
-                    </div>
+                        {/* ───────── Coluna 1 — Dados da despesa ───────── */}
+                        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
+                            <CartaoDespesa titulo="Dados da despesa" className="order-1 lg:order-none">
+                                <div className="grid grid-cols-6 gap-3" ref={dadosRef}>
+                                    {/* Fornecedor com busca */}
+                                    <div className="col-span-6 min-w-0">
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Fornecedor *</label>
+                                        {(cabecalhoTravado || conta?.fornecedorTravado) ? (
+                                            <div aria-disabled="true" className="w-full min-w-0 border border-gray-300 rounded-lg px-3 py-2 min-h-[44px] md:min-h-[38px] text-sm bg-gray-100 text-gray-600 break-words">
+                                                {opcoesFornecedor.find(o => String(o.value) === String(fornecedorId))?.label
+                                                    || conta?.fornecedor?.razaoSocial || conta?.fornecedor?.nomeFantasia || '—'}
+                                            </div>
+                                        ) : (
+                                            <ComboBusca
+                                                quebraTexto
+                                                value={fornecedorId}
+                                                options={opcoesFornecedor}
+                                                onChange={escolherFornecedor}
+                                                placeholder={criandoPessoa ? 'Cadastrando fornecedor…' : 'Selecionar fornecedor…'}
+                                                buscaPlaceholder="Digite o nome ou CNPJ…"
+                                                vazioTexto="Nenhum fornecedor encontrado — cadastre na tela Fornecedores."
+                                            />
+                                        )}
+                                        {conta?.fornecedorTravado && !cabecalhoTravado && (
+                                            <p className="text-xs text-gray-500 mt-1">O fornecedor vem da nota fiscal e não pode ser trocado.</p>
+                                        )}
+                                    </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Observações</label>
-                        <textarea
-                            rows={2}
-                            value={observacoes}
-                            onChange={e => setObservacoes(e.target.value)}
-                            disabled={cabecalhoTravado}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
-                        />
-                    </div>
+                                    <div className="col-span-6 min-w-0">
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Descrição *</label>
+                                        <input
+                                            ref={descricaoRef}
+                                            value={descricao}
+                                            onChange={e => setDescricao(e.target.value)}
+                                            disabled={cabecalhoTravado}
+                                            placeholder="Ex.: Farinha de trigo"
+                                            className={INPUT_DESPESA}
+                                        />
+                                    </div>
+                                    <div className="col-span-6 min-w-0">
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Categoria</label>
+                                        {cabecalhoTravado ? (
+                                            <input
+                                                value={categoria || '—'}
+                                                disabled
+                                                className={INPUT_DESPESA}
+                                            />
+                                        ) : categoriasErro ? (
+                                            <input
+                                                value={categoria}
+                                                onChange={e => setCategoria(e.target.value)}
+                                                placeholder="Ex.: Matéria-prima"
+                                                className={INPUT_DESPESA}
+                                            />
+                                        ) : (
+                                            <ComboBusca
+                                                quebraTexto
+                                                value={categoria}
+                                                options={[
+                                                    ...(categoria && !categorias.some(c => c.nome === categoria) ? [{ value: categoria, label: categoria }] : []),
+                                                    ...categorias.map(c => ({ value: c.nome, label: c.nome }))
+                                                ]}
+                                                onChange={setCategoria}
+                                                placeholder="Selecionar…"
+                                                buscaPlaceholder="Digite a categoria…"
+                                                vazioTexto="Nenhuma categoria encontrada."
+                                            />
+                                        )}
+                                    </div>
+                                    <div className="col-span-6 md:col-span-3 min-w-0">
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Nº da nota</label>
+                                        <input
+                                            value={numeroNota}
+                                            onChange={e => setNumeroNota(e.target.value)}
+                                            disabled={cabecalhoTravado}
+                                            placeholder="Opcional"
+                                            className={INPUT_DESPESA}
+                                        />
+                                    </div>
 
-                    {/* Produtos comprados — entrada de estoque + custo, como na conferência de nota.
-                        Ao CRIAR: opcional, entram junto com a despesa.
-                        Ao EDITAR (08/2026): correção — ao salvar, os produtos antigos voltam do
-                        estoque e a lista nova entra no lugar. Nunca mexe em valor/parcelas/pagamentos. */}
-                    {mostrarSecaoProdutos && (
-                        <div>
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                                <div className="text-xs font-bold uppercase tracking-widest text-gray-600">
-                                    {editando ? 'Produtos desta despesa' : 'Produtos comprados (opcional)'}
+                                    <div className="col-span-6 md:col-span-3 min-w-0">
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Competência (mês)</label>
+                                        <input
+                                            type="month"
+                                            value={competencia}
+                                            onChange={e => setCompetencia(e.target.value)}
+                                            disabled={cabecalhoTravado}
+                                            className={INPUT_DESPESA}
+                                        />
+                                    </div>
+
+                                    <div className="col-span-6">
+                                        <div className="flex flex-wrap gap-2" role="group" aria-label="Atalhos de competência">
+                                            {[[0, 'Este mês'], [-1, 'Mês passado'], [-2, 'Há 2 meses']].map(([n, rotulo]) => {
+                                                const ym = mesDeslocado(mesHoje, n);
+                                                const ativo = competencia === ym;
+                                                return (
+                                                    <button
+                                                        key={n}
+                                                        type="button"
+                                                        disabled={cabecalhoTravado}
+                                                        onClick={() => setCompetencia(ym)}
+                                                        aria-pressed={ativo}
+                                                        className={`px-3 py-1.5 min-h-[44px] md:min-h-[32px] rounded-full border text-xs font-semibold disabled:opacity-50 ${ativo ? 'bg-mint border-primary text-primaryDark' : 'bg-white border-gray-300 text-gray-700 hover:border-primary hover:text-primaryDark'}`}
+                                                    >
+                                                        {rotulo}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <p className="text-xs text-gray-600 mt-2">
+                                            {!competencia
+                                                ? (editando ? 'Sem competência informada. A data de emissão não muda.' : 'Sem competência: vale a data de hoje.')
+                                                : !competenciaValida
+                                                    ? <b className="text-amber-700">Escreva o mês como AAAA-MM (ex.: {mesHoje}) ou use os atalhos.</b>
+                                                    : (
+                                                    <>
+                                                        {retroativo && <b className="text-amber-700">Retroativo: </b>}
+                                                        {retroativo ? 'entra' : 'Entra'} nos relatórios de {rotuloMes(competencia)}
+                                                        {emissaoAcompanha ? `, emissão ${emissaoDia1}.` : '.'}
+                                                        {conta?.fornecedorTravado && competenciaMudou ? ' A emissão continua a da nota fiscal.' : ''}
+                                                    </>
+                                                )}
+                                        </p>
+                                    </div>
+
+                                    <div className="col-span-6">
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Observações</label>
+                                        <textarea
+                                            rows={2}
+                                            value={observacoes}
+                                            onChange={e => setObservacoes(e.target.value)}
+                                            disabled={cabecalhoTravado}
+                                            placeholder="Algo que a equipe precise saber"
+                                            className={INPUT_DESPESA}
+                                        />
+                                    </div>
                                 </div>
-                                {itensMudaram && (
-                                    <span className="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700 shrink-0">
-                                        Estoque será corrigido
-                                    </span>
+                            </CartaoDespesa>
+                        </div>
+
+                        {/* ───────── Coluna 2 — Parcelas + Documento (PDF) ───────── */}
+                        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
+                            <CartaoDespesa
+                                className="order-2 lg:order-none"
+                                titulo="Parcelas"
+                                acao={!parcelasTravadas && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <button
+                                            ref={btnGerarRef}
+                                            onClick={alternarGerador}
+                                            aria-expanded={gerAberto}
+                                            className={`px-3 py-1.5 min-h-[44px] md:min-h-[32px] rounded-full font-semibold text-xs border ${gerAberto ? 'bg-mint/50 border-primary text-primaryDark' : 'bg-white border-primary text-primary hover:bg-mint/40'}`}
+                                        >
+                                            ⚡ Gerar várias
+                                        </button>
+                                        <button
+                                            ref={btnAddParcelaRef}
+                                            onClick={addParcela}
+                                            className="px-3 py-1.5 min-h-[44px] md:min-h-[32px] bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-semibold text-xs"
+                                        >
+                                            + Adicionar parcela
+                                        </button>
+                                    </div>
                                 )}
-                            </div>
-
-                            {editando && carregandoItens ? (
-                                <div className="flex items-center gap-2 text-sm text-gray-500 py-2">
-                                    <Loader2 className="h-4 w-4 animate-spin" /> Carregando os produtos desta despesa…
-                                </div>
-                            ) : editando && erroItens ? (
-                                <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                                    Não consegui carregar os produtos desta despesa. Os outros dados podem ser salvos
-                                    normalmente — para corrigir os produtos, feche e abra a despesa de novo.
-                                </p>
-                            ) : editando && itensDeNota ? (
-                                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                                    {itensDeNota.length === 1
-                                        ? 'O produto desta despesa veio da '
-                                        : `Os ${itensDeNota.length} produtos desta despesa vieram da `}
-                                    <b>nota fiscal</b> — quem manda ali é o XML. Para corrigir quantidade, valor ou o
-                                    produto vinculado, use <b>Notas Recebidas → Corrigir entrada</b>.
-                                </p>
-                            ) : editando && !podeCorrigirItens ? (
-                                <div className="space-y-2">
-                                    {itensCompra.map(it => (
-                                        <div key={it.uid} className="border border-gray-200 rounded-lg px-3 py-2.5">
-                                            <div className="text-sm font-medium text-gray-900 truncate">{it.nome}</div>
-                                            <div className="text-xs text-gray-500">
-                                                {it.quantidade} {it.unidade || ''} × R$ {it.valorUnitario} = <b>R$ {it.valorTotal}</b>
+                            >
+                                {/* Gerador de parcelas (assinatura / seguro) */}
+                                {gerAberto && !parcelasTravadas && (
+                                    <div className="mb-3 rounded-xl border border-primary/30 bg-mint/20 p-3">
+                                        <div className="text-xs font-semibold text-primaryDark mb-3">Gerar várias parcelas de uma vez (ex.: seguro, assinatura)</div>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div className="min-w-0">
+                                                <label className="block text-xs font-medium text-gray-600 mb-1">Nº de parcelas</label>
+                                                <CampoNumero ref={gerNRef} onKeyDown={enterGera} min="1" max="360" value={gerN} onChange={e => setGerN(e.target.value)} className="w-full border border-gray-300 rounded px-2 py-2 min-h-[44px] md:min-h-0 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <label className="block text-xs font-medium text-gray-600 mb-1">Valor de cada</label>
+                                                <div className="flex items-center border border-gray-300 rounded overflow-hidden focus-within:border-primary focus-within:ring-1 focus-within:ring-primary bg-white">
+                                                    <span className="px-2 py-2 bg-gray-50 border-r border-gray-300 text-xs text-gray-500">R$</span>
+                                                    <input value={gerValor} onChange={e => setGerValor(e.target.value)} onKeyDown={enterGera} inputMode="decimal" placeholder="0,00" className="w-full min-w-0 px-2 py-2 min-h-[44px] md:min-h-0 text-sm text-right outline-none" />
+                                                </div>
+                                            </div>
+                                            <div className="min-w-0 col-span-2">
+                                                <label className="block text-xs font-medium text-gray-600 mb-1">Data da 1ª</label>
+                                                <input type="date" value={gerData} onChange={e => setGerData(e.target.value)} onKeyDown={enterGera} className="w-full border border-gray-300 rounded px-2 py-2 min-h-[44px] md:min-h-0 text-sm text-gray-700 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+                                            </div>
+                                            <div className="min-w-0 col-span-2">
+                                                <label className="block text-xs font-medium text-gray-600 mb-1">Repetir</label>
+                                                <SelectBusca value={gerModo} onChange={e => setGerModo(e.target.value)} className={SELECT_DESPESA}>
+                                                    <option value="mensal">Todo mês (dia fixo)</option>
+                                                    <option value="dias">A cada N dias</option>
+                                                </SelectBusca>
                                             </div>
                                         </div>
-                                    ))}
-                                    <p className="text-xs text-gray-500">
-                                        {contaCancelada
-                                            ? 'Esta despesa foi cancelada — estes produtos já voltaram do estoque e não podem mais ser corrigidos aqui.'
-                                            : <>Estes produtos já deram entrada no estoque. Para corrigir quantidade, valor ou trocar de
-                                                produto é preciso a permissão <b>“Pode corrigir entrada de estoque”</b> — fale com o gerente.</>}
-                                    </p>
-                                </div>
-                            ) : !mostraProdutos ? (
-                                <button
-                                    onClick={abrirProdutos}
-                                    className="w-full flex items-center justify-center gap-2 px-4 py-3 border border-dashed border-gray-300 text-gray-600 hover:border-primary hover:text-primary rounded-lg text-sm font-medium min-h-[44px]"
-                                >
-                                    <Package className="h-4 w-4 shrink-0" />
-                                    {editando
-                                        ? 'Lançar os produtos desta despesa (dá entrada no estoque e atualiza o custo)'
-                                        : 'Lançar os produtos desta compra (dá entrada no estoque e atualiza o custo)'}
-                                </button>
-                            ) : (
-                                <div className="space-y-2">
-                                    {carregandoProds ? (
-                                        <div className="flex items-center gap-2 text-sm text-gray-500 py-2">
-                                            <Loader2 className="h-4 w-4 animate-spin" /> Carregando produtos…
-                                        </div>
-                                    ) : (
-                                        <ComboBusca
-                                            value=""
-                                            options={opcoesProdCombo}
-                                            onChange={(v) => { if (v) addItemCompra(v); }}
-                                            placeholder="+ Adicionar produto…"
-                                            buscaPlaceholder="Digite: espetinho, coxinha, risole…"
-                                            vazioTexto="Nenhum produto encontrado."
-                                            allowClear={false}
-                                        />
-                                    )}
-
-                                    {itensCompra.map((it, idx) => (
-                                        <div key={it.uid} className="border border-gray-200 rounded-lg px-3 py-2.5">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <div className="min-w-0">
-                                                    <div className="text-sm font-medium text-gray-900 truncate">{it.nome}</div>
-                                                    {it.sub ? <div className="text-xs text-gray-500 truncate">{it.sub}</div> : null}
-                                                </div>
-                                                <button
-                                                    onClick={() => removeItemCompra(idx)}
-                                                    title="Remover produto"
-                                                    aria-label={`Remover ${it.nome}`}
-                                                    className="flex items-center justify-center min-h-[44px] min-w-[44px] text-gray-400 hover:text-red-600 rounded-full hover:bg-gray-100 shrink-0"
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
+                                        <div className="flex flex-wrap items-center justify-between gap-3 mt-3">
+                                            <div className="flex items-center gap-2">
+                                                {gerModo === 'dias' && (
+                                                    <label className="text-xs text-gray-600 flex items-center gap-1.5">
+                                                        Intervalo:
+                                                        <CampoNumero min="1" value={gerDias} onChange={e => setGerDias(e.target.value)} className="w-16 border border-gray-300 rounded px-2 py-1.5 text-sm text-right focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+                                                        dias
+                                                    </label>
+                                                )}
+                                                {gerModo === 'mensal' && (
+                                                    <span className="text-xs text-gray-500">Vence sempre no dia <b>{gerData ? gerData.slice(8) : '—'}</b> de cada mês.</span>
+                                                )}
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-3">
+                                                <span className="text-xs text-gray-600">Total: <b>R$ {fmt(gerN_int * gerValor_num)}</b></span>
+                                                <button onClick={gerarParcelas} className="px-4 py-2 min-h-[44px] md:min-h-0 bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm font-semibold text-sm">
+                                                    Gerar {gerN_int} parcelas
                                                 </button>
                                             </div>
-                                            {/* Mobile: 2 colunas (nunca mais que isso); desktop: tudo na mesma linha */}
-                                            {/* `justify-end` em cada campo: se o rótulo com o selo
-                                                "calculado" quebrar em duas linhas no celular, os
-                                                campos continuam alinhados por baixo. */}
-                                            <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-end md:gap-3 mt-2">
-                                                <div className="flex flex-col justify-end">
-                                                    <label className="block text-[11px] font-medium text-gray-500 mb-0.5">Qtd{it.unidade ? ` (${it.unidade})` : ''}</label>
-                                                    <input
-                                                        ref={el => { if (el) qtdRefs.current.set(it.uid, el); else qtdRefs.current.delete(it.uid); }}
-                                                        value={it.quantidade}
-                                                        onChange={e => setItemCompra(idx, 'quantidade', e.target.value)}
-                                                        inputMode="decimal"
-                                                        placeholder="0"
-                                                        className="w-full md:w-24 border border-gray-300 rounded px-2 py-3 md:py-2 text-sm text-right focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                                    />
-                                                </div>
-                                                <div className="flex flex-col justify-end">
-                                                    <label className="block text-[11px] font-medium text-gray-500 mb-0.5">
-                                                        Valor unitário{it.derivado === 'valorUnitario' ? <span className="ml-1 text-primary font-semibold">calculado</span> : null}
-                                                    </label>
-                                                    <div className="flex items-center gap-1">
-                                                        <span className="text-sm text-gray-500">R$</span>
-                                                        <input
-                                                            value={it.valorUnitario}
-                                                            onChange={e => setItemCompra(idx, 'valorUnitario', e.target.value)}
-                                                            inputMode="decimal"
-                                                            placeholder="0,00"
-                                                            className="w-full md:w-24 border border-gray-300 rounded px-2 py-3 md:py-2 text-sm text-right focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div className="col-span-2 md:col-span-1 flex flex-col justify-end">
-                                                    <label className="block text-[11px] font-medium text-gray-500 mb-0.5">
-                                                        Valor total{it.derivado === 'valorTotal' ? <span className="ml-1 text-primary font-semibold">calculado</span> : null}
-                                                    </label>
-                                                    <div className="flex items-center gap-1">
-                                                        <span className="text-sm text-gray-500">R$</span>
-                                                        <input
-                                                            value={it.valorTotal}
-                                                            onChange={e => setItemCompra(idx, 'valorTotal', e.target.value)}
-                                                            inputMode="decimal"
-                                                            placeholder="0,00"
-                                                            className="w-full md:w-28 border border-gray-300 rounded px-2 py-3 md:py-2 text-sm text-right focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                                        />
-                                                    </div>
-                                                </div>
+                                        </div>
+                                        <p className="text-[11px] text-gray-500 mt-2">Isso substitui as parcelas em aberto da lista abaixo. Depois você ainda pode ajustar cada uma individualmente.</p>
+                                    </div>
+                                )}
+                                {enviadaCA && (
+                                    <div className="mb-2 text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                                        Despesa antiga (importada): dá para ajustar o <b>vencimento</b> e o <b>valor</b> das parcelas em aberto. Não é possível adicionar, excluir ou mexer em parcela já paga.
+                                    </div>
+                                )}
+
+                                {/* Cabeçalho das colunas (só desktop; no celular cada parcela tem 2 linhas) */}
+                                <div className={`hidden md:grid ${colunasParcela} gap-1.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-500`}>
+                                    <span>Nº</span><span>Vencimento</span><span>Valor</span><span />
+                                </div>
+                                <div>
+                                    {parcelas.map((p, idx) => (
+                                        <div
+                                            key={p.id || `nova-${idx}`}
+                                            // celular: 1ª linha = nº + selo + excluir; 2ª = vencimento | valor (largura para o número inteiro)
+                                            className={`grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] ${colunasParcela} gap-1.5 items-center py-2 border-t border-gray-100`}
+                                        >
+                                            <div className="col-span-2 md:col-span-1 flex items-center gap-2 min-w-0">
+                                                <span className="text-sm font-bold text-gray-900 whitespace-nowrap">{idx + 1}/{parcelas.length}</span>
+                                                {seloParcela(p) && (
+                                                    <span className={`px-2 py-1 text-xs font-semibold rounded-full whitespace-nowrap md:hidden ${seloParcela(p).c}`}>{seloParcela(p).t}</span>
+                                                )}
+                                                {!p.paga && !parcelasTravadas && botaoExcluirParcela(idx, 'ml-auto md:hidden')}
                                             </div>
+                                            <input
+                                                ref={el => { vencRefs.current[idx] = el; }}
+                                                type="date"
+                                                aria-label={`Vencimento da parcela ${idx + 1}`}
+                                                value={p.dataVencimento}
+                                                disabled={p.paga || emEnvioCA || valorParcelasTravados}
+                                                onChange={e => setParcela(idx, 'dataVencimento', e.target.value)}
+                                                className="w-full min-w-0 border border-gray-300 rounded-lg px-2 py-2 min-h-[44px] md:min-h-[36px] text-sm text-gray-700 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-500"
+                                            />
+                                            <div className={`flex items-center min-w-0 border border-gray-300 rounded-lg overflow-hidden focus-within:border-primary focus-within:ring-1 focus-within:ring-primary ${(p.paga || emEnvioCA || valorParcelasTravados) ? 'bg-gray-100' : 'bg-white'}`}>
+                                                <span className="px-1.5 self-stretch flex items-center bg-gray-50 border-r border-gray-300 text-xs text-gray-500">R$</span>
+                                                <input
+                                                    aria-label={`Valor da parcela ${idx + 1}`}
+                                                    value={p.valor}
+                                                    disabled={p.paga || emEnvioCA || valorParcelasTravados}
+                                                    onChange={e => setParcela(idx, 'valor', e.target.value)}
+                                                    inputMode="decimal"
+                                                    placeholder="0,00"
+                                                    className="w-full min-w-0 px-1.5 py-2 min-h-[44px] md:min-h-[34px] bg-transparent text-sm text-right font-semibold outline-none disabled:text-gray-500"
+                                                />
+                                            </div>
+                                            {(p.paga || contaCancelada) ? (
+                                                <span className={`hidden md:inline-flex px-2 py-1 text-xs font-semibold rounded-full whitespace-nowrap justify-self-end ${seloParcela(p).c}`}>{seloParcela(p).t}</span>
+                                            ) : !parcelasTravadas ? botaoExcluirParcela(idx, 'hidden md:flex') : <span className="hidden md:block" />}
                                         </div>
                                     ))}
-
-                                    {editando ? (
-                                        <p className="text-xs text-gray-500">
-                                            Corrigindo a <b>quantidade</b>, o <b>valor total</b> fica como está (é o que o fornecedor
-                                            cobrou e você já pagou) e o <b>valor unitário</b> é recalculado — o campo recalculado
-                                            aparece marcado como <span className="text-primary font-semibold">calculado</span>.
-                                            Se o errado for o valor, digite o <b>total</b> ou o <b>unitário</b> e o outro se ajusta.
-                                            Ao salvar, os produtos que estavam aqui <b>voltam do estoque</b> e a lista acima entra no lugar;
-                                            o estoque e o custo médio são recalculados. O <b>valor da despesa, as parcelas e os pagamentos não mudam</b>.
-                                            {itensCompra.length === 0 && itensMudaram
-                                                ? ' Salvando assim (lista vazia), a despesa fica sem nenhum produto e todo o estoque lançado é devolvido.'
-                                                : ''}
-                                        </p>
-                                    ) : itensCompra.length > 0 ? (
-                                        <p className="text-xs text-gray-500">
-                                            Preencha a quantidade e o valor <b>unitário</b> OU o <b>total</b> — o outro é calculado sozinho. Ao criar a despesa, cada produto dá entrada no estoque, atualiza o custo médio e entra no histórico de compras.
-                                        </p>
-                                    ) : null}
                                 </div>
-                            )}
-                        </div>
-                    )}
 
-                    {/* Parcelas dinâmicas */}
-                    <div>
-                        <div className="flex items-center justify-between mb-2">
-                            <div className="text-xs font-bold uppercase tracking-widest text-gray-600">Parcelas</div>
-                            {!parcelasTravadas && (
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        onClick={() => setGerAberto(v => !v)}
-                                        className={`px-3 py-1.5 rounded-md font-semibold text-xs border ${gerAberto ? 'bg-mint/50 border-primary text-primaryDark' : 'bg-white border-primary text-primary hover:bg-mint/40'}`}
-                                    >
-                                        ⚡ Gerar várias
-                                    </button>
-                                    <button
-                                        onClick={addParcela}
-                                        className="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md font-medium text-xs"
-                                    >
-                                        + Adicionar parcela
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Gerador de parcelas (assinatura / seguro) */}
-                        {gerAberto && !parcelasTravadas && (
-                            <div className="mb-3 rounded-xl border border-primary/30 bg-mint/20 p-3 md:p-4">
-                                <div className="text-xs font-semibold text-primaryDark mb-3">Gerar várias parcelas de uma vez (ex.: seguro, assinatura)</div>
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                <div className="mt-3 space-y-3">
                                     <div>
-                                        <label className="block text-xs font-medium text-gray-600 mb-1">Nº de parcelas</label>
-                                        <CampoNumero min="1" max="360" value={gerN} onChange={e => setGerN(e.target.value)} className="w-full border border-gray-300 rounded px-2 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-medium text-gray-600 mb-1">Valor de cada</label>
-                                        <div className="flex items-center border border-gray-300 rounded overflow-hidden focus-within:border-primary focus-within:ring-1 focus-within:ring-primary bg-white">
-                                            <span className="px-2 py-2 bg-gray-50 border-r border-gray-300 text-xs text-gray-500">R$</span>
-                                            <input value={gerValor} onChange={e => setGerValor(e.target.value)} placeholder="0,00" className="w-full min-w-0 px-2 py-2 text-sm text-right outline-none" />
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">Valor total da despesa (opcional, para conferência)</label>
+                                        <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden focus-within:border-primary focus-within:ring-1 focus-within:ring-primary bg-white">
+                                            <span className="px-3 py-2 bg-gray-50 border-r border-gray-300 text-sm text-gray-500">R$</span>
+                                            <input value={valorTotal} onChange={e => setValorTotal(e.target.value)} disabled={valorParcelasTravados} inputMode="decimal" placeholder="0,00" className="flex-1 min-w-0 px-3 py-2 min-h-[44px] md:min-h-[36px] text-sm outline-none disabled:bg-gray-100 disabled:text-gray-500" />
                                         </div>
                                     </div>
-                                    <div>
-                                        <label className="block text-xs font-medium text-gray-600 mb-1">Data da 1ª</label>
-                                        <input type="date" value={gerData} onChange={e => setGerData(e.target.value)} className="w-full border border-gray-300 rounded px-2 py-2 text-sm text-gray-700 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-medium text-gray-600 mb-1">Repetir</label>
-                                        <SelectBusca value={gerModo} onChange={e => setGerModo(e.target.value)} className="w-full">
-                                            <option value="mensal">Todo mês (dia fixo)</option>
-                                            <option value="dias">A cada N dias</option>
-                                        </SelectBusca>
+                                    <div className={`text-sm rounded-lg px-3 py-2 border ${somaDiverge ? 'bg-red-50 border-red-200 text-red-700 font-medium' : 'bg-gray-50 border-gray-200 text-gray-600'}`}>
+                                        Soma das parcelas: <span className="font-semibold">R$ {fmt(somaParcelas)}</span>
+                                        {somaDiverge && <span> — não bate com o total informado (R$ {fmt(totalInformado)})</span>}
                                     </div>
                                 </div>
-                                <div className="flex flex-wrap items-center justify-between gap-3 mt-3">
-                                    <div className="flex items-center gap-2">
-                                        {gerModo === 'dias' && (
-                                            <label className="text-xs text-gray-600 flex items-center gap-1.5">
-                                                Intervalo:
-                                                <CampoNumero min="1" value={gerDias} onChange={e => setGerDias(e.target.value)} className="w-16 border border-gray-300 rounded px-2 py-1.5 text-sm text-right focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
-                                                dias
-                                            </label>
-                                        )}
-                                        {gerModo === 'mensal' && (
-                                            <span className="text-xs text-gray-500">Vence sempre no dia <b>{gerData ? gerData.slice(8) : '—'}</b> de cada mês.</span>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-xs text-gray-600">Total: <b>R$ {fmt(gerN_int * gerValor_num)}</b></span>
-                                        <button onClick={gerarParcelas} className="px-4 py-2 bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm font-semibold text-sm">
-                                            Gerar {gerN_int} parcelas
-                                        </button>
-                                    </div>
-                                </div>
-                                <p className="text-[11px] text-gray-500 mt-2">Isso substitui as parcelas em aberto da lista abaixo. Depois você ainda pode ajustar cada uma individualmente.</p>
-                            </div>
-                        )}
-                        {enviadaCA && (
-                            <div className="mb-2 text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
-                                Despesa antiga (importada): dá para ajustar o <b>vencimento</b> e o <b>valor</b> das parcelas em aberto. Não é possível adicionar, excluir ou mexer em parcela já paga.
-                            </div>
-                        )}
-                        <div className="space-y-2">
-                            {parcelas.map((p, idx) => (
-                                <div key={p.id || `nova-${idx}`} className={`border rounded-lg px-3 py-2.5 flex flex-wrap items-center gap-2 md:gap-3 ${p.paga ? 'border-green-200 bg-green-50/40' : 'border-gray-200'}`}>
-                                    <span className="text-sm font-medium text-gray-900 w-20">Parcela {idx + 1}</span>
-                                    <input
-                                        type="date"
-                                        value={p.dataVencimento}
-                                        disabled={p.paga || emEnvioCA || valorParcelasTravados}
-                                        onChange={e => setParcela(idx, 'dataVencimento', e.target.value)}
-                                        className="border border-gray-300 rounded px-2 py-2 text-sm text-gray-700 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
-                                    />
-                                    <div className="flex items-center gap-1">
-                                        <span className="text-sm text-gray-500">R$</span>
-                                        <input
-                                            value={p.valor}
-                                            disabled={p.paga || emEnvioCA || valorParcelasTravados}
-                                            onChange={e => setParcela(idx, 'valor', e.target.value)}
-                                            placeholder="0,00"
-                                            className="w-28 border border-gray-300 rounded px-2 py-2 text-sm text-right focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400"
-                                        />
-                                    </div>
-                                    {p.paga ? (
-                                        <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">já paga</span>
-                                    ) : !parcelasTravadas ? (
-                                        <button
-                                            onClick={() => removeParcela(idx)}
-                                            disabled={parcelas.length <= 1}
-                                            title="Excluir parcela"
-                                            className="ml-auto p-2 text-gray-400 hover:text-red-600 rounded hover:bg-gray-100 disabled:opacity-30"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                        </button>
-                                    ) : null}
-                                </div>
-                            ))}
-                        </div>
+                            </CartaoDespesa>
 
-                        <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">Valor total da despesa (opcional, para conferência)</label>
-                                <div className="flex items-center border border-gray-300 rounded overflow-hidden focus-within:border-primary focus-within:ring-1 focus-within:ring-primary bg-white">
-                                    <span className="px-3 py-2 bg-gray-50 border-r border-gray-300 text-sm text-gray-500">R$</span>
-                                    <input value={valorTotal} onChange={e => setValorTotal(e.target.value)} disabled={valorParcelasTravados} placeholder="0,00" className="flex-1 px-3 py-2 text-sm outline-none disabled:bg-gray-100 disabled:text-gray-500" />
-                                </div>
-                            </div>
-                            <div className={`text-sm rounded-lg px-3 py-2 border ${somaDiverge ? 'bg-red-50 border-red-200 text-red-700 font-medium' : 'bg-gray-50 border-gray-200 text-gray-600'}`}>
-                                Soma das parcelas: <span className="font-semibold">R$ {fmt(somaParcelas)}</span>
-                                {somaDiverge && <span> — não bate com o total informado (R$ {fmt(totalInformado)})</span>}
-                            </div>
-                        </div>
-                    </div>
-
-                    {!editando && (
-                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-3">
-                            <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
-                                <input type="checkbox" checked={enviarCA} onChange={e => setEnviarCA(e.target.checked)} className="rounded mt-0.5" />
-                                <span><span className="font-semibold">Registrar forma de pagamento e banco</span></span>
-                            </label>
-
-                            {enviarCA && (
-                                <div className="space-y-3">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        <div>
-                                            <label className="block text-xs font-medium text-gray-600 mb-1">Forma de pagamento *</label>
-                                            <SelectBusca value={metodoPagamento} onChange={e => setMetodoPagamento(e.target.value)} className="w-full">
-                                                <option value="">Selecionar…</option>
-                                                {opcoesBaixa.metodosPagamento.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-                                            </SelectBusca>
+                            {/* Campo PDF opcional (nova despesa e edição). Em despesa CANCELADA o
+                                salvar recusa tudo de saída — oferecer o campo seria só frustração. */}
+                            {!contaCancelada && (
+                                <CartaoDespesa titulo="Documento (PDF opcional)" className="order-5 lg:order-none">
+                                    {pdfArquivo ? (
+                                        <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2.5 gap-3">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <FileText className="h-4 w-4 text-red-500 shrink-0" />
+                                                <span className="text-sm font-medium text-gray-800 truncate">{pdfArquivo.name}</span>
+                                                <span className="text-xs text-gray-500 shrink-0">({(pdfArquivo.size / 1024 / 1024).toFixed(1)} MB)</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPdfArquivo(null)}
+                                                className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] md:min-h-[32px] bg-white border border-red-200 text-red-600 hover:bg-red-50 rounded-full text-xs font-medium"
+                                                title="Remover seleção"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" /> Remover
+                                            </button>
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-gray-600 mb-1">Banco / caixa *</label>
-                                            <SelectBusca value={contaFinanceiraCaId} onChange={e => setContaFinanceiraCaId(e.target.value)} className="w-full">
-                                                <option value="">Selecionar…</option>
-                                                {opcoesBaixa.contasFinanceiras.map(c => <option key={c.id} value={c.id}>{c.nome}{c.padrao ? ' (padrão)' : ''}</option>)}
-                                            </SelectBusca>
-                                        </div>
-                                    </div>
-                                    <div className="flex gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => setModoPagamento('DDA')}
-                                            className={`flex-1 px-3 py-2 rounded-lg border text-sm font-medium ${modoPagamento === 'DDA' ? 'border-primary bg-white text-primaryDark ring-1 ring-primary' : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'}`}
-                                        >
-                                            Ainda vou pagar
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setModoPagamento('PAGO')}
-                                            className={`flex-1 px-3 py-2 rounded-lg border text-sm font-medium ${modoPagamento === 'PAGO' ? 'border-primary bg-white text-primaryDark ring-1 ring-primary' : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'}`}
-                                        >
-                                            Já paguei
-                                        </button>
-                                    </div>
-                                    {pago && (
-                                        <div>
-                                            <label className="block text-xs font-medium text-gray-600 mb-1">Data do pagamento *</label>
+                                    ) : (
+                                        <label className="relative flex items-center gap-3 border border-dashed border-gray-300 rounded-lg px-3 py-3 min-h-[44px] cursor-pointer hover:border-primary hover:bg-mint/20 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary transition-colors">
+                                            <FileText className="h-5 w-5 text-gray-400 shrink-0" />
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-medium text-gray-600">Clique para selecionar PDF</p>
+                                                <p className="text-xs text-gray-500">Boleto, NF, contrato… Máx. 30 MB. O arquivo será salvo junto com a despesa.</p>
+                                            </div>
+                                            {/* scroll-m*: ao chegar pelo teclado, o quadro não pode parar atrás da barra do topo */}
                                             <input
-                                                type="date"
-                                                value={dataPagamento}
-                                                onChange={e => setDataPagamento(e.target.value)}
-                                                className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                                                type="file"
+                                                accept=".pdf,application/pdf"
+                                                className="sr-only scroll-mt-40 scroll-mb-12"
+                                                onChange={e => { const f = e.target.files?.[0]; if (f) setPdfArquivo(f); e.target.value = ''; }}
                                             />
+                                        </label>
+                                    )}
+                                </CartaoDespesa>
+                            )}
+                        </div>
+
+                        {/* ───────── Coluna 3 — Produtos comprados + Pagamento ───────── */}
+                        <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0 lg:col-span-2 xl:col-span-1">
+                            {/* Produtos comprados — entrada de estoque + custo, como na conferência de nota.
+                                Ao CRIAR: opcional, entram junto com a despesa.
+                                Ao EDITAR (08/2026): correção — ao salvar, os produtos antigos voltam do
+                                estoque e a lista nova entra no lugar. Nunca mexe em valor/parcelas/pagamentos. */}
+                            {mostrarSecaoProdutos && (
+                                <CartaoDespesa
+                                    className="order-4 lg:order-none"
+                                    titulo={editando ? 'Produtos desta despesa' : 'Produtos comprados (opcional)'}
+                                    acao={itensMudaram && (
+                                        <span className="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700 shrink-0">
+                                            Estoque será corrigido
+                                        </span>
+                                    )}
+                                >
+                                    {editando && carregandoItens ? (
+                                        <div className="flex items-center gap-2 text-sm text-gray-500 py-2">
+                                            <Loader2 className="h-4 w-4 animate-spin" /> Carregando os produtos desta despesa…
+                                        </div>
+                                    ) : editando && erroItens ? (
+                                        <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                                            Não consegui carregar os produtos desta despesa. Os outros dados podem ser salvos
+                                            normalmente — para corrigir os produtos, feche e abra a despesa de novo.
+                                        </p>
+                                    ) : editando && itensDeNota ? (
+                                        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                            {itensDeNota.length === 1
+                                                ? 'O produto desta despesa veio da '
+                                                : `Os ${itensDeNota.length} produtos desta despesa vieram da `}
+                                            <b>nota fiscal</b> — quem manda ali é o XML. Para corrigir quantidade, valor ou o
+                                            produto vinculado, use <b>Notas Recebidas → Corrigir entrada</b>.
+                                        </p>
+                                    ) : editando && !podeCorrigirItens ? (
+                                        <div className="space-y-2">
+                                            {itensCompra.map(it => (
+                                                <div key={it.uid} className="border border-gray-200 rounded-lg px-3 py-2.5">
+                                                    <div className="text-sm font-medium text-gray-900 break-words">{it.nome}</div>
+                                                    <div className="text-xs text-gray-500">
+                                                        {it.quantidade} {it.unidade || ''} × R$ {it.valorUnitario} = <b>R$ {it.valorTotal}</b>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            <p className="text-xs text-gray-500">
+                                                {contaCancelada
+                                                    ? 'Esta despesa foi cancelada — estes produtos já voltaram do estoque e não podem mais ser corrigidos aqui.'
+                                                    : <>Estes produtos já deram entrada no estoque. Para corrigir quantidade, valor ou trocar de
+                                                        produto é preciso a permissão <b>“Pode corrigir entrada de estoque”</b> — fale com o gerente.</>}
+                                            </p>
+                                        </div>
+                                    ) : !mostraProdutos ? (
+                                        <button
+                                            onClick={abrirProdutos}
+                                            className="w-full flex items-center justify-center gap-2 px-4 py-3 border border-dashed border-gray-300 text-gray-600 hover:border-primary hover:text-primary rounded-lg text-sm font-medium min-h-[44px]"
+                                        >
+                                            <Package className="h-4 w-4 shrink-0" />
+                                            <span className="text-left">
+                                                {editando
+                                                    ? 'Lançar os produtos desta despesa (dá entrada no estoque e atualiza o custo)'
+                                                    : 'Lançar os produtos desta compra (dá entrada no estoque e atualiza o custo)'}
+                                            </span>
+                                        </button>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            {carregandoProds ? (
+                                                <div className="flex items-center gap-2 text-sm text-gray-500 py-2">
+                                                    <Loader2 className="h-4 w-4 animate-spin" /> Carregando produtos…
+                                                </div>
+                                            ) : (
+                                                <div ref={comboProdutoRef}>
+                                                    <ComboBusca
+                                                        value=""
+                                                        options={opcoesProdCombo}
+                                                        onChange={(v) => { if (v) addItemCompra(v); }}
+                                                        placeholder="+ Adicionar produto…"
+                                                        buscaPlaceholder="Digite: espetinho, coxinha, risole…"
+                                                        vazioTexto="Nenhum produto encontrado."
+                                                        allowClear={false}
+                                                    />
+                                                </div>
+                                            )}
+
+                                            {itensCompra.map((it, idx) => (
+                                                <div key={it.uid} className="border border-gray-200 rounded-lg px-3 py-2.5">
+                                                    {/* Nome do produto em linha própria */}
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <div className="text-sm font-medium text-gray-900 break-words">{it.nome}</div>
+                                                            {it.sub ? <div className="text-xs text-gray-500 break-words">{it.sub}</div> : null}
+                                                        </div>
+                                                        <button
+                                                            onClick={() => removeItemCompra(idx)}
+                                                            title="Remover produto"
+                                                            aria-label={`Remover ${it.nome}`}
+                                                            className="flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -mt-1 text-gray-400 hover:text-red-600 rounded-full hover:bg-gray-100 shrink-0"
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </button>
+                                                    </div>
+                                                    {/* Qtd | Valor unitário | Total do item. `justify-end` em cada campo: se o rótulo
+                                                        com o selo "calculado" quebrar em duas linhas, os campos continuam alinhados por baixo. */}
+                                                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2 mt-2">
+                                                        <div className="flex flex-col justify-end min-w-0">
+                                                            <label className="block text-[11px] font-medium text-gray-500 mb-0.5">Qtd{it.unidade ? ` (${it.unidade})` : ''}</label>
+                                                            <input
+                                                                ref={el => { if (el) qtdRefs.current.set(it.uid, el); else qtdRefs.current.delete(it.uid); }}
+                                                                value={it.quantidade}
+                                                                onChange={e => setItemCompra(idx, 'quantidade', e.target.value)}
+                                                                inputMode="decimal"
+                                                                placeholder="0"
+                                                                className="w-full min-w-0 border border-gray-300 rounded px-2 py-3 md:py-2 text-sm text-right focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                                                            />
+                                                        </div>
+                                                        <div className="flex flex-col justify-end min-w-0">
+                                                            <label className="block text-[11px] font-medium text-gray-500 mb-0.5">
+                                                                Valor unitário{it.derivado === 'valorUnitario' ? <span className="ml-1 text-primary font-semibold">calculado</span> : null}
+                                                            </label>
+                                                            <div className="flex items-center gap-1 min-w-0">
+                                                                <span className="text-sm text-gray-500">R$</span>
+                                                                <input
+                                                                    value={it.valorUnitario}
+                                                                    onChange={e => setItemCompra(idx, 'valorUnitario', e.target.value)}
+                                                                    inputMode="decimal"
+                                                                    placeholder="0,00"
+                                                                    className="w-full min-w-0 border border-gray-300 rounded px-2 py-3 md:py-2 text-sm text-right focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                        <div className="col-span-2 md:col-span-1 flex flex-col justify-end min-w-0">
+                                                            <label className="block text-[11px] font-medium text-gray-500 mb-0.5">
+                                                                Total do item{it.derivado === 'valorTotal' ? <span className="ml-1 text-primary font-semibold">calculado</span> : null}
+                                                            </label>
+                                                            <div className="flex items-center gap-1 min-w-0">
+                                                                <span className="text-sm text-gray-500">R$</span>
+                                                                <input
+                                                                    value={it.valorTotal}
+                                                                    onChange={e => setItemCompra(idx, 'valorTotal', e.target.value)}
+                                                                    inputMode="decimal"
+                                                                    placeholder="0,00"
+                                                                    className="w-full min-w-0 border border-gray-300 rounded px-2 py-3 md:py-2 text-sm text-right font-semibold focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+
+                                            {editando ? (
+                                                <p className="text-xs text-gray-500">
+                                                    Corrigindo a <b>quantidade</b>, o <b>valor total</b> fica como está (é o que o fornecedor
+                                                    cobrou e você já pagou) e o <b>valor unitário</b> é recalculado — o campo recalculado
+                                                    aparece marcado como <span className="text-primary font-semibold">calculado</span>.
+                                                    Se o errado for o valor, digite o <b>total</b> ou o <b>unitário</b> e o outro se ajusta.
+                                                    Ao salvar, os produtos que estavam aqui <b>voltam do estoque</b> e a lista acima entra no lugar;
+                                                    o estoque e o custo médio são recalculados. O <b>valor da despesa, as parcelas e os pagamentos não mudam</b>.
+                                                    {itensCompra.length === 0 && itensMudaram
+                                                        ? ' Salvando assim (lista vazia), a despesa fica sem nenhum produto e todo o estoque lançado é devolvido.'
+                                                        : ''}
+                                                </p>
+                                            ) : itensCompra.length > 0 ? (
+                                                <p className="text-xs text-gray-500">
+                                                    Preencha a quantidade e o valor <b>unitário</b> OU o <b>total</b> — o outro é calculado sozinho. Ao criar a despesa, cada produto dá entrada no estoque, atualiza o custo médio e entra no histórico de compras.
+                                                </p>
+                                            ) : null}
                                         </div>
                                     )}
-                                    <div className="text-xs text-gray-500">
-                                        {pago
-                                            ? 'A despesa entra já quitada — o app registra a baixa no banco/caixa escolhido.'
-                                            : 'A despesa entra em aberto, já com a forma e o banco/caixa definidos.'}
-                                    </div>
-                                </div>
+                                </CartaoDespesa>
+                            )}
+
+                            {/* Pagamento: ao criar (registrar forma/banco) ou, ao editar, forma e banco da despesa.
+                                Despesa de cabeçalho travado não tem o que editar aqui (como antes). */}
+                            {(!editando || !cabecalhoTravado) && (
+                                <CartaoDespesa titulo="Pagamento" className="order-3 lg:order-none">
+                                    {!editando && (
+                                        <div className="bg-mint/40 border border-mint rounded-lg p-3 space-y-3">
+                                            <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer min-h-[44px] md:min-h-0">
+                                                <input type="checkbox" checked={enviarCA} onChange={e => setEnviarCA(e.target.checked)} className="rounded mt-0.5 h-4 w-4 accent-primary" />
+                                                <span>
+                                                    <span className="font-semibold">Registrar forma de pagamento e banco</span>
+                                                    <span className="block text-xs text-gray-600">Já vem marcado. Para despesa paga, inclusive antiga, escolha “Já paguei”.</span>
+                                                </span>
+                                            </label>
+
+                                            {enviarCA && (
+                                                <div className="space-y-3">
+                                                    <div className="grid grid-cols-1 gap-3">
+                                                        <div className="min-w-0">
+                                                            <label className="block text-xs font-medium text-gray-600 mb-1">Forma de pagamento *</label>
+                                                            <SelectBusca value={metodoPagamento} onChange={e => setMetodoPagamento(e.target.value)} className={SELECT_DESPESA}>
+                                                                <option value="">Selecionar…</option>
+                                                                {opcoesBaixa.metodosPagamento.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                                                            </SelectBusca>
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <label className="block text-xs font-medium text-gray-600 mb-1">Banco / caixa *</label>
+                                                            <SelectBusca value={contaFinanceiraCaId} onChange={e => setContaFinanceiraCaId(e.target.value)} className={SELECT_DESPESA}>
+                                                                <option value="">Selecionar…</option>
+                                                                {opcoesBaixa.contasFinanceiras.map(c => <option key={c.id} value={c.id}>{c.nome}{c.padrao ? ' (padrão)' : ''}</option>)}
+                                                            </SelectBusca>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setModoPagamento('DDA')}
+                                                            className={`flex-1 px-3 py-2 min-h-[44px] rounded-lg border text-sm font-medium ${modoPagamento === 'DDA' ? 'border-primary bg-white text-primaryDark ring-1 ring-primary' : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'}`}
+                                                        >
+                                                            Ainda vou pagar
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setModoPagamento('PAGO')}
+                                                            className={`flex-1 px-3 py-2 min-h-[44px] rounded-lg border text-sm font-medium ${modoPagamento === 'PAGO' ? 'border-primary bg-white text-primaryDark ring-1 ring-primary' : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'}`}
+                                                        >
+                                                            Já paguei
+                                                        </button>
+                                                    </div>
+                                                    {pago && (
+                                                        <div>
+                                                            <label className="block text-xs font-medium text-gray-600 mb-1">Data do pagamento *</label>
+                                                            <input
+                                                                type="date"
+                                                                value={dataPagamento}
+                                                                onChange={e => setDataPagamento(e.target.value)}
+                                                                className={INPUT_DESPESA}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                    <div className="text-xs text-gray-600">
+                                                        {pago
+                                                            ? 'A despesa entra já quitada — o app registra a baixa no banco/caixa escolhido.'
+                                                            : 'A despesa entra em aberto, já com a forma e o banco/caixa definidos.'}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* Edição: forma de pagamento e banco/caixa da despesa (aberta, ou quitada com permissão) */}
+                                    {editando && !cabecalhoTravado && (
+                                        <div className="space-y-3">
+                                            <div className="grid grid-cols-1 gap-3">
+                                                <div className="min-w-0">
+                                                    <label className="block text-xs font-medium text-gray-600 mb-1">Forma de pagamento</label>
+                                                    <SelectBusca value={metodoPagamento} onChange={e => setMetodoPagamento(e.target.value)} className={SELECT_DESPESA}>
+                                                        <option value="">{loadingOpcoes ? 'Carregando…' : 'Selecionar…'}</option>
+                                                        {opcoesBaixa.metodosPagamento.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                                                    </SelectBusca>
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <label className="block text-xs font-medium text-gray-600 mb-1">Banco / caixa</label>
+                                                    <SelectBusca value={contaFinanceiraCaId} onChange={e => setContaFinanceiraCaId(e.target.value)} className={SELECT_DESPESA}>
+                                                        <option value="">{loadingOpcoes ? 'Carregando…' : 'Selecionar…'}</option>
+                                                        {opcoesBaixa.contasFinanceiras.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                                                    </SelectBusca>
+                                                </div>
+                                            </div>
+                                            {contaQuitada && (
+                                                <p className="text-xs text-gray-600">
+                                                    Para mudar a data, a forma ou o banco de um pagamento já feito, use <b>Editar</b> ao lado dele nos detalhes da despesa.
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+                                </CartaoDespesa>
                             )}
                         </div>
-                    )}
-
-                    {/* Edição: forma de pagamento e banco/caixa da despesa (aberta, ou quitada com permissão) */}
-                    {editando && !cabecalhoTravado && (
-                        <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                            <div className="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">Forma de pagamento e banco</div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-600 mb-1">Forma de pagamento</label>
-                                    <SelectBusca value={metodoPagamento} onChange={e => setMetodoPagamento(e.target.value)} className="w-full">
-                                        <option value="">{loadingOpcoes ? 'Carregando…' : 'Selecionar…'}</option>
-                                        {opcoesBaixa.metodosPagamento.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-                                    </SelectBusca>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-gray-600 mb-1">Banco / caixa</label>
-                                    <SelectBusca value={contaFinanceiraCaId} onChange={e => setContaFinanceiraCaId(e.target.value)} className="w-full">
-                                        <option value="">{loadingOpcoes ? 'Carregando…' : 'Selecionar…'}</option>
-                                        {opcoesBaixa.contasFinanceiras.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
-                                    </SelectBusca>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Campo PDF opcional (nova despesa e edição). Em despesa CANCELADA o
-                        salvar recusa tudo de saída — oferecer o campo seria só frustração. */}
-                    {!contaCancelada && (
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1.5">
-                            <FileText className="h-4 w-4 text-gray-400" />Documento (PDF opcional)
-                        </label>
-                        {pdfArquivo ? (
-                            <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-4 py-2.5 gap-3">
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <FileText className="h-4 w-4 text-red-500 shrink-0" />
-                                    <span className="text-sm font-medium text-gray-800 truncate">{pdfArquivo.name}</span>
-                                    <span className="text-xs text-gray-400 shrink-0">({(pdfArquivo.size / 1024 / 1024).toFixed(1)} MB)</span>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setPdfArquivo(null)}
-                                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-red-200 text-red-600 hover:bg-red-50 rounded-md text-xs font-medium"
-                                    title="Remover seleção"
-                                >
-                                    <Trash2 className="h-3.5 w-3.5" /> Remover
-                                </button>
-                            </div>
-                        ) : (
-                            <label className="flex items-center gap-3 border border-dashed border-gray-300 rounded-lg px-4 py-3 cursor-pointer hover:border-primary hover:bg-blue-50/40 transition-colors">
-                                <FileText className="h-5 w-5 text-gray-300 shrink-0" />
-                                <div className="min-w-0">
-                                    <p className="text-sm font-medium text-gray-500">Clique para selecionar PDF</p>
-                                    <p className="text-xs text-gray-400">Boleto, NF, contrato… Máx. 30 MB. O arquivo será salvo junto com a despesa.</p>
-                                </div>
-                                <input
-                                    type="file"
-                                    accept=".pdf,application/pdf"
-                                    className="hidden"
-                                    onChange={e => { const f = e.target.files?.[0]; if (f) setPdfArquivo(f); e.target.value = ''; }}
-                                />
-                            </label>
-                        )}
                     </div>
-                    )}
-                </div>
 
+                    {/* Como fazer + Avisos: no FIM da página, lado a lado no desktop */}
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] gap-4 items-start">
+                        <details open className="bg-white rounded-xl border border-gray-200 shadow-sm min-w-0">
+                            <summary className="flex items-center justify-between gap-2 px-4 py-3 cursor-pointer min-h-[44px] list-none [&::-webkit-details-marker]:hidden">
+                                <span className="text-xs font-bold uppercase tracking-widest text-gray-600">Como fazer</span>
+                                <span className="text-xs text-gray-500">abrir / recolher</span>
+                            </summary>
+                            <ol className="list-decimal marker:font-bold marker:text-primary pl-9 pr-4 pb-4 space-y-2 text-sm text-gray-700 border-t border-gray-100 pt-3">
+                                {comoFazer.map((t, i) => <li key={i}>{t}</li>)}
+                            </ol>
+                        </details>
 
-                <div className="px-5 py-4 border-t border-gray-100 flex gap-3 sticky bottom-0 bg-white">
-                    <button
-                        onClick={fecharModal}
-                        className={`${podeSalvar ? 'flex-1' : 'w-full'} px-4 py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md font-medium text-sm min-h-[44px]`}
-                    >
-                        {podeSalvar ? 'Cancelar' : 'Fechar'}
-                    </button>
-                    {podeSalvar && (
-                        <button
-                            onClick={salvar}
-                            disabled={salvando || contaCancelada || (!valorParcelasTravados && somaDiverge)}
-                            className="flex-1 px-4 py-2 bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm font-semibold text-sm min-h-[44px] disabled:opacity-50"
-                        >
-                            {salvando
-                                ? 'Salvando…'
-                                : !editando
-                                    ? 'Criar despesa'
-                                    : modalSomenteLeitura
-                                        ? 'Salvar PDF'
-                                        : (contaQuitada && cabecalhoTravado) ? 'Salvar correção dos produtos' : 'Salvar alterações'}
-                        </button>
-                    )}
+                        <section className="bg-amber-50 rounded-xl border border-amber-200 shadow-sm min-w-0" aria-label="Avisos">
+                            <div className="px-4 py-3 border-b border-amber-200">
+                                <span className="text-xs font-bold uppercase tracking-widest text-amber-800">Avisos</span>
+                            </div>
+                            <ul className="list-disc pl-9 pr-4 py-3 space-y-2 text-sm text-amber-900">
+                                {avisos.map((t, i) => <li key={i}>{t}</li>)}
+                            </ul>
+                        </section>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2469,7 +2820,7 @@ const BaixaLoteModal = ({ parcelaIds, valorTotal, onClose, onSuccess }) => {
                                 <label className="block text-sm font-medium text-gray-700 mb-1">Data do pagamento</label>
                                 <input type="date" value={dataPagamento} onChange={e => setDataPagamento(e.target.value)} className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 gap-3">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1">Forma de pagamento</label>
                                     <SelectBusca value={metodoPagamento} onChange={e => setMetodoPagamento(e.target.value)} className="w-full">

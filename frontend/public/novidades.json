@@ -6,6 +6,12 @@
     "data": "2026-12-01"
   },
   {
+    "slug": "despesa-nova-tela",
+    "titulo": "Nova tela de lançar despesa",
+    "resumo": "A janela de Nova/Editar despesa ficou larga, em 3 colunas, com Total e botões de salvar sempre à vista. O filtro Descrição da lista agora aparece. Veja o passo a passo para lançar despesa antiga.",
+    "data": "2026-12-01"
+  },
+  {
     "slug": "delivery-no-caixa",
     "titulo": "Entrega do Delivery entra no Caixa",
     "resumo": "Ao marcar Entregue no Delivery, o app pergunta como o cliente pagou e o valor entra no seu caixa. Quem recebe precisa de acesso ao Caixa. Marcou errado? Use Desfazer entrega. Entregas antigas: botão Lançar no caixa.",
@@ -238,12 +244,6 @@
     "slug": "contas-pagar-tipo-pagamento",
     "titulo": "Contas a Pagar: filtro por tipo de pagamento",
     "resumo": "Novo filtro para ver só os boletos e tirar da lista as contas de cartão, com etiqueta Boleto/Cartão/Pix em cada conta.",
-    "data": "2026-11-03"
-  },
-  {
-    "slug": "despesa-nova-tela",
-    "titulo": "Nova tela de lançar despesa",
-    "resumo": "A janela de Nova/Editar despesa ficou larga, em 3 colunas, com Total e botões Salvar/Cancelar sempre à vista. Veja o passo a passo para lançar despesa antiga.",
     "data": "2026-11-03"
   },
   {

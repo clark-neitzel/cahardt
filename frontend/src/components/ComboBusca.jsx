@@ -13,7 +13,9 @@ const ComboBusca = ({
     permitirNovo = false, novoTexto = 'Usar',
     // Opcionais: `onAbrir` dispara só na transição fechado→aberto (clique no botão);
     // `carregando` mostra "Atualizando lista…" no menu sem bloquear busca nem a lista exibida.
-    onAbrir, carregando = false
+    onAbrir, carregando = false,
+    // `quebraTexto`: o nome escolhido quebra em mais linhas em vez de ser cortado com "…" (padrão: corta).
+    quebraTexto = false
 }) => {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -97,7 +99,7 @@ const ComboBusca = ({
                 onClick={() => { if (!open && onAbrir) { try { onAbrir(); } catch { /* recarga é opcional */ } } setOpen(o => !o); }}
                 className={`w-full min-h-[44px] md:min-h-0 flex items-center justify-between gap-2 border rounded px-3 py-2 text-sm bg-white text-left focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none ${invalido ? 'border-amber-300' : 'border-gray-300'}`}
             >
-                <span className={`truncate ${selecionado || (permitirNovo && value) ? 'text-gray-900' : 'text-gray-400'}`}>
+                <span className={`${quebraTexto ? 'min-w-0 break-words' : 'truncate'} ${selecionado || (permitirNovo && value) ? 'text-gray-900' : 'text-gray-400'}`}>
                     {selecionado ? selecionado.label : (permitirNovo && value ? String(value) : placeholder)}
                 </span>
                 {selecionado?.desativado && (
