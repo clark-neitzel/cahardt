@@ -195,6 +195,7 @@ Para o escritório/gerência registrar a devolução sem passar pela conferênci
 
 ### Imprimir em lote (DANFEs + boletos / recibos)
 1. Marque os pedidos pelos checkboxes (ou clique **"Selecionar faturados"**) → clique **Imprimir N**
+   - "Selecionar faturados" e a impressão em lote deixam de fora pedido com **nota recusada ou cancelada** (sem DANFE), com aviso. O chip vermelho **"N com nota recusada/cancelada"** mostra só esses pedidos (conta apenas os já carregados na lista); com ele ligado, a seleção é limpa e "Selecionar faturados" some.
 2. Na janela, escolha: **2 vias de cada documento** (uma p/ assinatura, outra p/ cliente) e **boleto logo após as vias** (sai na sequência, pronto p/ grampear)
 3. **Imprime os boletos do Asaas** — ao clicar em Imprimir, o app baixa o PDF do boleto de cada pedido e inclui na sequência. Condição com 2 parcelas = 2 boletos, na ordem
 4. **Boleto já quitado NÃO é impresso** (não faz sentido). Se precisar imprimir um boleto pago (p/ o cliente conferir), faça pelo **Contas a Receber**

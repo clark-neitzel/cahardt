@@ -77,6 +77,10 @@ const estadoNotaVenda = (p) => {
     return null;
 };
 
+// Pedido que consta FATURADO mas cuja nota foi recusada/cancelada: não existe DANFE para ele.
+// Fica fora de "Selecionar faturados" e da impressão em lote (servidor antigo, sem o campo: false).
+const semNotaValida = (p) => ['RECUSADA', 'CANCELADA'].includes(estadoNotaVenda(p));
+
 // Bonificação COM nota: chip do estado da NF-e. A decisão de ALARMAR é do SERVIDOR (`pedido.situacaoFiscal`):
 // vermelho só quando RECUSADA/CANCELADA; NAO_SE_APLICA (pedido cancelado, devolvido por inteiro, bonificação
 // "sem nota" com erro antigo) não mostra chip nenhum. `notaApp` só dá o número/rótulo. Se o campo não vier
@@ -256,6 +260,8 @@ const ListaPedidos = () => {
     const [todosVendedores, setTodosVendedores] = useState([]);
     const [showFilters, setShowFilters] = useState(false);
     const [filtroStatus, setFiltroStatus] = useFiltroSalvo('lista-pedidos:filtroStatus', 'TODOS');
+    // Chip "com nota recusada": filtro em memória sobre o que já está carregado (não persiste de propósito)
+    const [soNotaRecusada, setSoNotaRecusada] = useState(false);
     // Aba Bonificações: com nota / sem nota / nota pendente (filtrado no servidor)
     const [filtroNota, setFiltroNota] = useFiltroSalvo('lista-pedidos:notaBonificacao', 'todas');
     const [contagensNota, setContagensNota] = useState(null); // { com, sem, pendente } do backend
@@ -974,18 +980,26 @@ const ListaPedidos = () => {
         });
     };
 
+    // Faturados com DANFE (fora os de nota recusada/cancelada) — base do "Selecionar faturados"
+    const pedidosSelecionaveis = pedidos.filter(p => p.situacaoCA === 'FATURADO' && !semNotaValida(p));
+    const qtdSemNotaValida = pedidos.filter(semNotaValida).length;
+    const pedidosVisiveis = soNotaRecusada ? pedidos.filter(semNotaValida) : pedidos;
+
     const toggleTodosFiltrados = () => {
         // Amostras: seleciona todas (menos canceladas); demais abas: só faturados
         const ids = abaAtiva === 'amostras'
             ? amostras.filter(a => a.status !== 'CANCELADA').map(a => a.id)
-            : pedidos.filter(p => p.situacaoCA === 'FATURADO').map(p => p.id);
+            : pedidosSelecionaveis.map(p => p.id);
         const todosJaSelecionados = ids.length > 0 && ids.every(id => selecionados.has(id));
-        if (todosJaSelecionados) setSelecionados(new Set());
-        else setSelecionados(new Set(ids));
+        if (todosJaSelecionados) { setSelecionados(new Set()); return; }
+        setSelecionados(new Set(ids));
+        if (abaAtiva !== 'amostras' && qtdSemNotaValida > 0) {
+            toast(`${qtdSemNotaValida} pedido(s) com nota recusada ou cancelada ficaram de fora.`, { icon: '⚠️', duration: 6000 });
+        }
     };
 
     // Não misturar seleção de pedidos com amostras ao trocar de aba
-    useEffect(() => { setSelecionados(new Set()); }, [abaAtiva]);
+    useEffect(() => { setSelecionados(new Set()); setSoNotaRecusada(false); }, [abaAtiva]);
 
     const handlePrintPedido = async (pedido) => {
         try {
@@ -1009,14 +1023,21 @@ const ListaPedidos = () => {
             setLoteModal({ amostraIds: idsArray });
             return;
         }
+        // Nota recusada/cancelada = sem DANFE: avisa e pula (mesmo padrão do "sem NF-e" do modal do lote)
+        const puladosLote = pedidos.filter(p => selecionados.has(p.id) && semNotaValida(p));
+        const idsLote = idsArray.filter(id => !puladosLote.some(p => p.id === id));
+        if (idsLote.length === 0) {
+            toast.error(`${puladosLote.length} pedido(s) com nota recusada ou cancelada não têm DANFE para imprimir.`, { duration: 6000 });
+            return;
+        }
         try {
-            await Promise.all(idsArray.map(id => pedidoService.registrarImpressao(id)));
+            await Promise.all(idsLote.map(id => pedidoService.registrarImpressao(id)));
             const now = new Date().toISOString();
-            setPedidos(prev => prev.map(p => idsArray.includes(p.id) ? { ...p, impressoEm: now } : p));
+            setPedidos(prev => prev.map(p => idsLote.includes(p.id) ? { ...p, impressoEm: now } : p));
         } catch (error) {
             console.error('Erro ao registrar impressões em lote', error);
         }
-        setLoteModal({ pedidoIds: idsArray });
+        setLoteModal({ pedidoIds: idsLote, pulados: puladosLote.map(p => ({ id: p.id, numero: p.numero ?? p.id })) });
     };
 
     // Padrão = tudo limpo (períodos inclusive). "Limpar" volta a este estado.
@@ -1228,12 +1249,12 @@ const ListaPedidos = () => {
                             {amostras.filter(a => a.status !== 'CANCELADA').every(a => selecionados.has(a.id)) ? 'Desmarcar todas' : 'Selecionar todas'}
                         </button>
                     )
-                ) : pedidos.filter(p => p.situacaoCA === 'FATURADO').length > 0 && (
+                ) : !soNotaRecusada && pedidos.some(p => p.situacaoCA === 'FATURADO') && (
                     <button
                         onClick={toggleTodosFiltrados}
                         className="mt-1 px-2 py-1 text-[10px] font-medium text-gray-500 hover:text-purple-600 transition-colors"
                     >
-                        {pedidos.filter(p => p.situacaoCA === 'FATURADO').every(p => selecionados.has(p.id)) ? 'Desmarcar todos' : 'Selecionar faturados'}
+                        {pedidosSelecionaveis.length > 0 && pedidosSelecionaveis.every(p => selecionados.has(p.id)) ? 'Desmarcar todos' : 'Selecionar faturados'}
                     </button>
                 )}
             </div>
@@ -1323,6 +1344,30 @@ const ListaPedidos = () => {
                             </button>
                         );
                     })}
+                </div>
+            )}
+
+            {/* Faturados com nota recusada/cancelada — linha própria (no celular a fila de status rola para o lado e esconderia o aviso) */}
+            {!['amostras'].includes(abaAtiva) && (qtdSemNotaValida > 0 || soNotaRecusada) && (
+                <div className="flex mb-2">
+                    <button
+                        type="button"
+                        data-chip-nota-recusada
+                        onClick={() => {
+                            // Ligar o chip esconde parte da lista: limpa a seleção para o lote agir só no que está visível
+                            if (!soNotaRecusada && selecionados.size > 0) {
+                                setSelecionados(new Set());
+                                toast('Seleção limpa: o filtro mostra só pedidos com nota recusada/cancelada.', { duration: 4000 });
+                            }
+                            setSoNotaRecusada(v => !v);
+                        }}
+                        aria-pressed={soNotaRecusada}
+                        title="Pedidos que constam faturados mas cuja nota foi recusada ou cancelada (sem DANFE). Considera só os pedidos já carregados na lista."
+                        className={`flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] text-[11px] font-bold rounded-full border transition-colors max-w-full text-left ${soNotaRecusada ? 'bg-red-100 text-red-800 border-red-300' : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'}`}
+                    >
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        <span>{qtdSemNotaValida} com nota recusada/cancelada{pedidos.length < total ? ' (entre os carregados)' : ''}</span>
+                    </button>
                 </div>
             )}
 
@@ -1625,7 +1670,7 @@ const ListaPedidos = () => {
                                 <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-primary"></div>
                                 <span className="text-sm text-gray-500">Carregando pedidos…</span>
                             </div>
-                        ) : pedidos.length === 0 ? (
+                        ) : pedidosVisiveis.length === 0 ? (
                             <EstadoVazio
                                 icon={Package}
                                 titulo="Nenhum pedido encontrado"
@@ -1634,7 +1679,7 @@ const ListaPedidos = () => {
                             />
                         ) : (
                             /* Filtro de status e busca já aplicados no servidor (paginado) */
-                            pedidos.map((pedido) => {
+                            pedidosVisiveis.map((pedido) => {
                                 const { encaixe, obsExibida } = getEncaixeInfo(pedido);
                                 return (
                                 <div key={pedido.id} id={`pedido-row-${pedido.id}`} className={`px-3 pt-3 pb-2 hover:bg-gray-50 transition-colors border-b border-gray-100 overflow-hidden ${highlightId === pedido.id ? 'ring-2 ring-primary bg-yellow-50 animate-pulse' : encaixe ? 'bg-amber-50 border-l-4 border-l-amber-400' : pedido.inadimplencia?.inadimplente ? 'bg-red-50/70' : ''}`}>
@@ -1987,7 +2032,9 @@ const ListaPedidos = () => {
                     {!loading && pedidos.length > 0 && (
                         <div className="flex flex-col items-center gap-2 p-3 border-t border-gray-100">
                             <span className="text-[11px] text-gray-500">
-                                Mostrando {pedidos.length} de {total}
+                                {soNotaRecusada
+                                    ? `Mostrando ${pedidosVisiveis.length} com nota recusada/cancelada entre os ${pedidos.length} carregados (de ${total})`
+                                    : `Mostrando ${pedidos.length} de ${total}`}
                             </span>
                             {pedidos.length < total && (
                                 <button
@@ -2662,6 +2709,7 @@ const ListaPedidos = () => {
             {loteModal && (
                 <ImprimirLoteModal
                     pedidoIds={loteModal.pedidoIds || []}
+                    pulados={loteModal.pulados || []}
                     amostraIds={loteModal.amostraIds || []}
                     onClose={() => setLoteModal(null)}
                 />

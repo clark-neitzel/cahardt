@@ -10,7 +10,7 @@ import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
 // amostras (AM#) saem no recibo sem valores.
 // A checagem consulta o CA de UM PEDIDO POR VEZ, mostrando o progresso ao vivo
 // (pedido do dono: não mandar várias consultas de uma vez).
-const ImprimirLoteModal = ({ pedidoIds = [], amostraIds = [], onClose, onConferido }) => {
+const ImprimirLoteModal = ({ pedidoIds = [], amostraIds = [], pulados = [], onClose, onConferido }) => {
     const [itens, setItens] = useState([]);           // já checados
     const [checandoIdx, setChecandoIdx] = useState(0); // quantos já foram
     const [checando, setChecando] = useState(true);
@@ -231,6 +231,14 @@ const ImprimirLoteModal = ({ pedidoIds = [], amostraIds = [], onClose, onConferi
                             </label>
 
                             {/* Avisos */}
+                            {pulados.length > 0 && (
+                                <div className="bg-red-50 border border-red-300 rounded-xl px-4 py-3">
+                                    <p className="flex items-center gap-2 text-sm font-bold text-red-800">
+                                        <AlertTriangle className="h-4 w-4 shrink-0" /> {pulados.length} pedido(s) com nota recusada ou cancelada — ficaram de fora
+                                    </p>
+                                    <p className="text-xs text-red-700 mt-1">{pulados.map(i => `#${i.numero}`).join(', ')} — não há DANFE. Abra o pedido para ver o motivo.</p>
+                                </div>
+                            )}
                             {semNF.length > 0 && (
                                 <div className="bg-red-50 border border-red-300 rounded-xl px-4 py-3">
                                     <p className="flex items-center gap-2 text-sm font-bold text-red-800">
