@@ -243,7 +243,9 @@ router.delete('/cobrancas/:id', verificarAuth, checkPodeCobrar, async (req, res)
         if (existente?.tipo === 'PIX') {
             return res.status(409).json({ error: 'Fechar a janela não cancela mais o QR PIX. Para cancelar, use "Cancelar este QR".' });
         }
-        const cobranca = await asaasService.cancelarCobranca(req.params.id);
+        const cobranca = await asaasService.cancelarCobranca(req.params.id, {
+            motivo: 'MANUAL', usuario: { id: req.user.id, nome: req.user.nome || null }
+        });
         res.json(mapCobranca(cobranca));
     } catch (e) {
         console.error('[Asaas] Erro ao cancelar cobrança:', e.message);
@@ -405,7 +407,9 @@ router.get('/boletos/:cobrancaId', verificarAuth, async (req, res) => {
 // ── DELETE /boletos/:cobrancaId — cancelar boleto pendente ──
 router.delete('/boletos/:cobrancaId', verificarAuth, checkPodeCobrar, async (req, res) => {
     try {
-        const cobranca = await asaasService.cancelarCobranca(req.params.cobrancaId);
+        const cobranca = await asaasService.cancelarCobranca(req.params.cobrancaId, {
+            motivo: 'MANUAL', usuario: { id: req.user.id, nome: req.user.nome || null }
+        });
         res.json(mapBoleto(cobranca));
     } catch (e) {
         res.status(e.statusCode || 500).json({ error: e.message || 'Erro ao cancelar boleto.' });

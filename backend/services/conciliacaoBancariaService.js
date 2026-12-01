@@ -2957,7 +2957,7 @@ async function corrigirContaBaixa({ tipo, pagamentoId, novaContaId, userId }) {
     // Confirmar o Pix/cartão informado pode QUITAR a parcela → cancela boleto/PIX aberto no
     // Asaas (senão o cliente paga em dobro). Fora da transação; nunca lança.
     let asaasCancelados = 0;
-    if (eraAguardando) asaasCancelados = await _cancelarAsaasDasParcelasQuitadas([pg.parcelaId]);
+    if (eraAguardando) asaasCancelados = await _cancelarAsaasDasParcelasQuitadas([pg.parcelaId], userId);
 
     // Crédito de pedido ESPECIAL confirmado no extrato do banco: o pedido vira normal (fila de NF-e; NF-e NÃO automática).
     let avisoConversao = '';
@@ -3248,12 +3248,21 @@ async function parcelasReceberEmAberto({ valor, busca, de, ate }) {
  * Roda FORA da transação (rede). Melhor esforço: NUNCA lança — falha do Asaas não desfaz a
  * conciliação. Devolve quantas cobranças foram canceladas.
  */
-async function _cancelarAsaasDasParcelasQuitadas(parcelaIds) {
+async function _cancelarAsaasDasParcelasQuitadas(parcelaIds, userId = null) {
     let canceladas = 0;
     try {
         const ids = [...new Set((parcelaIds || []).filter(Boolean))];
         if (ids.length === 0) return 0;
         const asaasService = require('./asaasService');
+        // Quem acionou a conciliação/confirmação (vai para o histórico do pedido). Só o nome é buscado;
+        // falha aqui nunca impede o cancelamento — segue sem autor.
+        let usuario = null;
+        if (userId) {
+            try {
+                const v = await prisma.vendedor.findUnique({ where: { id: userId }, select: { nome: true } });
+                usuario = { id: userId, nome: v?.nome || null };
+            } catch (_) { usuario = { id: userId, nome: null }; }
+        }
         const parcelas = await prisma.parcela.findMany({
             where: { id: { in: ids } },
             select: { id: true, status: true, contaReceber: { select: { id: true, status: true, pedidoId: true } } }
@@ -3263,7 +3272,7 @@ async function _cancelarAsaasDasParcelasQuitadas(parcelaIds) {
         for (const p of parcelas) {
             if (p.status !== 'PAGO') continue; // parcial/aguardando: o cliente ainda vai pagar o saldo
             try {
-                const r = await asaasService.cancelarCobrancasDaParcela(p.id, 'baixa pela conciliação bancária');
+                const r = await asaasService.cancelarCobrancasDaParcela(p.id, 'baixa pela conciliação bancária', { usuario });
                 canceladas += r?.canceladas || 0;
                 if (r?.erros?.length) {
                     r.erros.forEach((x) => x.paymentId && falhasParcela.add(x.paymentId));
@@ -3287,7 +3296,7 @@ async function _cancelarAsaasDasParcelasQuitadas(parcelaIds) {
                     });
                     if (abertas.every((c) => falhasParcela.has(c.asaasPaymentId))) continue;
                 } catch (_) { /* segue e varre */ }
-                const r = await asaasService.cancelarCobrancasDoPedido(pedidoId, 'conta quitada pela conciliação bancária');
+                const r = await asaasService.cancelarCobrancasDoPedido(pedidoId, 'conta quitada pela conciliação bancária', { usuario });
                 canceladas += r?.canceladas || 0;
                 if (r?.erros?.length) {
                     console.error(`[Conciliacao] Asaas não cancelou cobrança do pedido ${pedidoId} (baixa já efetivada):`, r.erros.map((x) => x.erro).join('; '));
@@ -3598,7 +3607,7 @@ async function conciliarUnificado({
     // (senão o cliente pode pagar em dobro). Fora da transação; nunca lança.
     let asaasCancelados = 0;
     if (alocacoesReceber.length > 0) {
-        asaasCancelados = await _cancelarAsaasDasParcelasQuitadas(alocacoesReceber.map((a) => a.parcela.id));
+        asaasCancelados = await _cancelarAsaasDasParcelasQuitadas(alocacoesReceber.map((a) => a.parcela.id), userId);
     }
 
     // Pedidos ESPECIAIS cujas baixas acabaram de casar com o crédito do extrato viram pedido normal.

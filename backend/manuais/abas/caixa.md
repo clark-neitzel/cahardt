@@ -177,6 +177,7 @@ No cabeçalho da faixa fica um resumo contando quantas pílulas há de cada stat
 - **SEM BAIXA e ERRO também não cancelam** — nada foi quitado.
 - **JÁ QUITADO cancela**: é assim que um QR esquecido de um pedido antigo é encerrado; basta processar a linha de novo.
 - Se o Asaas recusar (ex.: o pagamento acabou de cair lá), a **baixa não é desfeita** e nada aparece como erro na tela — fica só registrado no servidor, e a faxina/administração encerra depois.
+- **Quem e por quê ficam guardados (12/2026):** quando a baixa feita aqui (conferência ou Cobrança em Rota) quita o título e o boleto/QR é cancelado no Asaas, o sistema passa a guardar **quem deu a baixa e a causa** ("cobrada na rota e baixada no caixa", "conta quitada na conferência do caixa"). Isso aparece no **histórico do pedido** (Pedidos e Atendimentos): *"Yara deu a baixa... no Caixa (caixa de dd/mm)"* seguido de *"Boleto cancelado no Asaas — causa"*. Nada muda no que o Caixa faz — é só registro; falha ao guardar não desfaz a baixa
 - **Se mesmo assim o cliente pagar um pedido já quitado**, o dinheiro entra e um **aviso para o administrador** mostra pedido, cliente e valor até alguém dar ciência — é recebimento em dobro, para devolver ou virar crédito.
 
 ### Baixar as cobranças da rota (títulos cobrados na rua)

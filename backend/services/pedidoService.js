@@ -1068,7 +1068,7 @@ const pedidoService = {
     },
 
     // 5. Excluir pedido (apenas se não estiver ENVIADO/SINCRONIZADO)
-    excluir: async (id) => {
+    excluir: async (id, { usuario } = {}) => {
         const pedido = await prisma.pedido.findUnique({
             where: { id },
             include: {
@@ -1222,7 +1222,7 @@ const pedidoService = {
         for (const cob of (pedido.cobrancasAsaas || [])) {
             if (!['PENDENTE', 'EXPIRADO'].includes(cob.status)) continue;
             try {
-                await require('./asaasService').cancelarCobranca(cob.id, { motivo: 'PEDIDO_EXCLUIDO' });
+                await require('./asaasService').cancelarCobranca(cob.id, { motivo: 'PEDIDO_EXCLUIDO', usuario });
             } catch (err) {
                 console.error(`[Asaas] Não cancelou a cobrança ${cob.id} do pedido excluído ${id}:`, err.message);
             }
@@ -1327,7 +1327,7 @@ const pedidoService = {
         for (const cob of (pedido.cobrancasAsaas || [])) {
             if (!['PENDENTE', 'EXPIRADO'].includes(cob.status)) continue;
             try {
-                await require('./asaasService').cancelarCobranca(cob.id, { motivo: 'PEDIDO_CANCELADO' });
+                await require('./asaasService').cancelarCobranca(cob.id, { motivo: 'PEDIDO_CANCELADO', usuario: usuarioId ? { id: usuarioId, nome: usuarioNome || null } : undefined });
             } catch (err) {
                 console.error(`[Asaas] Não cancelou a cobrança ${cob.id} do pedido cancelado ${id}:`, err.message);
             }

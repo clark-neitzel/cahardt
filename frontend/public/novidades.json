@@ -1,5 +1,11 @@
 [
   {
+    "slug": "historico-pedido",
+    "titulo": "O que aconteceu com o pedido",
+    "resumo": "A linha do tempo do pedido mostra o caminho do dinheiro (boleto, cobrança na rota, baixa no Caixa, cancelamento, quitação), sempre com quem fez, por onde e o boleto ou comprovante à mão. Igual em Pedidos e na consulta do Painel de Atendimentos.",
+    "data": "2026-12-01"
+  },
+  {
     "slug": "devolver-pelo-pedido",
     "titulo": "Devolver direto em Pedidos",
     "resumo": "Escritório e gerência agora devolvem pelo próprio pedido, inclusive antes da entrega (pedido inteiro). Depois de entregue, dá para devolver só uma parte. Precisa de permissão nova, que o administrador liga.",

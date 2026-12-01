@@ -228,6 +228,15 @@ que tem a popup completa com todos esses botões.
 - **Devoluções** do pedido: número, tipo, escopo, valor, itens devolvidos e motivo
 - **Atendimentos deste pedido**, quando algum atendimento foi amarrado a ele
 
+> **Desde 12/2026 a parte financeira da linha do tempo** (boleto/Pix gerado, cobrança na rota, baixas
+> — com **quem deu a baixa e onde** —, desconto, estorno, boleto cancelado com a causa, parcela
+> quitada) **vem do histórico único do servidor** (`GET /api/pedidos/:id/historico`), o mesmo que a
+> tela de Pedidos usa — as duas telas mostram as mesmas linhas. As linhas financeiras que esta
+> popup montava sozinha foram trocadas por essas; os demais eventos (criação, entrega, devolução, NF-e,
+> impressão...) continuam como descritos abaixo. Quem consegue abrir o pedido vê o histórico inteiro.
+> Se o histórico não carregar, aparece um aviso discreto com **"Tentar novamente"** e o restante
+> segue na tela. Detalhes das regras de rótulo: manual de **Pedidos** → "Histórico financeiro do pedido".
+
 **A linha do tempo ("Tudo o que aconteceu com este pedido")** junta, em ordem de data e hora, tudo
 o que o sistema registrou com data — quando existe, também mostra quem fez:
 criação do pedido (quem registrou, vendedor e canal de origem) · conta a receber criada ·

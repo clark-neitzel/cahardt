@@ -27,6 +27,7 @@ const ROTULOS = {
     'GET /api/estoque/posicao': 'Posição de estoque',
     'GET /api/pedidos': 'Listar pedidos',
     'GET /api/pedidos/:p': 'Ver um pedido',
+    'GET /api/pedidos/:p/historico': 'Ver o histórico do pedido (cobrança, baixas, cancelamentos)',
     'GET /api/pedidos/relatorio-vendas': 'Relatório de vendas',
     'GET /api/clientes': 'Listar clientes',
     'GET /api/clientes/:p': 'Ver um cliente',

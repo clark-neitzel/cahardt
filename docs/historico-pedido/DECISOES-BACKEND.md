@@ -1,0 +1,23 @@
+# Decisões do backend — Fase 1 do histórico do pedido (para o dev-frontend)
+
+Rota pronta: `GET /api/pedidos/:id/historico` (mesmos guardas do `GET /api/pedidos/:id`; `Cache-Control: no-store`).
+Respostas: `200` (JSON do contrato), `404 { error }` pedido inexistente, `401` sem token, `500 { error }`.
+Documento completo do formato (para agentes): `backend/docs/historico-eventos.md`. Catálogo de códigos: `backend/config/historicoCatalogo.js`.
+
+O contrato do `PLANO-FASE-1.md` foi seguido **sem renomear nenhum campo**. O que ele não fixava e o backend decidiu:
+
+1. **Campo extra opcional `dados`** em cada evento (objeto ou `null`): detalhes estruturados específicos do código (forma de pagamento, causa do cancelamento, saldo depois da baixa...). A tela pode ignorar; é para o agente. Nada que só exista em `dados` é necessário para desenhar a linha.
+2. **Códigos além dos mínimos** (acrescentados, nenhum mínimo faltou): `PARCELA_BAIXA_PARCIAL` (baixa que não quitou), `PARCELA_BAIXA_CONCILIADA` (extrato confirmou o Pix informado), `PARCELA_ABATIMENTO_DEVOLUCAO` (devolução abateu a parcela — não é desconto nem dinheiro). Desenhe qualquer código desconhecido como linha genérica (título + quem + quando) — o catálogo só cresce.
+3. **`onde.codigo` possíveis**: `ROTA, CAIXA, CONTAS_RECEBER, CONCILIACAO, ASAAS, SYNC_CA, AUTOMATICO, PEDIDOS, DEVOLUCAO, NAO_REGISTRADO` (rótulo já vem em `onde.rotulo`).
+4. **`quem`**: `USUARIO {id,nome}` · `SISTEMA` (nome "Sistema (automático)", "Conciliação automática" ou "Conta Azul (sincronização)") · `WEBHOOK` (nome "Asaas (automático)") · `DESCONHECIDO` (**nome = "Não registrado"**, id null). Para "autor não registrado" discreto: `quem.tipo === 'DESCONHECIDO'`. Para "deduzido": `origemDado === 'DEDUZIDO'`.
+5. **`quando` com `precisao: 'DIA'`** vem normalizado para **00:00 de Brasília (03:00Z)** daquele dia: mostre só a data (nunca a hora). `precisao: 'HORA'` é instante real. `quando` de baixa/cobrança é o momento do **registro**; o dia do caixa vai em `vinculos.caixaData` (`YYYY-MM-DD`) — a frase já traz "(caixa de dd/mm)".
+6. **Ordenação já vem pronta** (cronológica; a "parcela quitada" aparece logo depois do cancelamento do boleto que ela provoca, mesmo que leve o carimbo da baixa). Não reordene.
+7. **`documentos`**: tipos `BOLETO` (2ª via, só enquanto pagável), `LINK_PAGAMENTO` (link da fatura do Pix, só enquanto pagável), `COMPROVANTE` (link do banco/Asaas quando existir). `url` é sempre `https` externo; abrir em aba nova (link externo — `window.open`/`target=_blank` é permitido aqui).
+8. **`acao`**: só `{ tipo: 'VER_QR', cobrancaId }` no evento `ASAAS_PIX_GERADO` de Pix ainda pagável e **somente se o usuário pode ver o QR** (`podeVerPix`). Cancelar QR **não** vem como `acao` — continue usando `pedido.permissoesPix.cancelar` do `GET /:id`. O histórico nunca traz QR/payload; o QR continua vindo de `/api/asaas/pedidos/:id/pix-ativo`.
+9. **Sem filtro por área**: todo usuário que abre o pedido recebe o histórico inteiro (decisão do dono). Não há `permissoes` no JSON.
+10. **Eventos que o frontend deve parar de montar localmente (financeiros)** — o servidor agora entrega: boleto/Pix gerado (`ASAAS_*_GERADO`), Pix/boleto pago pelo Asaas (`ASAAS_COBRANCA_PAGA`), QR/boleto cancelado com causa e autor (`ASAAS_COBRANCA_CANCELADA`), estorno do Asaas, cobrança em rota (`COBRANCA_ROTA_*`), baixas/descontos/estornos do ledger (`PARCELA_*`), parcela quitada. Não vêm (continuam locais até a Fase 2): criação, aprovação, faturamento, impressão, carga/conferência, entrega, devolução, NF-e, cancelamento do pedido, WhatsApp, atendimentos. `baixaCaEm` do pedido (rótulo antigo "Baixa dada no Caixa") **não** deve mais ser desenhado: a baixa verdadeira agora é `PARCELA_BAIXA` com autor e origem.
+11. **`avisos`** (algo a notar agora) e **`lacunas`** (o que o sistema não sabe) são listas `{codigo, texto}`; mostre `lacunas` só como rodapé discreto se quiser. Códigos hoje: avisos `BAIXA_ASAAS_NAO_REGISTRADA`, `AGUARDANDO_CONCILIACAO`; lacunas `CANCELAMENTO_SEM_AUTOR`, `MOTIVO_ESTORNO_NAO_GUARDADO`, `COBRANCA_ROTA_DESFEITA`, `QUITACAO_SEM_REGISTRO_DETALHADO`, `SEM_CONTA_A_RECEBER`, `FASE_1_SO_FINANCEIRO`.
+12. **Pedido sem conta a receber** (bonificação, rascunho): `eventos` pode vir só com Pix/boleto ou vazio; `resumo.situacaoFinanceira = 'SEM_CONTA'` e `valorTotal/valorPago/saldoAberto = null`.
+13. **Cancelamento novo** grava autor + frase (`dados.causaTexto`); cancelamento antigo vem `DESCONHECIDO` ou `DEDUZIDO` (só com exatamente 1 ato de baixa nos 10 min anteriores).
+
+Banco de teste usado nas provas: `hardt_historico_teste` (cópia do hardt_local; só o worktree dev usa).

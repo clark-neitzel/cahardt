@@ -763,6 +763,20 @@ const pedidoController = {
         }
     },
 
+    // GET /api/pedidos/:id/historico — linha do tempo do pedido (Fase 1: cadeia financeira).
+    // Somente leitura. Mesmo acesso do detalhar (quem abre o pedido vê o histórico inteiro).
+    historico: async (req, res) => {
+        try {
+            const pedidoHistorico = require('../services/pedidoHistoricoService');
+            const historico = await pedidoHistorico.montar(req.params.id, req.user?.permissoes || {});
+            if (!historico) return res.status(404).json({ error: 'Pedido não encontrado' });
+            res.json(historico);
+        } catch (error) {
+            console.error('Erro ao montar histórico do pedido:', error);
+            res.status(500).json({ error: 'Erro ao montar o histórico do pedido' });
+        }
+    },
+
     enviarWhatsapp: async (req, res) => {
         try {
             const webhookService = require('../services/webhookService');
@@ -1786,7 +1800,7 @@ const pedidoController = {
                 }
             }
 
-            const deletado = await pedidoService.excluir(id);
+            const deletado = await pedidoService.excluir(id, { usuario: req.user?.id ? { id: req.user.id, nome: req.user.nome || null } : undefined });
             res.json({ message: 'Pedido excluído com sucesso', id: deletado.id });
         } catch (error) {
             console.error('Erro ao excluir pedido:', error);

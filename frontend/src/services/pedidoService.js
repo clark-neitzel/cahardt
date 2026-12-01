@@ -51,6 +51,13 @@ const pedidoService = {
         return response.data;
     },
 
+    // Histórico (linha do tempo) do pedido — GET /api/pedidos/:id/historico (formato em
+    // backend/docs/historico-eventos.md). Mesma permissão de abrir o pedido.
+    historico: async (id) => {
+        const response = await api.get(`/pedidos/${id}/historico`);
+        return response.data;
+    },
+
     // Criar Novo Pedido
     criar: async (dadosPedido) => {
         const response = await api.post('/pedidos', dadosPedido);

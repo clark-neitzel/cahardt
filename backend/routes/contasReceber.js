@@ -1251,7 +1251,7 @@ router.post('/baixa-lote', verificarAuth, checkBaixa, checkBaixaManual, async (r
         {
             const asaasService = require('../services/asaasService');
             for (const parcela of elegiveis) {
-                asaasService.cancelarCobrancasDaParcela(parcela.id, 'baixa em lote no app')
+                asaasService.cancelarCobrancasDaParcela(parcela.id, 'baixa em lote no app', { usuario: { id: req.user.id, nome: req.user.nome || null } })
                     .catch(e => console.error('[Baixa lote] Falha ao cancelar cobrança Asaas (baixa já efetivada):', e.message));
             }
         }
@@ -1425,7 +1425,7 @@ router.post('/:parcelaId/baixa', verificarAuth, checkBaixa, checkBaixaManual, as
         // esforço, fora da resposta: falha aqui nunca desfaz a baixa.
         if (novoStatusParcela === 'PAGO') {
             const asaasService = require('../services/asaasService');
-            asaasService.cancelarCobrancasDaParcela(parcelaId, 'baixa manual no app')
+            asaasService.cancelarCobrancasDaParcela(parcelaId, 'baixa manual no app', { usuario: { id: req.user.id, nome: req.user.nome || null } })
                 .catch(e => console.error('[Baixa] Falha ao cancelar cobrança Asaas (baixa já efetivada):', e.message));
         }
 

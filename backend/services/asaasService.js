@@ -109,6 +109,25 @@ function preencherMsg(modelo, vars = {}) {
     return out.replace(/\s{2,}/g, ' ').trim();
 }
 
+// Campos de autoria/causa gravados no cancelamento em lote (por parcela/pedido).
+// Sem `usuario` (fluxo automático/antigo) grava só a frase — nunca inventa autor.
+function dadosAutorCancelamento(motivo, usuario) {
+    return {
+        ...(motivo ? { canceladoDetalhe: String(motivo).slice(0, 500) } : {}),
+        ...(usuario && usuario.id ? { canceladoPorId: usuario.id } : {}),
+        ...(usuario && usuario.nome ? { canceladoPorNome: usuario.nome } : {})
+    };
+}
+
+// Frase da causa gravada em canceladoDetalhe no cancelamento de UMA cobrança (cancelarCobranca).
+// É também o que diferencia registro NOVO (sempre tem detalhe) de registro antigo no histórico do pedido.
+const DETALHE_CANCELAMENTO = {
+    MANUAL: 'cancelado manualmente',
+    VALOR_ALTERADO: 'valor do pedido alterado',
+    PEDIDO_CANCELADO: 'pedido cancelado',
+    PEDIDO_EXCLUIDO: 'pedido excluído'
+};
+
 // Status do Asaas → status local da CobrancaAsaas
 function mapearStatus(statusAsaas) {
     if (['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(statusAsaas)) return 'RECEBIDO';
@@ -443,7 +462,10 @@ const asaasService = {
     // (EXPIRADO) continua pagável no Asaas — sem cancelar, o cliente pode pagar em
     // dobro. Melhor esforço: se o Asaas recusar (ex.: acabou de ser pago lá), NÃO
     // marca cancelado local — o webhook resolve.
-    cancelarCobrancasDaParcela: async (parcelaId, motivo = 'parcela quitada fora do Asaas') => {
+    // 3º argumento opcional `{ usuario: { id, nome } }` (12/2026, histórico do pedido): quem acionou o
+    // cancelamento. Sem ele o cancelamento segue valendo igual — só não grava autor (automático/antigo).
+    // A frase `motivo` agora também é gravada (canceladoDetalhe) em vez de descartada.
+    cancelarCobrancasDaParcela: async (parcelaId, motivo = 'parcela quitada fora do Asaas', { usuario } = {}) => {
         assertNaoAgente('ASAAS');
         if (!configurado() || !parcelaId) return { canceladas: 0, erros: [] };
         const abertas = await prisma.cobrancaAsaas.findMany({
@@ -460,7 +482,7 @@ const asaasService = {
                 }
                 // updateMany guardado: se o webhook marcou RECEBIDO enquanto falávamos com o Asaas,
                 // NÃO sobrescreve com CANCELADO (a guarda de status faz o count ser 0).
-                const upd = await prisma.cobrancaAsaas.updateMany({ where: { id: cob.id, status: { in: ['PENDENTE', 'EXPIRADO'] } }, data: { status: 'CANCELADO', canceladoEm: new Date(), canceladoMotivo: /devolu/i.test(motivo) ? 'DEVOLUCAO' : 'PARCELA_QUITADA' } });
+                const upd = await prisma.cobrancaAsaas.updateMany({ where: { id: cob.id, status: { in: ['PENDENTE', 'EXPIRADO'] } }, data: { status: 'CANCELADO', canceladoEm: new Date(), canceladoMotivo: /devolu/i.test(motivo) ? 'DEVOLUCAO' : 'PARCELA_QUITADA', ...dadosAutorCancelamento(motivo, usuario) } });
                 // count 0 = o webhook já marcou RECEBIDO enquanto falávamos com o Asaas: não é cancelada.
                 if (upd.count > 0) {
                     canceladas++;
@@ -488,7 +510,8 @@ const asaasService = {
     // Mesmas garantias da irmã: melhor esforço, NUNCA lança, e se o Asaas recusar
     // (ex.: acabou de ser pago lá) NÃO marca CANCELADO local — o webhook resolve.
     // RECEBIDO/ESTORNADO/CANCELADO ficam de fora pelo filtro de status.
-    cancelarCobrancasDoPedido: async (pedidoId, motivo = 'pedido quitado fora do Asaas') => {
+    // Mesmo 3º argumento opcional `{ usuario: { id, nome } }` da irmã por parcela.
+    cancelarCobrancasDoPedido: async (pedidoId, motivo = 'pedido quitado fora do Asaas', { usuario } = {}) => {
         assertNaoAgente('ASAAS');
         if (!configurado() || !pedidoId) return { canceladas: 0, erros: [] };
         const abertas = await prisma.cobrancaAsaas.findMany({
@@ -505,7 +528,7 @@ const asaasService = {
                 }
                 // updateMany guardado: se o webhook marcou RECEBIDO enquanto falávamos com o Asaas,
                 // NÃO sobrescreve com CANCELADO (a guarda de status faz o count ser 0).
-                const upd = await prisma.cobrancaAsaas.updateMany({ where: { id: cob.id, status: { in: ['PENDENTE', 'EXPIRADO'] } }, data: { status: 'CANCELADO', canceladoEm: new Date(), canceladoMotivo: /devolu/i.test(motivo) ? 'DEVOLUCAO' : 'PEDIDO_QUITADO' } });
+                const upd = await prisma.cobrancaAsaas.updateMany({ where: { id: cob.id, status: { in: ['PENDENTE', 'EXPIRADO'] } }, data: { status: 'CANCELADO', canceladoEm: new Date(), canceladoMotivo: /devolu/i.test(motivo) ? 'DEVOLUCAO' : 'PEDIDO_QUITADO', ...dadosAutorCancelamento(motivo, usuario) } });
                 // count 0 = o webhook já marcou RECEBIDO enquanto falávamos com o Asaas: não é cancelada.
                 if (upd.count > 0) {
                     canceladas++;
@@ -549,6 +572,7 @@ const asaasService = {
                 status: 'CANCELADO',
                 canceladoEm: new Date(),
                 ...(motivo ? { canceladoMotivo: motivo } : {}),
+                canceladoDetalhe: DETALHE_CANCELAMENTO[motivo] || 'cancelado no app',
                 ...(usuario?.id ? { canceladoPorId: usuario.id } : {}),
                 ...(usuario?.nome ? { canceladoPorNome: usuario.nome } : {})
             }

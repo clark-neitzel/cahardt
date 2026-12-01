@@ -231,9 +231,29 @@ Para o escritório/gerência registrar a devolução sem passar pela conferênci
 Ao clicar em qualquer pedido, além dos itens e valores, o app mostra (desde jul/2026):
 - **Recebimento**: cada parcela com status (Pago / Parcial / Em aberto / Vencido / Cancelado), valor, vencimento e — se paga — valor recebido, forma e data. No rodapé, o total recebido até agora. É a mesma informação do Contas a Receber, sem sair do pedido
 - **Entrega**: status (Entregue / Parcial / Devolvido), data e hora, número da carga (embarque) e motorista, link **"Ver GPS da entrega no mapa"** (abre o ponto exato no Google Maps) e a observação do motorista
-- **O que aconteceu com este pedido**: linha do tempo completa — criação (e por quem), faturamento, saída na carga, entrega, pagamentos (PIX/boleto/parcelas), conversão de especial (bolinhas douradas), devoluções e NF-e emitidas
+- **O que aconteceu com este pedido**: linha do tempo completa — criação (e por quem), faturamento, saída na carga, entrega, pagamentos (PIX/boleto/parcelas), conversão de especial (bolinhas douradas), devoluções e NF-e emitidas. **Desde 12/2026 a parte FINANCEIRA** (boleto/Pix gerado, cobrança na rota, baixas, desconto, estorno, boleto cancelado e parcela quitada) **vem de um histórico único do servidor** — ver "Histórico financeiro do pedido" logo abaixo
 - Se o pedido nasceu especial, uma **faixa âmbar** no topo mostra o ZZ# de origem, quando foi convertido e quanto já tinha sido recebido
 - **Entregar em (pedido do Kit Festa):** o detalhe mostra o bloco **"Entregar em"** com o endereço do pedido, a etiqueta "Endereço do pedido", o botão **Abrir no mapa** (Google Maps, abre fora do app) e, **só quando for diferente do cadastro**, o aviso amarelo "Diferente do cadastro: …". Kit Festa de retirada mostra "Retirada na loja". Pedido que não veio do Kit Festa não ganha esse bloco
+
+### Histórico financeiro do pedido (novo — 12/2026)
+Dentro de **"O que aconteceu com este pedido"** (e na popup de consulta do Painel de Atendimentos — as duas telas mostram exatamente as mesmas linhas) o app conta a **cadeia financeira** do pedido, em ordem, dizendo **quem fez, quando e onde**. Exemplo fictício da cadeia de um boleto vencido cobrado na rua:
+1. *Fulano emitiu o boleto de R$ 410,88 (vence 10/11)*
+2. *Fulano pendurou a cobrança na carga #87* (Cobrança em Rota)
+3. *Marcos cobrou R$ 410,88 em dinheiro na rota*
+4. *Paula deu a baixa de R$ 410,88 (Dinheiro) no Caixa (caixa de 30/11)*
+5. *Boleto de R$ 410,88 cancelado no Asaas — cobrada na rota e baixada no caixa* (e **quem acionou**)
+6. *Parcela 1 quitada*
+
+Como ler cada linha:
+- **Quem** vem da **origem** da baixa, nunca de um palpite: baixa do Caixa = quem operou o Caixa; baixa manual = quem deu a baixa em Contas a Receber; baixa do **Asaas** aparece como *"confirmada pelo banco (automático)"* (não é a pessoa que gerou o QR); baixa do Conta Azul aparece como automática; conciliação bancária tem rótulo próprio.
+- **Pix/cartão informado no Caixa** (regra de 07/09/2026 em diante) aparece como *"aguardando o banco confirmar"* — ainda não quitou; quando a Conciliação casa com o extrato nasce outra linha confirmando e **a parcela só quita nesse momento**. Quando a baixa é **anterior a essa regra** (feita antes de 07/09/2026), ela já valia no dia em que foi dada: aparece como baixa normal naquele dia, a parcela quita na data dela, e a Conciliação só acrescenta a linha *"conferiu … com o extrato do banco"* — sem mudar a quitação. O mesmo vale para **PIX Asaas** e **Dinheiro** baixados no Caixa em qualquer data: já nascem confirmados e quitam na data do Caixa; a Conciliação (que chega depois, pelo crédito do Asaas) é só conferência.
+- **Parcela paga antes do histórico detalhado** (sem nenhuma linha de baixa gravada) aparece como *"Baixa de R$ … registrada antes do histórico detalhado"*, só com o dia e sem autor.
+- **Estorno, desconto e baixa parcial** são linhas próprias (a baixa original continua lá — o estorno é um fato novo, nada é apagado).
+- **Boleto cancelado** mostra a **causa** (ex.: "parcela quitada", "cobrada na rota e baixada no caixa") e quem acionou. Cancelamento **feito por uma pessoa** mostra o nome dela; o que o próprio sistema cancela sozinho (rotina de limpeza, sincronização, quitação automática) aparece como **"Cancelado automaticamente pelo sistema"** com a causa. Cancelamentos **antigos** (de antes do sistema guardar o autor) não sabem quem acionou: quando houve exatamente uma baixa nos 10 minutos anteriores, o app mostra o autor **marcado como "deduzido"**; senão diz que **nessa época o sistema ainda não guardava quem acionou** — nunca inventa.
+- Cada linha pode trazer o **documento** que a prova (boleto 2ª via enquanto ainda pagável, comprovante do banco quando existir) como botão/link; e o botão **Ver QR** do Pix continua só para quem tem permissão.
+- **Todo mundo que consegue abrir o pedido vê o histórico inteiro**, inclusive os autores de baixa e desconto (decisão do dono em 01/12/2026 — por enquanto sem filtro por área). **Ver ou cancelar o QR** continua dependendo da permissão própria do Pix.
+- Se o servidor não responder o histórico, a tela continua com o resto das linhas e mostra um aviso discreto com **"Tentar novamente"**.
+- Quem não abre o pedido não abre o histórico (mesma regra do detalhe do pedido). Para a automação (Luke), o formato está documentado em `backend/docs/historico-eventos.md`.
 
 ### Ver link de cobrança (PIX/Boleto)
 - Clique no ícone de cifrão ao lado do pedido faturado
@@ -465,6 +485,10 @@ completo.
 | `frontend/src/services/pedidoService.js` | Chamadas de API para pedidos |
 | `frontend/src/services/amostraService.js` | Chamadas de API para amostras |
 | `backend/src/routes/pedidos.js` | Rotas do backend para pedidos |
+| `backend/routes/pedidoRoutes.js` → `GET /api/pedidos/:id/historico` | Histórico financeiro do pedido (mesmos guardas do detalhe) |
+| `backend/services/pedidoHistoricoService.js` | Monta o histórico (só leitura) a partir de baixas, cobranças Asaas e Cobrança em Rota |
+| `backend/config/historicoCatalogo.js` | Catálogo fechado de códigos de evento (frases, categorias, "onde") |
+| `frontend/src/components/historico/LinhaDoTempoPedido.jsx` | Componente único que desenha o histórico nas duas telas |
 
 ## Bloqueio de pedido sem ponto GPS (novo — 07/2026)
 

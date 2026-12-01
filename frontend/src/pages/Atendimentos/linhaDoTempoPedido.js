@@ -503,20 +503,48 @@ export function eventosCobrancaPix(p) {
     return ev;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Quem / onde / categoria dos eventos que o app ainda monta no navegador (Fase 1 do
+// histórico do pedido). É o MESMO formato dos eventos do servidor: assim a tela desenha
+// tudo com um componente só. Fase 2 do plano move estes eventos para o servidor.
+// "Quem" só é afirmado quando o dado diz — senão sai DESCONHECIDO ("autor não registrado").
+// ─────────────────────────────────────────────────────────────────────────────
+const ONDE = {
+    PEDIDOS: { codigo: 'PEDIDOS', rotulo: 'Pedidos' },
+    CONTAS_RECEBER: { codigo: 'CONTAS_RECEBER', rotulo: 'Contas a Receber' },
+    CAIXA: { codigo: 'CAIXA', rotulo: 'Caixa' },
+    NOTA_FISCAL: { codigo: 'NOTA_FISCAL', rotulo: 'Nota fiscal' },
+    DOCA: { codigo: 'DOCA', rotulo: 'Conferência da carga' },
+    CARGA: { codigo: 'CARGA', rotulo: 'Carga' },
+    ENTREGA: { codigo: 'ENTREGA', rotulo: 'Entrega' },
+    DEVOLUCOES: { codigo: 'DEVOLUCOES', rotulo: 'Devoluções' },
+    ATENDIMENTOS: { codigo: 'ATENDIMENTOS', rotulo: 'Atendimentos' },
+};
+const ROTULO_CANAL = { VISITA: 'Visita', WHATSAPP: 'WhatsApp', LIGACAO: 'Ligação', SITE: 'Site' };
+const ondeDoCanal = (canal) => {
+    const c = String(canal || '').trim();
+    if (!c) return ONDE.PEDIDOS;
+    return { codigo: `CANAL_${c.toUpperCase()}`, rotulo: ROTULO_CANAL[c.toUpperCase()] || c.charAt(0).toUpperCase() + c.slice(1).toLowerCase() };
+};
+const quemDe = (nome) => (nome ? { tipo: 'USUARIO', nome } : { tipo: 'DESCONHECIDO', nome: null });
+
 /**
  * Monta a linha do tempo do pedido a partir do que o backend REALMENTE devolve.
  * Cada evento: { t, soData, ancora, titulo, sub, cor }.
  */
-export function montarLinhaDoTempo(p, atendimentosDoPedido) {
+export function montarLinhaDoTempo(p, atendimentosDoPedido, opcoes = {}) {
     if (!p) return [];
+    // `semFinanceiro`: a linha do tempo nova (componente LinhaDoTempoPedido) recebe os fatos
+    // financeiros do servidor (GET /pedidos/:id/historico) — boleto, QR, baixa, parcela quitada.
+    // Estes ficam de fora para o mesmo fato não aparecer duas vezes.
+    const semFin = !!opcoes.semFinanceiro;
     const ev = [];
     const conv = p.avisosConversao?.[0];
 
     // 1. Nascimento do pedido
     const partesCriacao = [];
-    if (p.usuarioLancamento?.nome) partesCriacao.push(`registrado por ${p.usuarioLancamento.nome}`);
+    // Quem registrou e o canal de origem saem em `quem`/`onde` do evento; aqui fica só o vendedor.
     if (p.vendedor?.nome) partesCriacao.push(`vendedor ${p.vendedor.nome}`);
-    if (p.canalOrigem) partesCriacao.push(`origem ${p.canalOrigem}`);
     ev.push({
         t: p.createdAt,
         cor: conv ? 'ouro' : 'verde',
@@ -526,6 +554,9 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
                 : p.especial ? 'Pedido especial criado'
                     : 'Pedido criado',
         sub: partesCriacao.join(' · ') || null,
+        categoria: 'PEDIDO',
+        quem: quemDe(p.usuarioLancamento?.nome),
+        onde: ondeDoCanal(p.canalOrigem),
     });
 
     // 2. Conta a receber criada (existe createdAt próprio)
@@ -535,6 +566,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
             t: p.contaReceber.createdAt,
             titulo: `Conta a receber criada · ${fmtMoeda(p.contaReceber.valorTotal)}`,
             sub: qtd ? `${qtd} parcela${qtd > 1 ? 's' : ''}` : null,
+            categoria: 'FINANCEIRO', quem: quemDe(null), onde: ONDE.CONTAS_RECEBER,
         });
     }
 
@@ -557,6 +589,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
             sub: p.bonificacao || p.especial
                 ? 'aprovado dentro do app'
                 : 'liberação registrada no app',
+            categoria: 'PEDIDO', quem: quemDe(null), onde: ONDE.PEDIDOS,
         });
     }
 
@@ -567,6 +600,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
             cor: 'ouro',
             titulo: `Convertido no pedido #${conv.numeroNovo ?? p.numero ?? '?'}`,
             sub: conv.valorPago != null ? `já recebido na conversão: ${fmtMoeda(conv.valorPago)}` : 'nasceu especial e ganhou NF',
+            categoria: 'PEDIDO', quem: quemDe(null), onde: ONDE.PEDIDOS,
         });
     }
 
@@ -575,7 +609,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
     //    ESTE REGISTRO mudou aqui — nem sempre a hora da autorização (ver ROTULO_NFE_EVENTO).
     (p.notasFiscaisApp || []).forEach(n => {
         const rotuloTipo = n.tipo === 'DEVOLUCAO' ? 'NF-e de devolução' : 'NF-e';
-        ev.push({ t: n.criadoEm, titulo: `${rotuloTipo} enviada para a SEFAZ`, sub: n.serie != null ? `série ${n.serie}` : null });
+        ev.push({ t: n.criadoEm, titulo: `${rotuloTipo} enviada para a SEFAZ`, sub: n.serie != null ? `série ${n.serie}` : null, categoria: 'FISCAL', quem: quemDe(null), onde: ONDE.NOTA_FISCAL });
         if (n.atualizadoEm && !mesmoMomento(n.atualizadoEm, n.criadoEm)) {
             const numero = n.numero != null ? ` nº ${n.numero}` : '';
             ev.push({
@@ -583,6 +617,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
                 cor: n.status === 'AUTORIZADO' ? 'ouro' : ['ERRO', 'DENEGADO'].includes(n.status) ? 'vermelho' : undefined,
                 titulo: `${rotuloTipo}${numero} — ${ROTULO_NFE_EVENTO[n.status] || String(n.status || '').toLowerCase()}`,
                 sub: 'data da última mudança nesse registro no app',
+                categoria: 'FISCAL', quem: quemDe(null), onde: ONDE.NOTA_FISCAL,
             });
         }
     });
@@ -598,6 +633,8 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
             if (c.status === 'RECEBIDO' && c.recebidoEm) pagosAsaas.add(c.id);
             return;
         }
+        if (c.status === 'RECEBIDO' && c.recebidoEm) pagosAsaas.add(c.id);
+        if (semFin) return;
         ev.push({
             t: c.createdAt,
             titulo: `Boleto Asaas gerado · ${fmtMoeda(c.valor)}`,
@@ -607,11 +644,24 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
             sub: c.status && c.status !== 'RECEBIDO' ? `situação hoje: ${rotuloCobrancaAsaas(c.status).toLowerCase()}` : null,
         });
         if (c.status === 'RECEBIDO' && c.recebidoEm) {
-            pagosAsaas.add(c.id);
             ev.push({ t: c.recebidoEm, cor: 'ouro', titulo: `Boleto Asaas pago · ${fmtMoeda(c.valorRecebido ?? c.valor)}`, sub: null });
         }
     });
-    eventosCobrancaPix(p).forEach(e => ev.push(e));
+    if (!semFin) eventosCobrancaPix(p).forEach(e => ev.push(e));
+    else {
+        // Única parte do bloco PIX que o servidor não devolve: o aviso de divergência
+        // (baixa de PIX sem QR pago e sem crédito no extrato).
+        const av = p.avisoDivergenciaPix;
+        if (av?.mensagem) {
+            ev.push({
+                t: av.baixadoEm || p.createdAt,
+                titulo: 'Atenção: baixa de PIX sem QR pago e sem crédito no extrato',
+                sub: av.mensagem,
+                destaque: 'aviso',
+                categoria: 'FINANCEIRO', onde: ONDE.CAIXA, semAutor: true,
+            });
+        }
+    }
 
     // 7. Baixa das parcelas.
     //    A parcela guarda o ACUMULADO (`valorPago`) e a data da ÚLTIMA baixa
@@ -620,7 +670,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
     //    pagamento único. O extrato baixa a baixa mora em Contas a Receber.
     //    `dataPagamento` é campo de DATA (contasReceber.js:1174/1348) → sem hora, ancorada
     //    no fim do dia (a baixa é consequência do que aconteceu naquele dia).
-    ((p.contaReceber?.parcelas) || []).forEach(par => {
+    ((semFin ? [] : p.contaReceber?.parcelas) || []).forEach(par => {
         if (par.dataPagamento && Number(par.valorPago) > 0) {
             const soData = ehValorSoData(par.dataPagamento);
             ev.push({
@@ -635,7 +685,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
     });
 
     // 8. Baixa feita pela conferência do Caixa
-    if (p.baixaCaEm) {
+    if (p.baixaCaEm && !semFin) {
         ev.push({
             t: p.baixaCaEm,
             titulo: `Baixa registrada${p.baixaCaValor != null ? ` · ${fmtMoeda(p.baixaCaValor)}` : ''}`,
@@ -661,6 +711,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
         : p.bonificacao ? ' · bonificação não gera conta a receber'
             : ' · este pedido ainda não tem conta a receber';
     (p.pagamentosReais || []).forEach(pg => {
+        const iniciais = ev.length;
         const balde = classificarPagamentoEntrega(pg);
         if (balde === 'a_cobrar') {
             ev.push({
@@ -703,10 +754,13 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
                 sub: `${pg.formaPagamentoNome || 'forma não informada'} — forma que não traz dinheiro na hora${notaSemTitulo}`,
             });
         }
+        for (let i = iniciais; i < ev.length; i++) {
+            Object.assign(ev[i], { categoria: 'ENTREGA', quem: quemDe(null), onde: ONDE.ENTREGA });
+        }
     });
 
     // 10. Impressão
-    if (p.impressoEm) ev.push({ t: p.impressoEm, titulo: 'Pedido impresso', sub: null });
+    if (p.impressoEm) ev.push({ t: p.impressoEm, titulo: 'Pedido impresso', sub: null, categoria: 'LOGISTICA', quem: quemDe(null), onde: ONDE.PEDIDOS });
 
     // 11. Conferência de carga por bipagem (doca)
     if (p.cargaConferidaEm) {
@@ -714,7 +768,8 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
         ev.push({
             t: p.cargaConferidaEm,
             titulo: 'Conferido na carga',
-            sub: [p.cargaConferidaPorNome ? `por ${p.cargaConferidaPorNome}` : null, comoBipou].filter(Boolean).join(' · ') || null,
+            sub: comoBipou,
+            categoria: 'LOGISTICA', quem: quemDe(p.cargaConferidaPorNome), onde: ONDE.DOCA,
         });
     }
 
@@ -759,6 +814,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
                 p.embarque.responsavel?.nome ? `motorista ${p.embarque.responsavel.nome}` : null,
                 saidaSoData ? 'o app guarda só o dia da saída' : null,
             ].filter(Boolean).join(' · ') || null,
+            categoria: 'LOGISTICA', quem: quemDe(null), onde: ONDE.CARGA,
         });
     }
 
@@ -771,6 +827,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
                 : p.statusEntrega === 'DEVOLVIDO' ? 'Entrega devolvida'
                     : 'Entregue',
             sub: p.gpsEntrega ? 'GPS registrado' : null,
+            categoria: 'ENTREGA', quem: quemDe(null), onde: ONDE.ENTREGA,
         });
     }
 
@@ -789,13 +846,15 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
             naoAntesDe: p.createdAt,   // não se devolve o que ainda não foi pedido
             cor: 'vermelho',
             titulo: `Devolução DEV#${d.numero} · ${fmtMoeda(d.valorTotal)}`,
-            sub: [d.registradoPor?.nome ? `por ${d.registradoPor.nome}` : null, d.motivo || null].filter(Boolean).join(' · ') || null,
+            sub: d.motivo || null,
+            categoria: 'ENTREGA', quem: quemDe(d.registradoPor?.nome), onde: ONDE.DEVOLUCOES,
         });
         if (d.revertidoEm) {
             ev.push({
                 t: d.revertidoEm,
                 titulo: `Devolução DEV#${d.numero} revertida`,
                 sub: d.motivoReversao || null,
+                categoria: 'ENTREGA', quem: quemDe(null), onde: ONDE.DEVOLUCOES,
             });
         }
     });
@@ -806,7 +865,8 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
             t: p.canceladoEm,
             cor: 'vermelho',
             titulo: 'Pedido cancelado',
-            sub: [p.canceladoPorNome ? `por ${p.canceladoPorNome}` : null, p.motivoCancelamento || null].filter(Boolean).join(' · ') || null,
+            sub: p.motivoCancelamento || null,
+            categoria: 'PEDIDO', quem: quemDe(p.canceladoPorNome), onde: ONDE.PEDIDOS,
         });
     }
 
@@ -816,7 +876,8 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido) {
             t: a.criadoEm,
             cor: 'azul',
             titulo: `Atendimento · ${a.acaoLabel || a.tipo || 'registro'}`,
-            sub: [a.vendedor?.nome || null, a.observacao || null].filter(Boolean).join(' · ') || null,
+            sub: a.observacao || null,
+            categoria: 'COMUNICACAO', quem: quemDe(a.vendedor?.nome), onde: ONDE.ATENDIMENTOS,
         });
     });
 
@@ -884,6 +945,76 @@ export function avisosDaLinhaDoTempo(p) {
     //     em outro dia"): 15 com piso > teto e o ZZ#253, cujo piso cai num dia posterior.
     //   • A troca muda a ORDEM VISÍVEL em 1 pedido (BN#3): a saída aparece ACIMA de
     //     "Bonificação aprovada", e a frase antiga prometia abaixo.
-    avisos.push('A linha do tempo mostra só o que o sistema registrou com data. Quando o app guarda apenas o dia (saída da carga, baixa de parcela), a hora não aparece — não é hora zerada, é hora que ninguém registrou. Esse evento NUNCA sai do dia em que foi gravado, e essa regra vem antes de todas as outras. Dentro daquele dia, a saída da carga é encaixada o mais cedo possível, logo depois do que já tem hora no mesmo dia (criação, conta a receber, impressão, conferência da carga), e sem passar da entrega. Quando esses limites se contradizem ou caem em outro dia, são eles que cedem — nunca o dia do evento —, e aí a ordem na tela sai diferente dessa descrição. É de propósito: nesses casos quem está errada é a data lançada, e mexer no evento esconderia o problema em vez de corrigi-lo. Estorno de baixa e o detalhe da conversa com a SEFAZ ficam em Contas a Receber e em Notas Fiscais.');
+    avisos.push('A linha do tempo mostra só o que o sistema registrou com data. Quando o app guarda apenas o dia (saída da carga, baixa de parcela), a hora não aparece — não é hora zerada, é hora que ninguém registrou. Esse evento NUNCA sai do dia em que foi gravado, e essa regra vem antes de todas as outras. Dentro daquele dia, a saída da carga é encaixada o mais cedo possível, logo depois do que já tem hora no mesmo dia (criação, conta a receber, impressão, conferência da carga), e sem passar da entrega. Quando esses limites se contradizem ou caem em outro dia, são eles que cedem — nunca o dia do evento —, e aí a ordem na tela sai diferente dessa descrição. É de propósito: nesses casos quem está errada é a data lançada, e mexer no evento esconderia o problema em vez de corrigi-lo. O detalhe da conversa com a SEFAZ fica em Notas Fiscais.');
     return avisos;
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// JUNTAR servidor + eventos locais num formato só (usado por LinhaDoTempoPedido)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Evento local (formato antigo `{t, soData, sub, cor...}`) → formato do histórico do servidor. */
+export function normalizarEventoLocal(e, i) {
+    const tom = e.destaque === 'aviso' ? 'aviso'
+        : e.cor === 'ouro' ? 'ouro'
+            : e.cor === 'vermelho' ? 'vermelho'
+                : 'normal';
+    return {
+        id: `local:${i}`,
+        local: true,
+        codigo: null,
+        categoria: e.categoria || 'PEDIDO',
+        quando: e.t,
+        precisao: e.soData ? 'DIA' : 'HORA',
+        titulo: e.titulo,
+        detalhe: e.sub || null,
+        quem: e.semAutor ? null : (e.quem || { tipo: 'DESCONHECIDO', nome: null }),
+        onde: e.onde || null,
+        valor: null,
+        documentos: [],
+        origemDado: 'DERIVADO',
+        tom,
+        acao: null,
+        _ordemLocal: ordemDoEvento(e),
+    };
+}
+
+// O servidor já ordenou com a convenção dele (evento só-dia = 03:00 UTC, antes dos eventos com hora
+// do mesmo dia): usar o instante como veio, sem reancorar, mantém a mesclagem coerente com a ordem dele.
+const ordemDoServidor = (e) => new Date(e.quando).getTime();
+
+/**
+ * Junta os eventos do servidor (já ordenados por ele) com os locais, por data.
+ * Faz uma mesclagem de duas listas ordenadas: a ordem do servidor NUNCA é reembaralhada
+ * (empates e a sequência da cadeia financeira continuam como o servidor mandou). Local em
+ * empate com servidor fica ANTES (o pedido nasce antes do boleto).
+ */
+export function mesclarEventos(doServidor, locais) {
+    const srv = (doServidor || []).filter(e => e?.quando && !Number.isNaN(new Date(e.quando).getTime()));
+    const loc = (locais || [])
+        .filter(e => e?.t && !Number.isNaN(new Date(e.t).getTime()))
+        .map(normalizarEventoLocal)
+        .sort((a, b) => a._ordemLocal - b._ordemLocal);
+    const saida = [];
+    let i = 0;
+    let j = 0;
+    while (i < srv.length || j < loc.length) {
+        if (j >= loc.length) saida.push(srv[i++]);
+        else if (i >= srv.length) saida.push(loc[j++]);
+        else if (loc[j]._ordemLocal <= ordemDoServidor(srv[i])) saida.push(loc[j++]);
+        else saida.push(srv[i++]);
+    }
+    return saida;
+}
+
+/** Data/hora de um evento já normalizado: `{ dia: '12/11/2026', hora: '14:32' | null }`. */
+export function partesDataEvento(e) {
+    if (!e?.quando) return { dia: '—', hora: null };
+    if (e.precisao === 'DIA') return { dia: fmtDiaSemHora(e.quando), hora: null };
+    const d = new Date(e.quando);
+    return {
+        dia: d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
+        hora: d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }),
+    };
 }

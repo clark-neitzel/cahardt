@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: O que aconteceu com o pedido — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem: cartão compacto) -->
+<meta property="og:title" content="Novidade no Hardt App: o que aconteceu com o pedido, quem fez e por onde">
+<meta property="og:description" content="A linha do tempo do pedido ficou mais clara: cada fato mostra quem fez, onde aconteceu e o boleto ou comprovante à mão.">
+<meta property="og:type" content="website">
+<style>
+  :root { --primary:#00754A; --primary-dark:#006241; --house:#1E3932; --mint:#d4e9e2; --cream:#f2f0eb; --gold:#cba258; --ink:rgba(0,0,0,.87); --ink-soft:#5f6b66; letter-spacing:-0.01em; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--cream); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.55; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:620px; margin:0 auto; padding:0 16px 56px; }
+  .hero { background:linear-gradient(168deg,var(--house) 0%,#16302a 100%); color:#fff; padding:40px 16px 48px; }
+  .hero-inner { max-width:620px; margin:0 auto; text-align:center; }
+  .eyebrow { display:inline-block; background:var(--gold); color:#2b230f; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; padding:6px 14px; border-radius:999px; margin-bottom:18px; }
+  .hero h1 { font-size:clamp(28px,7vw,40px); font-weight:800; line-height:1.12; margin:0 0 12px; text-wrap:balance; }
+  .hero p { color:rgba(255,255,255,.78); font-size:16px; max-width:46ch; margin:0 auto; text-wrap:balance; }
+  .sec-label { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.16em; color:var(--primary-dark); margin:30px 4px 12px; }
+  .acc { background:#fff; border:1px solid #e3e1da; border-radius:16px; margin-bottom:10px; overflow:hidden; box-shadow:0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width:100%; display:flex; align-items:center; gap:12px; background:none; border:none; font:inherit; color:inherit; text-align:left; padding:15px 16px; cursor:pointer; min-height:56px; }
+  .acc-head:focus-visible { outline:3px solid var(--gold); outline-offset:-3px; }
+  .acc-ico { width:38px; height:38px; border-radius:11px; background:var(--mint); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .acc-head strong { flex:1; font-size:15.5px; font-weight:700; }
+  .acc-seta { color:#6f7a75; transition:transform .2s; font-size:13px; }
+  .acc.aberto .acc-seta { transform:rotate(180deg); }
+  .acc-corpo { display:none; padding:0 16px 16px; }
+  .acc.aberto .acc-corpo { display:block; }
+  .acc-corpo p, .acc-corpo li { font-size:14px; color:var(--ink-soft); }
+  .acc-corpo p { margin:0 0 10px; }
+  .acc-corpo ul, .acc-corpo ol { margin:0; padding-left:20px; }
+  .acc-corpo li { margin-bottom:7px; }
+  .acc-corpo b { color:var(--ink); }
+
+  .tela { background:#fff; border:1px solid #d8d5cc; border-radius:16px; overflow:hidden; margin-bottom:14px; }
+  .tela-titulo { background:var(--house); color:#fff; font-size:13px; font-weight:800; padding:10px 14px; }
+  .tela-corpo { padding:12px; background:#f7f6f2; }
+  .app-card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.05); padding:12px; margin-bottom:10px; }
+  .app-card:last-child { margin-bottom:0; }
+  .linha { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+  .linha > span:first-child { min-width:0; }
+  .num { font-size:11px; font-weight:800; background:var(--mint); color:var(--primary-dark); border-radius:5px; padding:2px 6px; margin-right:6px; }
+  .nome { font-size:13.5px; font-weight:700; }
+  .valor { font-size:13.5px; font-weight:800; white-space:nowrap; }
+  .meta { font-size:12px; color:var(--ink-soft); margin-top:3px; }
+  .botoes { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; margin-top:10px; align-items:center; }
+  .bt { display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:999px; font-size:12px; font-weight:700; padding:8px 12px; border:1px solid #d1d5db; background:#fff; color:#374151; }
+  .bt.dev { border-color:#dc2626; color:#b91c1c; }
+  .bt.cheio { border-color:#dc2626; background:#dc2626; color:#fff; }
+  .bt.apagado { border-color:#e5e7eb; background:#e5e7eb; color:#4b5563; }
+  .bt.largo { width:100%; padding:12px; font-size:13px; }
+  .selo { font-size:11px; font-weight:800; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-radius:5px; padding:2px 6px; margin-right:auto; }
+  .quadro { border:1px solid; border-radius:12px; padding:10px 12px; font-size:12.5px; margin-bottom:8px; line-height:1.45; }
+  .quadro.amarelo { background:#fffbeb; border-color:#fcd34d; color:#78350f; }
+  .quadro.verde { background:#e4f1ec; border-color:#9fcbbb; color:var(--primary-dark); }
+  .quadro.cinza { background:#f3f4f6; border-color:#d1d5db; color:#374151; }
+  .quadro.vermelho { background:#fee2e2; border-color:#fca5a5; color:#7f1d1d; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:9px 10px; margin-bottom:8px; }
+  .item.zero { background:#f9fafb; border-color:#e5e7eb; }
+  .item > div:first-child { min-width:0; }
+  .item small { display:block; color:var(--ink-soft); font-size:11.5px; }
+  .item strong { font-size:13px; }
+  .qtd { flex-shrink:0; min-width:64px; min-height:40px; display:flex; align-items:center; justify-content:center; gap:4px; border:1px solid #d1d5db; border-radius:9px; background:#fff; font-weight:800; font-size:13px; }
+  .qtd.travada { background:#e5e7eb; color:#4b5563; }
+  .campo { border:1px solid #d1d5db; border-radius:9px; background:#fff; padding:10px 12px; font-size:12.5px; color:#6b7280; margin-bottom:10px; }
+  .rotulo { font-size:12.5px; font-weight:700; margin-bottom:4px; }
+  .rodape { display:flex; flex-direction:column; gap:8px; border-top:1px solid #e5e7eb; padding-top:10px; }
+  .pin { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:20px; height:20px; border-radius:999px; background:var(--gold); color:#1b1303; font-size:11px; font-weight:800; line-height:1; box-shadow:0 0 0 2px #fff; vertical-align:middle; }
+  .legenda { padding:12px 14px 8px; }
+  .legenda div { display:flex; gap:8px; font-size:13px; color:var(--ink-soft); margin-bottom:8px; align-items:flex-start; }
+  .legenda .pin { margin:1px 0 0; }
+  .legenda b { color:var(--ink); }
+  .rodape-pagina { text-align:center; font-size:12px; color:var(--ink-soft); margin-top:30px; }
+
+  /* Linha do tempo (mock) */
+  .tl { list-style:none; margin:0; padding:0; }
+  .tl li { display:flex; gap:10px; }
+  .tl .trilho { display:flex; flex-direction:column; align-items:center; flex-shrink:0; }
+  .tl .no { width:26px; height:26px; border-radius:999px; display:flex; align-items:center; justify-content:center; font-size:13px; background:var(--mint); color:var(--primary-dark); }
+  .tl .no.ouro { background:#f3e9cf; color:#7a5c17; }
+  .tl .no.verm { background:#fee2e2; color:#b91c1c; }
+  .tl .fio { width:1px; flex:1; background:#d9d6cd; margin-top:3px; }
+  .tl .conteudo { min-width:0; flex:1; padding-bottom:14px; }
+  .tl li:last-child .conteudo { padding-bottom:0; }
+  .tl .tit { font-size:13.5px; font-weight:800; line-height:1.3; color:var(--ink); display:flex; justify-content:space-between; gap:8px; }
+  .tl .tit em { font-style:normal; white-space:nowrap; }
+  .tl .linha2 { display:flex; flex-wrap:wrap; align-items:center; gap:3px 9px; margin-top:3px; font-size:12px; }
+  .tl .data { font-weight:700; color:#374151; }
+  .tl .quem { font-weight:700; color:#1f2937; }
+  .tl .quem.sem { font-weight:400; font-style:italic; color:#6b7280; }
+  .tl .onde { background:rgba(212,233,226,.75); color:var(--primary-dark); font-weight:700; border-radius:999px; padding:1px 8px; }
+  .tl .cat { font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:#4b5563; }
+  .tl .ded { border:1px dashed #9ca3af; border-radius:5px; padding:0 5px; font-size:11px; font-weight:700; color:#374151; }
+  .tl .det { font-size:12px; color:#4b5563; margin-top:4px; line-height:1.45; }
+  .tl .doc { display:inline-flex; align-items:center; gap:5px; margin-top:7px; border:1px solid var(--primary); color:var(--primary); border-radius:999px; font-size:12px; font-weight:700; padding:7px 12px; background:#fff; }
+  .resumo { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; background:#f2f0eb; border:1px solid #e5e7eb; border-radius:9px; padding:7px 10px; font-size:12px; color:#4b5563; margin-bottom:12px; }
+  .resumo b { color:var(--ink); }
+  .badge-v { background:#dcfce7; color:#166534; font-weight:700; border-radius:999px; padding:1px 8px; }
+  .cab { display:flex; align-items:center; gap:7px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; color:#4b5563; padding-bottom:9px; margin-bottom:10px; border-bottom:1px solid #eee; }
+  .aviso-falha { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:#fffbeb; border:1px solid #fcd34d; color:#78350f; border-radius:10px; padding:9px 11px; font-size:12px; margin-bottom:12px; }
+  .aviso-falha .bt { border-color:var(--primary); color:var(--primary); }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">Novidade</span>
+    <h1>O que aconteceu com o pedido, quem fez e por onde</h1>
+    <p>Abriu o pedido, bateu o olho: está tudo ali na ordem, com o nome de quem fez e o boleto ou comprovante à mão.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="sec-label">As telas do app</div>
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128339;</span><strong>A linha do tempo do pedido</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 1 &middot; Pedidos &rarr; Detalhes (dados de exemplo)</div>
+  <div class="tela-corpo"><div class="app-card">
+    <div class="cab">&#128339; O que aconteceu com este pedido</div>
+    <div class="resumo"><span class="badge-v">Quitado</span><span>Total <b>R$ 410,88</b></span><span>Pago <b>R$ 410,88</b></span><span>Em aberto <b>R$ 0,00</b></span></div>
+    <ol class="tl"><li><div class="trilho"><span class="no ">&#128221;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>Pedido criado</span></div>
+<div class="linha2"><span class="data">12/11 &middot; 09:30</span><span class="quem ">&#128100; Maria (exemplo)</span><span class="onde">WhatsApp</span><span class="cat">Pedido</span></div>
+</div></li><li><div class="trilho"><span class="no ">&#128176;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>Boleto gerado: R$ 410,88<span class="pin">1</span></span></div>
+<div class="linha2"><span class="data">12/11 &middot; 12:02</span><span class="quem ">&#128100; Ana (exemplo)</span><span class="onde">Asaas</span><span class="cat">Financeiro</span></div>
+<div class="det">Vencimento 19/11 &middot; parcela 1</div></div></li><li><div class="trilho"><span class="no ouro">&#128176;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>Marcos cobrou R$ 410,88 em dinheiro na rota</span></div>
+<div class="linha2"><span class="data">20/11 &middot; 17:40</span><span class="quem ">&#128100; Marcos</span><span class="pin">2</span><span class="onde">Rota</span><span class="pin">3</span><span class="cat">Financeiro</span></div>
+<div class="det">Entregou o dinheiro ao motorista, sem recibo de boleto</div></div></li><li><div class="trilho"><span class="no ouro">&#128176;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>Ana deu a baixa de R$ 410,88 no Caixa (caixa de 21/11)</span></div>
+<div class="linha2"><span class="data">21/11 &middot; 08:05</span><span class="pin">4</span><span class="quem ">&#128100; Ana (exemplo)</span><span class="onde">Caixa</span><span class="cat">Financeiro</span></div>
+<div class="det">Dinheiro &middot; parcela 1</div></div></li><li><div class="trilho"><span class="no verm">&#128176;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>Boleto cancelado: parcela já paga em dinheiro</span><em>R$ 410,88</em></div>
+<div class="linha2"><span class="data">21/11 &middot; 08:05</span><span class="quem ">&#128100; Ana (exemplo)</span><span class="onde">Caixa</span><span class="cat">Financeiro</span><span class="pin">5</span><span class="ded">deduzido</span><span class="pin">6</span></div>
+<div class="det">Cancelado para o cliente não pagar duas vezes</div><span class="doc">&#128196; Ver o boleto cancelado &#8599;</span><span class="pin">7</span></div></li><li><div class="trilho"><span class="no ouro">&#128176;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>Parcela 1 quitada</span><em>R$ 410,88</em></div>
+<div class="linha2"><span class="data">21/11 &middot; 08:05</span><span class="quem sem">autor não registrado</span><span class="pin">8</span><span class="onde">Automático</span><span class="cat">Financeiro</span></div>
+</div></li></ol>
+  </div></div>
+  <div class="legenda">
+    <div><span class="pin">1</span><span><b>O fato, em destaque.</b> Cada linha conta uma coisa só, em português simples, com o valor.</span></div>
+    <div><span class="pin">2</span><span><b>Quem fez.</b> O nome da pessoa (ou &ldquo;Automático&rdquo; quando foi o sistema).</span></div>
+    <div><span class="pin">3</span><span><b>Por onde.</b> A etiqueta verde diz onde aconteceu: Rota, Caixa, Contas a Receber, Asaas&hellip;</span></div>
+    <div><span class="pin">4</span><span><b>Dia e hora.</b> Quando o app só guarda o dia, escreve &ldquo;sem hora registrada&rdquo; em vez de inventar.</span></div>
+    <div><span class="pin">5</span><span><b>Tipo do fato:</b> Pedido, Financeiro, Logística, Entrega&hellip;</span></div>
+    <div><span class="pin">6</span><span><b>Deduzido.</b> Em pedido antigo o app não guardou quem cancelou o boleto; ele conclui pela baixa feita minutos antes e marca assim.</span></div>
+    <div><span class="pin">7</span><span><b>O documento à mão.</b> Botão verde abre o boleto ou o comprovante daquele fato. Não precisa ir procurar.</span></div>
+    <div><span class="pin">8</span><span><b>&ldquo;Autor não registrado&rdquo;</b> aparece em registro <b>antigo</b>, de quando o app ainda não guardava quem fez. Ele nunca chuta um nome. O que o próprio sistema faz sozinho aparece como &ldquo;automático&rdquo;.</span></div>
+  </div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128268;</span><strong>Se der problema para carregar</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 2 &middot; Se o histórico financeiro não carregar</div>
+  <div class="tela-corpo"><div class="app-card">
+    <div class="cab">&#128339; O que aconteceu com este pedido</div>
+    <div class="aviso-falha"><span style="flex:1 1 200px">&#9888;&#65039; Não foi possível carregar o histórico financeiro (boletos, cobranças e baixas). Os demais acontecimentos estão abaixo.</span><span class="bt">&#8635; Tentar novamente <span class="pin">9</span></span></div>
+    <ol class="tl"><li><div class="trilho"><span class="no ">&#128221;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>Pedido criado</span></div>
+<div class="linha2"><span class="data">12/11 &middot; 09:30</span><span class="quem ">&#128100; Maria (exemplo)</span><span class="onde">WhatsApp</span><span class="cat">Pedido</span></div>
+</div></li><li><div class="trilho"><span class="no ">&#128666;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>Saiu na carga Emb. #74</span></div>
+<div class="linha2"><span class="data">20/11 &middot; sem hora registrada</span><span class="quem sem">autor não registrado</span><span class="onde">Carga</span><span class="cat">Logística</span></div>
+</div></li></ol>
+  </div></div>
+  <div class="legenda"><div><span class="pin">9</span><span>A tela <b>nunca quebra</b>: o resto da história continua aparecendo e o botão tenta buscar o financeiro de novo.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <div class="sec-label">Bom saber</div>
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#9989;</span><strong>O que mudou</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+      <ul>
+        <li>A mesma linha do tempo aparece em <b>Pedidos &rarr; Detalhes</b> e na <b>consulta do pedido no Painel de Atendimentos</b>: as duas mostram exatamente as mesmas linhas.</li>
+        <li>Agora ela conta o <b>caminho do dinheiro</b>: boleto gerado, cobrança na rota, baixa no Caixa, boleto cancelado (com o motivo) e parcela quitada.</li>
+        <li>Cada linha diz <b>quem fez</b> e <b>por onde</b> (Rota, Caixa, Contas a Receber, Asaas, conciliação&hellip;). Antes, qualquer baixa aparecia como &ldquo;baixa dada no Caixa&rdquo;.</li>
+        <li>Pagamento confirmado pelo banco aparece como <b>automático</b>, sem atribuir a ninguém.</li>
+        <li>Estorno, desconto e pagamento parcial ganham <b>linhas próprias</b>.</li>
+        <li>O botão <b>Ver QR novamente</b> continua onde estava, para quem tem essa permissão.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128161;</span><strong>Como ler sem se enganar</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Autor não registrado:</b> só em registro antigo, de quando o sistema ainda não guardava quem fez. Não é erro da tela.</li>
+        <li><b>Deduzido:</b> em pedido antigo, o app concluiu o autor pelo que aconteceu minutos antes. Vale como pista, não como prova.</li>
+        <li><b>Sem hora registrada:</b> alguns fatos (como a saída da carga) só guardam o dia.</li>
+        <li>Quem consegue abrir o pedido enxerga a história inteira, inclusive o financeiro.</li>
+      </ul>
+    </div>
+  </section>
+
+  <p class="rodape-pagina">Dúvidas? Fale com o escritório.</p>
+</main>
+
+<script>
+  document.querySelectorAll('.acc-head').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var aberto = b.parentElement.classList.toggle('aberto');
+      b.setAttribute('aria-expanded', aberto);
+    });
+  });
+</script>
+</body>
+</html>

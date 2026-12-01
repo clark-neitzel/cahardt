@@ -25,18 +25,18 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import React, { useState, useEffect } from 'react';
 import {
-    X, Clock, Truck, CircleDollarSign, MapPin, Ban, Zap, FileText,
-    Package, User, Loader2, AlertTriangle, ClipboardList, RefreshCw, QrCode
+    X, Truck, CircleDollarSign, MapPin, Ban, Zap, FileText,
+    Package, User, Loader2, AlertTriangle, ClipboardList, RefreshCw
 } from 'lucide-react';
 import pedidoService from '../../services/pedidoService';
 import PixAvulsoModal from '../Pedidos/PixAvulsoModal';
 import atendimentoService from '../../services/atendimentoService';
 import { abrirLinkExterno } from '../../utils/linkExterno';
+import LinhaDoTempoPedido from '../../components/historico/LinhaDoTempoPedido';
 
 import {
     fmtMoeda, fmtData, fmtDataHora, fmtDataCampo, fmtDataOuHoraCampo,
-    montarLinhaDoTempo, avisosDaLinhaDoTempo, resumoPagamentosEntrega,
-    textoDataDoEvento, textoRodapeEntrega, ROTULO_ENTREGA_CARTAO, ROTULO_NFE,
+    resumoPagamentosEntrega, textoRodapeEntrega, ROTULO_ENTREGA_CARTAO, ROTULO_NFE,
 } from './linhaDoTempoPedido';
 
 // Mesmo rótulo do painel (backend: atendimentoService.montarLinhaPedido) — pedido
@@ -141,8 +141,6 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
 
     const totalItens = (p?.itens || []).reduce((s, i) => s + Number(i.valor || 0) * Number(i.quantidade || 0), 0);
     const totalGeral = totalItens + Number(p?.valorFrete || 0);
-    const linhaDoTempo = montarLinhaDoTempo(p, atendimentosDoPedido);
-    const avisosLinhaDoTempo = avisosDaLinhaDoTempo(p);
     const entrega = resumoPagamentosEntrega(p);
 
     return (
@@ -553,55 +551,13 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                             </div>
                         )}
 
-                        {/* Linha do tempo */}
-                        <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
-                            <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
-                                <Clock className="h-4 w-4 text-blue-600" />
-                                <CabecalhoSecao>Tudo o que aconteceu com este pedido</CabecalhoSecao>
-                            </div>
-                            <div className="p-4">
-                                {linhaDoTempo.length === 0 ? (
-                                    <p className="text-sm text-gray-600">Nada registrado até agora além da criação do pedido.</p>
-                                ) : (
-                                    <ol className="relative border-l-2 border-gray-200 ml-1.5 space-y-2.5">
-                                        {linhaDoTempo.map((e, i) => (
-                                            <li key={i} className="pl-3 relative">
-                                                <span className={`absolute -left-[5px] top-1.5 h-2 w-2 rounded-full ${e.destaque === 'aviso' ? 'bg-amber-500'
-                                                    : e.cor === 'ouro' ? 'bg-[#cba258]'
-                                                    : e.cor === 'vermelho' ? 'bg-red-500'
-                                                        : e.cor === 'azul' ? 'bg-sky-500'
-                                                            : 'bg-primary'}`} />
-                                                {e.destaque === 'aviso' ? (
-                                                    <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                                                        <p className="text-xs font-bold text-amber-900 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" /> <span className="break-words">{e.titulo}</span></p>
-                                                        {e.sub && <p className="text-[11px] text-amber-900 mt-1 break-words">{e.sub}</p>}
-                                                    </div>
-                                                ) : (<>
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <p className="text-xs font-bold text-gray-900 min-w-0 break-words">{e.titulo}</p>
-                                                    {e.badge && <span className={`shrink-0 px-2 py-0.5 text-[10px] font-semibold rounded-full ${e.badge.classe}`}>{e.badge.texto}</span>}
-                                                </div>
-                                                {/* Evento cujo campo só tem DATA sai sem hora — o app não sabe a hora,
-                                                    e escrever "12:00" ou "21:00" era inventar. */}
-                                                <p className="text-[11px] text-gray-500 break-words">
-                                                    {textoDataDoEvento(e)}{e.soData ? ' · sem hora registrada' : ''}{e.sub ? ` · ${e.sub}` : ''}
-                                                </p>
-                                                {e.verQr && (
-                                                    <button onClick={() => setVerQr({ cobrancaId: e.verQr.cobrancaId })}
-                                                        className="mt-1.5 min-h-[44px] px-3 py-1.5 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-medium inline-flex items-center gap-1.5">
-                                                        <QrCode className="h-3.5 w-3.5" /> Ver QR novamente
-                                                    </button>
-                                                )}
-                                                </>)}
-                                            </li>
-                                        ))}
-                                    </ol>
-                                )}
-                                {avisosLinhaDoTempo.map((aviso, i) => (
-                                    <p key={i} className="mt-3 text-[11px] text-gray-500 leading-relaxed">{aviso}</p>
-                                ))}
-                            </div>
-                        </div>
+                        {/* Linha do tempo — componente ÚNICO, igual ao da popup da aba Pedidos */}
+                        <LinhaDoTempoPedido
+                            pedidoId={pedidoId}
+                            pedido={p}
+                            atendimentos={atendimentosDoPedido}
+                            onVerQr={(cobrancaId) => setVerQr({ cobrancaId })}
+                        />
 
                         {/* Atendimentos ligados a este pedido */}
                         {atendimentosDoPedido.length > 0 && (

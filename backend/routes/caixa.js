@@ -2914,7 +2914,7 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
                 // Pix/cartão aguardando conciliação NÃO fecha a parcela — não dispara isto.
                 if (confirmado && novoStatusParcela === 'PAGO') {
                     const asaasService = require('../services/asaasService');
-                    asaasService.cancelarCobrancasDaParcela(cobranca.parcelaId, 'cobrada na rota e baixada no caixa')
+                    asaasService.cancelarCobrancasDaParcela(cobranca.parcelaId, 'cobrada na rota e baixada no caixa', { usuario: { id: req.user.id, nome: req.user.nome || null } })
                         .catch(e => console.error('[CobrancaRota] Falha ao cancelar cobrança Asaas (baixa já efetivada):', e.message));
                 }
 
@@ -3936,7 +3936,8 @@ router.post('/quitar-ca', async (req, res) => {
 
                     // NÃO chamar de `res` aqui: `res` é o objeto da resposta HTTP desta rota.
                     const rCancel = await asaasService.cancelarCobrancasDoPedido(
-                        r.pedidoId, 'conta quitada na conferência do caixa'
+                        r.pedidoId, 'conta quitada na conferência do caixa',
+                        { usuario: { id: req.user.id, nome: req.user.nome || null } }
                     );
                     // Só avisa DEPOIS de cancelar de verdade — nunca prometer antes.
                     if (rCancel.canceladas > 0) {

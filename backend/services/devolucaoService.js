@@ -82,11 +82,12 @@ function montarItensDevolvidos(itensPedido, enviados) {
 
 // Cancela no Asaas os boletos/PIX ainda pagáveis das parcelas informadas.
 // Melhor esforço e fora de qualquer transação (é chamada de rede).
-async function cancelarCobrancasDasParcelas(parcelaIds, motivo) {
+// `usuario` ({ id, nome } de quem registrou a devolução) só serve para o histórico do pedido saber quem acionou.
+async function cancelarCobrancasDasParcelas(parcelaIds, motivo, usuario) {
     const resultado = { canceladas: 0, erros: [] };
     for (const parcelaId of parcelaIds || []) {
         try {
-            const r = await require('./asaasService').cancelarCobrancasDaParcela(parcelaId, motivo);
+            const r = await require('./asaasService').cancelarCobrancasDaParcela(parcelaId, motivo, { usuario });
             resultado.canceladas += r.canceladas;
             resultado.erros.push(...r.erros);
         } catch (err) {
@@ -98,13 +99,31 @@ async function cancelarCobrancasDasParcelas(parcelaIds, motivo) {
 }
 
 // Mesma ideia, varrendo pelo PEDIDO (pega o QR PIX da entrega, que não tem parcela).
-async function cancelarCobrancasDoPedido(pedidoId, motivo) {
+async function cancelarCobrancasDoPedido(pedidoId, motivo, usuario) {
     try {
-        return await require('./asaasService').cancelarCobrancasDoPedido(pedidoId, motivo);
+        return await require('./asaasService').cancelarCobrancasDoPedido(pedidoId, motivo, { usuario });
     } catch (err) {
         console.error('[Devolucao] Falha ao cancelar cobranças do pedido no Asaas:', err.message);
         return { canceladas: 0, erros: [{ erro: err.message }] };
     }
+}
+
+// Quem registrou a devolução, no formato que o cancelamento do Asaas grava ({ id, nome }).
+// Só para o HISTÓRICO do pedido: roda fora de transação, NUNCA lança e NUNCA afeta a devolução nem a
+// NF de devolução — qualquer falha aqui só deixa o cancelamento sem autor/nome.
+async function autorDaDevolucao(registradoPorId, usuario) {
+    const id = registradoPorId || usuario?.id || null;
+    if (!id) return undefined;
+    let nome = (usuario && usuario.id === id ? (usuario.nome || usuario.login) : null) || null;
+    if (!nome) {
+        try {
+            const v = await prisma.vendedor.findUnique({ where: { id }, select: { nome: true } });
+            nome = v?.nome || null;
+        } catch (err) {
+            console.error('[Devolucao] Não achou o nome de quem registrou (só afeta o histórico):', err.message);
+        }
+    }
+    return { id, nome };
 }
 
 /**
@@ -649,9 +668,10 @@ const devolucaoService = {
         // PARCIAL tiveram o valor reduzido — em qualquer dos casos o boleto/PIX emitido
         // antes cobra um valor que o cliente não deve mais (e boleto vencido segue pagável).
         const motivoCancelamento = `devolução ${escopo === 'TOTAL' ? 'total' : 'parcial'} do pedido`;
-        const cobrancasCanceladas = await cancelarCobrancasDasParcelas(parcelasAfetadas, motivoCancelamento);
+        const autorCancelamento = await autorDaDevolucao(registradoPorId, usuario);
+        const cobrancasCanceladas = await cancelarCobrancasDasParcelas(parcelasAfetadas, motivoCancelamento, autorCancelamento);
         // O QR PIX da entrega não tem parcela: só a varredura por PEDIDO o enxerga.
-        const doPedido = await cancelarCobrancasDoPedido(pedidoId, motivoCancelamento);
+        const doPedido = await cancelarCobrancasDoPedido(pedidoId, motivoCancelamento, autorCancelamento);
         devolucao.cobrancasCanceladas = cobrancasCanceladas.canceladas + doPedido.canceladas;
 
         // Avisos que a tela mostra para quem registrou (a devolução já está efetivada)
@@ -800,5 +820,8 @@ const devolucaoService = {
         };
     }
 };
+
+// Só para teste (histórico do pedido): helpers do cancelamento de cobrança pós-devolução.
+devolucaoService._interno = { autorDaDevolucao, cancelarCobrancasDasParcelas, cancelarCobrancasDoPedido };
 
 module.exports = devolucaoService;

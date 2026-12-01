@@ -4967,6 +4967,9 @@ model CobrancaAsaas {
   canceladoPorId   String?   @map("cancelado_por_id")
   canceladoPorNome String?   @map("cancelado_por_nome")
   canceladoMotivo  String?   @map("cancelado_motivo")
+  // Frase livre de por que/por quem (12/2026, histórico do pedido): ex. "cobrada na rota e baixada no caixa".
+  // Antes era descartada — só o código canceladoMotivo ficava. Cancelamentos antigos têm null.
+  canceladoDetalhe String?   @map("cancelado_detalhe") @db.Text
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

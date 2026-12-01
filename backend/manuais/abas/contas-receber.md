@@ -167,6 +167,9 @@ A baixa continua sendo dada **aqui**, em Contas a Receber, quando o valor for de
 3. Informe a forma (**Dinheiro** ou **Cheque**) e a data para todas — o total vai para o **seu caixa de hoje** e some no seu valor a prestar
 4. Confirme — todas as parcelas selecionadas são baixadas de uma vez pelo valor cheio (baixa em lote não aceita valor parcial nem desconto — para isso, use a baixa individual)
 
+### Quem deu a baixa e por que o boleto sumiu — histórico do pedido (12/2026)
+Cada baixa daqui (manual ou em lote), estorno e desconto aparece no **histórico do pedido** (Pedidos e Atendimentos) com **quem** fez e **"em Contas a Receber"** como lugar. Quando a baixa quita a parcela e o boleto/QR é cancelado no Asaas, o sistema agora guarda **quem acionou e a causa** ("baixa manual no app", "baixa em lote no app", "baixa pela conciliação bancária"). O motivo de um estorno ainda **não** é guardado.
+
 ### Emitir boleto pelo app (Asaas)
 1. Na visão resumo (acordeão), expanda a conta e clique em **Boletos Asaas** (aparece só se a integração Asaas estiver configurada no servidor)
 2. No modal, emita o boleto de uma parcela específica ou de **todas as parcelas em aberto** de uma vez — o vencimento e o valor (saldo) vêm do nosso Contas a Receber
