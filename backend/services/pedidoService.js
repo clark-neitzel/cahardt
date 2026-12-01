@@ -8,6 +8,7 @@ const { calcularFlexDinamico, obterRegrasCategoria } = require('./flexService');
 const { camposFaltandoParaNota } = require('../utils/cadastroFiscal');
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
 const { resumoKitFesta } = require('../utils/enderecoEntrega');
+const pedidoReenvioService = require('./pedidoReenvioService');
 
 // ── Horário de entrega (11/2026) ─────────────────────────────────────────────
 // Opcional, "HH:MM". null/""/undefined → sem horário (null). Formato inválido → erro 400.
@@ -404,7 +405,11 @@ const pedidoService = {
     },
 
     // 2. Criação de novo pedido validando banco e regras de negócio
-    criar: async (dadosPedido) => {
+    // `reenvio` ({ usuarioId, duplicatasVistas }) só é passado pelo pedidoController (tela): liga a
+    // proteção contra gravar o mesmo envio duas vezes. Vem em argumento separado de propósito —
+    // nada do corpo da requisição liga ou desliga. Kit Festa e Congelados não passam.
+    // Quando é repetição, devolve o pedido já existente com `jaExistia: true`, sem escrever nada.
+    criar: async (dadosPedido, { reenvio = null } = {}) => {
         const {
             clienteId,
             vendedorId,
@@ -480,7 +485,21 @@ const pedidoService = {
         if (querNotaBonif) await exigirClienteAptoParaNota(clienteId);
 
         // A validação de Flex e atualização do vendedor ocorrerá dentro de uma transação
-        return await prisma.$transaction(async (tx) => {
+        const gravar = (contextoReenvio) => prisma.$transaction(async (tx) => {
+            // Dois envios ao mesmo tempo: o 2º espera a trava, enxerga o 1º já gravado e o devolve.
+            // PRECISA vir antes de qualquer escrita (inclusive do número de especial/bonificação).
+            if (contextoReenvio) {
+                let existente;
+                try {
+                    existente = await pedidoReenvioService.travarEProcurar(tx, dadosPedido, contextoReenvio);
+                } catch (e) {
+                    // Erro de SQL aborta a transação no banco: sai dela e grava de novo sem a checagem.
+                    e.falhaChecagemReenvio = true;
+                    throw e;
+                }
+                if (existente) return { ...existente, jaExistia: true };
+            }
+
             // Montar os itens com avaliação de promoção e regras de flex por categoria
             let { itensData, flexTotalPedido } = calcularItensComFlex(itens, promocoesAtivas, valorTotalEstimado, regrasCategoria);
 
@@ -615,6 +634,23 @@ const pedidoService = {
 
             return novoPedido;
         }, { timeout: 20000, maxWait: 10000 });
+
+        try {
+            return await gravar(reenvio);
+        } catch (e) {
+            // Falha na checagem de repetição nunca derruba a venda (nada foi escrito ainda).
+            if (!e?.falhaChecagemReenvio) throw e;
+            console.error('[Reenvio] Falha ao checar pedido repetido dentro da transação:', e.message);
+            // Última procura, já FORA da transação abortada: o outro envio pode ter gravado
+            // (ex.: a espera pela trava estourou o tempo). Se ela também falhar, grava.
+            try {
+                const existente = await pedidoReenvioService.buscarPedidoRepetido(dadosPedido, reenvio);
+                if (existente) return { ...existente, jaExistia: true };
+            } catch (erroBusca) {
+                console.error('[Reenvio] Falha ao procurar pedido repetido fora da transação (grava sem a checagem):', erroBusca.message);
+            }
+            return await gravar(null);
+        }
     },
 
     editar: async (id, dadosPedido) => {

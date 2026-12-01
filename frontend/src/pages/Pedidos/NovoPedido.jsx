@@ -29,6 +29,7 @@ import { somAviso } from '../../utils/sons';
 import { rotuloFormaAConfirmar } from '../../components/SeloInadimplencia';
 import { normalizarDoc } from '../../utils/documento'; // busca por CPF/CNPJ (inclui alfanumérico)
 import { chaveBusca } from '../../utils/cidade'; // busca sem acento/caixa ("pao" acha "Pão")
+import { fmtNumero } from '../../utils/numeroPedido';
 import { temTecladoFisico } from '../../utils/dispositivo';
 import CampoHorarioEntrega, { horaValida } from '../../components/CampoHorarioEntrega';
 import CampoNumero from '../../components/CampoNumero'; // só devolve foco à busca em dispositivo com mouse/teclado (toque abre teclado virtual e rola a tela)
@@ -49,6 +50,27 @@ const produtoPermiteFracao = (produto, ehEspecial) => {
     const un = String(produto?.unidade || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
     return UNIDADES_FRACIONAVEIS_ESPECIAL.includes(un);
 };
+
+// Envio pendente: criação de pedido que ficou sem resposta. Fica no aparelho por 10 minutos (a mesma
+// janela do servidor) para a nova tentativa, mesmo depois de recarregar a tela, mandar as duplicatasVistas
+// da 1ª vez. Assim, confirmar o aviso "Pedido duplicado" não transforma o próprio envio num 2º pedido.
+// Armazenamento indisponível ou corrompido nunca pode impedir o envio.
+const CHAVE_ENVIO_PENDENTE = '@CAHardt:NovoPedido_EnvioPendente';
+const VALIDADE_ENVIO_PENDENTE_MS = 10 * 60 * 1000;
+const lerEnviosPendentes = () => {
+    try {
+        const lista = JSON.parse(localStorage.getItem(CHAVE_ENVIO_PENDENTE));
+        if (!Array.isArray(lista)) return [];
+        return lista.filter(p => p && Array.isArray(p.duplicatasVistas)
+            && Math.abs(Date.now() - p.quando) <= VALIDADE_ENVIO_PENDENTE_MS);
+    } catch { return []; }
+};
+const gravarEnviosPendentes = (lista) => {
+    try { localStorage.setItem(CHAVE_ENVIO_PENDENTE, JSON.stringify(lista)); } catch { /* segue sem a memória */ }
+};
+// Sem statusEnvio é Salvar (o que o servidor assume)
+const mesmoEnvio = (p, clienteId, dataEntrega, statusEnvio) =>
+    p.clienteId === clienteId && p.dataEntrega === dataEntrega && p.statusEnvio === (statusEnvio || 'ABERTO');
 
 // Componente de input de quantidade que suporta frações (0,200 / 0.5 etc)
 const QuantidadeInput = ({ value, permiteFracao, onChange, onEnterFoco }) => {
@@ -160,6 +182,14 @@ const NovoPedido = () => {
     // muito rápido (ou o segundo toque no mobile) pode disparar handleSalvar de novo ANTES desse
     // re-render acontecer — criando pedido em dobro. O ref é síncrono e evita a corrida.
     const savingRef = useRef(false);
+    // Aviso de criação sem confirmação. Fica no fluxo da página (não é toast: cobria o Salvar)
+    const [avisoSemConfirmacao, setAvisoSemConfirmacao] = useState('');
+    // Falso depois que a pessoa sai da tela durante um envio: aí a faixa não aparece, o aviso vira toast
+    const telaMontadaRef = useRef(true);
+    useEffect(() => {
+        telaMontadaRef.current = true;
+        return () => { telaMontadaRef.current = false; };
+    }, []);
     const [especial, setEspecial] = useState(false);
     const [bonificacao, setBonificacao] = useState(false);
     // Bonificação COM ou SEM nota fiscal — resposta obrigatória de quem cria o pedido.
@@ -418,9 +448,14 @@ const NovoPedido = () => {
                         if (pd.clienteSearchText && mesmoCLiente) setClienteSearchText(pd.clienteSearchText);
                         // Rascunho antigo pode ter data já passada — nesse caso o vendedor escolhe de novo
                         const hojeLocal = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-                        if (pd.dataEntrega && pd.dataEntrega >= hojeLocal) setDataEntrega(pd.dataEntrega);
+                        const dataDescartada = !!pd.dataEntrega && pd.dataEntrega < hojeLocal;
+                        if (pd.dataEntrega && !dataDescartada) setDataEntrega(pd.dataEntrega);
                         if (pd.isEncaixe !== undefined) setIsEncaixe(pd.isEncaixe);
                         if (pd.observacoes && mesmoCLiente) setObservacoes(semPrefixoEncaixe(pd.observacoes));
+                        // Horário e frete também voltam: sem eles o reenvio sairia diferente e gravaria em dobro
+                        // (o horário era daquela data: se ela foi descartada, ele não volta)
+                        if (pd.horaEntrega && mesmoCLiente && !dataDescartada) setHoraEntrega(pd.horaEntrega);
+                        if (pd.valorFrete && mesmoCLiente) setValorFrete(String(pd.valorFrete));
                         if (pd.canalOrigem && mesmoCLiente) setCanalOrigem(pd.canalOrigem);
                         if (pd.tipoPedido && mesmoCLiente) {
                             setTipoPedido(pd.tipoPedido);
@@ -466,6 +501,8 @@ const NovoPedido = () => {
                 clienteId,
                 clienteSearchText,
                 dataEntrega,
+                horaEntrega,
+                valorFrete,
                 condicaoPagamentoId,
                 isEncaixe,
                 observacoes,
@@ -478,7 +515,7 @@ const NovoPedido = () => {
                 localStorage.setItem('@CAHardt:NovoPedido_Draft', JSON.stringify(dataToSave));
             } catch (e) { }
         }
-    }, [clienteId, clienteSearchText, dataEntrega, condicaoPagamentoId, isEncaixe, observacoes, canalOrigem, tipoPedido, nfBonificacao, itensMap, loading, editId]);
+    }, [clienteId, clienteSearchText, dataEntrega, horaEntrega, valorFrete, condicaoPagamentoId, isEncaixe, observacoes, canalOrigem, tipoPedido, nfBonificacao, itensMap, loading, editId]);
 
     // Auto-recolher formulário quando todas as etapas estão preenchidas (edição / draft restaurado)
     useEffect(() => {
@@ -1293,6 +1330,13 @@ const NovoPedido = () => {
         return `Seu usuário não pode vender além do estoque disponível:\n${linhas}\n\nVocê pode SALVAR o pedido e enviá-lo quando o estoque for reposto — ou reduzir as quantidades agora.`;
     };
 
+    // Envio sem resposta para este cliente + data: a nova tentativa passa pela trava de estoque DA TELA
+    // (o estoque pode ter sido reservado pelo próprio 1º envio). O servidor reconhece a repetição antes
+    // de conferir estoque e, se não for repetição, ele mesmo recusa.
+    const temEnvioPendente = () => !editId
+        && lerEnviosPendentes().some(p => mesmoEnvio(p, clienteId, dataEntrega, 'ENVIAR'));
+    const travaEstoqueEnvio = estourosEstoque.length > 0 && !temEnvioPendente();
+
     const handleSalvar = (statusEnvio) => {
         // Guarda contra clique duplo/duplo toque: se já tem um salvamento em andamento, ignora
         // silenciosamente a chamada extra (ref é síncrono, não espera o re-render do `saving`).
@@ -1309,7 +1353,7 @@ const NovoPedido = () => {
             return;
         }
         // Bloqueio de estoque: ENVIAR não pode com item acima do disponível (salvar pode)
-        if (statusEnvio === 'ENVIAR' && estourosEstoque.length > 0) {
+        if (statusEnvio === 'ENVIAR' && estourosEstoque.length > 0 && !temEnvioPendente()) {
             setErroEstoqueMsg(mensagemErroEstoque());
             return;
         }
@@ -1403,12 +1447,49 @@ const NovoPedido = () => {
             itens: itensLimpos
         };
 
+        // Só na criação: pedidos que a pessoa viu no aviso "Pedido duplicado" e confirmou.
+        // O servidor usa a lista para separar repetição consciente (grava) de reenvio (não grava em dobro).
+        let jaHaviaPendencia = false; // de uma tentativa anterior sem resposta
+        if (!editId) {
+            const vistasAgora = duplicataConfirmadaRef.current ? pedidosDuplicados.map(p => p.id) : [];
+            const pendentes = lerEnviosPendentes();
+            const pendente = pendentes.find(p => mesmoEnvio(p, clienteId, dataEntrega, statusEnvio));
+            // Repetindo um envio sem resposta: vale o que a pessoa tinha visto ANTES da 1ª tentativa.
+            // O que aparece agora no aviso pode ser o próprio pedido que chegou.
+            payload.duplicatasVistas = pendente ? pendente.duplicatasVistas : vistasAgora;
+            jaHaviaPendencia = !!pendente;
+            // Gravado antes do envio: se o app fechar no meio, a memória já está no aparelho.
+            // Nova tentativa renova o horário e mantém o que foi visto antes da 1ª.
+            gravarEnviosPendentes(pendente
+                ? pendentes.map(p => p === pendente ? { ...p, quando: Date.now() } : p)
+                : [...pendentes, {
+                    quando: Date.now(), clienteId, dataEntrega,
+                    statusEnvio: statusEnvio || 'ABERTO', duplicatasVistas: vistasAgora
+                }]);
+        }
+        // Este envio deixa de estar pendente
+        const esquecerPendente = () => {
+            if (editId) return;
+            gravarEnviosPendentes(lerEnviosPendentes().filter(p => !mesmoEnvio(p, clienteId, dataEntrega, statusEnvio)));
+        };
+
+        setAvisoSemConfirmacao(''); // nova tentativa: some o aviso da falha anterior
+
         try {
             let pedidoResult;
             if (editId) pedidoResult = await pedidoService.atualizar(editId, payload);
             else pedidoResult = await pedidoService.criar(payload);
+            esquecerPendente();
 
-            localStorage.removeItem('@CAHardt:NovoPedido_Draft');
+            // Reenvio: o servidor reconheceu que este pedido já tinha chegado e devolveu o existente
+            if (!editId && pedidoResult?.jaExistia) {
+                const feito = pedidoResult.statusEnvio === 'ABERTO' ? 'salvo' : 'enviado';
+                const numero = pedidoResult.numero != null ? ` (${fmtNumero(pedidoResult)})` : '';
+                toast.success(`Esse pedido já tinha sido ${feito}${numero}. Nada foi gravado em dobro.`, { duration: 8000, style: { maxWidth: "600px" } });
+            }
+
+            // Falha do armazenamento aqui não pode virar "não recebemos a confirmação" de um pedido gravado
+            try { localStorage.removeItem('@CAHardt:NovoPedido_Draft'); } catch { /* rascunho fica */ }
             const highlightId = pedidoResult?.id || (editId ? Number(editId) : null);
             navigate('/pedidos', {
                 state: {
@@ -1420,8 +1501,23 @@ const NovoPedido = () => {
         } catch (error) {
             const msg = error.response?.data?.error || "Erro ao salvar pedido.";
             const bloqueioCadastro = erroCadastroACorrigir(error);
-            // Bloqueio de estoque vindo do servidor: popup do sistema com som de erro
-            if (bloqueioCadastro) {
+            const httpStatus = error.response?.status;
+            // 4xx só encerra a pendência criada por ESTA tentativa: numa repetição (ex.: 401 ou 400) ele nada
+            // diz sobre a 1ª. Sem resposta ou 5xx, o pedido pode ter chegado: mantém.
+            if (httpStatus >= 400 && httpStatus < 500 && !jaHaviaPendencia) esquecerPendente();
+            // Criação sem resposta (sinal caiu) ou gateway sem retorno do servidor: o formulário e o
+            // rascunho ficam como estão para a nova tentativa sair idêntica.
+            if (!editId && (!error.response || [502, 503, 504].includes(httpStatus))) {
+                // Quem tentou só Salvar precisa salvar de novo: "Enviar" depois de "Salvar" é outro pedido
+                const enviando = statusEnvio === 'ENVIAR';
+                if (telaMontadaRef.current) {
+                    setAvisoSemConfirmacao(`Não recebemos a confirmação. ${enviando ? 'Envie' : 'Salve'} de novo sem alterar nada: se o pedido já chegou, não duplica.`);
+                    window.scrollTo(0, 0); // o aviso fica no topo: quem enviou pelo rodapé precisa vê-lo
+                } else {
+                    toast.error(`O pedido pode não ter sido ${enviando ? 'enviado' : 'salvo'}. Confira a lista e ${enviando ? 'envie' : 'salve'} de novo sem alterar nada.`, { duration: 12000, style: { maxWidth: "600px" } });
+                }
+            } else if (bloqueioCadastro) {
+                // Bloqueio de estoque vindo do servidor: popup do sistema com som de erro
                 setCadastroBloqueio({ clienteNome: clienteSelecionado?.NomeFantasia || clienteSelecionado?.Nome || '', clienteId: clienteId, ...bloqueioCadastro });
             } else if (error.response?.status === 403 && msg.startsWith('Estoque insuficiente')) {
                 setErroEstoqueMsg(msg);
@@ -1894,6 +1990,10 @@ const NovoPedido = () => {
     const faltaEscolherNf = bonificacao && nfBonificacao === null;
     const TITULO_TRAVA_NF = 'Responda antes: esta bonificação sai com nota fiscal ou sem nota fiscal?';
 
+    // Há um envio sem resposta que combine com o aviso de duplicado aberto? (pelo botão laranja não há ação escolhida)
+    const avisarPendenteNaDuplicata = showModalDuplicata && !editId && lerEnviosPendentes().some(p =>
+        mesmoEnvio(p, clienteId, dataEntrega, pendingSalvarStatus || p.statusEnvio));
+
     return (
         <div className="bg-gray-50 min-h-screen flex flex-col">
             {/* ===== HEADER COMPACTO ===== */}
@@ -1927,8 +2027,8 @@ const NovoPedido = () => {
                         )}
                         <button onClick={() => handleSalvar('ABERTO')}
                             disabled={saving}
-                            className={`px-3 py-1.5 font-bold text-xs border rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${estourosEstoque.length > 0 ? 'animate-pulse bg-amber-100 border-amber-400 text-amber-800' : 'text-primary border-primary/30 hover:bg-blue-50'}`}
-                            title={estourosEstoque.length > 0 ? 'Há itens sem estoque — salve o pedido para enviar depois' : undefined}>
+                            className={`px-3 py-1.5 font-bold text-xs border rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${travaEstoqueEnvio ? 'animate-pulse bg-amber-100 border-amber-400 text-amber-800' : 'text-primary border-primary/30 hover:bg-blue-50'}`}
+                            title={travaEstoqueEnvio ? 'Há itens sem estoque — salve o pedido para enviar depois' : undefined}>
                             {saving ? 'Salvando...' : 'Salvar'}
                         </button>
                     </div>
@@ -1942,6 +2042,19 @@ const NovoPedido = () => {
                     </span>
                 </div>
             </div>
+
+            {/* Criação sem confirmação: no fluxo da página, abaixo do topo. Não cobre "Salvar" nem
+                "Fechar pedido" e não fica atrás do Luke, que mora no canto de baixo */}
+            {avisoSemConfirmacao && (
+                <div role="alert" data-aviso="sem-confirmacao" className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 rounded-md pl-3 mx-3 mt-3 lg:mx-4 lg:mb-0">
+                    <AlertCircle className="h-5 w-5 shrink-0 mt-3" />
+                    <span className="flex-1 min-w-0 py-3 text-sm font-semibold leading-snug">{avisoSemConfirmacao}</span>
+                    <button type="button" onClick={() => setAvisoSemConfirmacao('')} aria-label="Fechar aviso"
+                        className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center">
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+            )}
 
             {/* ===== CORPO: 2 colunas no desktop (formulário+produtos | carrinho) ===== */}
             <div className="flex-1 flex flex-col min-h-0 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-4 lg:px-4 lg:py-4 lg:items-start">
@@ -2752,7 +2865,7 @@ const NovoPedido = () => {
                                     </div>
                                 );
                             }
-                            if (estourosEstoque.length > 0) {
+                            if (travaEstoqueEnvio) {
                                 return (
                                     <button
                                         onClick={() => setErroEstoqueMsg(mensagemErroEstoque())}
@@ -2826,7 +2939,7 @@ const NovoPedido = () => {
                                 </div>
                             );
                         }
-                        if (estourosEstoque.length > 0) {
+                        if (travaEstoqueEnvio) {
                             return (
                                 <button
                                     onClick={() => setErroEstoqueMsg(mensagemErroEstoque())}
@@ -3146,8 +3259,13 @@ const NovoPedido = () => {
                                         if (clienteId !== c.UUID) {
                                             // Cadastro fiscal é por cliente: a resposta "com nota" tem de ser dada de novo
                                             setNfBonificacao(null);
+                                            // Horário e frete também são daquele cliente (vale mesmo se o anterior
+                                            // foi recusado e o campo ficou vazio). Só aqui: edição e rascunho não passam por este clique
+                                            setHoraEntrega('');
+                                            setValorFrete('');
                                         }
                                         if (clienteId && clienteId !== c.UUID) {
+                                            setAvisoSemConfirmacao('');
                                             setItensMap(new Map());
                                             setCondicaoPagamentoId('');
                                             setObservacoes('');
@@ -3206,6 +3324,11 @@ const NovoPedido = () => {
 
                         {/* Corpo — lista de pedidos existentes */}
                         <div className="overflow-y-auto flex-1 px-4 py-3 space-y-3">
+                            {avisarPendenteNaDuplicata && (
+                                <p data-aviso="envio-pendente" className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2 text-sm font-semibold leading-snug">
+                                    Um destes pode ser o pedido que você acabou de tentar enviar.
+                                </p>
+                            )}
                             {pedidosDuplicados.map((ped, idx) => (
                                 <div key={ped.id} className="border border-orange-200 rounded-lg bg-orange-50 p-3">
                                     <div className="flex items-center justify-between mb-1.5">

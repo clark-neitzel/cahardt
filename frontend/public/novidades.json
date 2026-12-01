@@ -1,5 +1,11 @@
 [
   {
+    "slug": "pedido-sem-duplicar",
+    "titulo": "Pedido enviado de novo não duplica",
+    "resumo": "Caiu o sinal na hora de gravar o pedido? Tente de novo no mesmo botão, sem alterar nada: se ele já tinha chegado, o app avisa e não grava outro. Para um segundo pedido igual de propósito, confirme o aviso \"Pedido duplicado\".",
+    "data": "2026-11-30"
+  },
+  {
     "slug": "cobranca-na-rota",
     "titulo": "Cobrança na rota mais certa",
     "resumo": "Pedido cancelado sumiu da busca de cobrança, o que já foi pago ou informado aparece travado com o motivo, e cada nota mostra número do pedido, data da compra e vencimento.",

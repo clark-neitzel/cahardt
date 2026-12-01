@@ -6,6 +6,7 @@ const contaAzulService = require('../services/contaAzulService');
 const estoqueService = require('../services/estoqueService');
 const pcpReceitaService = require('../services/pcpReceitaService');
 const nomeCadastroSvc = require('../services/clienteNomeCadastroService'); // trava "cadastro a corrigir" (CPF sem sobrenome)
+const pedidoReenvioService = require('../services/pedidoReenvioService'); // mesmo envio repetido não grava em dobro
 
 // Condição de pagamento precisa estar liberada para o cliente (mesma regra da tela:
 // lista `condicoes_pagamento_permitidas` do cadastro, ou a condição padrão quando a lista
@@ -47,6 +48,23 @@ async function validarBloqueioEstoque(itens, pedidoIdEdicao) {
     const fmt = (v) => String(parseFloat(Number(v).toFixed(3))).replace('.', ',');
     const linhas = violacoes.map(v => `• ${v.nome}: pedido ${fmt(v.pedida)} ${v.unidade}, disponível ${fmt(v.disponivel)} ${v.unidade}`).join('\n');
     return `Estoque insuficiente — seu usuário não pode vender além do estoque disponível:\n${linhas}\nVocê pode salvar o pedido, mas só conseguirá enviá-lo quando houver estoque.`;
+}
+
+// Reenvio: o pedido que este envio estaria repetindo, ou null. Falha na checagem não derruba a venda.
+async function procurarPedidoRepetido(dados, contexto) {
+    if (!contexto) return null;
+    try {
+        return await pedidoReenvioService.buscarPedidoRepetido(dados, contexto);
+    } catch (e) {
+        console.error('[Reenvio] Falha ao checar pedido repetido (segue sem):', e.message);
+        return null;
+    }
+}
+
+// Resposta do envio repetido: o pedido que já existe, sem WhatsApp nem recálculo.
+function responderPedidoRepetido(res, pedido, contexto) {
+    console.log(`[Reenvio] Envio repetido reconhecido: pedido ${pedido.id} (usuário ${contexto.usuarioId}) — nada gravado.`);
+    return res.status(200).json({ ...pedido, jaExistia: true });
 }
 
 // Data da venda/entrega no fuso de São Paulo, como 'YYYY-MM-DD'
@@ -417,6 +435,15 @@ const pedidoController = {
                 }
             }
 
+            // Reenvio do mesmo pedido (a resposta do 1º envio se perdeu): devolve o que já existe.
+            // PRECISA vir antes de estoque, inadimplência, horário e GPS — senão o reenvio é
+            // recusado por causa do próprio 1º pedido ("Estoque insuficiente").
+            const reenvio = req.user?.id
+                ? { usuarioId: req.user.id, duplicatasVistas: dadosPedido.duplicatasVistas }
+                : null;
+            const repetido = await procurarPedidoRepetido(dadosPedido, reenvio);
+            if (repetido) return responderPedidoRepetido(res, repetido, reenvio);
+
             // Validação de horário e fim de semana para criação de pedidos
             {
                 const permissoes = req.user?.permissoes || {};
@@ -519,7 +546,12 @@ const pedidoController = {
             // pedido e envia quando o estoque for reposto). Aplica também a admin.
             if (req.user?.permissoes?.Bloqueio_Venda_Sem_Estoque && dadosPedido.statusEnvio === 'ENVIAR') {
                 const erroEstoque = await validarBloqueioEstoque(dadosPedido.itens);
-                if (erroEstoque) return res.status(403).json({ error: erroEstoque });
+                if (erroEstoque) {
+                    // O 1º envio pode ter terminado depois da checagem lá de cima e reservado o estoque.
+                    const gravadoAgora = await procurarPedidoRepetido(dadosPedido, reenvio);
+                    if (gravadoAgora) return responderPedidoRepetido(res, gravadoAgora, reenvio);
+                    return res.status(403).json({ error: erroEstoque });
+                }
             }
 
             // Cliente precisa de ponto GPS (ou ser balcão) para ENVIAR — interruptor
@@ -550,7 +582,9 @@ const pedidoController = {
                 }
             }
 
-            const novoPedido = await pedidoService.criar(dadosPedido);
+            const novoPedido = await pedidoService.criar(dadosPedido, { reenvio });
+            // Corrida: o outro envio gravou primeiro (reconhecido dentro da transação)
+            if (novoPedido.jaExistia) return responderPedidoRepetido(res, novoPedido, reenvio);
 
             // Notificação de WhatsApp ao cliente (não bloqueia a resposta)
             if (novoPedido.statusEnvio === 'ENVIAR') {

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: pedido sem duplicar — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp: só título e descrição (cartão compacto) -->
+<meta property="og:title" content="✅ Novidade no Hardt App: pedido enviado de novo não duplica">
+<meta property="og:description" content="Caiu o sinal na hora de enviar? Envie de novo sem alterar nada: se o pedido já chegou, o app avisa e não grava outro.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A; --primary-dark: #006241; --house: #1E3932; --mint: #d4e9e2; --cream: #f2f0eb;
+    --gold: #cba258; --ink: rgba(0,0,0,.87); --ink-soft: #5f6b66; letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 36px 16px 56px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow { display: inline-block; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; padding: 6px 14px; border-radius: 999px; margin-bottom: 14px; }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.8); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; color: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS ── */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; }
+  .tela-corpo { padding: 14px; background: #f7f6f2; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* peças dos mockups */
+  .app { max-width: 340px; margin: 0 auto; border: 1px solid #e5e3dc; border-radius: 14px; background: #f9fafb; overflow: hidden; }
+  .app-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fff; border-bottom: 1px solid #e5e7eb; padding: 10px 12px; font-size: 13.5px; font-weight: 800; color: #111827; }
+  .app-btn-linha { border: 1px solid rgba(0,117,74,.35); color: var(--primary); border-radius: 999px; padding: 6px 12px; font-size: 11.5px; font-weight: 700; }
+  .app-corpo { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .toast { display: flex; align-items: flex-start; gap: 8px; border-radius: 18px; padding: 10px 14px; font-size: 12.5px; font-weight: 700; line-height: 1.4; box-shadow: 0 8px 20px rgba(0,0,0,.14); }
+  .toast i { font-style: normal; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; flex-shrink: 0; margin-top: 1px; color: #fff; }
+  .toast.erro { background: #fee2e2; color: #b91c1c; }
+  .toast.erro i { background: #dc2626; }
+  .toast.ok { background: var(--mint); color: var(--primary-dark); }
+  .toast.ok i { background: var(--primary); }
+  .toast .pin { margin-left: auto; align-self: center; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: #374151; }
+  .card .l { display: flex; justify-content: space-between; gap: 8px; }
+  .card .l b { color: #111827; }
+  .card small { display: block; color: #6b7280; font-size: 11px; margin-top: 3px; }
+  .card.destaque { background: #fefce8; border: 2px solid var(--primary); }
+  .badge { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #dbeafe; color: #1e40af; margin-top: 6px; }
+  .app-cta { display: flex; align-items: center; justify-content: center; background: var(--primary); color: #fff; border-radius: 999px; padding: 11px; font-size: 12.5px; font-weight: 800; }
+  .app-rodape { background: #fff; border-top: 1px solid #e5e7eb; margin: 4px -10px -10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .aviso { display: flex; align-items: flex-start; gap: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 8px; padding: 9px 10px; font-size: 12px; font-weight: 700; line-height: 1.4; }
+  .aviso i { font-style: normal; flex-shrink: 0; }
+  .aviso span:not(.pin) { flex: 1; }
+  .linha-pendente { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; border-radius: 10px; padding: 9px 10px; font-size: 12px; font-weight: 700; line-height: 1.4; }
+
+  .modal { max-width: 340px; margin: 0 auto; background: #fff; border-radius: 16px; overflow: hidden; border: 1px solid #e5e3dc; }
+  .modal-h { background: #f97316; color: #fff; padding: 10px 14px; font-size: 13.5px; font-weight: 800; }
+  .modal-h small { display: block; font-size: 11px; font-weight: 500; opacity: .92; }
+  .modal-c { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .dup { border: 1px solid #fed7aa; background: #fff7ed; border-radius: 10px; padding: 9px 10px; font-size: 12px; color: #9a3412; font-weight: 700; }
+  .dup span:not(.pin) { display: block; font-weight: 500; color: #4b5563; font-size: 11.5px; }
+  .aceite { display: flex; gap: 8px; align-items: flex-start; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 9px 10px; font-size: 11.5px; font-weight: 700; color: #991b1b; }
+  .aceite u { text-decoration: none; width: 16px; height: 16px; border-radius: 4px; background: #dc2626; color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .modal-bts { display: flex; gap: 8px; padding: 0 12px 12px; }
+  .modal-bts span { flex: 1; text-align: center; font-size: 11.5px; font-weight: 700; padding: 9px 4px; border-radius: 999px; }
+  .modal-bts .v { border: 1px solid #d1d5db; color: #374151; }
+  .modal-bts .c { background: #f97316; color: #fff; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Enviou de novo?<br>Não duplica</h1>
+    <p>Se o sinal cair na hora de gravar um pedido, é só tentar outra vez <b>sem alterar nada</b>. Se ele já tinha chegado, o app avisa e <b>não grava outro</b>.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="sec-label" style="margin-top:28px">As telas do app</div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 1 · O sinal caiu na hora de enviar</div>
+    <div class="tela-corpo">
+      <div class="app" aria-hidden="true">
+        <div class="app-top"><span>← Novo Pedido</span><span class="app-btn-linha">Salvar</span></div>
+        <div class="app-corpo">
+          <div class="aviso"><i>ⓘ</i><span>Não recebemos a confirmação. Envie de novo sem alterar nada: se o pedido já chegou, não duplica.</span><span class="pin">1</span><i>✕</i></div>
+          <div class="card">
+            <div class="l"><b>Mercado Exemplo</b><span>8 itens</span></div>
+            <small>Os itens continuam preenchidos na tela<span class="pin">2</span></small>
+          </div>
+          <div class="app-rodape">
+            <div class="app-cta">FECHAR PEDIDO · R$ 842,00<span class="pin">3</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O app <b>não sabe</b> se o pedido chegou. O aviso aparece <b>no alto da tela</b>, sem cobrir os botões, e fica lá até você tentar de novo ou fechar no ✕. Se você tinha tocado em Salvar, ele diz <b>"Salve de novo"</b>.</span></div>
+      <div><span class="pin">2</span><span><b>Não mude nada</b>: nem quantidade, nem data, nem condição, nem observação.</span></div>
+      <div><span class="pin">3</span><span>Quando o sinal voltar, toque <b>no mesmo botão</b> de antes (Fechar pedido → Sim, Enviar; ou Salvar).</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 2 · O pedido já tinha chegado</div>
+    <div class="tela-corpo">
+      <div class="app" aria-hidden="true">
+        <div class="app-top"><span>Pedidos</span></div>
+        <div class="app-corpo">
+          <div class="toast ok"><i>✓</i><span>Esse pedido já tinha sido enviado. Nada foi gravado em dobro.</span><span class="pin">1</span></div>
+          <div class="card destaque">
+            <div class="l"><b>Mercado Exemplo</b><b>R$ 842,00</b></div>
+            <small>Entrega 01/12 · 8 itens<span class="pin">2</span></small>
+            <span class="badge">Enviado</span>
+          </div>
+          <div class="card">
+            <div class="l"><b>Padaria Modelo</b><b>R$ 310,00</b></div>
+            <small>Entrega 01/12 · 4 itens</small>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Está tudo certo: o primeiro envio <b>já tinha funcionado</b>. Se era só Salvar, o aviso diz <b>"salvo"</b>. Quando o pedido já tem número (especial <b>ZZ#</b>, bonificação <b>BN#</b>), ele aparece no aviso.</span></div>
+      <div><span class="pin">2</span><span>O app abre a lista com o pedido <b>destacado</b>. Não precisa lançar de novo.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 3 · Você saiu da tela e voltou</div>
+    <div class="tela-corpo">
+      <div class="modal" aria-hidden="true">
+        <div class="modal-h">Pedido duplicado detectado!<small>Já existe um pedido para este cliente nesta data de entrega.</small></div>
+        <div class="modal-c">
+          <div class="linha-pendente">Um destes pode ser o pedido que você acabou de tentar enviar.<span class="pin">1</span></div>
+          <div class="dup">Pedido (rascunho)<span>8 itens · Total R$ 842,00</span></div>
+          <div class="aceite"><u>✓</u><span>Estou ciente que este é um pedido duplicado e assumo total responsabilidade por pedidos e devoluções decorrentes desta ação.<span class="pin">2</span></span></div>
+        </div>
+        <div class="modal-bts"><span class="v">Voltar e corrigir</span><span class="c">Confirmar e continuar<span class="pin">3</span></span></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Linha nova: aparece quando você tentou gravar há pouco (até <b>10 minutos</b>, no mesmo aparelho) e não veio a confirmação.</span></div>
+      <div><span class="pin">2</span><span>Marque a caixa para continuar.</span></div>
+      <div><span class="pin">3</span><span>Sem mudar nada no pedido e no mesmo botão de antes, o app <b>reconhece o seu próprio envio</b>: avisa que já tinha chegado e <b>não grava o segundo</b>.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 4 · Quando você quer mesmo um segundo pedido</div>
+    <div class="tela-corpo">
+      <div class="modal" aria-hidden="true">
+        <div class="modal-h">Pedido duplicado detectado!<small>Já existe um pedido para este cliente nesta data de entrega.</small></div>
+        <div class="modal-c">
+          <div class="dup">Pedido #1234<span class="pin">1</span><span>8 itens · Total R$ 842,00</span></div>
+          <div class="aceite"><u>✓</u><span>Estou ciente que este é um pedido duplicado e assumo total responsabilidade por pedidos e devoluções decorrentes desta ação.<span class="pin">2</span></span></div>
+        </div>
+        <div class="modal-bts"><span class="v">Voltar e corrigir</span><span class="c">Confirmar e continuar<span class="pin">3</span></span></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Este aviso já existia: mostra o que <b>já foi lançado</b> para o cliente nessa data.</span></div>
+      <div><span class="pin">2</span><span>Marque a caixa só se for <b>outro pedido de verdade</b>.</span></div>
+      <div><span class="pin">3</span><span>Confirmando, o segundo pedido <b>é gravado</b>, mesmo sendo igual. Exceção: logo depois de um envio sem confirmação (Tela 3), o app primeiro reconhece o anterior.</span></div>
+    </div>
+  </div>
+
+  <div class="sec-label">Detalhes</div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔁</span><strong>Quando o app entende que é o mesmo pedido</strong><span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Todas estas condições precisam valer juntas:</p>
+      <ul>
+        <li>Gravado há <b>no máximo 10 minutos</b>, por <b>você</b> (o mesmo usuário), e não cancelado.</li>
+        <li><b>Mesmo cliente</b>, tipo (normal, especial ou bonificação, com ou sem nota) e vendedor.</li>
+        <li><b>Mesma data e horário</b> de entrega, condição de pagamento, frete e tipo de atendimento.</li>
+        <li><b>Mesmos itens</b>, quantidades e preços, e a mesma observação.</li>
+        <li><b>Mesma ação</b>: Salvar com Salvar, Enviar com Enviar.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🆕</span><strong>Mudou alguma coisa? Grava um pedido novo</strong><span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Qualquer diferença faz o app gravar <b>outro pedido</b>, como sempre foi. Por isso, depois do aviso de falha, não altere nada.</p>
+      <ul>
+        <li><b>Salvar</b> e depois <b>Enviar</b> um pedido novo conta como dois pedidos. Use o mesmo botão.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">⚠️</span><strong>Saiu da tela ou fechou o app?</strong><span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Volte em <b>Novo Pedido</b>, monte o <b>mesmo pedido</b> (se o app só recarregou, ele volta preenchido) e toque <b>no mesmo botão</b>.</li>
+        <li>No aviso "Pedido duplicado", a linha <b>"Um destes pode ser o pedido que você acabou de tentar enviar"</b> mostra que o app lembra da tentativa. Confirmando, ele <b>não grava em dobro</b> se o primeiro chegou.</li>
+        <li>Isso vale por <b>10 minutos a partir do primeiro envio</b> e só <b>no mesmo aparelho</b>. Passou disso, ou trocou de aparelho, <b>olhe a lista de Pedidos antes</b> de reenviar.</li>
+        <li>Queria mesmo um segundo pedido logo depois da falha? Espere o aviso "já tinha sido enviado" e então <b>monte o pedido novamente</b> e confirme.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><span class="passo-n">1</span><div>Nada para ativar. Toque no <b>ícone de atualizar</b> do app se ele aparecer.</div></div>
+    <div class="passo"><span class="passo-n">2</span><div>Deu "Não recebemos a confirmação"? Espere o sinal e <b>repita sem alterar nada</b>.</div></div>
+    <div class="passo"><span class="passo-n">3</span><div>Apareceu "já tinha sido enviado"? <b>Pronto</b>, o pedido está lá.</div></div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Luke</strong> dentro do app.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    var acc = btn.parentElement;
+    var abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>
