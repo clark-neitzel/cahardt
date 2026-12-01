@@ -21,14 +21,15 @@
 // Falha da rota: a tela continua com as linhas locais + aviso com "Tentar novamente".
 // Nunca tela quebrada.
 // ─────────────────────────────────────────────────────────────────────────────
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     Clock, FileText, Truck, PackageCheck, CircleDollarSign, Receipt, MessageCircle,
-    User, Bot, Compass, QrCode, ExternalLink, AlertTriangle, RefreshCw, Loader2, Info, ChevronDown,
+    User, Bot, Compass, QrCode, ExternalLink, AlertTriangle, RefreshCw, Loader2, Info, ChevronDown, XCircle,
 } from 'lucide-react';
 import usePedidoHistorico from '../../hooks/usePedidoHistorico';
+import api from '../../services/api';
 import {
-    fmtMoeda, montarLinhaDoTempo, avisosDaLinhaDoTempo, mesclarEventos, partesDataEvento,
+    fmtMoeda, montarLinhaDoTempo, avisosDaLinhaDoTempo, mesclarEventos, partesDataEvento, situacaoFiscalDoPedido,
 } from '../../pages/Atendimentos/linhaDoTempoPedido';
 
 // Categoria → rótulo curto + ícone (catálogo fechado do backend: historicoCatalogo.js)
@@ -66,6 +67,23 @@ function rotuloSituacao(txt) {
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
 }
 
+// Situação FISCAL (nota da SEFAZ) → selo ao lado do financeiro. Vermelho = nota NÃO emitida.
+function seloFiscal(f) {
+    if (!f?.situacao) return null;
+    const num = f.numero != null && f.numero !== '' ? ` nº ${f.numero}` : '';
+    switch (f.situacao) {
+        case 'AUTORIZADA': return { texto: `Nota${num} autorizada`, cls: 'bg-green-100 text-green-800', Icone: Receipt };
+        case 'RECUSADA': return { texto: 'Nota recusada — NÃO emitida', cls: 'bg-red-100 text-red-700 ring-1 ring-red-300', Icone: XCircle };
+        case 'PROCESSANDO': return { texto: 'Nota em processamento', cls: 'bg-amber-100 text-amber-700', Icone: Clock };
+        case 'CANCELADA': return { texto: 'Nota cancelada', cls: 'bg-gray-100 text-gray-700', Icone: Receipt };
+        default: return null; // SEM_NOTA (pode ser pedido antigo do Conta Azul) e NAO_SE_APLICA: sem selo
+    }
+}
+
+// Avisos do servidor que são ERRO de verdade (faixa vermelha no topo). Os demais ficam âmbar.
+const AVISOS_VERMELHOS = new Set(['NFE_RECUSADA_SEM_AUTORIZADA', 'FATURADO_SEM_NOTA', 'FATURADO_NOTA_CANCELADA']);
+const avisoEhErro = (a) => AVISOS_VERMELHOS.has(a?.codigo) || ['erro', 'vermelho', 'ERRO', 'VERMELHO'].includes(a?.tom || a?.gravidade);
+
 // O valor do evento já aparece no título quando o servidor o escreve na frase — não repetir.
 function tituloJaTemValor(e) {
     if (e.valor == null) return true;
@@ -96,7 +114,26 @@ const Quem = ({ quem }) => {
     );
 };
 
+// Documento `interno: true` (DANFE/XML) precisa do token: baixa pelo `api` e abre o arquivo —
+// um <a href> cru bateria 401. Se falhar, a tela explica em vez de abrir página de erro.
+async function abrirDocumentoInterno(d, setErro) {
+    try {
+        setErro(null);
+        const caminho = String(d.url).replace(/^\/api(?=\/)/, '');
+        const resp = await api.get(caminho, { responseType: 'blob' });
+        const tipoArq = d.tipo === 'NFE_XML' ? 'application/xml' : 'application/pdf';
+        const url = URL.createObjectURL(new Blob([resp.data], { type: resp.data?.type || tipoArq }));
+        window.open(url, '_blank'); // visualização de documento (como link externo)
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+        let msg = 'Não foi possível abrir o documento agora.';
+        try { msg = JSON.parse(await err.response.data.text()).error || msg; } catch (_) { /* mantém genérica */ }
+        setErro(msg);
+    }
+}
+
 const Evento = ({ e, ultimo, onVerQr }) => {
+    const [erroDoc, setErroDoc] = useState(null);
     const cat = CATEGORIAS[e.categoria] || CATEGORIA_PADRAO;
     const Icone = cat.Icone;
     const tom = TOM_MARCADOR[e.tom] ? e.tom : 'normal';
@@ -106,10 +143,12 @@ const Evento = ({ e, ultimo, onVerQr }) => {
     // Caixa amarela só para o aviso montado aqui (divergência de PIX). Evento do servidor com tom
     // "aviso" (ex.: boleto cancelado) é um fato normal da cadeia: só o marcador fica âmbar.
     const aviso = !!e.local && e.tom === 'aviso';
+    // Nota recusada/denegada: linha vermelha, impossível de confundir com um fato normal.
+    const recusaFiscal = e.categoria === 'FISCAL' && e.tom === 'vermelho';
 
     const corpo = (<>
         <div className="flex items-start justify-between gap-3">
-            <p className={`text-sm font-bold leading-snug break-words min-w-0 ${aviso ? 'text-amber-900' : 'text-gray-900'}`}>{e.titulo}</p>
+            <p className={`text-sm font-bold leading-snug break-words min-w-0 ${aviso ? 'text-amber-900' : recusaFiscal ? 'text-red-800' : 'text-gray-900'}`}>{e.titulo}</p>
             {!tituloJaTemValor(e) && (
                 <span className="shrink-0 text-sm font-bold tabular-nums text-gray-900 whitespace-nowrap">{fmtMoeda(e.valor)}</span>
             )}
@@ -136,7 +175,13 @@ const Evento = ({ e, ultimo, onVerQr }) => {
         {e.detalhe && <p className="mt-1.5 text-xs text-gray-600 leading-relaxed break-words whitespace-pre-line">{e.detalhe}</p>}
         {(docs.length > 0 || podeVerQr) && (
             <div className="mt-2 flex flex-wrap gap-2">
-                {docs.map((d, i) => (
+                {docs.map((d, i) => d.interno ? (
+                    <button key={`${d.tipo || 'doc'}-${i}`} type="button" onClick={() => abrirDocumentoInterno(d, setErroDoc)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-semibold max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1">
+                        <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="break-words min-w-0">{d.rotulo || ROTULO_DOCUMENTO[d.tipo] || 'Documento'}</span>
+                    </button>
+                ) : (
                     <a key={`${d.tipo || 'doc'}-${i}`} href={d.url} target="_blank" rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-semibold max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1">
                         <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -144,6 +189,7 @@ const Evento = ({ e, ultimo, onVerQr }) => {
                         <ExternalLink className="h-3 w-3 shrink-0 opacity-70" aria-hidden="true" />
                     </a>
                 ))}
+                {erroDoc && <p className="basis-full text-xs font-semibold text-red-700 break-words" role="alert">{erroDoc}</p>}
                 {podeVerQr && (
                     <button type="button" onClick={() => onVerQr(e.acao.cobrancaId)}
                         className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1">
@@ -171,7 +217,9 @@ const Evento = ({ e, ultimo, onVerQr }) => {
             <div className={`min-w-0 flex-1 ${ultimo ? '' : 'pb-4'}`}>
                 {aviso
                     ? <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{corpo}</div>
-                    : corpo}
+                    : recusaFiscal
+                        ? <div className="bg-red-50 border border-red-300 rounded-lg px-3 py-2">{corpo}</div>
+                        : corpo}
             </div>
         </li>
     );
@@ -184,17 +232,27 @@ const Evento = ({ e, ultimo, onVerQr }) => {
  *  - atendimentos  (opcional) atendimentos ligados ao pedido
  *  - onVerQr(cobrancaId)  abre o QR PIX já gerado (a tela dona do modal decide como)
  *  - chaveAtualizacao  (opcional) mude para buscar o histórico de novo
+ *  - onResumo(resumo)  (opcional) avisa a tela dona quando o `resumo` do histórico chega
+ *    (a Consulta usa para o selo e o cartão "Nota fiscal" falarem a mesma coisa do servidor)
  */
-const LinhaDoTempoPedido = ({ pedidoId, pedido, atendimentos, onVerQr, chaveAtualizacao }) => {
+const LinhaDoTempoPedido = ({ pedidoId, pedido, atendimentos, onVerQr, chaveAtualizacao, onResumo }) => {
     const { dados, carregando, erro, recarregar } = usePedidoHistorico(pedidoId, chaveAtualizacao);
+    const resumoDados = dados?.resumo || null;
+    useEffect(() => { if (onResumo) onResumo(resumoDados); }, [resumoDados, onResumo]);
 
+    // Fatos fiscais (NF-e enviada/autorizada/recusada) vêm do servidor. Se o servidor não mandou
+    // nenhum (rota fora do ar ou versão antiga), o plano B local mostra o que o pedido tem — a
+    // recusa nunca pode ficar escondida.
+    const fiscalDoServidor = !!dados && (dados.eventos || []).some(e => e?.categoria === 'FISCAL');
     const eventos = useMemo(() => {
-        const locais = montarLinhaDoTempo(pedido, atendimentos, { semFinanceiro: true });
+        const locais = montarLinhaDoTempo(pedido, atendimentos, { semFinanceiro: true, semFiscal: fiscalDoServidor });
         return mesclarEventos(dados?.eventos, locais);
-    }, [pedido, atendimentos, dados]);
+    }, [pedido, atendimentos, dados, fiscalDoServidor]);
 
     const avisosLocais = useMemo(() => avisosDaLinhaDoTempo(pedido), [pedido]);
     const avisosServidor = dados?.avisos || [];
+    const avisosErro = avisosServidor.filter(avisoEhErro);
+    const avisosOutros = avisosServidor.filter(a => !avisoEhErro(a));
     // A lacuna "FASE_1_SO_FINANCEIRO" diz que criação/entrega/etc. "não estão aqui" — mas esta tela
     // junta esses fatos do detalhe do pedido, então o texto confundiria. Fora até a Fase 2.
     const lacunas = (dados?.lacunas || []).filter(l => l?.codigo !== 'FASE_1_SO_FINANCEIRO');
@@ -204,6 +262,11 @@ const LinhaDoTempoPedido = ({ pedidoId, pedido, atendimentos, onVerQr, chaveAtua
         ['Total', resumo.valorTotal], ['Pago', resumo.valorPago], ['Em aberto', resumo.saldoAberto],
     ].filter(([, v]) => v != null && !Number.isNaN(Number(v))) : [];
     const situacao = rotuloSituacao(resumo?.situacaoFinanceira);
+    const fiscal = situacaoFiscalDoPedido(pedido, resumo);
+    const selo = seloFiscal(fiscal);
+    // Recusa sem faixa vermelha vinda do servidor (servidor fora do ar / versão antiga): monta aqui.
+    const faixaLocalRecusa = fiscal?.situacao === 'RECUSADA' && !pedido?.cancelado
+        && !avisosErro.some(a => a.codigo === 'NFE_RECUSADA_SEM_AUTORIZADA');
 
     return (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
@@ -213,10 +276,49 @@ const LinhaDoTempoPedido = ({ pedidoId, pedido, atendimentos, onVerQr, chaveAtua
             </div>
             <div className="p-3 sm:p-4">
 
-                {(situacao || itensResumo.length > 0) && (
+                {/* NOTA RECUSADA / PEDIDO FATURADO SEM NOTA — a primeira coisa que se lê no bloco */}
+                {(avisosErro.length > 0 || faixaLocalRecusa) && (
+                    <div className="mb-3 space-y-2" role="alert">
+                        {faixaLocalRecusa && (
+                            <div className="flex items-start gap-2.5 rounded-lg bg-red-50 border-2 border-red-400 px-3 py-2.5">
+                                <XCircle className="h-5 w-5 shrink-0 text-red-600 mt-0.5" aria-hidden="true" />
+                                <div className="min-w-0">
+                                    <p className="text-sm font-bold text-red-800">Nota fiscal recusada pela SEFAZ — a nota NÃO foi emitida</p>
+                                    <p className="mt-0.5 text-xs text-red-900 leading-relaxed break-words">
+                                        {fiscal?.mensagem ? <>Motivo: {fiscal.mensagem}</> : 'Este pedido não tem nota autorizada. Veja o motivo em Notas Fiscais.'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                        {avisosErro.length > 0 && (
+                            <div className="flex items-start gap-2.5 rounded-lg bg-red-50 border-2 border-red-400 px-3 py-2.5">
+                                <XCircle className="h-5 w-5 shrink-0 text-red-600 mt-0.5" aria-hidden="true" />
+                                <div className="min-w-0 space-y-1">
+                                    <p className="text-sm font-bold text-red-800">
+                                        {avisosErro.some(a => a.codigo === 'NFE_RECUSADA_SEM_AUTORIZADA')
+                                            ? 'Nota fiscal recusada pela SEFAZ — a nota NÃO foi emitida'
+                                            : avisosErro.some(a => a.codigo === 'FATURADO_NOTA_CANCELADA')
+                                                ? 'Pedido consta faturado, mas a nota fiscal foi CANCELADA'
+                                                : 'Pedido consta faturado, mas SEM nota fiscal autorizada'}
+                                    </p>
+                                    {avisosErro.map((a, i) => (
+                                        <p key={`${a.codigo || 'erro'}-${i}`} className="text-xs text-red-900 leading-relaxed break-words">{a.texto}</p>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {(situacao || selo || itensResumo.length > 0) && (
                     <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg bg-gray-50 border border-gray-100 px-3 py-2">
                         {situacao && (
                             <span className={`px-2 py-0.5 text-xs font-semibold rounded-full ${badgeSituacao(resumo.situacaoFinanceira)}`}>{situacao}</span>
+                        )}
+                        {selo && (
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full ${selo.cls}`}>
+                                <selo.Icone className="h-3 w-3 shrink-0" aria-hidden="true" />{selo.texto}
+                            </span>
                         )}
                         {itensResumo.map(([rotulo, v]) => (
                             <span key={rotulo} className="text-xs text-gray-600">
@@ -252,7 +354,7 @@ const LinhaDoTempoPedido = ({ pedidoId, pedido, atendimentos, onVerQr, chaveAtua
                     </div>
                 )}
 
-                {avisosServidor.map((a, i) => (
+                {avisosOutros.map((a, i) => (
                     <p key={`${a.codigo || 'aviso'}-${i}`} className="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 break-words">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" /><span className="min-w-0">{a.texto}</span>
                     </p>

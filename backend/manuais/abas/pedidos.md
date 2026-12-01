@@ -235,12 +235,13 @@ Para o escritório/gerência registrar a devolução sem passar pela conferênci
 Ao clicar em qualquer pedido, além dos itens e valores, o app mostra (desde jul/2026):
 - **Recebimento**: cada parcela com status (Pago / Parcial / Em aberto / Vencido / Cancelado), valor, vencimento e — se paga — valor recebido, forma e data. No rodapé, o total recebido até agora. É a mesma informação do Contas a Receber, sem sair do pedido
 - **Entrega**: status (Entregue / Parcial / Devolvido), data e hora, número da carga (embarque) e motorista, link **"Ver GPS da entrega no mapa"** (abre o ponto exato no Google Maps) e a observação do motorista
-- **O que aconteceu com este pedido**: linha do tempo completa — criação (e por quem), faturamento, saída na carga, entrega, pagamentos (PIX/boleto/parcelas), conversão de especial (bolinhas douradas), devoluções e NF-e emitidas. **Desde 12/2026 a parte FINANCEIRA** (boleto/Pix gerado, cobrança na rota, baixas, desconto, estorno, boleto cancelado e parcela quitada) **vem de um histórico único do servidor** — ver "Histórico financeiro do pedido" logo abaixo
+- **O que aconteceu com este pedido**: linha do tempo completa — criação (e por quem), faturamento, saída na carga, entrega, pagamentos (PIX/boleto/parcelas), conversão de especial (bolinhas douradas), devoluções e NF-e emitidas. **Desde 12/2026 a parte FINANCEIRA e FISCAL** (boleto/Pix gerado, cobrança na rota, baixas, desconto, estorno, boleto cancelado, parcela quitada e a situação da nota fiscal) **vem de um histórico único do servidor** — ver "Histórico financeiro do pedido" logo abaixo
+- **Nota fiscal recusada (12/2026)**: se a SEFAZ recusou a NF-e e não há nota autorizada, o topo do bloco mostra uma **faixa vermelha** ("Nota fiscal recusada pela SEFAZ — a nota NÃO foi emitida") com o motivo; o resumo ganha o selo vermelho "Nota recusada" (verde "Nota nº X autorizada" quando autorizada, âmbar em processamento) e a linha do tempo traz a recusa em vermelho. Na lista, o pedido que consta faturado mas com nota recusada mostra "FATURADO · NOTA RECUSADA" e o botão vira "Nota recusada" (em vez de DANFE): não existe DANFE sem nota autorizada; tocar mostra o motivo. DANFE e XML de nota autorizada aparecem como botões na própria linha da nota.
 - Se o pedido nasceu especial, uma **faixa âmbar** no topo mostra o ZZ# de origem, quando foi convertido e quanto já tinha sido recebido
 - **Entregar em (pedido do Kit Festa):** o detalhe mostra o bloco **"Entregar em"** com o endereço do pedido, a etiqueta "Endereço do pedido", o botão **Abrir no mapa** (Google Maps, abre fora do app) e, **só quando for diferente do cadastro**, o aviso amarelo "Diferente do cadastro: …". Kit Festa de retirada mostra "Retirada na loja". Pedido que não veio do Kit Festa não ganha esse bloco
 
-### Histórico financeiro do pedido (novo — 12/2026)
-Dentro de **"O que aconteceu com este pedido"** (e na popup de consulta do Painel de Atendimentos — as duas telas mostram exatamente as mesmas linhas) o app conta a **cadeia financeira** do pedido, em ordem, dizendo **quem fez, quando e onde**. Exemplo fictício da cadeia de um boleto vencido cobrado na rua:
+### Histórico financeiro e fiscal do pedido (novo — 12/2026)
+Dentro de **"O que aconteceu com este pedido"** (e na popup de consulta do Painel de Atendimentos — as duas telas mostram exatamente as mesmas linhas) o app conta a **cadeia financeira e fiscal** do pedido, em ordem, dizendo **quem fez, quando e onde**. Exemplo fictício da cadeia de um boleto vencido cobrado na rua:
 1. *Fulano emitiu o boleto de R$ 410,88 (vence 10/11)*
 2. *Fulano pendurou a cobrança na carga #87* (Cobrança em Rota)
 3. *Marcos cobrou R$ 410,88 em dinheiro na rota*
@@ -258,6 +259,19 @@ Como ler cada linha:
 - **Todo mundo que consegue abrir o pedido vê o histórico inteiro**, inclusive os autores de baixa e desconto (decisão do dono em 01/12/2026 — por enquanto sem filtro por área). **Ver ou cancelar o QR** continua dependendo da permissão própria do Pix.
 - Se o servidor não responder o histórico, a tela continua com o resto das linhas e mostra um aviso discreto com **"Tentar novamente"**.
 - Quem não abre o pedido não abre o histórico (mesma regra do detalhe do pedido). Para a automação (Luke), o formato está documentado em `backend/docs/historico-eventos.md`.
+
+#### Nota fiscal (NF-e) no histórico — vem do servidor (12/2026)
+O histórico do pedido também conta o que aconteceu com a **nota fiscal emitida pelo app**, em linhas próprias (selo "Nota fiscal"), uma para o envio e uma para o resultado:
+- *NF-e enviada para a SEFAZ* → *NF-e nº X autorizada* (com os botões **DANFE** e **XML**, só para quem tem a permissão de notas fiscais), ou *NF-e recusada pela SEFAZ* (em vermelho, com o **motivo** e a frase **"A nota NÃO foi emitida"**), *denegada*, *cancelada* ou *aguardando resposta da SEFAZ* (vira aviso se passar de 15 minutos sem resposta).
+- **A recusa sempre aparece**, mesmo quando a SEFAZ recusa no mesmo instante do envio. Quando o erro vem da **validação do próprio app** (antes de mandar), a linha diz *"recusada na validação do app — não chegou à SEFAZ"* e não existe a linha de envio.
+- Tipos: *NF-e*, *NF-e de devolução* e *NF-e de bonificação*; nota de teste (homologação) leva "(teste)" e não conta para o alerta.
+- **Resumo e avisos:** o pedido ganha uma situação fiscal (autorizada · recusada · em processamento · cancelada · sem nota · não se aplica — pedido especial). Se a nota foi **recusada e não há nota autorizada**, o histórico traz o aviso vermelho *"A nota fiscal deste pedido foi recusada pela SEFAZ e não há nota autorizada. Motivo: …"* e, se o pedido consta **FATURADO**, também *"O pedido consta como FATURADO, mas não existe nota fiscal autorizada"*. Quando a nota é emitida de novo e autorizada, o histórico passa a mostrar a nota autorizada (a recusa antiga some, pois a reemissão reaproveita o mesmo registro), sem alerta.
+- **Pedido antigo faturado no Conta Azul** (nota fora do app) **não gera aviso falso**: o app só alerta quando existe tentativa de nota do próprio app recusada. Se o pedido tem a chave/número da nota antiga, vale como autorizada.
+- **Pedido cancelado não mostra alerta de nota** (12/2026): se o pedido foi cancelado, devolvido por inteiro antes da entrega ou é uma bonificação registrada como "sem nota", a recusa antiga continua na linha do tempo (em tom de aviso, não vermelho) e não aparece faixa nem selo "Nota recusada". Pedido **faturado cuja nota foi cancelada na SEFAZ** (sem outra autorizada) ganha o aviso vermelho "consta como FATURADO, mas a nota fiscal foi cancelada". A lista e o detalhe do pedido usam essa mesma decisão do servidor (a tela não refaz a conta).
+- **DANFE de pedido com nota recusada** (12/2026): ao pedir o DANFE, o app mostra "Nota fiscal recusada pela SEFAZ: <motivo>. A nota não foi emitida." em vez de erro do Conta Azul.
+- **NF-e de devolução recusada** vira um aviso (não vermelho): a devolução continua registrada e o botão **"Emitir NF de devolução"** (Pedidos → Devoluções) é o caminho para emitir de novo.
+- O que o histórico **não sabe**: quem mandou emitir (aparece como retorno automático da SEFAZ) e as recusas anteriores de uma nota reemitida (a reemissão reaproveita o mesmo registro, então a recusa antiga some e o histórico passa a mostrar a nota autorizada). A data do resultado é a da última atualização do registro da nota no app, não necessariamente a hora da SEFAZ.
+- Para a automação (Luke): códigos `NFE_ENVIADA`, `NFE_AUTORIZADA`, `NFE_REJEITADA`, `NFE_DENEGADA`, `NFE_CANCELADA`, `NFE_PROCESSANDO` e `resumo.situacaoFiscal` em `backend/docs/historico-eventos.md`.
 
 ### Ver link de cobrança (PIX/Boleto)
 - Clique no ícone de cifrão ao lado do pedido faturado
@@ -489,7 +503,7 @@ completo.
 | `frontend/src/services/pedidoService.js` | Chamadas de API para pedidos |
 | `frontend/src/services/amostraService.js` | Chamadas de API para amostras |
 | `backend/src/routes/pedidos.js` | Rotas do backend para pedidos |
-| `backend/routes/pedidoRoutes.js` → `GET /api/pedidos/:id/historico` | Histórico financeiro do pedido (mesmos guardas do detalhe) |
+| `backend/routes/pedidoRoutes.js` → `GET /api/pedidos/:id/historico` | Histórico financeiro e fiscal do pedido (mesmos guardas do detalhe) |
 | `backend/services/pedidoHistoricoService.js` | Monta o histórico (só leitura) a partir de baixas, cobranças Asaas e Cobrança em Rota |
 | `backend/config/historicoCatalogo.js` | Catálogo fechado de códigos de evento (frases, categorias, "onde") |
 | `frontend/src/components/historico/LinhaDoTempoPedido.jsx` | Componente único que desenha o histórico nas duas telas |

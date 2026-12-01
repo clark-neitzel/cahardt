@@ -13,7 +13,7 @@ GET /api/pedidos/:id/historico        (Authorization: Bearer <token>)
 
 - Mesmo acesso do `GET /api/pedidos/:id`: quem abre o pedido recebe o histórico **inteiro** (decisão do dono, 01/12/2026 — por enquanto sem filtro por área; o campo `categoria` de cada evento já existe para o bloqueio futuro).
 - `200` JSON abaixo · `404 {error}` pedido não existe · `401` sem token · resposta sempre com `Cache-Control: no-store`.
-- Fase 1 devolve **só `categoria: "FINANCEIRO"`** (cadeia do dinheiro). As outras categorias (`PEDIDO, LOGISTICA, ENTREGA, FISCAL, COMUNICACAO`) entram nas próximas fases. O campo `lacunas` avisa isso.
+- Hoje o histórico traz **`FINANCEIRO`** (cadeia do dinheiro) e **`FISCAL`** (NF-e emitida pelo app, desde 12/2026). As outras categorias (`PEDIDO, LOGISTICA, ENTREGA, COMUNICACAO`) entram nas próximas fases. O campo `lacunas` avisa isso.
 
 ## Formato
 
@@ -22,9 +22,10 @@ GET /api/pedidos/:id/historico        (Authorization: Bearer <token>)
   "entidade": { "tipo": "PEDIDO", "id": "uuid", "numeroExibicao": "#1335" },   // "#1335" | "ZZ#12" | "BN#3"
   "geradoEm": "2026-12-01T08:53:08.600Z",
   "versaoFormato": 1,
-  "resumo": { "situacaoFinanceira": "QUITADO", "valorTotal": 410.88, "valorPago": 410.88, "saldoAberto": 0 },
+  "resumo": { "situacaoFinanceira": "QUITADO", "valorTotal": 410.88, "valorPago": 410.88, "saldoAberto": 0,
+              "situacaoFiscal": "AUTORIZADA", "fiscal": { "numero": 1234, "chave": "<44 dígitos>", "mensagem": null, "status": "AUTORIZADO", "origem": "APP" } },
   "eventos": [ /* em ordem cronológica, já ordenados pelo servidor */ ],
-  "avisos":  [ { "codigo": "AGUARDANDO_CONCILIACAO", "texto": "..." } ],   // algo a notar AGORA
+  "avisos":  [ { "codigo": "AGUARDANDO_CONCILIACAO", "texto": "..." } ],   // algo a notar AGORA (avisos fiscais trazem também "tom": "vermelho" | "aviso")
   "lacunas": [ { "codigo": "CANCELAMENTO_SEM_AUTOR", "texto": "..." } ]    // o que o sistema NÃO sabe, e por quê
 }
 ```
@@ -73,7 +74,7 @@ GET /api/pedidos/:id/historico        (Authorization: Bearer <token>)
 
 ## `onde.codigo`
 
-`ROTA` (Cobrança em Rota) · `CAIXA` · `CONTAS_RECEBER` · `CONCILIACAO` (conciliação bancária) · `ASAAS` · `SYNC_CA` (sincronização do Conta Azul) · `AUTOMATICO` · `PEDIDOS` · `DEVOLUCAO` · `NAO_REGISTRADO`.
+`ROTA` (Cobrança em Rota) · `CAIXA` · `CONTAS_RECEBER` · `CONCILIACAO` (conciliação bancária) · `ASAAS` · `SYNC_CA` (sincronização do Conta Azul) · `AUTOMATICO` · `PEDIDOS` · `DEVOLUCAO` · `NOTA_FISCAL` (eventos da NF-e) · `NAO_REGISTRADO`.
 
 ## Como o autor de uma baixa é decidido (regra de rótulo)
 
@@ -119,8 +120,37 @@ Caixa — mesmo com conciliação do extrato tardia, o histórico mostra `PARCEL
 | `PARCELA_BAIXA_ESTORNADA` | Uma baixa/desconto foi estornado (a baixa original continua no histórico) | quem estornou; WEBHOOK se o Asaas devolveu; DESCONHECIDO se antigo | CONTAS_RECEBER / ASAAS / NAO_REGISTRADO | o motivo do estorno **não é guardado** (lacuna) |
 | `PARCELA_QUITADA` | Parcela totalmente paga (recebido + desconto cobrem o valor) | quem fez a baixa que fechou | idem à baixa | `origemDado DERIVADO`; parcela antiga sem ledger vem só com o DIA e autor DESCONHECIDO |
 
-`avisos` possíveis: `BAIXA_ASAAS_NAO_REGISTRADA`, `AGUARDANDO_CONCILIACAO`.
-`lacunas` possíveis: `CANCELAMENTO_SEM_AUTOR`, `MOTIVO_ESTORNO_NAO_GUARDADO`, `COBRANCA_ROTA_DESFEITA`, `QUITACAO_SEM_REGISTRO_DETALHADO`, `SEM_CONTA_A_RECEBER`, `FASE_1_SO_FINANCEIRO`.
+`avisos` possíveis: `BAIXA_ASAAS_NAO_REGISTRADA`, `AGUARDANDO_CONCILIACAO`, e os fiscais (com `tom`): `NFE_RECUSADA_SEM_AUTORIZADA` (vermelho), `FATURADO_SEM_NOTA` (vermelho), `FATURADO_NOTA_CANCELADA` (vermelho), `NFE_PROCESSANDO_PARADA` (aviso), `NFE_DEVOLUCAO_RECUSADA` (aviso).
+`lacunas` possíveis: `CANCELAMENTO_SEM_AUTOR`, `MOTIVO_ESTORNO_NAO_GUARDADO`, `COBRANCA_ROTA_DESFEITA`, `QUITACAO_SEM_REGISTRO_DETALHADO`, `SEM_CONTA_A_RECEBER`, `FASE_1_SO_FINANCEIRO`, `NFE_REEMISSAO_SOBRESCREVE`, `NFE_QUEM_EMITIU_NAO_GUARDADO`.
+
+## Catálogo — nota fiscal (`categoria: FISCAL`, `onde: NOTA_FISCAL`)
+
+Um registro de `notas_fiscais_app` gera `NFE_ENVIADA` (quando = criação do registro; **não vem** se a nota foi barrada pela validação do próprio app, "Validação Focus: …", que nunca chegou à SEFAZ) e **um** resultado, sempre presente mesmo com as datas coladas:
+
+| Código | Status da nota | Tom | Traz |
+|---|---|---|---|
+| `NFE_ENVIADA` | (qualquer, se chegou à SEFAZ) | normal | série |
+| `NFE_PROCESSANDO` | PROCESSANDO | aviso se > 15 min sem resposta | minutos parada |
+| `NFE_AUTORIZADA` | AUTORIZADO | ouro | número/série/chave em `dados`; `documentos` `NFE_PDF` (DANFE) e `NFE_XML` com `interno: true` (precisam do token; só com permissão de notas fiscais) |
+| `NFE_REJEITADA` | ERRO | vermelho (aviso se há nota autorizada depois, ou há nota antiga do Conta Azul) | motivo legível; `dados.chegouNaSefaz` |
+| `NFE_DENEGADA` | DENEGADO | vermelho | motivo |
+| `NFE_CANCELADA` | CANCELADO | aviso | só o estado final |
+
+Tipos no título: NF-e · NF-e de devolução · NF-e de bonificação; nota de homologação leva "(teste)" e não conta para situação/avisos. `quem` é sempre `SISTEMA` (o app não guarda quem emitiu). A data do resultado é `atualizadoEm` do registro (última mudança no app), **não** a hora da SEFAZ → `origemDado: DERIVADO`. Reemitir reaproveita o mesmo registro (mesma `ref`): a recusa anterior de uma nota depois autorizada não fica guardada.
+
+`resumo.situacaoFiscal`: `AUTORIZADA` (nota autorizada do app **ou** `nfeChave`/`nfeNumero` antigos do Conta Azul — `fiscal.origem` `APP`|`CONTA_AZUL`) · `RECUSADA` (ERRO/DENEGADO e nenhuma autorizada; `fiscal.mensagem` = motivo) · `PROCESSANDO` · `CANCELADA` · `SEM_NOTA` (sem registro do app e sem chave antiga — neutro, **não** é alerta: pedido antigo faturado no Conta Azul cai aqui) · `NAO_SE_APLICA` (ver abaixo). Só a nota de venda/bonificação define a situação.
+
+**`NAO_SE_APLICA` e `fiscal.motivoNeutro`.** Quando existe nota recusada/denegada (ERRO/DENEGADO) mas o pedido **não precisa de nota**, a situação é `NAO_SE_APLICA` e **não há aviso vermelho**: (a) pedido **cancelado**; (b) pedido **devolvido por inteiro** antes da entrega; (c) **bonificação marcada "sem nota"** (`nfBonificacao=false`) com erro antigo. Nesses casos `motivoNeutro` traz o texto leigo ("Pedido cancelado: não precisa de nota fiscal." etc.); o evento `NFE_REJEITADA`/`NFE_DENEGADA` continua na linha do tempo, mas em tom `aviso`. Pedido especial e bonificação "sem nota" sem nenhuma nota também são `NAO_SE_APLICA` (sem `motivoNeutro`). `FATURADO_NOTA_CANCELADA` (situação `CANCELADA`) não é emitido se o pedido está cancelado **ou** devolvido por inteiro.
+
+**Campo `situacaoFiscal` em `GET /api/pedidos` e `GET /api/pedidos/:id`** (mesma decisão do histórico, só adição):
+```
+"situacaoFiscal": { "situacao": "AUTORIZADA|RECUSADA|PROCESSANDO|CANCELADA|SEM_NOTA|NAO_SE_APLICA",
+                    "numero": 1234|null, "mensagem": "motivo legível"|null, "motivoNeutro": "…"|null,
+                    "alertas": ["NFE_RECUSADA_SEM_AUTORIZADA","FATURADO_SEM_NOTA","FATURADO_NOTA_CANCELADA"] }   // null se o servidor falhou ao calcular
+```
+Selo/faixa vermelha: só quando `situacao === 'RECUSADA'` ou `alertas.length`. O front não recalcula.
+
+**DANFE (`GET /api/pedidos/:id/danfe`)** segue a mesma decisão, antes de consultar o Conta Azul: `RECUSADA` → 400 "Nota fiscal recusada pela SEFAZ: <motivo>. A nota não foi emitida."; `CANCELADA` → 400 "A nota fiscal deste pedido foi cancelada na SEFAZ. Não há DANFE válido."; `NAO_SE_APLICA` com `motivoNeutro` → 400 "Este pedido não tem nota fiscal emitida (<motivo>)."; `AUTORIZADA`/demais → fluxo normal.
 
 ## Causas de cancelamento (`dados.causa`)
 
@@ -132,7 +162,7 @@ Cancelamentos feitos a partir do Caixa, de Contas a Receber e da Conciliação p
 - Cobrança em rota desfeita ou removida da carga: a linha some do sistema (não há registro).
 - Motivo de um estorno de baixa.
 - Quem acionou um cancelamento de boleto **antigo** (sem frase gravada; só se deduz com exatamente 1 ato de baixa — mesma origem e mesmo autor contam como um — nos 10 min anteriores).
-- Criação/aprovação/edição/entrega/nota/mensagens do pedido (próximas fases).
+- Criação/aprovação/edição/entrega/mensagens do pedido (próximas fases). A nota fiscal já está aqui, mas só o estado atual de cada registro de nota.
 
 ## Exemplo — a cadeia de um boleto vencido cobrado na rua e baixado no Caixa (resumido, dados de teste)
 

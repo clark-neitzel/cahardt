@@ -37,7 +37,7 @@ import SituacaoNoCaixa from '../../components/EntregaCaixa/SituacaoNoCaixa';
 
 import {
     fmtMoeda, fmtData, fmtDataHora, fmtDataCampo, fmtDataOuHoraCampo,
-    resumoPagamentosEntrega, textoRodapeEntrega, ROTULO_ENTREGA_CARTAO, ROTULO_NFE,
+    resumoPagamentosEntrega, textoRodapeEntrega, ROTULO_ENTREGA_CARTAO, ROTULO_NFE, situacaoFiscalDoPedido,
 } from './linhaDoTempoPedido';
 
 // Mesmo rótulo do painel (backend: atendimentoService.montarLinhaPedido) — pedido
@@ -78,6 +78,7 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
     const [erro, setErro] = useState(null);
     const [verQr, setVerQr] = useState(null); // { cobrancaId } — reabre o MESMO QR do histórico (não cria outro)
     const [tentativa, setTentativa] = useState(0);
+    const [resumoHistorico, setResumoHistorico] = useState(null); // `resumo` do histórico (decisão fiscal do servidor)
 
     useEffect(() => {
         if (!pedidoId) return;
@@ -144,6 +145,15 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
     const totalGeral = totalItens + Number(p?.valorFrete || 0);
     const entrega = resumoPagamentosEntrega(p);
 
+    // Situação fiscal: quem decide é o SERVIDOR (histórico carregado → campo do pedido → plano B local).
+    const fiscal = p ? situacaoFiscalDoPedido(p, resumoHistorico) : null;
+    const pedidoFaturado = !!p && p.situacaoCA === 'FATURADO' && !p.especial && !p.bonificacao && !p.cancelado;
+    const seloFaturadoFiscal = pedidoFaturado && fiscal?.situacao === 'RECUSADA'
+        ? { texto: 'FATURADO · NOTA RECUSADA', title: 'Consta faturado, mas a SEFAZ recusou a nota: não há nota autorizada.' }
+        : pedidoFaturado && fiscal?.situacao === 'CANCELADA'
+            ? { texto: 'FATURADO · NOTA CANCELADA', title: 'Consta faturado, mas a nota fiscal foi cancelada na SEFAZ.' }
+            : null;
+
     return (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 z-50">
             {/* Fundo escuro: clicar fecha. Fica atrás do painel (z-0 vs relative). */}
@@ -201,11 +211,15 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                                     {p.statusEnvio}
                                 </span>
                             )}
-                            {p.situacaoCA && (
+                            {p.situacaoCA && (seloFaturadoFiscal ? (
+                                <span className="px-2 py-1 text-[10px] leading-tight font-semibold rounded-full bg-red-100 text-red-700 ring-1 ring-red-300" title={seloFaturadoFiscal.title}>
+                                    {seloFaturadoFiscal.texto}
+                                </span>
+                            ) : (
                                 <span className={`px-2 py-1 text-[10px] leading-tight font-semibold rounded-full ${p.situacaoCA === 'FATURADO' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}`}>
                                     {p.situacaoCA}
                                 </span>
-                            )}
+                            ))}
                             {p.especial && <span className="px-2 py-1 text-[10px] font-semibold rounded-full bg-purple-100 text-purple-700">ESPECIAL</span>}
                             {p.bonificacao && <span className="px-2 py-1 text-[10px] font-semibold rounded-full bg-green-100 text-green-800">BONIFICAÇÃO</span>}
                             {p.cancelado && <span className="px-2 py-1 text-[10px] font-semibold rounded-full bg-red-100 text-red-700">CANCELADO</span>}
@@ -457,9 +471,24 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                                         <span className={`px-2 py-0.5 rounded-full font-semibold ${n.status === 'AUTORIZADO' ? 'bg-green-100 text-green-800'
                                             : n.status === 'PROCESSANDO' ? 'bg-yellow-100 text-yellow-800'
                                                 : n.status === 'CANCELADO' ? 'bg-gray-100 text-gray-700'
-                                                    : 'bg-red-100 text-red-700'}`}>
+                                                    : ['ERRO', 'DENEGADO'].includes(n.status) && fiscal?.situacao && fiscal.situacao !== 'RECUSADA'
+                                                        ? 'bg-gray-100 text-gray-700' // recusa que o servidor diz não ser problema (cancelado, sem nota, já autorizada)
+                                                        : 'bg-red-100 text-red-700'}`}>
                                             {ROTULO_NFE[n.status] || n.status}
                                         </span>
+                                        {['ERRO', 'DENEGADO'].includes(n.status) && (
+                                            fiscal?.situacao === 'RECUSADA' ? (
+                                                <p className="basis-full text-red-700 font-semibold break-words">
+                                                    A nota NÃO foi emitida.{n.mensagemSefaz ? <> Motivo: {n.mensagemSefaz}</> : null}
+                                                </p>
+                                            ) : (
+                                                <p className="basis-full text-gray-600 break-words">
+                                                    {n.ambiente && !String(n.ambiente).toLowerCase().startsWith('prod') ? 'Nota de teste (homologação). ' : 'Tentativa recusada. '}
+                                                    {fiscal?.situacao === 'AUTORIZADA' ? 'O pedido tem nota autorizada.' : null}
+                                                    {n.mensagemSefaz ? <> Motivo: {n.mensagemSefaz}</> : null}
+                                                </p>
+                                            )
+                                        )}
                                     </div>
                                 ))}
                                 {p.nfeChave && (
@@ -561,6 +590,7 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                             pedido={p}
                             atendimentos={atendimentosDoPedido}
                             onVerQr={(cobrancaId) => setVerQr({ cobrancaId })}
+                            onResumo={setResumoHistorico}
                         />
 
                         {/* Atendimentos ligados a este pedido */}

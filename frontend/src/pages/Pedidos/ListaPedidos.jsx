@@ -63,11 +63,42 @@ const notaFiscalViva = (p) => !!p.nfeChave || (p.notasFiscaisApp || []).some(
     n => n.tipo !== 'DEVOLUCAO' && ['AUTORIZADO', 'PROCESSANDO'].includes(n.status)
 );
 
-// Bonificação COM nota: estado da NF-e lido do `notaApp` que a lista traz do backend.
+// Estado fiscal da venda — a decisão é do SERVIDOR (`pedido.situacaoFiscal`, que já ignora nota
+// de teste/homologação, pedido cancelado e pedido com nota autorizada do Conta Azul). A tela NÃO
+// recalcula: se o campo não vier (servidor antigo durante o deploy), não acusa nada.
+// RECUSADA / CANCELADA (nota cancelada na SEFAZ) só valem para pedido que consta FATURADO.
+const estadoNotaVenda = (p) => {
+    const sit = p?.situacaoFiscal?.situacao;
+    if (!sit || p.especial || p.bonificacao || p.cancelado) return null;
+    if (sit === 'PROCESSANDO') return p.situacaoCA === 'FATURADO' ? 'PROCESSANDO' : null;
+    if (p.situacaoCA !== 'FATURADO') return null;
+    if (sit === 'RECUSADA') return 'RECUSADA';
+    if (sit === 'CANCELADA') return 'CANCELADA';
+    return null;
+};
+
+// Bonificação COM nota: chip do estado da NF-e. A decisão de ALARMAR é do SERVIDOR (`pedido.situacaoFiscal`):
+// vermelho só quando RECUSADA/CANCELADA; NAO_SE_APLICA (pedido cancelado, devolvido por inteiro, bonificação
+// "sem nota" com erro antigo) não mostra chip nenhum. `notaApp` só dá o número/rótulo. Se o campo não vier
+// (servidor antigo durante o deploy), mantém o comportamento anterior (lê o status de `notaApp`).
 // Devolve null quando não há nada a mostrar (bonificação "sem nota" nunca tem nota).
 const estadoNotaBonificacao = (pedido) => {
     const n = pedido.notaApp;
+    const sf = pedido.situacaoFiscal;
+    const sit = sf?.situacao;
+    if (sit === 'NAO_SE_APLICA') return null;
+    if (sit === 'RECUSADA') return { texto: n?.status === 'DENEGADO' ? 'Denegada' : 'Erro', cls: 'bg-red-100 text-red-700' };
+    if (sit === 'CANCELADA') return { texto: 'Nota cancelada', cls: 'bg-red-100 text-red-700' };
+    if (sit === 'PROCESSANDO') return { texto: 'Processando', cls: 'bg-amber-100 text-amber-700' };
+    if (sit === 'AUTORIZADA') {
+        const num = sf.numero ?? n?.numero;
+        return { texto: num != null ? `NF ${num} autorizada` : 'NF autorizada', cls: 'bg-green-100 text-green-800' };
+    }
     if (!n) return pedido.nfBonificacao ? { texto: 'Aguardando emissão', cls: 'bg-amber-100 text-amber-700' } : null;
+    if (sit) { // SEM_NOTA com registro do app que o servidor não considera (ex.: teste/homologação): sem alarme
+        return pedido.nfBonificacao ? { texto: 'Aguardando emissão', cls: 'bg-amber-100 text-amber-700' } : null;
+    }
+    // Servidor antigo (sem `situacaoFiscal`): comportamento de antes
     if (n.status === 'PROCESSANDO') return { texto: 'Processando', cls: 'bg-blue-100 text-blue-800' };
     if (n.status === 'AUTORIZADO') return { texto: n.numero != null ? `NF ${n.numero} autorizada` : 'NF autorizada', cls: 'bg-green-100 text-green-800' };
     if (n.status === 'ERRO') return { texto: 'Erro', cls: 'bg-red-100 text-red-700' };
@@ -279,7 +310,7 @@ const ListaPedidos = () => {
         } catch (e) {
             let msg = 'Erro ao gerar a DANFE.';
             try { msg = JSON.parse(await e.response.data.text()).error || msg; } catch (_) { /* mantém genérica */ }
-            toast.error(msg);
+            toast.error(msg, { duration: 10000 }); // motivo da SEFAZ é longo: tempo para ler
         } finally {
             setGerandoDanfe(null);
         }
@@ -1734,7 +1765,7 @@ const ListaPedidos = () => {
                                     {/* Linha 3: badges de status + botões de ação.
                                         Para quem tem o botão "Devolver", no celular os botões descem para a linha de baixo
                                         (em todos os cartões, para a lista ficar igual). */}
-                                    <div className={`flex gap-2 ${podeDevolver ? 'flex-col md:flex-row md:items-center md:justify-between' : 'items-center justify-between'}`}>
+                                    <div className={`flex gap-2 ${(podeDevolver || estadoNotaVenda(pedido)) ? 'flex-col md:flex-row md:items-center md:justify-between' : 'items-center justify-between'}`}>
                                         <div className="flex flex-wrap items-center gap-1 min-w-0">
                                             {pedido.cancelado && (
                                                 <span
@@ -1750,11 +1781,15 @@ const ListaPedidos = () => {
                                                     {pedido.erroEnvio}
                                                 </span>
                                             )}
-                                            {pedido.situacaoCA && (
+                                            {pedido.situacaoCA && (['RECUSADA', 'CANCELADA'].includes(estadoNotaVenda(pedido)) ? (
+                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border shadow-sm text-red-700 bg-red-50 border-red-300 whitespace-nowrap" title={estadoNotaVenda(pedido) === 'CANCELADA' ? 'O pedido consta faturado, mas a nota fiscal foi cancelada na SEFAZ: não há nota autorizada. Abra o pedido para ver o motivo.' : 'O pedido consta faturado, mas a SEFAZ recusou a nota fiscal: não há nota autorizada. Abra o pedido para ver o motivo.'}>
+                                                    {estadoNotaVenda(pedido) === 'CANCELADA' ? 'FATURADO · NOTA CANCELADA' : 'FATURADO · NOTA RECUSADA'}
+                                                </span>
+                                            ) : (
                                                 <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border shadow-sm ${pedido.situacaoCA === 'FATURADO' ? 'text-green-700 bg-green-50 border-green-200' : 'text-blue-700 bg-blue-50 border-blue-100'}`}>
                                                     {pedido.situacaoCA}
                                                 </span>
-                                            )}
+                                            ))}
                                             {pedido.avisosConversao?.length > 0 && (
                                                 <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 shadow-sm flex items-center gap-0.5"
                                                     title={`Nasceu como pedido especial ZZ#${pedido.avisosConversao[0].numeroAntigo ?? '?'} e foi convertido em ${fmtData(pedido.avisosConversao[0].createdAt)}`}>
@@ -1817,11 +1852,11 @@ const ListaPedidos = () => {
                                                 <button
                                                     onClick={(e) => { e.stopPropagation(); handleDanfe(pedido); }}
                                                     disabled={gerandoDanfe === pedido.id}
-                                                    className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-full text-[10.5px] font-bold bg-teal-50 text-teal-700 hover:bg-teal-100 transition-colors disabled:opacity-50"
-                                                    title="DANFE (PDF da NF-e)"
+                                                    className={`flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-full text-[10.5px] font-bold transition-colors disabled:opacity-50 ${estadoNotaVenda(pedido) ? 'min-h-[44px] lg:min-h-0 px-3 ' : ''}${['RECUSADA', 'CANCELADA'].includes(estadoNotaVenda(pedido)) ? 'bg-red-50 text-red-700 hover:bg-red-100 ring-1 ring-red-300' : 'bg-teal-50 text-teal-700 hover:bg-teal-100'}`}
+                                                    title={estadoNotaVenda(pedido) === 'CANCELADA' ? 'Nota cancelada na SEFAZ: não há DANFE válido. Toque para ver o motivo.' : estadoNotaVenda(pedido) === 'RECUSADA' ? 'Nota recusada pela SEFAZ: não há DANFE. Toque para ver o motivo.' : estadoNotaVenda(pedido) === 'PROCESSANDO' ? 'Nota ainda em processamento na SEFAZ: o DANFE sai quando for autorizada.' : 'DANFE (PDF da NF-e)'}
                                                 >
-                                                    {gerandoDanfe === pedido.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileCheck className="h-3.5 w-3.5" />}
-                                                    <span className="hidden lg:inline">DANFE</span>
+                                                    {gerandoDanfe === pedido.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : ['RECUSADA', 'CANCELADA'].includes(estadoNotaVenda(pedido)) ? <AlertTriangle className="h-3.5 w-3.5" /> : <FileCheck className="h-3.5 w-3.5" />}
+                                                    <span className={estadoNotaVenda(pedido) ? '' : 'hidden lg:inline'}>{estadoNotaVenda(pedido) === 'RECUSADA' ? 'Nota recusada' : estadoNotaVenda(pedido) === 'CANCELADA' ? 'Nota cancelada' : estadoNotaVenda(pedido) === 'PROCESSANDO' ? 'Nota processando' : 'DANFE'}</span>
                                                 </button>
                                             )}
                                             {mostraDevolverNoCartao(pedido) && (

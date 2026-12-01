@@ -372,12 +372,44 @@ export const ROTULO_NFE_EVENTO = {
     CANCELADO: 'consta como cancelada',
 };
 
-// Duas datas "iguais o bastante" — o `atualizadoEm` de um registro que nunca mudou de
-// situação vem colado no `criadoEm`; nesse caso não vale como evento separado.
-const mesmoMomento = (a, b) => {
-    if (!a || !b) return false;
-    return Math.abs(new Date(a).getTime() - new Date(b).getTime()) < 2000;
-};
+/**
+ * ÚLTIMO RECURSO (servidor sem `situacaoFiscal`). Lê só a nota de VENDA de PRODUÇÃO do detalhe
+ * do pedido. Devolve null — nunca acusa — quando:
+ *  - o pedido está cancelado;
+ *  - o pedido tem nota antiga do Conta Azul (`nfeChave`/`nfeNumero`): vale como autorizada;
+ *  - não dá para saber o ambiente da nota (`ambiente` ausente) ou ela é de teste (homologação).
+ * Quem decide de verdade é o servidor (`pedido.situacaoFiscal` / `resumo.situacaoFiscal`).
+ */
+export function situacaoFiscalLocal(p) {
+    if (!p || p.cancelado || p.nfeChave || p.nfeNumero) return null;
+    const vendas = (p.notasFiscaisApp || []).filter(n =>
+        (n.tipo || 'VENDA') !== 'DEVOLUCAO'
+        && typeof n.ambiente === 'string' && n.ambiente.toLowerCase().startsWith('prod'));
+    if (!vendas.length) return null;
+    const aut = vendas.find(n => n.status === 'AUTORIZADO');
+    if (aut) return { situacao: 'AUTORIZADA', numero: aut.numero ?? null, mensagem: null };
+    if (vendas.some(n => n.status === 'PROCESSANDO')) return { situacao: 'PROCESSANDO', numero: null, mensagem: null };
+    const rec = vendas.filter(n => ['ERRO', 'DENEGADO'].includes(n.status));
+    if (rec.length) return { situacao: 'RECUSADA', numero: null, mensagem: rec[rec.length - 1].mensagemSefaz || null };
+    return null;
+}
+
+/**
+ * Situação fiscal a exibir: histórico carregado (`resumo.situacaoFiscal`) → campo do pedido
+ * (`pedido.situacaoFiscal`, vindo do servidor) → último recurso local. Formato
+ * `{ situacao, numero, mensagem }` ou null.
+ */
+export function situacaoFiscalDoPedido(pedido, resumoHistorico) {
+    if (resumoHistorico?.situacaoFiscal) {
+        return {
+            situacao: resumoHistorico.situacaoFiscal,
+            numero: resumoHistorico.fiscal?.numero ?? null,
+            mensagem: resumoHistorico.fiscal?.mensagem ?? null,
+        };
+    }
+    if (pedido?.situacaoFiscal?.situacao) return pedido.situacaoFiscal;
+    return situacaoFiscalLocal(pedido);
+}
 
 /**
  * Chave de ordenação do evento.
@@ -616,16 +648,31 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido, opcoes = {}) {
     // 5. NF-e emitidas pelo próprio app (Focus NFe).
     //    `criadoEm` = quando o app mandou para a SEFAZ. `atualizadoEm` = a última vez que
     //    ESTE REGISTRO mudou aqui — nem sempre a hora da autorização (ver ROTULO_NFE_EVENTO).
-    (p.notasFiscaisApp || []).forEach(n => {
-        const rotuloTipo = n.tipo === 'DEVOLUCAO' ? 'NF-e de devolução' : 'NF-e';
+    //    Desde 12/2026 isso vem do SERVIDOR (`GET /pedidos/:id/historico`, categoria FISCAL).
+    //    Este bloco é só o PLANO B (`semFiscal` falso): servidor fora do ar ou sem eventos fiscais.
+    //    Regra que não pode voltar a falhar: o RESULTADO aparece SEMPRE que a nota não está em
+    //    processamento — recusa que veio no mesmo instante do envio sumia e a tela dizia só
+    //    "enviada para a SEFAZ", como se estivesse tudo certo (pedido #4254).
+    // Só chama de "NÃO foi emitida" quando a venda realmente está sem nota válida (ver
+    // `situacaoFiscalLocal`: ignora cancelado, nota do Conta Azul e nota de teste/ambiente desconhecido).
+    const recusaConfirmada = situacaoFiscalDoPedido(p, null)?.situacao === 'RECUSADA';
+    if (!opcoes.semFiscal) (p.notasFiscaisApp || []).forEach(n => {
+        const rotuloTipo = n.tipo === 'DEVOLUCAO' ? 'NF-e de devolução' : n.tipo === 'BONIFICACAO' ? 'NF-e de bonificação' : 'NF-e';
         ev.push({ t: n.criadoEm, titulo: `${rotuloTipo} enviada para a SEFAZ`, sub: n.serie != null ? `série ${n.serie}` : null, categoria: 'FISCAL', quem: quemDe(null), onde: ONDE.NOTA_FISCAL });
-        if (n.atualizadoEm && !mesmoMomento(n.atualizadoEm, n.criadoEm)) {
+        if (n.status && n.status !== 'PROCESSANDO') {
             const numero = n.numero != null ? ` nº ${n.numero}` : '';
+            const recusada = ['ERRO', 'DENEGADO'].includes(n.status);
+            const alarme = recusada && (n.tipo === 'DEVOLUCAO' || recusaConfirmada);
+            const motivo = n.mensagemSefaz ? String(n.mensagemSefaz) : null;
             ev.push({
-                t: n.atualizadoEm,
-                cor: n.status === 'AUTORIZADO' ? 'ouro' : ['ERRO', 'DENEGADO'].includes(n.status) ? 'vermelho' : undefined,
-                titulo: `${rotuloTipo}${numero} — ${ROTULO_NFE_EVENTO[n.status] || String(n.status || '').toLowerCase()}`,
-                sub: 'data da última mudança nesse registro no app',
+                t: n.atualizadoEm || n.criadoEm,
+                cor: n.status === 'AUTORIZADO' ? 'ouro' : alarme ? 'vermelho' : undefined,
+                titulo: alarme
+                    ? `${rotuloTipo} ${n.status === 'DENEGADO' ? 'denegada' : 'recusada'} pela SEFAZ — a nota NÃO foi emitida`
+                    : recusada
+                    ? `${rotuloTipo} — tentativa ${n.status === 'DENEGADO' ? 'denegada' : 'recusada'} pela SEFAZ`
+                    : `${rotuloTipo}${numero} — ${ROTULO_NFE_EVENTO[n.status] || String(n.status).toLowerCase()}`,
+                sub: recusada ? (motivo || 'Motivo da recusa não carregado: veja em Notas Fiscais.') : 'data da última mudança nesse registro no app',
                 categoria: 'FISCAL', quem: quemDe(null), onde: ONDE.NOTA_FISCAL,
             });
         }

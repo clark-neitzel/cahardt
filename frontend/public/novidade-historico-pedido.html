@@ -158,10 +158,37 @@
   </section>
 
   <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#129534;</span><strong>Nota fiscal na linha do tempo</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 2 &middot; Nota fiscal do pedido (dados fict&iacute;cios)</div>
+  <div class="tela-corpo"><div class="app-card">
+    <div class="cab">&#128339; Pedido com a nota recusada</div>
+    <ol class="tl"><li><div class="trilho"><span class="no verm">&#129534;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>NF-e recusada pela SEFAZ<span class="pin">1</span></span></div>
+<div class="linha2"><span class="data">12/11 &middot; 10:14</span><span class="quem sem">Sistema (autom&aacute;tico)</span><span class="onde">Nota fiscal</span><span class="cat">Fiscal</span></div>
+<div class="det">Motivo: dados de cobran&ccedil;a n&atilde;o devem ser informados para pagamento &agrave; vista. A nota N&Atilde;O foi emitida.</div></div></li></ol>
+  </div><div class="app-card" style="margin-top:12px">
+    <div class="cab">&#128339; Outro pedido, com a nota j&aacute; autorizada</div>
+    <ol class="tl"><li><div class="trilho"><span class="no ouro">&#129534;</span><span class="fio"></span></div><div class="conteudo">
+<div class="tit"><span>NF-e n&ordm; 1234 autorizada<span class="pin">2</span></span></div>
+<div class="linha2"><span class="data">12/11 &middot; 10:40</span><span class="quem sem">SEFAZ (retorno autom&aacute;tico)</span><span class="onde">Nota fiscal</span><span class="cat">Fiscal</span></div>
+<span class="doc">&#128196; Baixar o DANFE &#8599;</span><span class="pin">3</span> <span class="doc">&#128196; Baixar o XML &#8599;</span></div></li></ol>
+  </div></div>
+  <div class="legenda">
+    <div><span class="pin">1</span><span><b>Nota recusada fica em vermelho, com o motivo</b> escrito pela SEFAZ em portugu&ecirc;s simples. Isso s&oacute; vira alerta quando o pedido realmente precisa da nota.</span></div>
+    <div><span class="pin">2</span><span><b>Nota autorizada</b> aparece em dourado com o n&uacute;mero. Quando a nota &eacute; emitida depois, o hist&oacute;rico passa a mostrar a nota autorizada.</span></div>
+    <div><span class="pin">3</span><span><b>DANFE e XML a um toque</b> (para quem tem permiss&atilde;o). Em pedido cancelado, devolvido por inteiro ou bonifica&ccedil;&atilde;o &ldquo;sem nota&rdquo; n&atilde;o h&aacute; alarme falso: o app avisa que ali n&atilde;o precisa de nota.</span></div>
+  </div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
     <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128268;</span><strong>Se der problema para carregar</strong><span class="acc-seta">&#9660;</span></button>
     <div class="acc-corpo">
 <div class="tela">
-  <div class="tela-titulo">Tela 2 &middot; Se o histórico financeiro não carregar</div>
+  <div class="tela-titulo">Tela 3 &middot; Se o histórico financeiro não carregar</div>
   <div class="tela-corpo"><div class="app-card">
     <div class="cab">&#128339; O que aconteceu com este pedido</div>
     <div class="aviso-falha"><span style="flex:1 1 200px">&#9888;&#65039; Não foi possível carregar o histórico financeiro (boletos, cobranças e baixas). Os demais acontecimentos estão abaixo.</span><span class="bt">&#8635; Tentar novamente <span class="pin">9</span></span></div>

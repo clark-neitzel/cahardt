@@ -102,8 +102,10 @@ test('contrato: campos obrigatórios, ids únicos e estáveis, datas ISO, só ca
     assert.deepEqual(h.entidade, { tipo: 'PEDIDO', id: 'ped1', numeroExibicao: '#1335' });
     assert.equal(h.versaoFormato, 1);
     assert.match(h.geradoEm, /^\d{4}-\d\d-\d\dT/);
-    assert.deepEqual(Object.keys(h.resumo).sort(), ['saldoAberto', 'situacaoFinanceira', 'valorPago', 'valorTotal']);
-    assert.deepEqual(h.resumo, { situacaoFinanceira: 'QUITADO', valorTotal: 410.88, valorPago: 410.88, saldoAberto: 0 });
+    assert.deepEqual(Object.keys(h.resumo).sort(), ['fiscal', 'saldoAberto', 'situacaoFinanceira', 'situacaoFiscal', 'valorPago', 'valorTotal']);
+    // os 4 campos financeiros não mudaram; pedido sem nota do app e sem chave antiga = SEM_NOTA (neutro)
+    assert.deepEqual(h.resumo, { situacaoFinanceira: 'QUITADO', valorTotal: 410.88, valorPago: 410.88, saldoAberto: 0,
+        situacaoFiscal: 'SEM_NOTA', fiscal: { numero: null, chave: null, mensagem: null, status: null, origem: null } });
     const ids = h.eventos.map((e) => e.id);
     assert.equal(new Set(ids).size, ids.length, 'ids únicos');
     assert.ok(ids.includes('pagamentoParcela:pg1') && ids.includes('cobrancaAsaas:cb1:cancelada') && ids.includes('parcela:p1:quitada'));

@@ -2139,6 +2139,69 @@ const pedidoController = {
         return nota;
     },
 
+    // "Nota fiscal recusada pela SEFAZ: <motivo>. A nota não foi emitida." (motivo limpo, sem "Rejeicao:" repetido)
+    _textoNotaRecusada: (nota) => {
+        const cat = require('../config/historicoCatalogo');
+        const verbo = nota.status === 'DENEGADO' ? 'denegada' : 'recusada';
+        const motivo = (cat.mensagemSefazLegivel(nota.mensagemSefaz) || 'motivo não informado.').replace(/\.$/, '');
+        return `Nota fiscal ${verbo} pela SEFAZ: ${motivo}. A nota não foi emitida.`;
+    },
+
+    // Motivo (texto) se a nota do APP deste pedido, no ambiente atual, está recusada/denegada; senão null.
+    // Só leitura. NÃO entra em `_localizarNotaFiscal` de propósito: a emissão (focusNfeEmissaoService) usa aquele
+    // método e trata 400 como "pode emitir" — mudar lá pularia a conferência anti-nota-em-dobro no Conta Azul.
+    _motivoNotaAppRecusada: async (pedido) => {
+        try {
+            const focusNfeSvc = require('../services/focusNfeService');
+            const ref = `nf-${focusNfeSvc.ambiente() === 'producao' ? 'p' : 'h'}-${pedido.id}`;
+            const nota = await prisma.notaFiscalApp.findUnique({ where: { ref }, select: { status: true, mensagemSefaz: true } });
+            return ['ERRO', 'DENEGADO'].includes(nota?.status) ? pedidoController._textoNotaRecusada(nota) : null;
+        } catch (e) {
+            console.error('[DANFE] Falha ao ler o estado da nota (segue o fluxo normal):', e.message);
+            return null;
+        }
+    },
+
+    // PURA: dada a `situacaoFiscal` (resumo do servidor), diz se o DANFE deve ser barrado e com qual mensagem.
+    // `textoRecusada` = texto já montado da nota do app recusada (ou null → monta pelo motivo da decisão).
+    // Devolve { status, error } ou null (null = segue o fluxo normal de buscar a nota).
+    _respostaDanfePorSituacao: (sf, textoRecusada = null) => {
+        if (!sf) return null;
+        if (sf.situacao === 'RECUSADA') {
+            const motivo = String(sf.mensagem || 'motivo não informado.').replace(/\.$/, '');
+            return { status: 400, error: textoRecusada || `Nota fiscal recusada pela SEFAZ: ${motivo}. A nota não foi emitida.` };
+        }
+        if (sf.situacao === 'CANCELADA') {
+            return { status: 400, error: 'A nota fiscal deste pedido foi cancelada na SEFAZ. Não há DANFE válido.' };
+        }
+        if (sf.situacao === 'NAO_SE_APLICA' && sf.motivoNeutro) {
+            const motivo = String(sf.motivoNeutro).replace(/\.$/, '');
+            return { status: 400, error: `Este pedido não tem nota fiscal emitida (${motivo}).` };
+        }
+        return null;
+    },
+
+    // Só leitura: calcula a decisão fiscal do servidor para este pedido e devolve a resposta de barragem (ou null).
+    // Se a decisão falhar por qualquer motivo, null → cai no fluxo antigo.
+    _respostaDanfeFiscal: async (pedido) => {
+        try {
+            const { situacaoFiscalResumida } = require('../services/pedidoHistoricoService');
+            const completo = await prisma.pedido.findUnique({
+                where: { id: pedido.id },
+                include: {
+                    notasFiscaisApp: { select: { id: true, ref: true, tipo: true, status: true, numero: true, chave: true, ambiente: true, atualizadoEm: true, mensagemSefaz: true } },
+                    devolucoes: { select: { status: true, escopo: true } }
+                }
+            });
+            const sf = situacaoFiscalResumida(completo || pedido);
+            const textoRecusada = sf.situacao === 'RECUSADA' ? await pedidoController._motivoNotaAppRecusada(pedido) : null;
+            return pedidoController._respostaDanfePorSituacao(sf, textoRecusada);
+        } catch (e) {
+            console.error('[DANFE] Falha ao decidir a situação fiscal (segue o fluxo normal):', e.message);
+            return null;
+        }
+    },
+
     // Texto leigo de "por que este pedido não tem DANFE" (quem lê é a equipe, na tela)
     _motivoSemNota: async (pedido) => {
         if (pedido.especial) return 'Pedido especial não tem nota fiscal.';
@@ -2150,7 +2213,7 @@ const pedidoController = {
                 return 'A nota fiscal deste pedido está em processamento na SEFAZ. Tente de novo em alguns minutos.';
             }
             if (['ERRO', 'DENEGADO'].includes(nota?.status)) {
-                return `Nota fiscal rejeitada: ${nota.mensagemSefaz || 'motivo não informado'}`;
+                return pedidoController._textoNotaRecusada(nota);
             }
         } catch (e) {
             console.error('[DANFE] Falha ao ler o estado da nota (segue com a mensagem geral):', e.message);
@@ -2180,6 +2243,11 @@ const pedidoController = {
         try {
             const pedido = await prisma.pedido.findUnique({ where: { id: req.params.id } });
             if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado' });
+            // A resposta do DANFE segue a MESMA decisão fiscal da tela/histórico (situacaoFiscalResumida): nota recusada,
+            // cancelada ou pedido que não precisa de nota respondem com o motivo ANTES de tentar o Conta Azul
+            // (senão o usuário via "sessão com a Conta Azul expirou"). AUTORIZADA e demais casos seguem o fluxo de sempre.
+            const barrado = await pedidoController._respostaDanfeFiscal(pedido);
+            if (barrado) return res.status(barrado.status).json({ error: barrado.error });
             const nota = await pedidoController._localizarNotaFiscal(pedido);
             let xml;
             if (nota.origem === 'APP') {

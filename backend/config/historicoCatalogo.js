@@ -36,6 +36,7 @@ const ONDE = {
     AUTOMATICO: 'Automático',
     PEDIDOS: 'Pedidos',
     DEVOLUCAO: 'Devolução',
+    NOTA_FISCAL: 'Nota fiscal',
     NAO_REGISTRADO: 'Origem não registrada'
 };
 
@@ -106,6 +107,26 @@ const CAUSAS_CANCELAMENTO = {
     DEVOLUCAO: 'devolução do pedido',
     ASAAS: 'cancelado direto no Asaas'
 };
+
+// ── Nota fiscal (eventos FISCAIS, 12/2026) ─────────────────────────────────
+const ROTULO_TIPO_NOTA = { VENDA: 'NF-e', DEVOLUCAO: 'NF-e de devolução', BONIFICACAO: 'NF-e de bonificação' };
+const rotuloNota = (d) => `${ROTULO_TIPO_NOTA[d.tipoNota] || 'NF-e'}${d.teste ? ' (teste)' : ''}`;
+const numNota = (d) => (d.numeroNota != null ? ` nº ${d.numeroNota}` : '');
+
+/**
+ * Motivo devolvido pela SEFAZ/Focus em texto legível: tira o prefixo "Rejeicao:" / "Validação Focus:",
+ * junta espaços, põe maiúscula inicial e ponto final, e corta mensagem enorme. O texto original
+ * continua em `dados.mensagemSefaz`.
+ */
+function mensagemSefazLegivel(msg) {
+    let m = String(msg == null ? '' : msg).replace(/\s+/g, ' ').trim();
+    m = m.replace(/^((valida[cç][aã]o focus|rejei[cç][aã]o)\s*:\s*)+/i, '').trim(); // repetido também ("Rejeicao: Rejeicao: …")
+    if (!m) return null;
+    if (m.length > 500) m = `${m.slice(0, 497).trim()}...`;
+    m = m.charAt(0).toUpperCase() + m.slice(1);
+    return /[.!?]$/.test(m) ? m : `${m}.`;
+}
+const motivoNota = (d) => (d.motivo ? `Motivo: ${d.motivo}` : 'O motivo não foi informado.');
 
 // ── Os eventos ──────────────────────────────────────────────────────────────
 // ordem: desempate CAUSAL entre fatos que acontecem quase juntos (ver ordenarEventos):
@@ -303,6 +324,56 @@ const EVENTOS = {
             titulo: `${d.rotuloParcela || 'Parcela'} quitada`,
             detalhe: d.semLedger ? 'Pagamento anterior ao registro detalhado de baixas: a data é a da parcela.' : null
         })
+    },
+
+    // ── Nota fiscal (NF-e emitida pelo app via Focus). Um registro de nota gera NFE_ENVIADA + o resultado. ──
+    NFE_ENVIADA: {
+        categoria: 'FISCAL', ordem: 0,
+        descricao: 'O app mandou a NF-e para a SEFAZ (data = criação do registro da nota). Não vem quando a nota foi barrada pela validação do próprio app (nunca chegou à SEFAZ).',
+        frase: (d) => ({ titulo: `${rotuloNota(d)} enviada para a SEFAZ`, detalhe: d.serie != null ? `Série ${d.serie}.` : null })
+    },
+    NFE_PROCESSANDO: {
+        categoria: 'FISCAL', ordem: 0.5,
+        descricao: 'A SEFAZ ainda não respondeu sobre a NF-e. Fica em tom de aviso se passar de 15 minutos sem resposta.',
+        frase: (d) => ({
+            titulo: `${rotuloNota(d)} aguardando resposta da SEFAZ`,
+            detalhe: d.minutosParada != null && d.minutosParada > 0 ? `Sem resposta há ${d.minutosParada} minuto${d.minutosParada === 1 ? '' : 's'}.` : null
+        })
+    },
+    NFE_AUTORIZADA: {
+        categoria: 'FISCAL', ordem: 1, tom: 'ouro',
+        descricao: 'A SEFAZ autorizou a NF-e. Traz número, série e chave (em `dados`) e, com permissão, os documentos DANFE (PDF) e XML.',
+        frase: (d) => ({
+            titulo: `${rotuloNota(d)}${numNota(d)} autorizada`,
+            detalhe: [d.serie != null ? `Série ${d.serie}.` : null,
+                d.dataAproximada ? 'A data é a da última atualização do registro da nota no app; pode ser posterior à autorização.' : null].filter(Boolean).join(' ') || null
+        })
+    },
+    NFE_REJEITADA: {
+        categoria: 'FISCAL', ordem: 1, tom: 'vermelho',
+        descricao: 'A NF-e foi RECUSADA (pela SEFAZ ou pela validação do app antes de enviar) e NÃO foi emitida. Em `dados.chegouNaSefaz` vem se a recusa foi da SEFAZ. Se depois houve nota autorizada para o mesmo pedido, o tom cai para aviso.',
+        frase: (d) => ({
+            titulo: d.chegouNaSefaz === false
+                ? `${rotuloNota(d)} recusada na validação do app — não chegou à SEFAZ`
+                : `${rotuloNota(d)} recusada pela SEFAZ`,
+            detalhe: `${motivoNota(d)} A nota NÃO foi emitida.`
+        })
+    },
+    NFE_DENEGADA: {
+        categoria: 'FISCAL', ordem: 1, tom: 'vermelho',
+        descricao: 'A SEFAZ DENEGOU a NF-e (uso não autorizado do emitente/destinatário): a nota não vale.',
+        frase: (d) => ({
+            titulo: `${rotuloNota(d)} denegada pela SEFAZ`,
+            detalhe: `${motivoNota(d)} A nota NÃO foi emitida e não pode ser usada.`
+        })
+    },
+    NFE_CANCELADA: {
+        categoria: 'FISCAL', ordem: 1, tom: 'aviso',
+        descricao: 'A NF-e foi cancelada. O app só sabe o estado final (a data é a da última atualização do registro).',
+        frase: (d) => ({
+            titulo: `${rotuloNota(d)}${numNota(d)} cancelada`,
+            detalhe: d.motivo ? `Retorno: ${d.motivo}` : null
+        })
     }
 };
 
@@ -329,5 +400,5 @@ function listarCatalogo() {
 module.exports = {
     VERSAO_FORMATO, CATEGORIAS, ORIGENS_DADO, TIPOS_QUEM, TONS, PRECISOES, ONDE, NOME_NAO_REGISTRADO,
     CAUSAS_CANCELAMENTO, EVENTOS, definicao, montarFrase, listarCatalogo,
-    brl, ddmm, rotuloParcela, formaLegivel
+    brl, ddmm, rotuloParcela, formaLegivel, mensagemSefazLegivel
 };

@@ -1,5 +1,5 @@
 // =====================================================================
-// HISTÓRICO DO PEDIDO — Fase 1: cadeia FINANCEIRA (boleto/Pix Asaas, Cobrança em Rota,
+// HISTÓRICO DO PEDIDO — Fase 1: cadeia FINANCEIRA + eventos FISCAIS da NF-e (boleto/Pix Asaas, Cobrança em Rota,
 // baixas, desconto, estorno, quitação). Contrato: docs/historico-pedido/PLANO-FASE-1.md;
 // formato e códigos: backend/docs/historico-eventos.md e config/historicoCatalogo.js.
 //
@@ -39,6 +39,8 @@ const CONFIRMA_DEPOIS_MS = 2 * 60 * 1000;   // conciliação "depois" = >2 min d
 // daqui. Margem de ~horas só nesse dia (não dá para saber a hora exata do deploy).
 const REGRA_AGUARDANDO_BANCO_DESDE_MS = Date.parse('2026-09-07T19:03:00Z');
 
+const MIN_NOTA_PROCESSANDO_PARADA = 15;     // nota sem resposta da SEFAZ há mais disso = aviso
+
 const COBRANCA_PAGAVEL = ['PENDENTE', 'EXPIRADO']; // EXPIRADO = boleto vencido, ainda pagável no Asaas
 
 // ── utilidades de data/valor ────────────────────────────────────────────────
@@ -65,6 +67,18 @@ async function carregarDados(db, pedidoId) {
         where: { id: pedidoId },
         select: {
             id: true, numero: true, especial: true, bonificacao: true,
+            situacaoCA: true, nfeChave: true, nfeNumero: true, nfBonificacao: true,
+            // Para decidir "nota recusada em pedido cancelado/devolvido por inteiro" (situacaoFiscal neutra)
+            cancelado: true, statusEnvio: true, devolucaoFinalizada: true, statusEntrega: true,
+            devolucoes: { where: { status: 'ATIVA', escopo: 'TOTAL' }, select: { id: true, status: true, escopo: true } },
+            // Notas do app (Focus). NUNCA payloadEnviado (JSON gigante e sem uso no histórico).
+            notasFiscaisApp: {
+                orderBy: { criadoEm: 'asc' },
+                select: {
+                    id: true, ref: true, ambiente: true, tipo: true, status: true, numero: true, serie: true,
+                    chave: true, mensagemSefaz: true, caminhoXml: true, criadoEm: true, atualizadoEm: true
+                }
+            },
             contaReceber: {
                 select: {
                     id: true, status: true, valorTotal: true, aguardandoConciliacao: true,
@@ -204,6 +218,196 @@ function autorDaLinha(l, lancDaLinha) {
         case 'DEVOLUCAO': return { quem: us(), onde: 'DEVOLUCAO', origem, inferida };
         default: return { quem: QUEM.desconhecido(), onde: 'NAO_REGISTRADO', origem: null, inferida: false };
     }
+}
+
+
+// ── NOTA FISCAL (eventos FISCAIS + situação) — só leitura de `notas_fiscais_app` ─────────────────────
+// Contrato: docs/historico-pedido/DECISOES-BACKEND-FISCAL.md. Cada registro de nota gera NFE_ENVIADA + o
+// resultado (autorizada/recusada/denegada/cancelada/processando). O resultado aparece SEMPRE, mesmo com
+// criadoEm == atualizadoEm (uma recusa imediata tem as duas datas coladas).
+// A data do resultado é `atualizadoEm` (última mudança do registro no app), NÃO a hora da SEFAZ → DERIVADO.
+const RESULTADO_NOTA = {
+    AUTORIZADO: 'NFE_AUTORIZADA', ERRO: 'NFE_REJEITADA', DENEGADO: 'NFE_DENEGADA',
+    CANCELADO: 'NFE_CANCELADA', PROCESSANDO: 'NFE_PROCESSANDO'
+};
+const DIA_MS = 24 * 3600 * 1000;
+const tipoDaNota = (n) => n.tipo || 'VENDA';
+const ehTeste = (n) => n.ambiente === 'homologacao';
+const ehVendaReal = (n) => !ehTeste(n) && tipoDaNota(n) !== 'DEVOLUCAO';
+// Erro gravado pela validação do PRÓPRIO app (antes de mandar para a SEFAZ)
+const naoChegouNaSefaz = (n) => n.status === 'ERRO' && /^valida[cç][aã]o focus/i.test(String(n.mensagemSefaz || '').trim());
+
+/**
+ * DECISÃO fiscal do pedido (pura, sem eventos/permissões): é a ÚNICA fonte da regra — o histórico completo
+ * (fiscalDoPedido) e o resumo da lista/detalhe (situacaoFiscalResumida) passam por aqui, para o navegador
+ * nunca recalcular (foi a origem dos alarmes falsos).
+ */
+function pedidoCancelado(p) {
+    return !!(p.cancelado || p.statusEnvio === 'EXCLUIDO' || ['CANCELADO', 'EXCLUIDO'].includes(p.situacaoCA));
+}
+// Mesma regra do focusNfeEmissaoService.emitirVenda: devolvido por inteiro antes da entrega = não há venda a documentar
+function devolvidoPorInteiro(p) {
+    return !!(p.devolucaoFinalizada && p.statusEntrega === 'PENDENTE'
+        && (p.devolucoes || []).some((d) => (d.status == null || d.status === 'ATIVA') && d.escopo === 'TOTAL'));
+}
+
+function decidirSituacaoFiscal(pedido, agora) {
+    const notas = pedido.notasFiscaisApp || [];
+    const vendas = notas.filter(ehVendaReal);
+    const autorizadasVenda = vendas.filter((n) => n.status === 'AUTORIZADO');
+    const ultimo = (lista) => [...lista].sort((a, b) => t(b.atualizadoEm) - t(a.atualizadoEm))[0];
+    const processando = vendas.filter((n) => n.status === 'PROCESSANDO');
+    const recusadas = vendas.filter((n) => ['ERRO', 'DENEGADO'].includes(n.status));
+    const canceladas = vendas.filter((n) => n.status === 'CANCELADO');
+    const avisos = [];
+    let situacaoFiscal; let motivoNeutro = null;
+    let fiscal = { numero: null, chave: null, mensagem: null, status: null, origem: null };
+    if (autorizadasVenda.length) {
+        const n = ultimo(autorizadasVenda);
+        situacaoFiscal = 'AUTORIZADA';
+        fiscal = { numero: n.numero ?? null, chave: n.chave || null, mensagem: null, status: n.status, origem: 'APP' };
+    } else if (pedido.nfeChave || pedido.nfeNumero != null) {
+        // Pedido antigo faturado no Conta Azul: a nota não está em `notas_fiscais_app` e NÃO é problema.
+        situacaoFiscal = 'AUTORIZADA';
+        fiscal = { numero: pedido.nfeNumero ?? null, chave: pedido.nfeChave || null, mensagem: null, status: null, origem: 'CONTA_AZUL' };
+    } else if (processando.length) {
+        const n = ultimo(processando);
+        situacaoFiscal = 'PROCESSANDO';
+        fiscal = { numero: n.numero ?? null, chave: n.chave || null, mensagem: null, status: n.status, origem: 'APP' };
+        const parada = Math.round((t(agora) - t(n.atualizadoEm)) / 60000);
+        if (parada > MIN_NOTA_PROCESSANDO_PARADA) {
+            avisos.push({ codigo: 'NFE_PROCESSANDO_PARADA', tom: 'aviso', texto: `A nota fiscal está aguardando resposta da SEFAZ há ${parada} minutos.` });
+        }
+    } else if (recusadas.length && (pedidoCancelado(pedido) || devolvidoPorInteiro(pedido))) {
+        // Recusa em pedido que não precisa (mais) de nota: continua na linha do tempo, mas NÃO é alarme.
+        situacaoFiscal = 'NAO_SE_APLICA';
+        motivoNeutro = pedidoCancelado(pedido)
+            ? 'Pedido cancelado: não precisa de nota fiscal.'
+            : 'Pedido devolvido por inteiro: não há venda para documentar.';
+    } else if (recusadas.length && pedido.bonificacao && !pedido.nfBonificacao) {
+        situacaoFiscal = 'NAO_SE_APLICA';
+        motivoNeutro = 'Bonificação registrada como "sem nota": não precisa de nota fiscal.';
+    } else if (recusadas.length) {
+        const n = ultimo(recusadas);
+        const motivo = cat.mensagemSefazLegivel(n.mensagemSefaz);
+        situacaoFiscal = 'RECUSADA';
+        fiscal = { numero: n.numero ?? null, chave: n.chave || null, mensagem: motivo, status: n.status, origem: 'APP' };
+        avisos.push({
+            codigo: 'NFE_RECUSADA_SEM_AUTORIZADA', tom: 'vermelho',
+            texto: `A nota fiscal deste pedido foi ${n.status === 'DENEGADO' ? 'denegada' : 'recusada'} pela SEFAZ e não há nota autorizada. Motivo: ${motivo || 'não informado.'}`
+        });
+        if (pedido.situacaoCA === 'FATURADO') {
+            avisos.push({ codigo: 'FATURADO_SEM_NOTA', tom: 'vermelho', texto: 'O pedido consta como FATURADO, mas não existe nota fiscal autorizada para ele.' });
+        }
+    } else if (canceladas.length) {
+        const n = ultimo(canceladas);
+        situacaoFiscal = 'CANCELADA';
+        fiscal = { numero: n.numero ?? null, chave: n.chave || null, mensagem: cat.mensagemSefazLegivel(n.mensagemSefaz), status: n.status, origem: 'APP' };
+        if (pedido.situacaoCA === 'FATURADO' && !pedidoCancelado(pedido) && !devolvidoPorInteiro(pedido)) {
+            avisos.push({ codigo: 'FATURADO_NOTA_CANCELADA', tom: 'vermelho', texto: 'O pedido consta como FATURADO, mas a nota fiscal foi cancelada e não há outra nota autorizada.' });
+        }
+    } else if (pedido.especial || (pedido.bonificacao && !pedido.nfBonificacao)) {
+        situacaoFiscal = 'NAO_SE_APLICA';
+    } else {
+        situacaoFiscal = 'SEM_NOTA'; // sem registro do app e sem chave antiga: neutro, nunca alerta
+    }
+    return { situacaoFiscal, fiscal, avisos, motivoNeutro };
+}
+
+/**
+ * Resumo para LISTA e DETALHE do pedido — mesma decisão do histórico, sem eventos. Pura: usa só o que o
+ * pedido traz (notasFiscaisApp com status/tipo/ambiente/numero/chave/mensagemSefaz/atualizadoEm, nfeChave,
+ * nfeNumero, cancelado, bonificacao, nfBonificacao, especial, situacaoCA, devolucoes ATIVAS).
+ */
+function situacaoFiscalResumida(pedido, agora = new Date()) {
+    const d = decidirSituacaoFiscal(pedido, agora);
+    return {
+        situacao: d.situacaoFiscal,
+        numero: d.fiscal.numero,
+        mensagem: d.fiscal.mensagem,
+        motivoNeutro: d.motivoNeutro,
+        alertas: d.avisos.filter((a) => a.tom === 'vermelho').map((a) => a.codigo)
+    };
+}
+
+function fiscalDoPedido(pedido, perms, agora, { avisos, lacuna }) {
+    const notas = pedido.notasFiscaisApp || [];
+    const eventos = [];
+    const podeVer = !!(perms.admin || perms.Pode_Acessar_Notas_Fiscais);
+    const podeDanfe = podeVer || !!perms.Pode_Fazer_Devolucao;
+    const vendas = notas.filter(ehVendaReal);
+    const autorizadasVenda = vendas.filter((n) => n.status === 'AUTORIZADO');
+    const temNotaAntigaCA = !!(pedido.nfeChave || pedido.nfeNumero != null); // nota válida do Conta Azul: a recusa do app não é alerta
+    const ultimaAutorizadaEm = autorizadasVenda.length ? Math.max(...autorizadasVenda.map((n) => t(n.atualizadoEm))) : null;
+    const decisao = decidirSituacaoFiscal(pedido, agora);
+    const recusaNeutra = decisao.situacaoFiscal === 'NAO_SE_APLICA' && !!decisao.motivoNeutro; // recusa em pedido que não precisa de nota
+
+    for (const n of notas) {
+        const tipo = tipoDaNota(n);
+        const teste = ehTeste(n);
+        const resultadoCodigo = RESULTADO_NOTA[n.status] || 'NFE_PROCESSANDO';
+        const motivo = cat.mensagemSefazLegivel(n.mensagemSefaz);
+        const chegou = !naoChegouNaSefaz(n);
+        const quemEnvio = QUEM.sistema('Sistema (automático)');
+        const quemSefaz = QUEM.sistema('SEFAZ (retorno automático)');
+        const dadosNota = {
+            notaId: n.id, tipoNota: tipo, status: n.status, ambiente: n.ambiente, serie: n.serie ?? null,
+            numero: n.numero ?? null, chave: n.chave || null, mensagemSefaz: n.mensagemSefaz || null, chegouNaSefaz: chegou
+        };
+        const baseFrase = { tipoNota: tipo, teste, numeroNota: n.numero ?? null, serie: n.serie ?? null, motivo };
+
+        if (chegou) {
+            eventos.push(criarEvento({
+                id: `notaFiscal:${n.id}:enviada`, codigo: 'NFE_ENVIADA', quando: n.criadoEm, quem: quemEnvio, onde: 'NOTA_FISCAL',
+                dados: dadosNota, dadosFrase: baseFrase
+            }));
+        }
+
+        const docs = [];
+        if ((n.status === 'AUTORIZADO' || (n.status === 'CANCELADO' && n.caminhoXml)) && !teste) {
+            if (podeDanfe) docs.push({ tipo: 'NFE_PDF', rotulo: 'DANFE (PDF)', url: `/api/notas-fiscais/${n.id}/danfe`, interno: true });
+            if (podeVer) docs.push({ tipo: 'NFE_XML', rotulo: 'XML da nota', url: `/api/notas-fiscais/${n.id}/xml`, interno: true });
+        }
+        let tom = null;
+        if (n.status === 'ERRO' || n.status === 'DENEGADO') {
+            // Recusada e depois autorizada (outro registro): continua no histórico, sem alerta
+            if (teste || temNotaAntigaCA || (recusaNeutra && ehVendaReal(n)) || (ultimaAutorizadaEm != null && ultimaAutorizadaEm > t(n.atualizadoEm))) tom = 'aviso';
+        }
+        let minutosParada = null;
+        if (n.status === 'PROCESSANDO') {
+            minutosParada = Math.max(0, Math.round((t(agora) - t(n.atualizadoEm)) / 60000));
+            if (minutosParada > MIN_NOTA_PROCESSANDO_PARADA) tom = 'aviso';
+        }
+        const dataAproximada = n.status === 'AUTORIZADO' && t(n.atualizadoEm) - t(n.criadoEm) > DIA_MS;
+        eventos.push(criarEvento({
+            id: `notaFiscal:${n.id}:${resultadoCodigo.slice(4).toLowerCase()}`, codigo: resultadoCodigo,
+            quando: n.atualizadoEm, quem: quemSefaz, onde: 'NOTA_FISCAL', origemDado: 'DERIVADO', tom: tom || undefined,
+            documentos: docs, dados: dadosNota,
+            dadosFrase: { ...baseFrase, chegouNaSefaz: chegou, dataAproximada, minutosParada }
+        }));
+    }
+    if (notas.length) {
+        lacuna('NFE_REEMISSAO_SOBRESCREVE', 'Reemitir uma nota reaproveita o mesmo registro: a recusa anterior de uma nota que depois foi autorizada não fica guardada.');
+        lacuna('NFE_QUEM_EMITIU_NAO_GUARDADO', 'O app não guarda quem mandou emitir a nota; o resultado é registrado como retorno automático da SEFAZ.');
+    }
+
+    // ── situação fiscal do pedido (venda/bonificação): decidida em `decidirSituacaoFiscal` ──
+    const { situacaoFiscal, fiscal } = decisao;
+    avisos.push(...decisao.avisos);
+    if (decisao.motivoNeutro) fiscal.motivoNeutro = decisao.motivoNeutro;
+
+    // ── NF-e de devolução recusada (não toca na emissão: só avisa) ──
+    const devRecusadas = notas.filter((n) => !ehTeste(n) && tipoDaNota(n) === 'DEVOLUCAO' && ['ERRO', 'DENEGADO'].includes(n.status));
+    if (devRecusadas.length) {
+        const motivos = devRecusadas.map((n) => cat.mensagemSefazLegivel(n.mensagemSefaz) || 'motivo não informado.');
+        avisos.push({
+            codigo: 'NFE_DEVOLUCAO_RECUSADA', tom: 'aviso',
+            texto: devRecusadas.length === 1
+                ? `A NF-e de devolução foi recusada e não foi emitida (a devolução continua registrada). Motivo: ${motivos[0]}`
+                : `${devRecusadas.length} NF-e de devolução foram recusadas e não foram emitidas (as devoluções continuam registradas). Motivos: ${motivos.join(' ')}`
+        });
+    }
+    return { eventos, situacaoFiscal, fiscal };
 }
 
 // ── construir (PURA) ────────────────────────────────────────────────────────
@@ -549,19 +753,25 @@ function construir(dados, perms = {}, agora = new Date()) {
         }
     }
 
+    // ── Nota fiscal ───────────────────────────────────────────────────────
+    const nf = fiscalDoPedido(pedido, perms || {}, agora, { avisos, lacuna });
+    eventos.push(...nf.eventos);
+
     // ── Resumo, avisos, lacunas ───────────────────────────────────────────
     const vivas = parcelas.filter((p) => p.status !== 'CANCELADO');
     const resumo = {
         situacaoFinanceira: conta ? conta.status : 'SEM_CONTA',
         valorTotal: conta ? r2(conta.valorTotal) : null,
         valorPago: conta ? r2(vivas.reduce((s, p) => s + Number(p.valorPago || 0), 0)) : null,
-        saldoAberto: conta ? r2(vivas.reduce((s, p) => s + Math.max(0, Number(p.valor) - Number(p.valorPago || 0) - Number(p.valorDescontoTotal || 0)), 0)) : null
+        saldoAberto: conta ? r2(vivas.reduce((s, p) => s + Math.max(0, Number(p.valor) - Number(p.valorPago || 0) - Number(p.valorDescontoTotal || 0)), 0)) : null,
+        situacaoFiscal: nf.situacaoFiscal,
+        fiscal: nf.fiscal
     };
     if (conta?.aguardandoConciliacao && conta.status !== 'QUITADO') {
         avisos.push({ codigo: 'AGUARDANDO_CONCILIACAO', texto: 'Há Pix/cartão informado no Caixa esperando a conciliação bancária confirmar; enquanto isso a parcela segue em aberto.' });
     }
     if (!conta) lacuna('SEM_CONTA_A_RECEBER', 'Este pedido não tem conta a receber (ex.: bonificação ou ainda não enviado): não há cadeia financeira.');
-    lacuna('FASE_1_SO_FINANCEIRO', 'Esta versão do histórico traz só a cadeia financeira. Criação, aprovação, entrega, nota fiscal e mensagens ainda não estão aqui.');
+    lacuna('FASE_1_SO_FINANCEIRO', 'Esta versão do histórico traz a cadeia financeira e a fiscal (nota fiscal). Criação, aprovação, entrega e mensagens ainda não estão aqui.');
 
     return {
         entidade: { tipo: 'PEDIDO', id: pedido.id, numeroExibicao: numeroExibicao(pedido) },
@@ -610,4 +820,4 @@ async function montar(pedidoId, perms = {}, { db = prisma, agora = new Date() } 
     return construir(dados, perms, agora);
 }
 
-module.exports = { montar, construir, carregarDados, deduzirAutorCancelamento, autorDaLinha, numeroExibicao };
+module.exports = { montar, construir, carregarDados, deduzirAutorCancelamento, autorDaLinha, numeroExibicao, situacaoFiscalResumida };

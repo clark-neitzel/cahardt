@@ -76,12 +76,20 @@ function condicaoNotaBonificacao(valor) {
  * A nota de DEVOLUÇÃO também mora em `notasFiscaisApp` (ref 'nfd-…') — por isso o
  * casamento é pela ref, nunca "a primeira da lista".
  */
+function situacaoFiscalDoPedido(p) {
+    const { situacaoFiscalResumida } = require('./pedidoHistoricoService'); // require preguiçoso (evita ciclo de import)
+    const r = situacaoFiscalResumida(p);
+    return { situacao: r.situacao, numero: r.numero, mensagem: r.mensagem, motivoNeutro: r.motivoNeutro, alertas: r.alertas };
+}
+
 function anexarNotaApp(items) {
     if (!Array.isArray(items) || !items.length) return items;
     const prefixo = prefixoRefNota();
     for (const p of items) {
         const n = (p.notasFiscaisApp || []).find(x => x.ref === `${prefixo}${p.id}`) || null;
         p.notaApp = n ? { id: n.id, status: n.status, numero: n.numero, chave: n.chave } : null;
+        // Decisão fiscal do SERVIDOR (mesma do histórico): a tela nunca recalcula. Só ADIÇÃO de campo; falha segue sem.
+        try { p.situacaoFiscal = situacaoFiscalDoPedido(p); } catch (e) { console.error('[Pedido] situacaoFiscal na lista:', e.message); p.situacaoFiscal = null; }
         if (Array.isArray(p.itens)) p.itens = ordenarItensPorNome(p.itens); // itens em ordem alfabética (só leitura)
     }
     return items;
@@ -349,7 +357,8 @@ const pedidoService = {
             // cancelado, e (bonificação com nota) para montar `notaApp` na linha.
             // `ref` é o que identifica a nota DESTE pedido no ambiente atual
             // (a de devolução também mora aqui, com ref 'nfd-…').
-            notasFiscaisApp: { select: { id: true, ref: true, tipo: true, status: true, numero: true, chave: true } }
+            // `ambiente`/`atualizadoEm`/`mensagemSefaz` entram só para a decisão fiscal do SERVIDOR (`situacaoFiscal`).
+            notasFiscaisApp: { select: { id: true, ref: true, tipo: true, status: true, numero: true, chave: true, ambiente: true, atualizadoEm: true, mensagemSefaz: true } }
         };
 
         // Modo LEGADO (sem paginação): retorna ARRAY com TODOS os itens. Mantém compatíveis
@@ -1032,7 +1041,7 @@ const pedidoService = {
                     orderBy: { createdAt: 'asc' }
                 },
                 notasFiscaisApp: {
-                    select: { id: true, tipo: true, status: true, numero: true, serie: true, criadoEm: true, atualizadoEm: true },
+                    select: { id: true, tipo: true, status: true, numero: true, serie: true, criadoEm: true, atualizadoEm: true, ambiente: true, chave: true, mensagemSefaz: true },
                     orderBy: { criadoEm: 'asc' }
                 },
                 // Kit Festa: só o resumo p/ a tela (selo + endereço de entrega + aviso de divergência)
@@ -1041,6 +1050,10 @@ const pedidoService = {
         });
         if (pedido) pedido.kitFestaPedido = resumoKitFesta(pedido.kitFestaPedido, pedido.cliente); // cliente vem inteiro (include: true)
         if (pedido && Array.isArray(pedido.itens)) pedido.itens = ordenarItensPorNome(pedido.itens);
+        // Decisão fiscal do SERVIDOR (mesma do histórico). Só ADIÇÃO de campo; falha segue sem.
+        if (pedido) {
+            try { pedido.situacaoFiscal = situacaoFiscalDoPedido(pedido); } catch (e) { console.error('[Pedido] situacaoFiscal no detalhe:', e.message); pedido.situacaoFiscal = null; }
+        }
         // Forma/conta EFETIVAS das parcelas: baixa via conciliação/Asaas só grava o
         // ledger e o popup do pedido mostrava "Forma: -". Derivação na leitura, pelo
         // mesmo helper do Contas a Receber (não escreve nada na parcela).
