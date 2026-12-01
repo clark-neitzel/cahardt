@@ -13,6 +13,12 @@ const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigit
 const fmtData = (ymd) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}` : '');
 const fmtDM = (ymd) => (ymd ? `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}` : '');
 const cents = (v) => Math.round(Number(v || 0) * 100);
+const somaDiasYMD = (ymd, n) => {
+    const d = new Date(`${ymd}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+};
+const JANELA_DEPOIS_DIAS = 15; // modo "da linha": vencidas em aberto + até 15 dias depois do pagamento
 
 const COR_COND = {
     BOLETO: 'bg-blue-100 text-blue-800',
@@ -83,6 +89,11 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
     const [parciais, setParciais] = useState(null);
     const [opcoes, setOpcoes] = useState({ condicoes: [], metodosPagamento: [] });
     const [periodo, periodoCtl] = usePeriodoSalvo('conciliacao-varios', 'mes');
+    // Modo "da linha" (E6): ao abrir de uma linha do extrato a lista mostra tudo que está vencido em
+    // aberto (sem data inicial) + o que vence até 15 dias depois do pagamento. Só sai desse modo
+    // quando o usuário pede "Mudar período"; NADA disso é gravado em usePeriodoSalvo.
+    const [modoLinha, setModoLinha] = useState(!!lancamento.data);
+    const ateLinha = lancamento.data ? somaDiasYMD(lancamento.data, JANELA_DEPOIS_DIAS) : '';
     const [filtros, setFiltros] = useFiltrosSalvos('conciliacao-varios', { condicoes: [], tol: '10' });
     const [q, setQ] = useState('');
     const [qAplicada, setQAplicada] = useState('');
@@ -144,8 +155,13 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
         setCarregando(true);
         try {
             const params = {};
-            if (periodo.de) params.de = periodo.de;
-            if (periodo.ate) params.ate = periodo.ate;
+            if (modoLinha) {
+                params.ate = ateLinha; // sem "de": o backend traz todos os vencidos em aberto
+                if (lancamento.data) params.referencia = String(lancamento.data).slice(0, 10); // ordena por proximidade da data do pagamento
+            } else {
+                if (periodo.de) params.de = periodo.de;
+                if (periodo.ate) params.ate = periodo.ate;
+            }
             if (condKey) params.condicoes = condKey;
             if (qAplicada.trim()) params.q = qAplicada.trim();
             const v = parseValorBR(valorAplicado);
@@ -162,7 +178,7 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
         } finally {
             if (meu === reqRef.current) setCarregando(false);
         }
-    }, [periodo.de, periodo.ate, condKey, qAplicada, valorAplicado, filtros.tol]);
+    }, [modoLinha, ateLinha, lancamento.data, periodo.de, periodo.ate, condKey, qAplicada, valorAplicado, filtros.tol]);
 
     useEffect(() => { carregarLista(); }, [carregarLista]);
 
@@ -222,10 +238,11 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
 
     const limparFiltros = () => {
         periodoCtl.limpar();
+        setModoLinha(!!lancamento.data);
         setFiltros({ condicoes: [], tol: '10' });
         setQ(''); setQAplicada(''); setValorTxt(''); setValorAplicado('');
     };
-    const nFiltros = (periodo.padrao ? 0 : 1) + ((filtros.condicoes || []).length ? 1 : 0) + (qAplicada.trim() ? 1 : 0) + (valorAplicado.trim() ? 1 : 0);
+    const nFiltros = (modoLinha || periodo.padrao ? 0 : 1) + ((filtros.condicoes || []).length ? 1 : 0) + (qAplicada.trim() ? 1 : 0) + (valorAplicado.trim() ? 1 : 0);
 
     // ---- Ações ----
     const conciliar = async () => {
@@ -307,9 +324,22 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
 
     const parcelaTxt = (t) => (t.totalParcelas > 1 ? `${t.numeroParcela}/${t.totalParcelas}` : '1/1');
 
+    const fornecedorDoBanco = lancamento.pistas?.fornecedorDoDocumento || '';
+
     const camposFiltro = (
         <>
-<FiltroPeriodo periodo={periodo} controle={periodoCtl} rotulo="Vencimento" className="w-full md:w-auto" />
+{modoLinha ? (
+                            <div className="w-full md:w-auto inline-flex items-stretch min-h-[46px] md:min-h-[40px] bg-white border border-primary rounded-full">
+                                <span className="flex-1 md:flex-none flex items-center px-4 text-[13px] font-bold text-primaryDark">
+                                    Vencimento: vencidas + até {fmtDM(ateLinha)}
+                                </span>
+                                <button type="button" onClick={() => setModoLinha(false)} className="px-4 border-l border-gray-200 text-xs font-bold text-primary hover:bg-mint rounded-r-full min-h-[44px] md:min-h-0 whitespace-nowrap">
+                                    Mudar período
+                                </button>
+                            </div>
+                        ) : (
+                            <FiltroPeriodo periodo={periodo} controle={periodoCtl} rotulo="Vencimento" className="w-full md:w-auto" />
+                        )}
                         <div className="w-full md:w-60">
                             <MultiSelect
                                 options={opcoes.condicoes}
@@ -326,10 +356,21 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
                             <input
                                 value={q}
                                 onChange={(e) => setQ(e.target.value)}
-                                placeholder="Fornecedor, descrição, nota ou categoria"
+                                placeholder="Fornecedor, nota ou descrição"
                                 className="w-full border border-gray-300 rounded-full pl-9 pr-3 py-2 text-sm min-h-[44px] md:min-h-0 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                             />
                         </div>
+                        {fornecedorDoBanco && (
+                            <button
+                                type="button"
+                                onClick={() => { setQ(q === fornecedorDoBanco ? '' : fornecedorDoBanco); setQAplicada(q === fornecedorDoBanco ? '' : fornecedorDoBanco); }}
+                                aria-pressed={q === fornecedorDoBanco}
+                                title="Mostra só os títulos do fornecedor que o banco revelou pelo CNPJ"
+                                className={`px-4 min-h-[44px] md:min-h-[40px] rounded-full text-xs font-bold border text-left ${q === fornecedorDoBanco ? 'bg-primary text-white border-primary' : 'bg-white text-primary border-primary hover:bg-mint/40'}`}
+                            >
+                                {q === fornecedorDoBanco ? '✓ ' : ''}Só do fornecedor do CNPJ
+                            </button>
+                        )}
                         <div className="flex items-stretch gap-2 w-full md:w-auto">
                             <input
                                 value={valorTxt}
@@ -487,6 +528,12 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
                     </div>
                 )}
 
+                {modoLinha && (
+                    <div className="px-4 md:px-5 py-2 bg-mint/40 border-b border-primary/20 text-xs text-gray-700 shrink-0 break-words" role="status">
+                        Mostrando as contas <strong>vencidas em aberto</strong> e as que vencem <strong>até {fmtDM(ateLinha)}</strong> ({JANELA_DEPOIS_DIAS} dias depois do pagamento). Não achou? <span className="md:hidden">Abra <strong>Filtros</strong> e toque em <strong>Mudar período</strong>.</span><span className="hidden md:inline">Toque em <strong>Mudar período</strong>.</span>
+                    </div>
+                )}
+
                 {/* Contagem + marcar todos */}
                 <div className="px-4 md:px-5 py-2 bg-gray-50 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
                     <span className="text-gray-600">
@@ -536,8 +583,8 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
                         <div className="py-10 px-4 text-center text-sm text-gray-500">Nenhum título em aberto com esses filtros.</div>
                     ) : (
                         <>
-                            {/* Mobile: cards */}
-                            <div className="md:hidden">
+                            {/* Celular e iPad (até 1023px): cards — a tabela de 7 colunas só cabe inteira de 1024px para cima */}
+                            <div className="lg:hidden">
                                 {lista.titulos.map((t) => {
                                     const marcado = sel.has(t.parcelaPagarId);
                                     return (
@@ -556,16 +603,19 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
                                     );
                                 })}
                             </div>
-                            {/* Desktop: tabela */}
-                            <div className="hidden md:block">
-                                <table className="w-full divide-y divide-gray-200 text-sm">
+                            {/* Desktop: tabela (layout fixo: o nome encolhe e corta com "…", o valor nunca sai da tela) */}
+                            <div className="hidden lg:block">
+                                <table className="w-full table-fixed divide-y divide-gray-200 text-sm">
                                     <thead className="bg-gray-50 sticky top-0 z-10">
                                         <tr>
                                             <th className="w-10 px-3 py-2" />
-                                            {['Vencimento', 'Fornecedor / descrição', 'Categoria', 'Condição', 'Parcela', 'Origem'].map((h) => (
-                                                <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">{h}</th>
-                                            ))}
-                                            <th className="px-3 py-2 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">Valor</th>
+                                            <th className="w-28 px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Vencimento</th>
+                                            <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Fornecedor / descrição</th>
+                                            <th className="hidden xl:table-cell w-44 px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Categoria</th>
+                                            <th className="w-40 px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Condição</th>
+                                            <th className="w-20 px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Parcela</th>
+                                            <th className="hidden xl:table-cell w-36 px-3 py-2 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Origem</th>
+                                            <th className="w-32 px-3 py-2 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">Valor</th>
                                         </tr>
                                     </thead>
                                     <tbody className="bg-white divide-y divide-gray-100">
@@ -575,14 +625,17 @@ const ConciliarVariosModal = ({ lancamento, onClose, onSuccess, onAlterou, onAva
                                                 <tr key={t.parcelaPagarId} onClick={() => alternar(t)} className={`cursor-pointer ${marcado ? 'bg-mint' : 'hover:bg-gray-50'}`}>
                                                     <td className="px-3 py-2.5"><input type="checkbox" checked={marcado} readOnly className="h-[18px] w-[18px] accent-primary" /></td>
                                                     <td className="px-3 py-2.5 whitespace-nowrap text-gray-700">{fmtData(t.vencimento)}</td>
-                                                    <td className="px-3 py-2.5 max-w-[300px]">
-                                                        <div className="font-semibold text-gray-900 truncate">{t.fornecedor || t.descricao || 'Sem fornecedor'}</div>
-                                                        <div className="text-xs text-gray-500 truncate">{[t.fornecedor ? t.descricao : null, t.numeroNota ? `NF ${t.numeroNota}` : null].filter(Boolean).join(' · ')}</div>
+                                                    <td className="px-3 py-2.5">
+                                                        <div className="font-semibold text-gray-900 truncate" title={t.fornecedor || t.descricao || ''}>{t.fornecedor || t.descricao || 'Sem fornecedor'}</div>
+                                                        <div className="text-xs text-gray-500 truncate" title={[t.fornecedor ? t.descricao : null, t.numeroNota ? `NF ${t.numeroNota}` : null].filter(Boolean).join(' · ')}>{[t.fornecedor ? t.descricao : null, t.numeroNota ? `NF ${t.numeroNota}` : null].filter(Boolean).join(' · ')}</div>
                                                     </td>
-                                                    <td className="px-3 py-2.5 text-gray-700 max-w-[160px] truncate">{t.categoria || '—'}</td>
-                                                    <td className="px-3 py-2.5"><Cond t={t} /></td>
+                                                    <td className="hidden xl:table-cell px-3 py-2.5 text-gray-700 truncate" title={t.categoria || ''}>{t.categoria || '—'}</td>
+                                                    <td className="px-3 py-2.5">
+                                                        <Cond t={t} />
+                                                        {(t.origem === 'IMPORTADO_CA' || t.origem === 'DDA') && <div className="mt-1 xl:hidden"><Origem o={t.origem} /></div>}
+                                                    </td>
                                                     <td className="px-3 py-2.5 text-gray-700">{parcelaTxt(t)}</td>
-                                                    <td className="px-3 py-2.5"><Origem o={t.origem} /></td>
+                                                    <td className="hidden xl:table-cell px-3 py-2.5"><Origem o={t.origem} /></td>
                                                     <td className="px-3 py-2.5 text-right font-bold text-gray-900 whitespace-nowrap">R$ {fmt(t.saldo)}</td>
                                                 </tr>
                                             );

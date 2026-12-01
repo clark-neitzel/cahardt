@@ -338,10 +338,26 @@ router.post('/:id/transferencia', verificarAuth, checkAcesso, async (req, res) =
     }
 });
 
+// ── GET /:id/desfazer-info — o que a janela "Desfazer" precisa mostrar antes de perguntar ──
+// regra: ESCOLHER (saída 1↔1: manter ou estornar a baixa) | SO_ESTORNAR (vários títulos) | SIMPLES (o resto).
+router.get('/:id/desfazer-info', verificarAuth, checkAcesso, async (req, res) => {
+    try {
+        res.json(await conciliacaoService.desfazerInfo(req.params.id));
+    } catch (error) {
+        console.error('Erro ao carregar o desfazer:', error);
+        res.status(error.status || 500).json({ error: error.status ? error.message : 'Erro ao carregar o desfazer.' });
+    }
+});
+
 // ── POST /:id/desfazer — volta para pendente ──
+// body (opcional): { acao: 'MANTER_BAIXA' | 'ESTORNAR_BAIXA', motivo }. Em SAÍDA conciliada, `acao` presente
+// exige `motivo`; sem `acao` (app antigo/agente) o efeito é o de sempre: só solta a linha.
 router.post('/:id/desfazer', verificarAuth, checkAcesso, async (req, res) => {
     try {
-        const r = await conciliacaoService.desfazer({ lancamentoId: req.params.id, user: req.user });
+        const r = await conciliacaoService.desfazer({
+            lancamentoId: req.params.id, user: req.user,
+            acao: req.body?.acao || null, motivo: req.body?.motivo || null
+        });
         res.json(r);
     } catch (error) {
         console.error('Erro ao desfazer lançamento:', error);
@@ -352,12 +368,12 @@ router.post('/:id/desfazer', verificarAuth, checkAcesso, async (req, res) => {
 // ── Vários títulos / parcial (só saída do extrato ↔ Contas a Pagar) ──
 const respErro = (res, error, msg) => res.status(error.status || 500).json({ error: error.status ? error.message : msg });
 
-// GET /titulos-pagar-abertos?de&ate&condicoes&q&valor&tol — títulos em aberto (venc.)
+// GET /titulos-pagar-abertos?de&ate&condicoes&q&valor&tol&referencia — títulos em aberto (venc.)
 router.get('/titulos-pagar-abertos', verificarAuth, checkAcesso, async (req, res) => {
     try {
         res.json(await conciliacaoService.titulosPagarAbertos({
             de: req.query.de, ate: req.query.ate, condicoes: req.query.condicoes,
-            q: req.query.q, valor: req.query.valor, tol: req.query.tol
+            q: req.query.q, valor: req.query.valor, tol: req.query.tol, referencia: req.query.referencia
         }));
     } catch (error) {
         console.error('Erro ao listar títulos a pagar em aberto:', error);
@@ -464,15 +480,18 @@ router.get('/opcoes-despesa', verificarAuth, checkAcesso, async (req, res) => {
     }
 });
 
-// ── POST /:id/criar-despesa — lança no Contas a Pagar a despesa que faltava ──
-// Cria a conta JÁ PAGA (o dinheiro saiu do banco), com a data/valor/banco do próprio
-// lançamento. A baixa vira o candidato da linha — o usuário clica em "Conciliar" depois.
+// ── POST /:id/criar-despesa — LANÇAR E CONCILIAR (E6) ──
+// Cria a despesa JÁ PAGA (o dinheiro saiu do banco) com a data/valor/banco da linha E concilia a linha,
+// tudo numa transação. Chamada repetida/simultânea na mesma linha: 1× 201, as demais 409 LINHA_JA_TRATADA.
+// body: fornecedorId | (fornecedorNovo + fornecedorNovoDocumento?), descricao*, categoria*, competencia* (YYYY-MM[-DD]),
+//       metodoPagamento*, dataVencimento?, juros?, multa?, observacoes?, numeroNota?, documentoBanco?
 router.post('/:id/criar-despesa', verificarAuth, checkAcesso, async (req, res) => {
     try {
         const r = await conciliacaoService.criarDespesaDoLancamento({
             lancamentoId: req.params.id,
             fornecedorId: req.body.fornecedorId || null,
             fornecedorNovo: req.body.fornecedorNovo || null,
+            fornecedorNovoDocumento: req.body.fornecedorNovoDocumento || null,
             descricao: req.body.descricao,
             categoria: req.body.categoria,
             categoriaCaId: req.body.categoriaCaId,
@@ -483,12 +502,18 @@ router.post('/:id/criar-despesa', verificarAuth, checkAcesso, async (req, res) =
             dataVencimento: req.body.dataVencimento,
             juros: req.body.juros,
             multa: req.body.multa,
-            userId: req.user.id
+            documentoBanco: req.body.documentoBanco,
+            userId: req.user.id,
+            user: req.user
         });
         res.status(201).json(r);
     } catch (error) {
-        console.error('Erro ao criar despesa pela conciliação:', error);
-        res.status(error.status || 500).json({ error: error.status ? error.message : 'Erro ao criar a despesa.' });
+        if (error.status && error.status < 500) console.warn('[Conciliação] lançar despesa recusado:', error.status, error.message);
+        else console.error('Erro ao lançar despesa pela conciliação:', error);
+        res.status(error.status || 500).json({
+            error: error.status ? error.message : 'Erro ao lançar a despesa.',
+            ...(error.codigo ? { codigo: error.codigo } : {})
+        });
     }
 });
 

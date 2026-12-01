@@ -95,10 +95,10 @@ const ROTULOS = {
     'POST /api/conciliacao-bancaria/:p/ignorar': 'Ignorar um lançamento do extrato',
     'POST /api/conciliacao-bancaria/confirmar-identificadas': 'Confirmar em lote os recebimentos identificados',
     'POST /api/conciliacao-bancaria/:p/transferencia': 'Registrar transferência entre contas pela conciliação',
-    'POST /api/conciliacao-bancaria/:p/desfazer': 'Desfazer a conciliação de um lançamento do extrato',
+    'POST /api/conciliacao-bancaria/:p/desfazer': 'Desfazer a conciliação de um lançamento do extrato (pode estornar a baixa)',
     'POST /api/conciliacao-bancaria/:p/conciliar-varios': 'Conciliar um lançamento do extrato com vários títulos a pagar',
     'POST /api/conciliacao-bancaria/:p/desfazer-titulo': 'Desfazer a conciliação de um título de um lançamento',
-    'POST /api/conciliacao-bancaria/:p/criar-despesa': 'Criar uma despesa já paga a partir de um lançamento do extrato',
+    'POST /api/conciliacao-bancaria/:p/criar-despesa': 'Lançar uma despesa já paga e conciliar a linha do extrato',
     'POST /api/conciliacao-bancaria/despesas-lote': 'Lançar despesas em lote pela conciliação',
     'DELETE /api/conciliacao-bancaria/importacoes/:p': 'Desfazer a importação de um extrato',
     // financeiro gerencial: por conta, categorias e DRE

@@ -48,8 +48,15 @@ const conciliacaoBancariaService = {
         const response = await api.post(`/conciliacao-bancaria/${lancamentoId}/transferencia`, { outraContaId, obs });
         return response.data;
     },
-    desfazer: async (lancamentoId) => {
-        const response = await api.post(`/conciliacao-bancaria/${lancamentoId}/desfazer`);
+    // dados (opcional): { acao: 'MANTER_BAIXA' | 'ESTORNAR_BAIXA', motivo }. Sem dados = jeito antigo
+    // (crédito, ignorado, transferência). Em débito conciliado, acao presente exige motivo.
+    desfazer: async (lancamentoId, dados) => {
+        const response = await api.post(`/conciliacao-bancaria/${lancamentoId}/desfazer`, dados || {});
+        return response.data;
+    },
+    // O que o desfazer vai mexer: { regra: 'ESCOLHER'|'SO_ESTORNAR'|'SIMPLES', baixas: [...] }
+    desfazerInfo: async (lancamentoId) => {
+        const response = await api.get(`/conciliacao-bancaria/${lancamentoId}/desfazer-info`);
         return response.data;
     },
     // Baixas do app ainda livres, para o modal de grupo. tipo: CREDITO | DEBITO

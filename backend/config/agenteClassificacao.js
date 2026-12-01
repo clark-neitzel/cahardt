@@ -82,7 +82,7 @@ const CLASSIFICACAO = Object.freeze({
     'POST /api/conciliacao-bancaria/:p/desfazer': f('estornar'),
     'POST /api/conciliacao-bancaria/:p/conciliar-varios': f('baixar'),
     'POST /api/conciliacao-bancaria/:p/desfazer-titulo': f('estornar'),
-    'POST /api/conciliacao-bancaria/:p/criar-despesa': f('criar', { semprePede: 'cria despesa JÁ PAGA e o lançamento do extrato continua pendente (repetir duplicaria)' }),
+    'POST /api/conciliacao-bancaria/:p/criar-despesa': f('criar', { semprePede: 'cria despesa JÁ PAGA e já concilia a linha do extrato (pode cadastrar fornecedor novo)' }),
     'POST /api/conciliacao-bancaria/despesas-lote': f('criar', { semprePede: 'lote de despesas' }),
     'DELETE /api/conciliacao-bancaria/importacoes/:p': f('excluir'),
     // /api/financeiro-gerencial

@@ -26,7 +26,7 @@ const categoriaDespesaService = require('./categoriaDespesaService');
 const BASE = 'https://api-v2.contaazul.com';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // CNPJ ALFANUMÉRICO: validar candidato extraído do extrato (evita falso-positivo em texto livre).
-const { validarCnpj } = require('../utils/documento');
+const { validarCnpj, validarDoc, normalizarDoc } = require('../utils/documento');
 const { montarFiltroMetodo } = require('../utils/filtroMetodoPagamento');
 const { Prisma } = require('@prisma/client');
 
@@ -888,6 +888,25 @@ function extrairDocumento(texto) {
 const textoDoBanco = (l) => [l.descricao, l.memo, l.nome, l.payee].filter(Boolean).join(' | ');
 
 /**
+ * FONTE ÚNICA da "forma de pagamento sugerida" por um débito do extrato (E6/G3).
+ * Lê o texto do banco (+ tipo do OFX) e devolve um dos valores de METODOS_PAGAMENTO_BAIXA,
+ * ou `null` quando o banco não diz nada útil — aí a forma fica VAZIA e o usuário escolhe
+ * (nunca chutar boleto: PIX já foi lançado como boleto e foi o defeito G3).
+ * Ordem importa: "Transferência Pix" é PIX; só depois TED/DOC/transferência; só depois boleto
+ * (título/tit./compe/boleto/BILL_PAYMENT/pagamento de conta). "Cobrança" sozinho = sem pista (null).
+ */
+function sugerirFormaPagamento(textoBanco, trnType = null) {
+    const t = `${textoBanco || ''} ${trnType || ''}`
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (!t.trim()) return null;
+    // PIX só quando o texto/tipo diz "pix". "Cobrança" sozinho NÃO é pix: "DÉB.TÍTULO COBRANÇA" é boleto.
+    if (/pix/.test(t)) return 'PIX_PAGAMENTO_INSTANTANEO';
+    if (/\bted\b|\bdoc\b|transfer|\bxfer\b/.test(t)) return 'TRANSFERENCIA_BANCARIA';
+    if (/\btit(ulo)?s?\b|\bcompe\b|boleto|bill_?payment|pagamento\s+de\s+conta/.test(t)) return 'BOLETO_BANCARIO';
+    return null;
+}
+
+/**
  * "De quem é esse débito?" — quando o banco não diz (o boleto vem só como
  * "DÉB.TIT.COMPE EFETIVADO"), as únicas pistas possíveis são:
  *   1. o CNPJ/CPF que às vezes aparece no texto (PIX) → cruzado com o cadastro;
@@ -903,7 +922,7 @@ async function pistasDeDebito(linhasDebito) {
     const completos = [...new Set(docs.filter((d) => d?.completo).map((d) => d.completo))];
     const parciais = [...new Set(docs.filter((d) => d?.parcial).map((d) => d.parcial))];
 
-    const selFornecedor = { cnpjCpf: true, razaoSocial: true, nomeFantasia: true };
+    const selFornecedor = { id: true, cnpjCpf: true, razaoSocial: true, nomeFantasia: true };
     const [abertas, fornecedores, porParcial] = await Promise.all([
         prisma.parcelaPagar.findMany({
             where: { status: { in: ['PENDENTE', 'PARCIAL'] } },
@@ -914,7 +933,7 @@ async function pistasDeDebito(linhasDebito) {
             take: 1000
         }),
         completos.length > 0
-            ? prisma.fornecedor.findMany({ where: { cnpjCpf: { in: completos } }, select: selFornecedor })
+            ? prisma.fornecedor.findMany({ where: { cnpjCpf: { in: completos } }, select: selFornecedor, orderBy: { criadoEm: 'asc' } })
             : [],
         // CPF mascarado: o banco só revela o miolo (***.851.799-**). Buscamos por ele — pode
         // dar mais de um acerto, então isso entra na tela como PROVÁVEL, nunca como certeza.
@@ -946,7 +965,12 @@ async function pistasDeDebito(linhasDebito) {
         });
     }
     const nomeF = (f) => f.nomeFantasia || f.razaoSocial;
-    const porDoc = new Map(fornecedores.map((f) => [f.cnpjCpf, nomeF(f)]));
+    // Mais antigo primeiro e vale o primeiro (mesmo critério de quem procura fornecedor por documento).
+    const porDoc = new Map();
+    const idPorDoc = new Map();
+    for (const f of fornecedores) {
+        if (!porDoc.has(f.cnpjCpf)) { porDoc.set(f.cnpjCpf, nomeF(f)); idPorDoc.set(f.cnpjCpf, f.id); }
+    }
 
     for (const l of linhasDebito) {
         const doc = docsPorLinha.get(l.id);
@@ -962,9 +986,11 @@ async function pistasDeDebito(linhasDebito) {
         // Só é "o fornecedor" quando o documento veio inteiro. No CPF mascarado, o
         // acerto pelo miolo é palpite — e se casar com mais de um, não afirmamos nada.
         let fornecedorDoDocumento = null;
+        let fornecedorDoDocumentoId = null;
         let provavel = null;
         if (doc?.completo) {
             fornecedorDoDocumento = porDoc.get(doc.completo) || null;
+            fornecedorDoDocumentoId = idPorDoc.get(doc.completo) || null;
         } else if (doc?.parcial) {
             const achados = porParcial.filter((f) => (f.cnpjCpf || '').includes(doc.parcial));
             if (achados.length === 1) provavel = nomeF(achados[0]);
@@ -974,6 +1000,12 @@ async function pistasDeDebito(linhasDebito) {
             documento: doc?.completo || null,
             documentoParcial: doc?.parcial || null,
             fornecedorDoDocumento,
+            // E6: o id do cadastro (a tela pré-seleciona o fornecedor), a forma sugerida pelo texto do
+            // banco e se o documento tem dígito verificador certo (14 dígitos do código do PIX parecem
+            // CNPJ mas não são — `extrairDocumento` aceita qualquer 14 dígitos).
+            fornecedorDoDocumentoId,
+            formaSugerida: sugerirFormaPagamento(textoDoBanco(l), l.trnType),
+            documentoValido: doc?.completo ? validarDoc(doc.completo) : false,
             fornecedorProvavel: provavel,
             // O que o banco escreveu de útil além do MEMO ("ITPU", "DARE ICMS DeSTDA",
             // "MARIANA ... RESCISAO") — é nome de verdade, só não é do cadastro.
@@ -2175,20 +2207,39 @@ async function transferir({ lancamentoId, outraContaId, obs, userId }) {
  * Se ele estiver num GRUPO, o grupo inteiro é dissolvido (todos os lançamentos
  * do grupo voltam a pendente e as baixas ficam livres de novo).
  */
-async function desfazer({ lancamentoId, user = null }) {
+async function desfazer({ lancamentoId, user = null, acao = null, motivo = null }) {
+    // E6 (G4): em DÉBITO conciliado a tela pergunta "manter a baixa" ou "estornar também" e exige motivo.
+    // `acao` ausente = quem chama é o app antigo/agente: o efeito de sempre (só solta a linha), com
+    // registro "sem escolha". Crédito/ignorado/transferência ignoram `acao` (processo protegido).
+    const acaoNorm = acao ? String(acao).toUpperCase() : null;
+    if (acaoNorm && !ACOES_DESFAZER.includes(acaoNorm)) throw erro('Ação inválida: use MANTER_BAIXA ou ESTORNAR_BAIXA.');
+    const motivoTxt = String(motivo || '').trim().slice(0, 500);
+
     // Linha conciliada por rodadas "vários títulos" (PARCIAL ou fechada por rodadas): desfaz tudo.
     const gruposParciais = await prisma.conciliacaoGrupo.findMany({
         where: { extratoParcialId: lancamentoId },
         select: { id: true, itens: { select: { pagamentoParcelaPagarId: true } } }
     });
-    if (gruposParciais.length > 0) return _desfazerParciais({ lancamentoId, gruposParciais, user });
-    const linhaAtual = await prisma.extratoLancamento.findUnique({ where: { id: lancamentoId }, select: { status: true } });
+    if (gruposParciais.length > 0) {
+        if (acaoNorm === 'MANTER_BAIXA') throw erro('Numa linha conciliada por vários títulos só dá para estornar as baixas (cada uma foi criada pela conciliação).');
+        if (acaoNorm && !motivoTxt) throw erro('Informe o motivo para desfazer a conciliação.');
+        return _desfazerParciais({ lancamentoId, gruposParciais, user, motivo: motivoTxt || null });
+    }
+    const linhaAtual = await prisma.extratoLancamento.findUnique({
+        where: { id: lancamentoId },
+        select: {
+            status: true, tipo: true, pagamentoParcelaPagarId: true,
+            // só para o registro (quem tinha conciliado, o que era) — lidos ANTES de apagar
+            data: true, valor: true, pagamentoParcelaId: true, conciliadoPorId: true
+        }
+    });
     if (linhaAtual?.status === 'PARCIAL') {
         // PARCIAL sem grupos (já foram todos desfeitos por estorno): só volta para pendente
         await prisma.extratoLancamento.updateMany({
             where: { id: lancamentoId, status: 'PARCIAL' },
             data: { status: 'PENDENTE', valorConciliado: 0, conciliadoAuto: false, conciliadoPorId: null, conciliadoEm: null }
         });
+        await _auditDesfazerLinha(lancamentoId, linhaAtual, 'parcial', {}, user, motivoTxt);
         return { message: 'Lançamento voltou para pendente.' };
     }
 
@@ -2204,6 +2255,13 @@ async function desfazer({ lancamentoId, user = null }) {
             where: { observacoes: { contains: `[tarifa-grupo:${item.grupoId}]` }, status: { not: 'CANCELADO' } },
             select: { id: true, parcelas: { select: { id: true } } }
         });
+        // só para o registro: quem tinha conciliado cada linha do grupo (antes de apagar)
+        let linhasDoGrupo = null;
+        try {
+            linhasDoGrupo = await prisma.extratoLancamento.findMany({
+                where: { id: { in: idsLanc } }, select: { id: true, conciliadoPorId: true }
+            });
+        } catch (e) { console.error('[Conciliação] não leu quem conciliou o grupo (segue o desfazer):', e.message); }
         await prisma.$transaction(async (tx) => {
             await tx.conciliacaoGrupo.delete({ where: { id: item.grupoId } }); // itens caem em cascata
             await tx.extratoLancamento.updateMany({
@@ -2222,11 +2280,27 @@ async function desfazer({ lancamentoId, user = null }) {
         }, { timeout: 20000, maxWait: 10000 });
         const partes = [idsLanc.length > 1 ? `Grupo desfeito — ${idsLanc.length} lançamentos voltaram para pendente.` : 'Grupo desfeito — lançamento voltou para pendente.'];
         if (despesaTarifa) partes.push('A despesa da tarifa foi cancelada junto.');
+        await _auditDesfazerLinha(lancamentoId, linhaAtual, 'grupo', {
+            grupoId: item.grupoId,
+            linhasDoGrupo: idsLanc,
+            conciliadoPorLinhas: Array.isArray(linhasDoGrupo) ? linhasDoGrupo.map((x) => ({ id: x.id, conciliadoPorId: x.conciliadoPorId || null })) : null,
+            despesaTarifaCancelada: despesaTarifa ? despesaTarifa.id : null,
+            parcelasTarifaCanceladas: despesaTarifa ? despesaTarifa.parcelas.map((p) => p.id) : []
+        }, user, motivoTxt);
         return { message: partes.join(' ') };
     }
 
+    // E6 (G4): saída (débito) conciliada 1↔1 com uma baixa do Contas a Pagar → uma regra só, com
+    // pergunta e registro. Fica ANTES do updateMany genérico; os demais ramos seguem intocados.
+    if (linhaAtual?.status === 'CONCILIADO' && linhaAtual.tipo === 'DEBITO' && linhaAtual.pagamentoParcelaPagarId) {
+        if (acaoNorm && !motivoTxt) throw erro('Informe o motivo para desfazer a conciliação.');
+        return _desfazerDebitoSimples({
+            lancamentoId, pagamentoId: linhaAtual.pagamentoParcelaPagarId, acao: acaoNorm, motivo: motivoTxt || null, user
+        });
+    }
+
     // Transferência entre contas: apaga o registro da transferência junto
-    await prisma.transferenciaConta.deleteMany({ where: { extratoLancamentoId: lancamentoId } });
+    const transfs = await prisma.transferenciaConta.deleteMany({ where: { extratoLancamentoId: lancamentoId } });
 
     const r = await prisma.extratoLancamento.updateMany({
         where: { id: lancamentoId, status: { in: ['CONCILIADO', 'IGNORADO', 'TRANSFERENCIA'] } },
@@ -2241,7 +2315,227 @@ async function desfazer({ lancamentoId, user = null }) {
         }
     });
     if (r.count === 0) { const e = new Error('Nada para desfazer neste lançamento.'); e.status = 400; throw e; }
+    const tipoAntes = linhaAtual?.status === 'IGNORADO' ? 'ignorada'
+        : (linhaAtual?.status === 'TRANSFERENCIA' || (transfs && transfs.count > 0)) ? 'transferencia'
+            : 'recebimento';
+    await _auditDesfazerLinha(lancamentoId, linhaAtual, tipoAntes, {
+        transferenciaApagada: !!(transfs && transfs.count > 0)
+    }, user, motivoTxt);
     return { message: 'Lançamento voltou para pendente.' };
+}
+
+/**
+ * Registro de quem desfez (ramos que antes não gravavam nada): usuário, linha, o que era, quem tinha
+ * conciliado e o que foi afetado. Chamado SEMPRE fora de transação, depois do efeito; nunca derruba
+ * o desfazer (o _audit já engole o erro; aqui blindamos também a montagem do texto).
+ */
+async function _auditDesfazerLinha(lancamentoId, linha, oQueEra, extra, user, motivo) {
+    try {
+        await _audit('CONCILIACAO_DESFEITA', 'ExtratoLancamento', lancamentoId, {
+            origem: 'conciliacao-bancaria',
+            oQueEra,
+            statusAntes: linha?.status || null,
+            linha: {
+                id: lancamentoId,
+                data: linha?.data || null,
+                valor: linha?.valor != null ? num(linha.valor) : null,
+                tipo: linha?.tipo || null
+            },
+            conciliadoPorId: linha?.conciliadoPorId || null,
+            pagamentoParcelaId: linha?.pagamentoParcelaId || null,
+            pagamentoParcelaPagarId: linha?.pagamentoParcelaPagarId || null,
+            motivo: motivo || null,
+            ...(extra || {})
+        }, user);
+    } catch (e) { console.error('[Conciliação] falha ao montar o registro do desfazer (operação já efetivada):', e.message); }
+}
+
+const ACOES_DESFAZER = ['MANTER_BAIXA', 'ESTORNAR_BAIXA'];
+const _ehBaixaDaConciliacao = (obs) => /pela concilia[cç][aã]o banc[aá]ria/i.test(String(obs || ''));
+const MOTIVO_BAIXA_NAO_ENCONTRADA = 'A baixa ligada a esta linha não foi encontrada (pode ter sido apagada ou estornada). Aqui só dá para soltar a linha do extrato.';
+const MOTIVO_BAIXA_IMPORTADA = 'Esta baixa veio do Conta Azul (importada) — para estornar, use o Contas a Pagar. Aqui só dá para manter a baixa e soltar a linha do extrato.';
+
+/**
+ * Desfaz a conciliação de uma SAÍDA conciliada 1↔1 com uma baixa (E6/G4).
+ *  - MANTER_BAIXA (ou `acao` ausente — app antigo/agente): a linha volta para PENDENTE e a baixa
+ *    continua paga (o efeito de sempre), agora COM registro de quem/quando/motivo;
+ *  - ESTORNAR_BAIXA: além de soltar a linha, estorna a baixa e o título volta a "em aberto".
+ *    A despesa NÃO é cancelada (decisão padrão do plano) e baixa importada do CA é recusada.
+ * Ordem de locks igual à do conciliarVarios/desfazerTitulo: parcela primeiro, depois a linha.
+ */
+async function _desfazerDebitoSimples({ lancamentoId, pagamentoId, acao, motivo, user }) {
+    const pag = await prisma.pagamentoParcelaPagar.findUnique({
+        where: { id: pagamentoId },
+        select: { id: true, parcelaPagarId: true, valorPago: true, juros: true, multa: true, origem: true, estornado: true }
+    });
+    const valorBaixa = pag ? round2(num(pag.valorPago) + num(pag.juros) + num(pag.multa)) : null;
+    const soltar = { status: 'PENDENTE', pagamentoParcelaId: null, pagamentoParcelaPagarId: null, conciliadoAuto: false, conciliadoPorId: null, conciliadoEm: null, obs: null };
+
+    if (acao !== 'ESTORNAR_BAIXA') {
+        const r = await prisma.extratoLancamento.updateMany({
+            where: { id: lancamentoId, status: 'CONCILIADO', pagamentoParcelaPagarId: pagamentoId },
+            data: soltar
+        });
+        if (r.count === 0) throw erro('Nada para desfazer neste lançamento (ele mudou — recarregue a tela).');
+        await _audit('CONCILIACAO_DESFEITA', 'ExtratoLancamento', lancamentoId, {
+            acao: 'MANTER_BAIXA', semEscolha: !acao, motivo: motivo || (acao ? null : 'sem escolha (app antigo ou agente)'),
+            pagamentoId, parcelaPagarId: pag?.parcelaPagarId || null, valor: valorBaixa, baixaEstornada: false
+        }, user);
+        return {
+            ok: true,
+            message: acao ? 'Lançamento voltou para pendente; a baixa continua paga.' : 'Lançamento voltou para pendente.',
+            estornadas: 0
+        };
+    }
+
+    // ESTORNAR_BAIXA
+    if (!pag) throw erro('A baixa ligada a esta linha não foi encontrada — recarregue a tela.', 409);
+    if (pag.origem !== 'MANUAL') throw erro(MOTIVO_BAIXA_IMPORTADA);
+    let estornou = false;
+    await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM parcelas_pagar WHERE id = ${pag.parcelaPagarId} FOR UPDATE`; // 1º a parcela…
+        await _travarLinha(tx, lancamentoId);                                                          // …depois a linha
+        const l = await tx.extratoLancamento.findUnique({ where: { id: lancamentoId }, select: { status: true, pagamentoParcelaPagarId: true } });
+        if (!l || l.status !== 'CONCILIADO' || l.pagamentoParcelaPagarId !== pagamentoId) {
+            throw erro('Esta linha mudou enquanto você decidia (outra pessoa desfez?) — recarregue a tela e confira.', 409);
+        }
+        await tx.extratoLancamento.update({ where: { id: lancamentoId }, data: soltar });
+        const est = await tx.pagamentoParcelaPagar.updateMany({
+            where: { id: pagamentoId, estornado: false },
+            data: { estornado: true, estornadoEm: new Date(), estornadoPorId: user?.id || null }
+        });
+        // count 0 = a baixa já estava estornada (só soltamos a linha); não estorna duas vezes
+        if (est.count > 0) {
+            estornou = true;
+            await contasPagarCaSyncService.recalcularParcelaEConta(tx, pag.parcelaPagarId);
+        }
+    }, { timeout: 20000, maxWait: 10000 });
+
+    await _audit('CONCILIACAO_DESFEITA', 'ExtratoLancamento', lancamentoId, {
+        acao: 'ESTORNAR_BAIXA', motivo, pagamentoId, parcelaPagarId: pag.parcelaPagarId, valor: valorBaixa, baixaEstornada: estornou
+    }, user);
+    return {
+        ok: true,
+        message: estornou
+            ? `Conciliação desfeita: a baixa de R$ ${brl(valorBaixa)} foi estornada e o título voltou para "em aberto".`
+            : 'Conciliação desfeita: a baixa já estava estornada; o lançamento voltou para pendente.',
+        estornadas: estornou ? 1 : 0
+    };
+}
+
+/**
+ * O que a janela "Desfazer" precisa saber antes de perguntar (E6/G4).
+ *  regra ESCOLHER   = saída conciliada 1↔1 com uma baixa (manter ou estornar);
+ *  regra SO_ESTORNAR = saída conciliada por rodadas "vários títulos" (sempre estorna as baixas criadas);
+ *  regra SIMPLES    = o resto (entrada, ignorada, transferência, grupo): desfaz como sempre.
+ */
+async function desfazerInfo(lancamentoId) {
+    const l = await prisma.extratoLancamento.findUnique({
+        where: { id: lancamentoId },
+        select: { id: true, tipo: true, status: true, pagamentoParcelaPagarId: true }
+    });
+    if (!l) throw erro('Lançamento do extrato não encontrado.', 404);
+
+    const grupos = l.tipo === 'DEBITO'
+        ? await prisma.conciliacaoGrupo.findMany({ where: { extratoParcialId: lancamentoId }, select: { itens: { select: { pagamentoParcelaPagarId: true } } } })
+        : [];
+    const idsParciais = grupos.flatMap((g) => g.itens.map((i) => i.pagamentoParcelaPagarId)).filter(Boolean);
+    // Item de grupo vale para QUALQUER tipo (o desfazer dissolve o grupo inteiro, crédito ou débito).
+    const itemGrupo = grupos.length === 0
+        ? await prisma.conciliacaoGrupoItem.findUnique({ where: { extratoLancamentoId: lancamentoId }, select: { id: true, grupoId: true } })
+        : null;
+
+    let regra = 'SIMPLES';
+    let ids = [];
+    if (l.tipo === 'DEBITO' && (grupos.length > 0 || l.status === 'PARCIAL')) {
+        regra = 'SO_ESTORNAR';
+        ids = idsParciais;
+    } else if (l.tipo === 'DEBITO' && l.status === 'CONCILIADO' && l.pagamentoParcelaPagarId && !itemGrupo) {
+        regra = 'ESCOLHER';
+        ids = [l.pagamentoParcelaPagarId];
+    }
+
+    const pags = ids.length ? await prisma.pagamentoParcelaPagar.findMany({
+        where: { id: { in: ids }, ...(regra === 'SO_ESTORNAR' ? { estornado: false } : {}) },
+        select: {
+            id: true, parcelaPagarId: true, valorPago: true, juros: true, multa: true, origem: true, observacao: true, estornado: true,
+            parcelaPagar: {
+                select: {
+                    numeroParcela: true,
+                    contaPagar: {
+                        select: {
+                            id: true, descricao: true, numeroNota: true,
+                            fornecedor: { select: { razaoSocial: true, nomeFantasia: true } },
+                            _count: { select: { parcelas: true } }
+                        }
+                    }
+                }
+            }
+        }
+    }) : [];
+
+    const baixas = pags.map((p) => {
+        const cp = p.parcelaPagar?.contaPagar;
+        const importada = regra === 'ESCOLHER' && p.origem !== 'MANUAL';
+        return {
+            pagamentoId: p.id,
+            contaPagarId: cp?.id || null,
+            parcelaPagarId: p.parcelaPagarId,
+            valor: num(p.valorPago),
+            juros: num(p.juros),
+            multa: num(p.multa),
+            fornecedor: cp?.fornecedor?.nomeFantasia || cp?.fornecedor?.razaoSocial || null,
+            descricao: cp?.descricao || null,
+            numeroNota: cp?.numeroNota || null,
+            parcela: p.parcelaPagar ? `${p.parcelaPagar.numeroParcela}/${cp?._count?.parcelas || 1}` : null,
+            criadaPelaConciliacao: _ehBaixaDaConciliacao(p.observacao),
+            origem: p.origem,
+            podeEstornar: !importada,
+            motivoBloqueio: importada ? MOTIVO_BAIXA_IMPORTADA : null
+        };
+    });
+
+    // ESCOLHER sem a baixa no banco: não é "importada do CA" — é baixa não encontrada (motivo próprio)
+    const baixaNaoEncontrada = regra === 'ESCOLHER' && baixas.length === 0;
+
+    // Frase VERDADEIRA do que o desfazer vai fazer nesta linha (espelha os ramos reais de desfazer()).
+    const emGrupo = !!itemGrupo;
+    let efeito;
+    if (emGrupo) {
+        const irmaos = await prisma.conciliacaoGrupoItem.findMany({
+            where: { grupoId: itemGrupo.grupoId, extratoLancamentoId: { not: null } }, select: { extratoLancamentoId: true }
+        });
+        const despesaTarifa = await prisma.contaPagar.findFirst({
+            where: { observacoes: { contains: `[tarifa-grupo:${itemGrupo.grupoId}]` }, status: { not: 'CANCELADO' } },
+            select: { id: true }
+        });
+        const n = irmaos.length;
+        efeito = n > 1
+            ? `O grupo inteiro será desfeito: as ${n} linhas do grupo voltam a pendente e nenhuma baixa de título é estornada.`
+            : 'O grupo será desfeito e a linha volta a pendente; nenhuma baixa de título é estornada.';
+        if (despesaTarifa) efeito += ' A despesa da tarifa criada por este lançamento será cancelada.';
+    } else if (regra === 'SO_ESTORNAR') {
+        efeito = baixas.length > 0
+            ? `${baixas.length === 1 ? 'A baixa criada' : `As ${baixas.length} baixas criadas`} por esta conciliação ${baixas.length === 1 ? 'será estornada' : 'serão estornadas'}, o${baixas.length === 1 ? '' : 's'} título${baixas.length === 1 ? '' : 's'} volta${baixas.length === 1 ? '' : 'm'} para "em aberto" e a linha volta a pendente.`
+            : 'A linha volta a pendente; não há baixa ativa para estornar.';
+    } else if (regra === 'ESCOLHER') {
+        efeito = baixaNaoEncontrada
+            ? 'A linha volta a pendente. A baixa ligada a ela não foi encontrada, então não há pagamento para estornar.'
+            : baixas[0]?.podeEstornar === false
+            ? 'A linha volta a pendente e a baixa continua paga (esta baixa veio do Conta Azul e só pode ser mantida).'
+            : 'Manter a baixa: a linha volta a pendente e a baixa continua paga. Estornar a baixa: ela é estornada, o título volta para "em aberto" e a linha volta a pendente (a despesa não é cancelada).';
+    } else if (l.status === 'IGNORADO') {
+        efeito = 'A linha deixa de ser ignorada e volta a pendente; nenhum pagamento é estornado.';
+    } else if (l.status === 'TRANSFERENCIA') {
+        efeito = 'A transferência entre contas registrada é apagada e a linha volta a pendente; nenhum pagamento é estornado.';
+    } else if (l.status === 'PENDENTE') {
+        efeito = 'A linha já está pendente; não há nada para desfazer.';
+    } else {
+        efeito = 'A linha volta a pendente; nenhum pagamento é estornado.';
+    }
+    return { lancamentoId: l.id, tipo: l.tipo, status: l.status, regra, emGrupo, efeito, baixas,
+        // motivo do servidor para a opção "estornar" estar travada quando não há baixa listada
+        motivoBloqueio: baixaNaoEncontrada ? MOTIVO_BAIXA_NAO_ENCONTRADA : null };
 }
 
 /**
@@ -2373,7 +2667,7 @@ async function _recalcularLinhaParcialTx(tx, lancamentoId) {
 }
 
 /** Desfaz TODAS as rodadas de uma linha: estorna as baixas criadas e volta a linha para PENDENTE. */
-async function _desfazerParciais({ lancamentoId, gruposParciais, user }) {
+async function _desfazerParciais({ lancamentoId, gruposParciais, user, motivo = null }) {
     // Pré-leitura só para travar os títulos na ordem global (títulos -> linha); a leitura
     // valendo é a refeita DENTRO da transação, com a linha travada.
     const idsPre = gruposParciais.flatMap((g) => g.itens.map((i) => i.pagamentoParcelaPagarId)).filter(Boolean);
@@ -2408,6 +2702,7 @@ async function _desfazerParciais({ lancamentoId, gruposParciais, user }) {
         });
     }, { timeout: 20000, maxWait: 10000 });
     await _audit('CONCILIACAO_PARCIAL_DESFEITA', 'ExtratoLancamento', lancamentoId, {
+        motivo,
         baixasEstornadas: pagamentos.map((p) => ({ pagamentoId: p.id, valor: round2(num(p.valorPago) + num(p.juros) + num(p.multa)) }))
     }, user);
     return { message: `Conciliação desfeita — ${pagamentos.length} baixa(s) estornada(s) e o lançamento voltou para pendente.` };
@@ -2416,9 +2711,10 @@ async function _desfazerParciais({ lancamentoId, gruposParciais, user }) {
 /**
  * Títulos a pagar EM ABERTO para a conciliação "vários títulos".
  * Filtros: de/ate (VENCIMENTO), condicoes (CSV; aceita NAO_INFORMADO/OUTROS), q (fornecedor/
- * descrição/nº nota/categoria), valor + tol (0|5|10|25 %, aplicado no servidor sobre o saldo).
+ * descrição/nº nota/categoria), valor + tol (0|5|10|25 %, aplicado no servidor sobre o saldo),
+ * referencia (YYYY-MM-DD, opcional: data da linha do extrato; só vale no modo sem `de`).
  */
-async function titulosPagarAbertos({ de, ate, condicoes, q, valor, tol } = {}) {
+async function titulosPagarAbertos({ de, ate, condicoes, q, valor, tol, referencia } = {}) {
     const LIMITE = 500;
     const termo = String(q || '').trim();
     const contaWhere = [];
@@ -2437,6 +2733,14 @@ async function titulosPagarAbertos({ de, ate, condicoes, q, valor, tol } = {}) {
         });
     }
     const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+    const temReferencia = referencia !== undefined && referencia !== null && String(referencia).trim() !== '';
+    if (temReferencia) {
+        const r = String(referencia);
+        const dt = new Date(`${r}T12:00:00Z`);
+        if (!YMD_RE.test(r) || Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== r) {
+            throw erro('Data de referência inválida (use AAAA-MM-DD).');
+        }
+    }
     const venc = {};
     if (de && YMD_RE.test(String(de))) venc.gte = dataSP(String(de));
     if (ate && YMD_RE.test(String(ate))) venc.lte = dataSP(String(ate));
@@ -2496,6 +2800,21 @@ async function titulosPagarAbertos({ de, ate, condicoes, q, valor, tol } = {}) {
     }).filter((t) => t.saldo > 0);
     if (filtraValor) {
         titulos = titulos.filter((t) => Math.abs(t.saldo - alvo) <= margem);
+    }
+    // Sem `de` (janela aberta no passado) a lista pode passar de LIMITE: o corte tem que preservar os
+    // títulos MAIS PRÓXIMOS da data de referência, não os mais antigos por vencimento.
+    // Referência = `referencia` (data da linha do extrato) se vier; senão `ate`; senão hoje.
+    // Empate de distância: vencidos (antes da referência) vêm antes dos futuros; depois vencimento asc.
+    // Com `de`, a janela é fechada pelo usuário e a ordem por vencimento (asc) continua.
+    if (!venc.gte) {
+        const refStr = temReferencia ? String(referencia) : (YMD_RE.test(String(ate)) ? String(ate) : ymd(new Date()));
+        const ref = Date.parse(`${refStr}T12:00:00Z`);
+        const venc_ms = (t) => Date.parse(`${t.vencimento}T12:00:00Z`);
+        titulos = titulos.map((t, i) => ({ t, i, v: venc_ms(t), d: Math.abs(venc_ms(t) - ref) }))
+            .sort((a, b) => (a.d - b.d)
+                || ((a.v < ref ? 0 : 1) - (b.v < ref ? 0 : 1))
+                || (a.v - b.v) || (a.i - b.i))
+            .map((x) => x.t);
     }
     const total = titulos.length;
     const somaTotal = round2(titulos.reduce((s, t) => s + t.saldo, 0));
@@ -3637,82 +3956,164 @@ async function conciliarUnificado({
 // Criar a despesa que faltava, direto do extrato
 // ─────────────────────────────────────────────────────────────
 
+/** 409 que a tela entende: a linha do extrato já não está pendente (duplo clique, outra pessoa, etc.). */
+const erroLinhaJaTratada = (msg) => Object.assign(erro(msg, 409), { codigo: 'LINHA_JA_TRATADA' });
+
+/** Competência 'YYYY-MM' ou 'YYYY-MM-DD' → 'YYYY-MM-01' (sempre dia 1); inválida → null. */
+function _competenciaDia1(v) {
+    const m = String(v || '').trim().match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);
+    if (!m) return null;
+    const mes = Number(m[2]);
+    if (mes < 1 || mes > 12) return null;
+    return `${m[1]}-${m[2]}-01`;
+}
+
 /**
- * Cria a despesa (conta a pagar) correspondente a um DÉBITO do extrato que não
- * tem par no app — o caso "o boleto foi pago no banco, mas ninguém lançou".
+ * Acha o fornecedor MAIS ANTIGO com esse documento (compara normalizado — o cadastro antigo
+ * pode ter pontuação). Mesmo critério de fornecedorPessoaService.acharFornecedorPorDoc; fica
+ * duplicado aqui de propósito (aquele service não exporta o helper e é de outra frente).
+ */
+async function _acharFornecedorPorDoc(db, doc) {
+    const candidatos = await db.fornecedor.findMany({
+        where: { cnpjCpf: { contains: doc, mode: 'insensitive' } },
+        orderBy: { criadoEm: 'asc' }
+    });
+    const achado = candidatos.find((f) => normalizarDoc(f.cnpjCpf) === doc);
+    if (achado) return achado;
+    const todos = await db.fornecedor.findMany({
+        where: { cnpjCpf: { not: null } }, orderBy: { criadoEm: 'asc' }, select: { id: true, cnpjCpf: true }
+    });
+    const hit = todos.find((f) => normalizarDoc(f.cnpjCpf) === doc);
+    return hit ? db.fornecedor.findUnique({ where: { id: hit.id } }) : null;
+}
+
+/**
+ * LANÇAR E CONCILIAR (E6) — cria a despesa correspondente a um DÉBITO do extrato que não
+ * tem par no app ("o boleto/PIX foi pago no banco, mas ninguém lançou") E já concilia a
+ * linha, num único passo e numa única transação.
  *
- * O dinheiro JÁ saiu do banco, então a despesa nasce **paga**: junto com a conta
- * e a parcela, grava a baixa (PagamentoParcelaPagar) com a data, o valor e o
- * banco do próprio lançamento do extrato. É essa baixa que vira o candidato da
- * linha — o usuário volta para a lista e clica em "Conciliar".
+ * O dinheiro JÁ saiu do banco: a despesa nasce **paga**, com a data, o valor e o banco da
+ * própria linha do extrato, e a linha fica CONCILIADA apontando para essa baixa.
+ *
+ * Anti-duplicidade (G1): a linha é travada (SELECT … FOR UPDATE) e RELIDA dentro da
+ * transação; só passa quem a encontra PENDENTE. Duplo clique / duas pessoas → o 2º recebe
+ * 409 LINHA_JA_TRATADA e nada é criado. O `updateMany where status='PENDENTE'` no fim é o
+ * cinto de segurança (count 0 desfaz tudo).
  *
  * Juros/multa: o extrato traz o TOTAL que saiu. O valor da parcela (o boleto) é
- * `valor do extrato − juros − multa`, e juros/multa vão nos campos próprios da
- * baixa — que é exatamente como o matching soma (valorPago + juros + multa).
+ * `valor do extrato − juros − multa`; juros/multa vão nos campos próprios da baixa.
  *
- * A conta vai ao Conta Azul (statusEnvioCA=ENVIAR): o worker de contas a pagar
- * empurra a despesa e depois a baixa. Nada de chamada externa aqui dentro.
+ * Categoria e competência são obrigatórias aqui (o lote de tarifas continua opcional).
+ * `numeroNota` é SÓ o que o usuário digitar; o código do banco (PIX/boleto) vai na observação
+ * da baixa ("Doc. do banco: …") — antes ele ia para "Nº da nota" e virava lixo na busca.
+ *
+ * statusEnvioCA = NAO_ENVIAR (o Conta Azul é somente leitura); nada de rede aqui dentro.
  */
 async function criarDespesaDoLancamento({
-    lancamentoId, fornecedorId, fornecedorNovo, descricao, categoria, categoriaCaId,
+    lancamentoId, fornecedorId, fornecedorNovo, fornecedorNovoDocumento, descricao, categoria, categoriaCaId,
     numeroNota, competencia, observacoes, metodoPagamento, dataVencimento,
-    juros = 0, multa = 0, userId
+    juros = 0, multa = 0, documentoBanco, userId, user = null
 }) {
-    const l = await prisma.extratoLancamento.findUnique({ where: { id: lancamentoId } });
-    if (!l) throw erro('Lançamento do extrato não encontrado.', 404);
-    if (l.tipo !== 'DEBITO') throw erro('Só dá para criar despesa a partir de uma SAÍDA do extrato.');
-    if (l.status !== 'PENDENTE') throw erro('Este lançamento já foi conciliado ou ignorado.');
-    if (!descricao?.trim()) throw erro('Informe a descrição da despesa.');
+    // ── validações que não dependem do banco (400) ──
+    // Tela antiga em cache: não manda `competencia` e ainda preenche "Nº da nota" com o documento do banco.
+    if (!String(competencia ?? '').trim() && String(numeroNota || '').trim()) {
+        const lAntiga = await prisma.extratoLancamento.findUnique({ where: { id: lancamentoId }, select: { checkNum: true, refNum: true } });
+        const nn = String(numeroNota).trim();
+        if (lAntiga && [lAntiga.checkNum, lAntiga.refNum].some((d) => d && String(d).trim() === nn)) {
+            throw Object.assign(erro('Esta tela está desatualizada. Atualize o app (ícone de atualizar) e tente de novo.'), { codigo: 'ATUALIZE_O_APP' });
+        }
+    }
+    const desc = String(descricao || '').trim();
+    if (!desc) throw erro('Informe a descrição da despesa.');
+    const nomeCategoria = categoriaDespesaService.limparNome(categoria);
+    if (!nomeCategoria) throw erro('Escolha a categoria da despesa (ela é obrigatória ao lançar pelo extrato).');
+    const compYmd = _competenciaDia1(competencia);
+    if (!compYmd) throw erro('Informe a competência: o mês a que a despesa pertence (ex.: 2026-11).');
 
     const metodo = String(metodoPagamento || '').toUpperCase();
-    if (!contasPagarCaSyncService.METODOS_BAIXA_VALIDOS.has(metodo)) throw erro('Escolha a forma de pagamento.');
+    if (!metodo) throw erro('Escolha a forma de pagamento.');
+    if (!contasPagarCaSyncService.METODOS_BAIXA_VALIDOS.has(metodo)) throw erro('Forma de pagamento inválida.');
 
     const nomeNovo = String(fornecedorNovo || '').trim();
     if (!fornecedorId && !nomeNovo) throw erro('Informe o fornecedor (a despesa precisa de fornecedor).');
+    let docNovo = null;
+    if (!fornecedorId && String(fornecedorNovoDocumento || '').trim()) {
+        docNovo = normalizarDoc(fornecedorNovoDocumento);
+        if (!validarDoc(docNovo)) throw erro('O CPF/CNPJ informado para o fornecedor novo é inválido (o dígito verificador não confere).');
+    }
 
-    // Rateio do que saiu do banco: total = boleto + juros + multa.
-    const total = round2(num(l.valor));
+    for (const v of [juros, multa]) {
+        if (v !== undefined && v !== null && v !== '' && (!Number.isFinite(Number(v)) || Number(v) < 0)) throw erro('Juros/multa inválido.');
+    }
     const jur = round2(Math.max(0, num(juros)));
     const mul = round2(Math.max(0, num(multa)));
-    const valorParcela = round2(total - jur - mul);
-    if (valorParcela <= 0) throw erro('Juros + multa não podem ser maiores ou iguais ao valor que saiu do banco.');
+    if (dataVencimento && !/^\d{4}-\d{2}-\d{2}$/.test(String(dataVencimento))) throw erro('Data de vencimento inválida.');
+    const docBanco = String(documentoBanco || '').trim().slice(0, 120) || null; // (default checkNum||refNum vem da linha, dentro da tx)
 
-    const dataPagamento = new Date(l.data);
-    const venc = dataVencimento && /^\d{4}-\d{2}-\d{2}$/.test(String(dataVencimento))
-        ? dataSP(String(dataVencimento))
-        : dataPagamento;
-    const comp = competencia && /^\d{4}-\d{2}-\d{2}$/.test(String(competencia)) ? dataSP(String(competencia)) : null;
-
+    // Resolvidos ANTES da transação: criar categoria pode colidir com outra requisição, e um erro de
+    // banco dentro da transação a aborta (Postgres 25P02) — fora dela a corrida é absorvida.
+    const categoriaDespesaId = await categoriaDespesaService.idPorNome(nomeCategoria);
+    const categoriaCaIdReal = await _categoriaCaIdSeguro(categoriaCaId);
     const labelMetodo = contasPagarCaSyncService.METODOS_PAGAMENTO_BAIXA.find((m) => m.value === metodo)?.label || metodo;
-    const categoriaCaIdReal = await _categoriaCaIdSeguro(categoriaCaId); // fora da transação
+    const competenciaData = dataSP(compYmd);
 
-    let conta;
-    let pagamentoId;
+    let r = null;
     await prisma.$transaction(async (tx) => {
+        // a) trava a linha; b) relê DENTRO da transação — a leitura que vale é esta
+        await _travarLinha(tx, lancamentoId);
+        const l = await tx.extratoLancamento.findUnique({ where: { id: lancamentoId } });
+        if (!l) throw erro('Lançamento do extrato não encontrado.', 404);
+        if (l.tipo !== 'DEBITO') throw erroLinhaJaTratada('Só dá para lançar despesa a partir de uma SAÍDA do extrato.');
+        if (l.status !== 'PENDENTE') throw erroLinhaJaTratada('Esta linha do extrato já foi conciliada, ignorada ou transferida (talvez outra pessoa, ou um clique repetido) — recarregue a tela.');
+
+        const total = round2(num(l.valor));
+        const valorParcela = round2(total - jur - mul);
+        if (valorParcela <= 0) throw erro('Juros + multa não podem ser maiores ou iguais ao valor que saiu do banco.');
+        const dataPagamento = new Date(l.data);
+        const venc = dataVencimento ? dataSP(String(dataVencimento)) : dataPagamento;
+        const docDoBanco = docBanco || String(l.checkNum || l.refNum || '').trim() || null;
+
+        // c) fornecedor
         let idFornecedor = fornecedorId || null;
-        if (!idFornecedor) {
-            const novo = await tx.fornecedor.create({
-                data: { razaoSocial: nomeNovo, ativo: true, origem: 'APP', statusEnvioCA: 'ENVIAR' }
-            });
-            idFornecedor = novo.id;
+        let reaproveitado = false;
+        if (idFornecedor) {
+            const existe = await tx.fornecedor.findUnique({ where: { id: idFornecedor }, select: { id: true } });
+            if (!existe) throw erro('Fornecedor não encontrado — escolha outro ou cadastre um novo.');
+        } else {
+            let achado = null;
+            if (docNovo) {
+                // MESMA chave de fornecedorPessoaService: serializa quem cadastra o mesmo documento
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'fornecedor-doc:' + docNovo}))`;
+                achado = await _acharFornecedorPorDoc(tx, docNovo);
+            }
+            if (achado) {
+                idFornecedor = achado.id;
+                reaproveitado = true;
+            } else {
+                const novo = await tx.fornecedor.create({
+                    data: { razaoSocial: nomeNovo, cnpjCpf: docNovo, ativo: true, origem: 'APP', statusEnvioCA: 'NAO_ENVIAR' }
+                });
+                idFornecedor = novo.id;
+            }
         }
 
-        conta = await tx.contaPagar.create({
+        // d) conta + parcela + baixa
+        const conta = await tx.contaPagar.create({
             data: {
                 fornecedorId: idFornecedor,
-                descricao: descricao.trim(),
-                categoria: categoria?.trim() || null,
+                descricao: desc,
+                categoria: nomeCategoria,
                 categoriaCaId: categoriaCaIdReal,
-                categoriaDespesaId: await categoriaDespesaService.idPorNome(categoria?.trim(), tx),
-                numeroNota: numeroNota?.trim() || null,
-                competencia: comp || dataPagamento,
-                dataEmissao: comp || dataPagamento,
-                observacoes: [observacoes?.trim(), `Lançada pela conciliação bancária (extrato: ${l.descricao || 'sem descrição'}).`]
+                categoriaDespesaId,
+                numeroNota: String(numeroNota || '').trim() || null, // só o que o usuário digitou
+                competencia: competenciaData,
+                dataEmissao: competenciaData,
+                observacoes: [String(observacoes || '').trim(), `Lançada pela conciliação bancária (extrato: ${l.descricao || 'sem descrição'}).`]
                     .filter(Boolean).join(' · '),
                 origem: 'MANUAL',
                 valorTotal: valorParcela,
                 status: 'ABERTO',
-                statusEnvioCA: 'ENVIAR',
+                statusEnvioCA: 'NAO_ENVIAR',
                 metodoPagamentoCA: metodo,
                 contaFinanceiraCaId: l.contaFinanceiraCaId,
                 criadoPorId: userId || null,
@@ -3720,7 +4121,6 @@ async function criarDespesaDoLancamento({
             },
             include: { parcelas: true }
         });
-
         const parcela = conta.parcelas[0];
         const pag = await tx.pagamentoParcelaPagar.create({
             data: {
@@ -3731,20 +4131,45 @@ async function criarDespesaDoLancamento({
                 dataPagamento,
                 formaPagamento: metodo,
                 contaFinanceiraCaId: l.contaFinanceiraCaId,
-                statusEnvioCA: 'ENVIAR',
+                statusEnvioCA: 'NAO_ENVIAR',
                 origem: 'MANUAL',
-                observacao: `Baixa criada pela conciliação bancária (${labelMetodo}).`,
+                observacao: `Baixa criada pela conciliação bancária (${labelMetodo}).${docDoBanco ? ` Doc. do banco: ${docDoBanco}.` : ''}`,
                 registradoPorId: userId || null
             }
         });
-        pagamentoId = pag.id;
         await contasPagarCaSyncService.recalcularParcelaEConta(tx, parcela.id);
+
+        // e) concilia a linha (cinto de segurança contra corrida: só se ainda estiver PENDENTE)
+        const upd = await tx.extratoLancamento.updateMany({
+            where: { id: l.id, status: 'PENDENTE' },
+            data: {
+                status: 'CONCILIADO', conciliadoAuto: false, conciliadoPorId: userId || null,
+                conciliadoEm: new Date(), pagamentoParcelaPagarId: pag.id
+            }
+        });
+        if (upd.count === 0) throw erroLinhaJaTratada('A linha do extrato mudou durante o lançamento — recarregue a tela.');
+
+        r = {
+            contaPagarId: conta.id, pagamentoId: pag.id, fornecedorId: idFornecedor, reaproveitado,
+            total, juros: jur, multa: mul, documentoBanco: docDoBanco
+        };
     }, { timeout: 20000, maxWait: 10000 });
 
+    // Registro (quem/quando/o quê) FORA da transação: falha aqui nunca desfaz o lançamento.
+    await _audit('LANCAR_E_CONCILIAR', 'ExtratoLancamento', lancamentoId, {
+        contaPagarId: r.contaPagarId, pagamentoId: r.pagamentoId, fornecedorId: r.fornecedorId,
+        fornecedorReaproveitado: r.reaproveitado, valor: r.total, juros: r.juros, multa: r.multa,
+        formaPagamento: metodo, categoria: nomeCategoria, competencia: compYmd, documentoBanco: r.documentoBanco
+    }, user || (userId ? { id: userId } : null));
+
     return {
-        message: `Despesa criada e baixada (R$ ${total.toFixed(2)}). Agora é só clicar em Conciliar.`,
-        contaPagarId: conta.id,
-        pagamentoParcelaPagarId: pagamentoId
+        message: `Despesa lançada e conciliada (R$ ${brl(r.total)}).`,
+        contaPagarId: r.contaPagarId,
+        pagamentoParcelaPagarId: r.pagamentoId,
+        lancamentoId,
+        status: 'CONCILIADO',
+        fornecedorId: r.fornecedorId,
+        fornecedorReaproveitado: r.reaproveitado
     };
 }
 
@@ -3973,6 +4398,7 @@ module.exports = {
     // a parcela como se a linha tivesse nascido `confirmado:false` desde sempre.
     recalcularParcelaReceber,
     desfazer,
+    desfazerInfo,
     desconciliarPorBaixa,
     listarImportacoes,
     removerImportacao,
@@ -3990,6 +4416,8 @@ module.exports = {
     desfazerTitulo,
     MOTIVOS_DIFERENCA,
     // puras (testáveis offline)
+    sugerirFormaPagamento,
+    pistasDeDebito,
     decodificarOfx,
     parseOfx,
     identidadeOfx,

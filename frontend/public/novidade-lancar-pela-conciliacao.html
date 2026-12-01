@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Lançar despesa pela Conciliação — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem de propósito: o cartão sai compacto) -->
+<meta property="og:title" content="Novidade no Hardt App: lançar a despesa direto pelo extrato do banco">
+<meta property="og:description" content="Saída do banco sem despesa? Um clique lança a despesa já paga e concilia. O CNPJ do banco acha o fornecedor, o desfazer pergunta e anota o motivo, e a lista cabe no iPad.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #55615b;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 40px 16px 44px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow { display: inline-block; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; padding: 6px 14px; border-radius: 999px; margin-bottom: 18px; }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.8); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #8a968f; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* mockups das telas do app (dados fictícios) */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; }
+  .tela-corpo { padding: 14px; background: #f7f6f2; display: grid; gap: 10px; }
+  .app-barra { background: #f2f8f5; border: 1px solid #dfece6; border-radius: 12px; padding: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .app-extrato { background: #f1f0ec; border: 1px solid #e0ded6; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .app-extrato .l1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .app-extrato .val { color: #b91c1c; font-weight: 800; white-space: nowrap; }
+  .app-extrato small { display: block; color: var(--ink-soft); font-size: 11.5px; margin-top: 2px; }
+  .app-campo { background: #fff; border: 1px solid #d8d5cc; border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
+  .app-campo small { display: block; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #6b756f; margin-bottom: 2px; }
+  .app-campo.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-campo.erro { border-color: #f87171; }
+  .app-grade { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .app-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--primary); color: #fff; font-size: 12.5px; font-weight: 700; padding: 9px 16px; border-radius: 999px; }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-btn.perigo { background: #dc2626; }
+  .tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--mint); color: var(--primary-dark); }
+  .aviso { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #78350f; }
+  .opcao { background: #fff; border: 1px solid #d8d5cc; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .opcao b { display: block; font-size: 13px; }
+  .opcao.marcada { border-color: #f87171; background: #fef2f2; }
+  .opcao.travada { background: #f4f3ef; color: #7a847e; }
+  .opcao small { color: var(--ink-soft); display: block; margin-top: 2px; }
+  .linha-tit { display: flex; justify-content: space-between; gap: 8px; background: #fff; border: 1px solid #e5e3dc; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
+  .linha-tit small { display: block; color: var(--ink-soft); font-size: 11.5px; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Lançar a despesa pelo extrato, num clique só</h1>
+    <p>Saiu dinheiro do banco e a despesa nunca foi lançada? Agora a Conciliação Bancária lança a despesa já paga e concilia a linha na mesma hora. Sem segundo passo, sem despesa em dobro.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">⚡</span>
+      <strong>"Lançar e conciliar": um passo só</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>O botão <b>"Lançar e conciliar"</b> fica no <b>topo</b> da janela (nunca coberto, nem no celular) e o <b>Enter</b> também envia.</li>
+        <li>Cria a despesa <b>já paga</b> e liga a linha do extrato <b>de uma vez</b>. Antes eram dois passos, e quem esquecia o segundo deixava a despesa paga sem par no extrato.</li>
+        <li>Clicou duas vezes, ou duas pessoas na mesma linha? Só <b>uma</b> despesa nasce. Antes três cliques criavam três despesas.</li>
+        <li>Clicar fora da janela <b>não fecha</b> mais: o que você digitou não se perde. Fecha pelo X, por <b>Cancelar</b> ou por <b>Esc</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔎</span>
+      <strong>O CNPJ do banco acha o fornecedor</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Se o texto do PIX traz o CNPJ, o fornecedor já vem <b>escolhido</b> ("achado pelo CNPJ do banco"). O sistema só confia no CNPJ que passa na conferência dos dígitos, e não no código do PIX.</li>
+        <li>Fornecedor novo: ao tocar em <b>"+ Cadastrar novo"</b> (ou em "Cadastrar com este CNPJ") o app já preenche o <b>CNPJ</b> que o banco mostrou e sugere o <b>nome</b> a partir do texto do banco, e você pode corrigir. Se você apagar o CNPJ, o app pergunta antes de salvar. Se já existir um <b>parecido</b>, ele avisa e oferece <b>"Usar este"</b>, para não cadastrar duas vezes.</li>
+        <li>O <b>código do PIX</b> fica em "Documento do banco", e não mais no "Nº da nota". O número da nota só entra se você digitar.</li>
+        <li>A <b>forma de pagamento</b> vem sugerida pelo texto do banco (PIX, TED, boleto). PIX nunca vira boleto.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📅</span>
+      <strong>Categoria e competência obrigatórias</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Quem paga a luz de outubro em novembro escolhe <b>Mês anterior</b> e a despesa cai no mês certo do DRE. Dois atalhos: <b>Mês do pagamento</b> e <b>Mês anterior</b>.</li>
+        <li>Faltou algo? O campo fica vermelho com a explicação, e o que você já digitou continua lá.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">↩️</span>
+      <strong>Desfazer: uma regra só, com pergunta e motivo</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Ao desfazer uma <b>saída</b> conciliada, o app pergunta: <b>manter o pagamento</b> (só solta a linha do extrato) ou <b>estornar também</b> (a conta volta a ficar em aberto).</li>
+        <li>O <b>motivo é obrigatório</b> e fica registrado, com quem fez e quando.</li>
+        <li>Pagamento que veio <b>importado do Conta Azul</b> não pode ser estornado por aqui, e a tela explica o porquê.</li>
+        <li>Linha conciliada com <b>vários títulos</b> segue estornando as baixas, agora com pergunta e motivo.</li>
+        <li>Entradas (créditos), transferências, ignoradas e grupos também abrem a janela: ela <b>diz o que vai acontecer</b> (por exemplo, que a despesa da tarifa de um grupo será cancelada) e só desfaz quando você confirmar. Nesses casos não pede motivo.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📋</span>
+      <strong>"Vários títulos" acha o boleto vencido</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Ao abrir a partir de uma linha, a lista mostra <b>tudo que está vencido em aberto</b> mais o que vence até <b>15 dias depois</b> do pagamento. Antes ela abria em "Este mês" e escondia o boleto de novembro pago em novembro, e a pessoa lançava uma despesa em duplicidade.</li>
+        <li>Quer outro período? Toque em <b>"Mudar período"</b>. A tabela agora cabe inteira no iPad: o valor nunca sai da tela.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📱</span>
+      <strong>A lista do extrato cabe no iPad</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>No celular e no iPad (até 1279 px) as linhas viram <b>cartões</b> com "Conciliar" e "Buscar…" sempre à vista. A tabela aparece só em tela larga. Chega de barra de rolagem escondendo botão.</li>
+        <li>O valor ("− R$ 3.480,72") não quebra mais em duas linhas.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><span class="passo-n">1</span><div>Abra <b>Financeiro → Conciliação Bancária</b> e escolha o banco e o período.</div></div>
+    <div class="passo"><span class="passo-n">2</span><div>Numa saída <b>pendente</b>, toque em <b>Buscar…</b>. Se o boleto não aparece nem nos vencidos, use <b>Cadastrar despesa</b>.</div></div>
+    <div class="passo"><span class="passo-n">3</span><div>Confira o fornecedor, escreva o que foi pago, escolha <b>categoria</b> e <b>mês</b> e toque em <b>Lançar e conciliar</b>.</div></div>
+    <div class="passo"><span class="passo-n">4</span><div>Errou a linha? Toque no ícone de <b>desfazer</b> e escolha entre <b>manter</b> ou <b>estornar</b> o pagamento, dizendo o motivo.</div></div>
+  </div>
+
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Lançar a despesa (dados fictícios)</div>
+    <div class="tela-corpo">
+      <div class="app-barra">
+        <span class="app-btn">✓ Lançar e conciliar<span class="pin">1</span></span>
+        <span class="app-btn claro">Cancelar</span>
+      </div>
+      <div class="app-extrato">
+        <div class="l1"><span>30/11/2026 · Banco Exemplo</span><span class="val">− R$ 3.480,72</span></div>
+        <div>PIX ENVIADO · Companhia de Energia Exemplo S.A.</div>
+        <small>Documento do banco: E1234567890 · CNPJ lido do texto: 12.345.678/0001-95<span class="pin">3</span></small>
+      </div>
+      <div class="aviso" style="margin-bottom:8px">⚠ Já existe uma conta que parece ser esta: Energia Exemplo — boleto em aberto · R$ 3.480,72 · vence 30/11/2026 <span class="app-btn claro" style="display:inline-block;margin-top:4px">Conciliar com ela</span><br>☐ É outra despesa — lançar mesmo assim<span class="pin">6</span></div>
+      <div class="app-campo ok"><small>Fornecedor *</small>Companhia de Energia Exemplo S.A. <span class="tag">✓ achado pelo CNPJ do banco</span><span class="pin">2</span></div>
+      <div class="app-grade" style="margin-top:6px">
+        <div class="app-campo"><small>Fornecedor novo · nome *</small>COMPANHIA DE ENERGIA EXEMPLO S.A.<span class="pin">7</span></div>
+        <div class="app-campo"><small>CNPJ ou CPF</small>12.345.678/0001-95<span class="pin">7</span></div>
+      </div>
+      <div class="app-campo"><small>Descrição *</small>Energia elétrica — outubro</div>
+      <div class="app-grade">
+        <div class="app-campo"><small>Categoria (DRE) *</small>Energia elétrica</div>
+        <div class="app-campo"><small>Forma de pagamento *</small>Pix <span class="tag">sugerido pelo banco</span><span class="pin">4</span></div>
+      </div>
+      <div class="app-campo"><small>Competência (mês da conta) *</small>Outubro/2026 · <b>Mês anterior</b> · Mês do pagamento<span class="pin">5</span></div>
+      <div class="app-campo"><small>Nº da nota (opcional)</small>deixe vazio se não souber</div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Lançar e conciliar</b> fica no topo, sempre à vista. Um toque faz tudo: cria a despesa paga e liga a linha do extrato.</span></div>
+      <div><span class="pin">2</span><span>O <b>CNPJ</b> que o banco mostrou já escolheu o fornecedor. Se o fornecedor for novo, o mesmo CNPJ é preenchido em "+ Cadastrar novo".</span></div>
+      <div><span class="pin">3</span><span>O código do PIX fica aqui, em <b>"Documento do banco"</b>, só para consulta.</span></div>
+      <div><span class="pin">4</span><span>A forma de pagamento vem do texto do banco. Se o banco não diz, o campo fica vazio e é obrigatório.</span></div>
+      <div><span class="pin">5</span><span>Categoria e mês são <b>obrigatórios</b>: é o que põe a despesa no lugar certo do DRE. Se faltar, o campo avisa em vermelho.</span></div>
+      <div><span class="pin">6</span><span>Se a linha já tem uma conta parecida (mesmo valor), aparece este <b>aviso âmbar</b> no topo. <b>Conciliar com ela</b> liga a linha à conta que já existe. Para criar despesa nova mesmo assim, é preciso marcar <b>"É outra despesa — lançar mesmo assim"</b>.</span></div>
+      <div><span class="pin">7</span><span>Em <b>"+ Cadastrar novo"</b>, o <b>nome</b> vem sugerido do texto do banco e o <b>CNPJ</b> vem preenchido (só quando os dígitos conferem). Se apagar o CNPJ, o app pergunta "cadastrar sem ele?" antes de salvar. Assim o próximo PIX do mesmo fornecedor o reconhece.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Desfazer a conciliação (dados fictícios)</div>
+    <div class="tela-corpo">
+      <div class="app-barra"><span class="app-btn perigo">↩ Estornar e reabrir<span class="pin">1</span></span><span class="app-btn claro">Voltar</span></div>
+      <div class="linha-tit"><span><b>Aurora Embalagens</b><small>Fita e etiquetas · NF 801 · parcela 1/1</small></span><b>R$ 640,00</b></div>
+      <div class="opcao"><b>Manter o pagamento, só soltar do extrato<span class="pin">2</span></b><small>A conta continua Paga. Só desliga esta linha do extrato.</small></div>
+      <div class="opcao marcada"><b>Estornar também o pagamento e reabrir a conta</b><small>A conta volta a ficar em aberto no Contas a Pagar.</small></div>
+      <div class="opcao travada"><b>Estornar (pagamento importado do Conta Azul)<span class="pin">3</span></b><small>Este pagamento não pode ser estornado por aqui.</small></div>
+      <div class="app-campo"><small>Motivo *</small>Linha escolhida errada<span class="pin">4</span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O botão fica no topo e muda de nome (e fica <b>vermelho</b> quando estorna). Ele só liga depois de escolher a opção e escrever o motivo.</span></div>
+      <div><span class="pin">2</span><span><b>Manter</b> não mexe no pagamento. <b>Estornar</b> desfaz o pagamento e reabre a conta.</span></div>
+      <div><span class="pin">3</span><span>Pagamento importado do Conta Azul não estorna por aqui. A tela diz isso em vez de deixar tentar.</span></div>
+      <div><span class="pin">4</span><span>O motivo é obrigatório. Há atalhos prontos ("Linha escolhida errada", "Valor errado", "Lançado em duplicidade") e fica gravado com quem fez e quando.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · "Vários títulos" aberto de uma linha (dados fictícios)</div>
+    <div class="tela-corpo">
+      <div class="app-campo ok"><small>Vencimento</small>vencidas + até 13/12 · <b>Mudar período</b><span class="pin">1</span></div>
+      <div class="aviso">Mostrando as contas <b>vencidas em aberto</b> e as que vencem até 13/12 (15 dias depois do pagamento).<span class="pin">2</span></div>
+      <div class="linha-tit"><span><b>Aurora Embalagens</b><small>Caixas e sacos · NF 778 · venceu 28/11</small></span><b>R$ 1.200,00</b></div>
+      <div class="linha-tit"><span><b>Transportadora Exemplo</b><small>Frete de outubro · venceu 20/10</small></span><b>R$ 410,50</b></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Em vez de "Este mês", a janela abre no modo <b>da linha</b>. Tocar em <b>Mudar período</b> troca pelo seletor de datas de sempre.</span></div>
+      <div><span class="pin">2</span><span>O aviso explica o que está na lista. Boleto vencido em outro mês aparece sem você mexer em filtro nenhum.</span></div>
+    </div>
+  </div>
+
+  <div class="rodape">
+    <p>Dúvida? Pergunte ao <strong>Luke</strong>, o cachorro no canto da tela. Ele já conhece essas telas.</p>
+  </div>
+</div>
+
+<script>
+  function alternar(btn) {
+    var acc = btn.parentElement;
+    var aberto = acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

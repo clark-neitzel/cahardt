@@ -7,6 +7,8 @@ import toast from 'react-hot-toast';
 import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import ConciliarVariosModal from './ConciliarVariosModal';
+import LancarDespesaExtratoModal from './LancarDespesaExtratoModal';
+import DesfazerConciliacaoModal from './DesfazerConciliacaoModal';
 import ComprovanteLink from './ComprovanteLink';
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -63,7 +65,7 @@ const KpiCard = ({ titulo, valor, cor = 'text-gray-900', sub, subCor = 'text-gra
 );
 
 const ValorCell = ({ tipo, valor }) => (
-    <span className={`font-semibold ${tipo === 'CREDITO' ? 'text-green-700' : 'text-red-700'}`}>
+    <span className={`font-semibold whitespace-nowrap shrink-0 ${tipo === 'CREDITO' ? 'text-green-700' : 'text-red-700'}`}>
         {tipo === 'CREDITO' ? '+' : '−'} R$ {fmt(valor)}
     </span>
 );
@@ -184,11 +186,10 @@ const BuscarModal = ({ lancamento, pendentes, contaId, onClose, onSuccess, onCri
     const [selPag, setSelPag] = useState(new Set());
     const [selLanc, setSelLanc] = useState(new Set([lancamento.id]));
     const [mostrarExtras, setMostrarExtras] = useState(false);
+    // Forma da baixa: a sugestão vem do backend (fonte única, pelo texto do banco); sem ela,
+    // entrada = PIX (quase sempre) e saída = boleto, como sempre foi.
     const [metodoPagamento, setMetodoPagamento] = useState(
-        /pix|cobrança|cobranca/i.test(lancamento.descricao || '') ? 'PIX_PAGAMENTO_INSTANTANEO'
-            : /ted|transfer/i.test(lancamento.descricao || '') ? 'TRANSFERENCIA_BANCARIA'
-                : lancamento.tipo === 'CREDITO' ? 'PIX_PAGAMENTO_INSTANTANEO' // entrada no banco/Asaas: quase sempre PIX
-                    : 'BOLETO_BANCARIO'
+        lancamento.pistas?.formaSugerida || (lancamento.tipo === 'CREDITO' ? 'PIX_PAGAMENTO_INSTANTANEO' : 'BOLETO_BANCARIO')
     );
     const [form, setForm] = useState({ juros: '', multa: '', desconto: '' });
     const [motivo, setMotivo] = useState('');
@@ -690,238 +691,6 @@ const BuscarModal = ({ lancamento, pendentes, contaId, onClose, onSuccess, onCri
     );
 };
 
-// ── Modal: criar a despesa que faltava, direto do extrato ──
-// O dinheiro já saiu do banco, então a despesa nasce PAGA: data, valor e banco vêm do
-// próprio lançamento (campos travados). Ao salvar, a baixa criada vira o candidato da
-// linha — o usuário volta para a lista e clica em "Conciliar".
-const DespesaModal = ({ lancamento, onClose, onSuccess }) => {
-    const [opcoes, setOpcoes] = useState(null); // { fornecedores, categorias, metodosPagamento }
-    const [salvando, setSalvando] = useState(false);
-    const [novoFornecedor, setNovoFornecedor] = useState(false);
-    const [form, setForm] = useState({
-        fornecedorId: '',
-        fornecedorNovo: '',
-        descricao: '',
-        categoriaCaId: '',
-        numeroNota: lancamento.detalhes?.documento || '',
-        dataVencimento: lancamento.data,
-        metodoPagamento: 'BOLETO_BANCARIO',
-        juros: '',
-        multa: '',
-        observacoes: ''
-    });
-    const set = (campo) => (e) => setForm(f => ({ ...f, [campo]: e.target.value }));
-
-    useEffect(() => {
-        conciliacaoService.opcoesDespesa()
-            .then(o => {
-                setOpcoes(o);
-                // Sugere a descrição a partir do que o banco mandou (beneficiário, quando existe)
-                setForm(f => ({
-                    ...f,
-                    descricao: f.descricao || lancamento.detalhes?.nome || lancamento.descricao || ''
-                }));
-            })
-            .catch(() => { toast.error('Não consegui carregar fornecedores/categorias.'); setOpcoes({ fornecedores: [], categorias: [], metodosPagamento: [] }); });
-    }, [lancamento]);
-
-    const total = Number(lancamento.valor || 0);
-    const jur = Math.max(0, Number(String(form.juros).replace(',', '.')) || 0);
-    const mul = Math.max(0, Number(String(form.multa).replace(',', '.')) || 0);
-    const valorBoleto = Math.round((total - jur - mul) * 100) / 100;
-    const valorValido = valorBoleto > 0;
-    const temFornecedor = novoFornecedor ? !!form.fornecedorNovo.trim() : !!form.fornecedorId;
-    const podeSalvar = temFornecedor && form.descricao.trim() && form.metodoPagamento && valorValido && !salvando;
-
-    const salvar = async () => {
-        setSalvando(true);
-        try {
-            const r = await conciliacaoService.criarDespesa(lancamento.id, {
-                fornecedorId: novoFornecedor ? null : form.fornecedorId,
-                fornecedorNovo: novoFornecedor ? form.fornecedorNovo.trim() : null,
-                descricao: form.descricao.trim(),
-                categoriaCaId: form.categoriaCaId || null,
-                categoria: opcoes?.categorias?.find(c => c.id === form.categoriaCaId)?.nome || null,
-                numeroNota: form.numeroNota.trim() || null,
-                dataVencimento: form.dataVencimento || null,
-                metodoPagamento: form.metodoPagamento,
-                juros: jur,
-                multa: mul,
-                observacoes: form.observacoes.trim() || null
-            });
-            toast.success(r.message);
-            onSuccess();
-        } catch (e) {
-            toast.error(e.response?.data?.error || 'Erro ao criar a despesa');
-        } finally {
-            setSalvando(false);
-        }
-    };
-
-    return (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-end md:items-center justify-center md:p-4" onClick={onClose}>
-            <div className="bg-white rounded-t-2xl md:rounded-2xl shadow-xl w-full max-w-full md:max-w-4xl max-h-[92dvh] md:max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
-                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between shrink-0">
-                    <div className="min-w-0">
-                        <p className="text-xs text-gray-500">Saída do banco sem despesa lançada</p>
-                        <h2 className="font-bold text-gray-900">Cadastrar a despesa</h2>
-                    </div>
-                    <button onClick={onClose} className="p-3 -m-2 md:p-1.5 md:m-0 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 shrink-0"><X className="w-5 h-5" /></button>
-                </div>
-
-                <div className="p-5 space-y-4 overflow-y-auto">
-                    {/* O que o banco disse — tudo o que temos do lançamento */}
-                    <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="text-gray-600">{fmtData(lancamento.data)}</span>
-                            <span className="font-bold text-red-700">− R$ {fmt(total)}</span>
-                        </div>
-                        <div className="text-gray-800 break-words">{lancamento.descricao || '(sem descrição)'}</div>
-                        {lancamento.detalhes?.nome && <div className="text-gray-600 text-xs">Beneficiário no banco: <strong>{lancamento.detalhes.nome}</strong></div>}
-                        {lancamento.detalhes?.documento && <div className="text-gray-600 text-xs">Documento: {lancamento.detalhes.documento}</div>}
-                        <ComprovanteLink url={lancamento.comprovanteUrl} />
-                    </div>
-
-                    {opcoes === null ? (
-                        <div className="text-center text-gray-500 text-sm py-4 flex items-center justify-center gap-2">
-                            <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
-                        </div>
-                    ) : (
-                        <>
-                            {/* Fornecedor */}
-                            <div>
-                                <div className="flex items-center justify-between mb-1">
-                                    <label className="text-sm font-medium text-gray-700">Fornecedor *</label>
-                                    <button
-                                        type="button"
-                                        onClick={() => setNovoFornecedor(v => !v)}
-                                        className="text-xs font-medium text-primary hover:underline min-h-[44px] md:min-h-0 px-1"
-                                    >
-                                        {novoFornecedor ? 'Escolher um já cadastrado' : '+ Cadastrar novo'}
-                                    </button>
-                                </div>
-                                {novoFornecedor ? (
-                                    <input
-                                        value={form.fornecedorNovo}
-                                        onChange={set('fornecedorNovo')}
-                                        placeholder="Nome / razão social do fornecedor"
-                                        className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                    />
-                                ) : (
-                                    <SelectBusca value={form.fornecedorId} onChange={set('fornecedorId')} className="w-full">
-                                        <option value="">Escolha o fornecedor…</option>
-                                        {(opcoes.fornecedores || []).map(f => (
-                                            <option key={f.id} value={f.id}>{f.nomeFantasia || f.razaoSocial}</option>
-                                        ))}
-                                    </SelectBusca>
-                                )}
-                            </div>
-
-                            <div>
-                                <label className="text-sm font-medium text-gray-700 block mb-1">Descrição *</label>
-                                <input
-                                    value={form.descricao}
-                                    onChange={set('descricao')}
-                                    placeholder="Ex.: Energia elétrica — julho"
-                                    className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                <div>
-                                    <label className="text-sm font-medium text-gray-700 block mb-1">Categoria (DRE)</label>
-                                    <SelectBusca value={form.categoriaCaId} onChange={set('categoriaCaId')} className="w-full">
-                                        <option value="">Sem categoria</option>
-                                        {(opcoes.categorias || []).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
-                                    </SelectBusca>
-                                </div>
-                                <div>
-                                    <label className="text-sm font-medium text-gray-700 block mb-1"><span className="md:hidden">Forma de pagto *</span><span className="hidden md:inline">Forma de pagamento *</span></label>
-                                    <SelectBusca value={form.metodoPagamento} onChange={set('metodoPagamento')} className="w-full">
-                                        {(opcoes.metodosPagamento || []).map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-                                    </SelectBusca>
-                                </div>
-                                <div>
-                                    <label className="text-sm font-medium text-gray-700 block mb-1">Vencimento do boleto</label>
-                                    <input
-                                        type="date"
-                                        value={form.dataVencimento}
-                                        onChange={set('dataVencimento')}
-                                        className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-sm font-medium text-gray-700 block mb-1">Nº da nota/documento</label>
-                                    <input
-                                        value={form.numeroNota}
-                                        onChange={set('numeroNota')}
-                                        className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Juros/multa: o extrato traz o TOTAL que saiu; aqui a gente separa */}
-                            <div>
-                                <p className="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">Pagou juros ou multa?</p>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="text-sm font-medium text-gray-700 block mb-1">Juros (R$)</label>
-                                        <input
-                                            inputMode="decimal"
-                                            value={form.juros}
-                                            onChange={set('juros')}
-                                            placeholder="0,00"
-                                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="text-sm font-medium text-gray-700 block mb-1">Multa (R$)</label>
-                                        <input
-                                            inputMode="decimal"
-                                            value={form.multa}
-                                            onChange={set('multa')}
-                                            placeholder="0,00"
-                                            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                        />
-                                    </div>
-                                </div>
-                                <div className={`mt-2 rounded-xl border p-3 text-sm ${valorValido ? 'border-gray-200 bg-gray-50' : 'border-red-200 bg-red-50'}`}>
-                                    {valorValido ? (
-                                        <span className="text-gray-700">
-                                            Valor da despesa <strong>R$ {fmt(valorBoleto)}</strong>
-                                            {(jur > 0 || mul > 0) && <> + juros/multa <strong>R$ {fmt(jur + mul)}</strong></>}
-                                            {' = '}<strong>R$ {fmt(total)}</strong> que saiu do banco.
-                                        </span>
-                                    ) : (
-                                        <span className="text-red-700">Juros + multa não podem chegar ao valor total que saiu do banco.</span>
-                                    )}
-                                </div>
-                            </div>
-
-                            <p className="text-xs text-gray-500">
-                                A despesa é criada <strong>já paga</strong> em {fmtData(lancamento.data)}, no banco deste extrato.
-                                Depois de salvar, a linha volta com a baixa como sugestão — aí é só clicar em <strong>Conciliar</strong>.
-                            </p>
-                        </>
-                    )}
-                </div>
-
-                <div className="px-5 py-4 border-t border-gray-100 shrink-0 flex justify-end gap-2">
-                    <button onClick={onClose} className="px-4 py-2 min-h-[44px] md:min-h-0 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-full font-medium text-sm">Cancelar</button>
-                    <button
-                        onClick={salvar}
-                        disabled={!podeSalvar}
-                        className="px-4 py-2 min-h-[44px] md:min-h-0 bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm font-semibold text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-                    >
-                        {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                        Cadastrar despesa
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-};
-
 // ── Modal: lançar VÁRIAS despesas de uma vez (tarifas repetidas) e já conciliar ──
 // Feito para as tarifas do Asaas (boleto/PIX): o usuário marca as linhas, escolhe UMA
 // vez o fornecedor, a categoria da DRE e a forma de pagamento; cada linha vira sua
@@ -1318,6 +1087,7 @@ const ConciliacaoBancariaPage = () => {
     const [variosModal, setVariosModal] = useState(null); // débito: conciliar vários títulos / parcial
     const [transfModal, setTransfModal] = useState(null); // lançamento marcado como transferência entre contas
     const [despesaModal, setDespesaModal] = useState(null); // lançamento que abriu o modal de nova despesa
+    const [desfazerModal, setDesfazerModal] = useState(null); // saída conciliada: pergunta manter/estornar
     const [selecionados, setSelecionados] = useState(new Set()); // ids de saídas pendentes marcadas p/ lote
     const [loteModal, setLoteModal] = useState(false); // modal de lançar despesas em lote
     const [asaasInfo, setAsaasInfo] = useState(null); // { configurado, contaFinanceiraCaId, ultimaSync }
@@ -1425,13 +1195,13 @@ const ConciliacaoBancariaPage = () => {
         }
     };
 
-    const conciliarLinha = (l) => {
-        const escolhido = (l.sugestoes || []).find(s => s.id === (escolhas[l.id] || l.sugestoes?.[0]?.id));
+    const conciliarLinha = (l, sugestaoId) => {
+        const escolhido = (l.sugestoes || []).find(s => s.id === (sugestaoId || escolhas[l.id] || l.sugestoes?.[0]?.id));
         if (!escolhido) { toast.error('Nenhuma sugestão para conciliar.'); return; }
         if (escolhido.origem === 'ABERTO') {
             // Boleto em aberto com data e valor batendo: a conciliação dá a baixa na hora
             // (data e banco do extrato) e amarra a linha — tudo num clique.
-            const metodo = /pix/i.test(l.descricao || '') ? 'PIX_PAGAMENTO_INSTANTANEO' : 'BOLETO_BANCARIO';
+            const metodo = l.pistas?.formaSugerida || 'BOLETO_BANCARIO';
             agir(l.id, () => conciliacaoService.conciliarUnificado({
                 lancamentoIds: [l.id],
                 parcelaPagarIds: [escolhido.id],
@@ -1452,13 +1222,9 @@ const ConciliacaoBancariaPage = () => {
     // Débito → modal novo (vários títulos / parcial); crédito → busca de sempre
     const abrirBusca = (l) => { if (l.tipo === 'DEBITO') setVariosModal(l); else setBuscarModal(l); };
 
-    const desfazerLinha = (l) => {
-        if (l.status === 'PARCIAL' || /^Vários títulos/.test(l.conciliadoCom || '')) {
-            const ok = window.confirm('Desfazer esta linha vai ESTORNAR as baixas que a conciliação deu nos títulos: todos voltam a ficar em aberto no Contas a Pagar e a linha volta para Pendente. Continuar?');
-            if (!ok) return;
-        }
-        agir(l.id, () => conciliacaoService.desfazer(l.id), 'Voltou para pendente.');
-    };
+    // TODO desfazer abre a janela: saída conciliada pergunta (manter ou estornar) e pede o motivo;
+    // entrada, ignorada, transferência e grupo mostram o que vai acontecer e pedem a confirmação.
+    const desfazerLinha = (l) => setDesfazerModal(l);
 
     // Confirma de uma vez os créditos IDENTIFICADOS que fecham (com o seu clique — nada roda sozinho)
     const confirmarIdentificadasLote = async () => {
@@ -2064,8 +1830,8 @@ const ConciliacaoBancariaPage = () => {
                                     </label>
                                 )}
 
-                                {/* Mobile: cards */}
-                                <div className="md:hidden space-y-3">
+                                {/* Celular e iPad (até 1279px): cards; a tabela só cabe sem rolagem lateral de 1280px para cima */}
+                                <div className="xl:hidden space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
                                     {lancamentosFiltrados.map(l => (
                                         <div key={l.id} className={`bg-white rounded-xl border shadow-sm p-4 ${selecionados.has(l.id) ? 'border-primary ring-1 ring-primary/30' : 'border-gray-200'}`}>
                                             <div className="flex items-center justify-between mb-1 gap-2">
@@ -2087,7 +1853,7 @@ const ConciliacaoBancariaPage = () => {
                                 </div>
 
                                 {/* Desktop: tabela */}
-                                <div className="hidden md:block bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+                                <div className="hidden xl:block bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
                                     <table className="min-w-full divide-y divide-gray-200">
                                         <thead className="bg-gray-50">
                                             <tr>
@@ -2222,13 +1988,23 @@ const ConciliacaoBancariaPage = () => {
                 />
             )}
 
-            {/* Cadastrar a despesa que faltava. Ao salvar, volta para a lista com a baixa
-                já sugerida na linha — o usuário confere e clica em "Conciliar". */}
+            {/* Lançar a despesa que faltava e já conciliar a linha (um passo só) */}
             {despesaModal && (
-                <DespesaModal
+                <LancarDespesaExtratoModal
                     lancamento={despesaModal}
+                    contaNome={contas.find(c => c.id === contaId)?.nome}
                     onClose={() => setDespesaModal(null)}
                     onSuccess={() => { setDespesaModal(null); carregar(); }}
+                    onConciliarComSugestao={(sugestaoId) => { const l = despesaModal; setDespesaModal(null); conciliarLinha(l, sugestaoId); }}
+                />
+            )}
+
+            {/* Desfazer a conciliação de uma saída: manter o pagamento ou estornar, com motivo */}
+            {desfazerModal && (
+                <DesfazerConciliacaoModal
+                    lancamento={desfazerModal}
+                    onClose={() => setDesfazerModal(null)}
+                    onSuccess={() => { setDesfazerModal(null); carregar(); }}
                 />
             )}
 

@@ -194,7 +194,7 @@ O servidor não confia em "confirmo que não é duplicata" vindo de um agente: n
 | Produto com `estoqueInicial` ou `valorVenda` | `POST /produtos` |
 | Receita sem `status: "rascunho"` | `POST /pcp/receitas` |
 | Item de PCP com nome que já existe; lote acima de 20 itens | `POST /pcp/itens`, `.../importar-lote` |
-| **Sempre pede**, mesmo com `criar = SIM` | `registrar-entrada`, `despesas-lote`, `:p/criar-despesa`, `por-conta/ajuste`, `grupos-dre`, `receitas/:p/clonar` |
+| **Sempre pede**, mesmo com `criar = SIM` | `registrar-entrada`, `despesas-lote`, `:p/criar-despesa` (desde a E6 lança a despesa já paga **e concilia** a linha do extrato; repetir dá 409), `por-conta/ajuste`, `grupos-dre`, `receitas/:p/clonar` |
 | `forcar` na importação de extrato | recusado com **422** `AGENTE_GUARDA` dentro da rota (o upload não entra na fila) |
 
 Se o banco falhar na hora de conferir, a chamada **vira pedido** (fecha, não libera). Na execução de um pedido já

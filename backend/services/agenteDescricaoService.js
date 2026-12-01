@@ -209,7 +209,7 @@ R['POST /api/conciliacao-bancaria/:p/criar-despesa'] = async ({ body, caminho, l
     ]).slice(0, MAX_LINHAS);
     return { linhas, total: lanc ? { rotulo: 'Valor', valor: brl(lanc.valor) } : null,
         resumoCurto: [txt(body.descricao), lanc && brl(lanc.valor), fornecedor].filter(Boolean).join(', '),
-        alerta: 'A despesa nasce já paga. O lançamento do extrato continua pendente até conciliar.' };
+        alerta: 'A despesa nasce já paga e a linha do extrato já fica conciliada (um passo só). Exige categoria e competência; fornecedor novo é cadastrado com o CNPJ.' };
 };
 
 R['POST /api/conciliacao-bancaria/:p/transferencia'] = async ({ body, caminho, l }) => {
@@ -252,7 +252,7 @@ R['POST /api/conciliacao-bancaria/:p/conciliar-varios'] = async ({ body, caminho
 R['POST /api/conciliacao-bancaria/:p/desfazer'] = async ({ caminho, l }) => {
     const [lanc] = (await l.lancamentos([segs(caminho)[2]])) || [];
     return { linhas: limpar([lanc && linha('Lançamento do extrato', descLanc(lanc))]), resumoCurto: lanc ? descLanc(lanc) : '',
-        alerta: 'O lançamento volta a ficar pendente; se estava em grupo, o grupo inteiro é desfeito.' };
+        alerta: 'O lançamento volta a ficar pendente; se estava em grupo, o grupo inteiro é desfeito. Numa saída conciliada com uma baixa, quem desfaz escolhe manter a baixa paga ou estornar também (motivo obrigatório; fica registrado).' };
 };
 
 R['POST /api/conciliacao-bancaria/:p/ignorar'] = async ({ body, caminho, l }) => {

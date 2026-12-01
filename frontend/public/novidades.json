@@ -1,5 +1,11 @@
 [
   {
+    "slug": "lancar-pela-conciliacao",
+    "titulo": "Lançar despesa pelo extrato",
+    "resumo": "Na Conciliação Bancária, uma saída sem despesa agora vira despesa já paga e conciliada num clique só. O CNPJ do banco acha o fornecedor, o desfazer pergunta (manter ou estornar) e pede o motivo, o \"Vários títulos\" mostra os boletos vencidos e a lista cabe no iPad.",
+    "data": "2026-12-01"
+  },
+  {
     "slug": "documentos-protegidos",
     "titulo": "Documentos só com permissão",
     "resumo": "Documentos, exames e atestados de funcionários: só administrador e quem cuida de Ponto e Funcionários. Fotos de currículo: só administrador e quem cuida de Currículos. Para mandar a alguém, envie o arquivo, não o link.",
