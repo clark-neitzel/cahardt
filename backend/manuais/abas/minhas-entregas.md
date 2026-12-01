@@ -162,7 +162,7 @@ de pedido).
 
 ### Ver entregas já concluídas
 1. Clique na sub-aba **Já Finalizadas**
-2. A lista carrega do backend com as entregas concluídas
+2. A lista carrega do backend com as entregas concluídas — **só as de carga** (entregas do Delivery/balcão, sem carga, não aparecem aqui; ficam no Caixa e na Auditoria)
 3. Cada card mostra:
    - Status físico: ENTREGUE (verde), PARCIAL (âmbar), DEVOLVIDO 100% (vermelho) ou **AMOSTRA ENTREGUE** (laranja)
    - A **observação da entrega**, quando quem entregou escreveu alguma (linha "Na entrega: …")

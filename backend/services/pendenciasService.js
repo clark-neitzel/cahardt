@@ -247,7 +247,7 @@ async function blocoNfeEmitir(limite) {
             // "sem aprovar" (aparece no bloco pedidos_aprovar, não aqui).
             { OR: [{ bonificacao: false }, { bonificacao: true, nfBonificacao: true, statusEnvio: 'RECEBIDO' }] },
             // Devolvido por inteiro antes da entrega: não há venda para faturar
-            { NOT: require('./devolucaoElegibilidadeService').whereDevolvidoAntesDaEntrega() },
+            { NOT: await require('./devolucaoElegibilidadeService').whereDevolvidoAntesDaEntrega() },
         ],
         notasFiscaisApp: { none: { ref: { startsWith: prefixo } } },
     };
@@ -312,7 +312,7 @@ async function blocoNfeRejeitada(limite) {
         NOT: {
             AND: [
                 { tipo: { not: 'DEVOLUCAO' } },
-                { pedido: { is: require('./devolucaoElegibilidadeService').whereDevolvidoAntesDaEntrega() } },
+                { pedido: { is: await require('./devolucaoElegibilidadeService').whereDevolvidoAntesDaEntrega() } },
             ],
         },
     };

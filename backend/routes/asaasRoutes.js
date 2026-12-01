@@ -26,7 +26,7 @@ const getPerms = async (userId) => {
 const checkPodeCobrar = async (req, res, next) => {
     try {
         const perms = await getPerms(req.user.id);
-        if (perms.admin || perms.Pode_Executar_Entregas || perms.Pode_Baixar_Contas_Receber || perms.Pode_Ver_Todas_Entregas) {
+        if (podeCobrarPix(perms)) {
             return next();
         }
         return res.status(403).json({ error: 'Sem permissão para gerar cobrança PIX.' });
@@ -35,7 +35,7 @@ const checkPodeCobrar = async (req, res, next) => {
     }
 };
 
-const { podeCancelarQr, podeVerPix } = require('../utils/permissoesPix');
+const { podeCancelarQr, podeVerPix, podeCobrarPix } = require('../utils/permissoesPix');
 
 const mapCobranca = (c) => c && ({
     id: c.id,

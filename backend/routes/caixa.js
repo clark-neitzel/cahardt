@@ -18,6 +18,11 @@ const {
     formaExigeBaixaNoCaixa
 } = require('../services/recebimentoEntregaService');
 const { travarParcelas } = require('../services/tituloCobravelService');
+// Entrega SEM carga (Delivery/balcão) entra no caixa de quem marcou — ver utils/entregasDoCaixa.js
+const {
+    whereEntregasDoCaixa, INCLUDE_ENTREGA_DIRETA, entregaDiretaDe, entregaContaComoMovimento, camposDoSelo
+} = require('../utils/entregasDoCaixa');
+const entregaDiretaService = require('../services/entregaDiretaService');
 const {
     acharRegrasCondicao, carregarMapaFormas, formaPermitida, nomesFormasPermitidas
 } = require('../services/condicaoRecebimentoService');
@@ -43,6 +48,10 @@ const STATUS_CONTA_SEM_PENDENCIA_CAIXA = ['QUITADO', 'PARCIAL', 'DEVOLVIDO', 'CA
 const contaSemPendenciaDeCaixa = (conta) => STATUS_CONTA_SEM_PENDENCIA_CAIXA.includes(conta?.status)
     || conta?.aguardandoConciliacao === true;
 
+// Mesmas parcelas que a baixa do Caixa (quitar-ca) consegue receber
+const parcelaComSaldo = (p) => ['PENDENTE', 'VENCIDO', 'PARCIAL'].includes(p.status)
+    && Number(p.valor) - Number(p.valorPago || 0) - Number(p.valorDescontoTotal || 0) > 0.001;
+
 // ⚠️ FONTE ÚNICA DE VERDADE: "esta entrega ainda pende de baixa no caixa?"
 // Usada pelo contador do GET /resumo (o que a TELA mostra, via pendencias.podeFechar)
 // E pelo gate do POST /fechar (o que o SERVIDOR aceita) — os dois PRECISAM concordar.
@@ -52,6 +61,20 @@ const contaSemPendenciaDeCaixa = (conta) => STATUS_CONTA_SEM_PENDENCIA_CAIXA.inc
 // Qualquer mudança de critério é feita AQUI, nunca em um dos lados só.
 const entregaPendenteDeBaixaNoCaixa = (e) => {
     if (e?.statusEntrega === 'DEVOLVIDO') return false;
+    // Entrega SEM carga: "PARCIAL/aguardando" pode vir de pagamento ou desconto ANTERIOR a ela e
+    // não prova que o dinheiro DESTA entrega teve baixa. Prova é a baixa do Caixa lançada depois
+    // dela (ou `baixaCaRealizada`, zerada quando a entrega é gravada). Sem parcela em aberto não
+    // há o que baixar: nunca pede baixa que a rota não conseguiria dar (caixa sem saída).
+    const direta = entregaDiretaDe(e);
+    if (direta) {
+        if (['QUITADO', 'DEVOLVIDO', 'CANCELADO'].includes(e.contaReceber?.status)) return false;
+        if (e.baixaCaRealizada) return false;
+        if (e.contaReceber && !(e.contaReceber.parcelas || []).some(parcelaComSaldo)) return false;
+        const baixouDepois = (e.contaReceber?.parcelas || []).some(p =>
+            (p.pagamentos || []).some(l => l.createdAt >= direta.createdAt));
+        if (baixouDepois) return false;
+        return (e.pagamentosReais || []).some(p => ehRecebimentoProprio(p) && formaExigeBaixaNoCaixa(p));
+    }
     // Especial: já baixado (QUITADO/PARCIAL) ou em status final (DEVOLVIDO/CANCELADO)
     if (contaSemPendenciaDeCaixa(e?.contaReceber)) return false;
     // Normal (CA): já processado via quitar-ca (baixa ou alteração de condição)
@@ -62,6 +85,26 @@ const entregaPendenteDeBaixaNoCaixa = (e) => {
     return (e?.pagamentosReais || []).some(p =>
         ehRecebimentoProprio(p) && formaExigeBaixaNoCaixa(p)
     );
+};
+
+// Conta como as listas do Caixa precisam (com as baixas do próprio Caixa — ver acima)
+const SELECT_CONTA_DO_CAIXA = {
+    select: {
+        status: true,
+        aguardandoConciliacao: true,
+        parcelas: {
+            select: {
+                status: true, valor: true, valorPago: true, valorDescontoTotal: true,
+                pagamentos: { where: { estornado: false, origem: 'CAIXA_BAIXA_CA' }, select: { createdAt: true } }
+            }
+        }
+    }
+};
+
+/** Texto de "quem trouxe o dinheiro" que vai na observação da baixa. */
+const quemRecebeuNaEntrega = (pedido) => {
+    const direta = entregaDiretaDe(pedido);
+    return direta ? `Quem recebeu (Delivery/Balcão): ${direta.usuarioNome}` : `Motorista: ${pedido.embarque?.responsavel?.nome || 'N/I'}`;
 };
 
 const getPerms = async (userId) => {
@@ -442,14 +485,15 @@ router.get('/resumo', async (req, res) => {
         const resumosComprovante = await require('../services/cupomDespesaService').resumoPorDespesas(despesas.map((d) => d.id));
         const despesasComComprovante = despesas.map((d) => ({ ...d, comprovante: resumosComprovante.get(d.id) || null }));
 
-        // 5. Buscar entregas do dia (via dataEntrega + embarque.responsavelId).
-        //    inicioDia/fimDia vêm do intervalo do caixa (fim de semana entra na segunda).
+        // 5. Buscar entregas do dia: cargas do usuário + entregas sem carga que ele recebeu
+        //    (whereEntregasDoCaixa). inicioDia/fimDia vêm do intervalo do caixa (fim de semana
+        //    entra na segunda).
 
         const entregas = await prisma.pedido.findMany({
             where: {
                 dataEntrega: { gte: inicioDia, lte: fimDia },
                 statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] },
-                embarque: { responsavelId: targetVendedor }
+                ...whereEntregasDoCaixa(targetVendedor)
             },
             include: {
                 cliente: { select: { NomeFantasia: true, Nome: true, Ponto_GPS: true, gps: { select: { balcao: true } } } },
@@ -459,10 +503,11 @@ router.get('/resumo', async (req, res) => {
                 // Ignora pagamentos com valor 0 (gerados por cliques duplicados de motorista)
                 pagamentosReais: { where: { valor: { gt: 0 } } },
                 itensDevolvidos: { include: { produto: { select: { nome: true } } } },
-                contaReceber: { select: { status: true, aguardandoConciliacao: true } },
+                contaReceber: SELECT_CONTA_DO_CAIXA,
                 // NF de devolução p/ impressão no Caixa (nota do app casa com a devolução pela ref nfd-p-<devId>)
-                devolucoes: { where: { status: 'ATIVA' }, select: { id: true, numero: true, notaDevolucaoCA: true }, orderBy: { numero: 'desc' } },
-                notasFiscaisApp: { where: { tipo: 'DEVOLUCAO' }, select: { id: true, ref: true, status: true, numero: true } }
+                devolucoes: { where: { status: 'ATIVA' }, select: { id: true, numero: true, notaDevolucaoCA: true, valorTotal: true }, orderBy: { numero: 'desc' } },
+                notasFiscaisApp: { where: { tipo: 'DEVOLUCAO' }, select: { id: true, ref: true, status: true, numero: true } },
+                entregasDiretas: INCLUDE_ENTREGA_DIRETA
             },
             orderBy: { dataEntrega: 'asc' }
         });
@@ -560,7 +605,7 @@ router.get('/resumo', async (req, res) => {
                     // `responsavelPapel` vai junto para que o `ehRecebimentoProprio` lá
                     // embaixo (e a tela) derivem o papel a partir do objeto formatado.
                     responsavelPapel: p.responsavelPapel,
-                    responsavelRotulo: rotuloResponsavel(p),
+                    responsavelRotulo: rotuloResponsavel(p, { semCarga: !!entregaDiretaDe(e) }),
                     vendedorResponsavelId: p.vendedorResponsavelId,
                     escritorioResponsavel: p.escritorioResponsavel
                 };
@@ -583,6 +628,11 @@ router.get('/resumo', async (req, res) => {
                 clienteNome: e.cliente?.NomeFantasia || e.cliente?.Nome || 'N/A',
                 vendedorNome: e.vendedor?.nome,
                 embarqueNumero: e.embarque?.numero,
+                // Selo "Delivery / Balcão" (12/2026): origemEntrega, seloEntrega, entregaDireta
+                ...camposDoSelo(e),
+                // Devolução registrada (botão Devolver): não muda o valor a prestar, só aparece
+                temDevolucao: (e.devolucoes || []).length > 0,
+                valorDevolvidoRegistrado: Math.round((e.devolucoes || []).reduce((s, d) => s + Number(d.valorTotal || 0), 0) * 100) / 100,
                 condicaoPagamento: nomeCondicao,
                 valorPedido: Math.round(valorPedido * 100) / 100,
                 statusEntrega: e.statusEntrega,
@@ -946,7 +996,7 @@ router.get('/resumo', async (req, res) => {
         // nenhum para alguém contar. Mesmo critério (temMovimentoNoDia) usado pela
         // virada do dia (caixaConferenciaWorker) e pelo POST /fechar, abaixo.
         const temMovimentoHoje = confService.temMovimentoNoDia({
-            entregasCount: entregas.length,
+            entregasCount: entregas.filter(entregaContaComoMovimento).length,
             totalDespesas,
             adiantamento: Number(caixa.adiantamento),
             // Mesmo critério de calcularValorAPrestar: só cobrança com dinheiro de
@@ -1332,17 +1382,19 @@ router.post('/fechar', async (req, res) => {
         // (devolução/quitação/conferência de devolução). O snapshot financeiro do
         // fechamento (despesas, recebido, valor a prestar) vem do `calcConf`
         // (seção 5, mais abaixo) — uma fonte só, sem recalcular na mão.
+        const whereDoDia = {
+            dataEntrega: { gte: inicioDia, lte: fimDia },
+            statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] },
+            ...whereEntregasDoCaixa(targetVendedor)
+        };
         const entregas = await prisma.pedido.findMany({
-            where: {
-                dataEntrega: { gte: inicioDia, lte: fimDia },
-                statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] },
-                embarque: { responsavelId: targetVendedor }
-            },
+            where: whereDoDia,
             include: {
                 pagamentosReais: { where: { valor: { gt: 0 } } },
-                contaReceber: { select: { status: true, aguardandoConciliacao: true } },
+                contaReceber: SELECT_CONTA_DO_CAIXA,
                 cliente: { select: { NomeFantasia: true, Nome: true } },
-                itensDevolvidos: { select: { id: true } }
+                itensDevolvidos: { select: { id: true } },
+                entregasDiretas: INCLUDE_ENTREGA_DIRETA
             }
         });
 
@@ -1432,7 +1484,7 @@ router.post('/fechar', async (req, res) => {
         // entre o calcConf (linha ~1285) e este ponto, os dois cálculos são sobre o
         // mesmo estado e dão o mesmo número; reaproveitar remove a duplicação sem
         // mudar o resultado.
-        const caixa = await prisma.caixaDiario.upsert({
+        const gravarFechamento = (db) => db.caixaDiario.upsert({
             where: { vendedorId_dataReferencia: { vendedorId: targetVendedor, dataReferencia: data } },
             update: {
                 status: 'FECHADO',
@@ -1457,6 +1509,22 @@ router.post('/fechar', async (req, res) => {
                 valorAPrestar: calcConf.valorAPrestar
             }
         });
+        // Uma entrega sem carga (Delivery/balcão) pode ser gravada ou desfeita enquanto o
+        // fechamento calcula: trava a linha do caixa (a mesma que aquela gravação trava) e
+        // confere se a lista continua igual.
+        const idsDiretas = (lista) => lista.filter(e => !e.embarqueId).map(e => e.id).sort().join(',');
+        const caixa = await prisma.$transaction(async (tx) => {
+            await entregaDiretaService.travarCaixa(tx, targetVendedor, data);
+            const agora = await tx.pedido.findMany({ where: whereDoDia, select: { id: true, embarqueId: true } });
+            if (idsDiretas(agora) !== idsDiretas(entregas)) return null;
+            return gravarFechamento(tx);
+        }, { timeout: 20000, maxWait: 10000 });
+        if (!caixa) {
+            return res.status(409).json({
+                error: 'Entrou ou saiu uma entrega deste caixa enquanto você fechava. Atualize a tela e feche de novo.',
+                pendencias: []
+            });
+        }
 
         res.json(caixa);
     } catch (error) {
@@ -1508,17 +1576,18 @@ router.post('/reverter-conferencia', async (req, res) => {
             return res.status(400).json({ error: 'Caixa não está conferido.' });
         }
 
-        const [caixa] = await prisma.$transaction([
-            prisma.caixaDiario.update({
-                where: { id },
-                data: {
-                    status: 'FECHADO',
-                    conferidoPor: null,
-                    conferidoEm: null,
-                    obsAdmin: null
-                }
-            }),
-            prisma.auditLog.create({
+        const caixa = await prisma.caixaDiario.update({
+            where: { id },
+            data: {
+                status: 'FECHADO',
+                conferidoPor: null,
+                conferidoEm: null,
+                obsAdmin: null
+            }
+        });
+        // Log fora da operação: se falhar, o caixa já foi alterado
+        try {
+            await prisma.auditLog.create({
                 data: {
                     acao: 'REVERTER_CONFERENCIA',
                     entidade: 'CaixaDiario',
@@ -1533,8 +1602,10 @@ router.post('/reverter-conferencia', async (req, res) => {
                     usuarioId: req.user.id,
                     usuarioNome: req.user.nome || 'Admin'
                 }
-            })
-        ], { timeout: 20000, maxWait: 10000 });
+            });
+        } catch (logErr) {
+            console.error('[Caixa] Falha no log (operação já efetivada):', logErr.message);
+        }
 
         res.json(caixa);
     } catch (error) {
@@ -1570,36 +1641,37 @@ router.post('/reabrir', async (req, res) => {
             return res.status(400).json({ error: 'Explique o motivo da reabertura (fica registrado e volta para quem conferiu).' });
         }
 
-        const [caixa] = await prisma.$transaction([
-            prisma.caixaDiario.update({
-                where: { id },
-                data: {
-                    status: 'ABERTO',
-                    totalDespesas: null,
-                    totalRecebidoCaixa: null,
-                    totalRecebidoOutros: null,
-                    valorAPrestar: null,
-                    reabertoMotivo: String(motivo || '').trim() || null,
-                    fechadoPorId: null,
-                    fechadoPorNome: null,
-                    fechadoEm: null,
-                    // Devolve para a fila de quem confere (conferência anterior perde a validade)
-                    ...(exigeConfReabrir ? {
-                        dinheiroConferido: false,
-                        dinheiroConferidoPorId: null,
-                        dinheiroConferidoPorNome: null,
-                        dinheiroConferidoEm: null,
-                        valorEsperadoConferencia: null,
-                        valorContado: null,
-                        contagemDinheiro: null,
-                        diferencaConferencia: null,
-                        motivoTipo: null,
-                        autorizadorDiferencaId: null,
-                        autorizadorDiferencaNome: null,
-                    } : {})
-                }
-            }),
-            prisma.auditLog.create({
+        const caixa = await prisma.caixaDiario.update({
+            where: { id },
+            data: {
+                status: 'ABERTO',
+                totalDespesas: null,
+                totalRecebidoCaixa: null,
+                totalRecebidoOutros: null,
+                valorAPrestar: null,
+                reabertoMotivo: String(motivo || '').trim() || null,
+                fechadoPorId: null,
+                fechadoPorNome: null,
+                fechadoEm: null,
+                // Devolve para a fila de quem confere (conferência anterior perde a validade)
+                ...(exigeConfReabrir ? {
+                    dinheiroConferido: false,
+                    dinheiroConferidoPorId: null,
+                    dinheiroConferidoPorNome: null,
+                    dinheiroConferidoEm: null,
+                    valorEsperadoConferencia: null,
+                    valorContado: null,
+                    contagemDinheiro: null,
+                    diferencaConferencia: null,
+                    motivoTipo: null,
+                    autorizadorDiferencaId: null,
+                    autorizadorDiferencaNome: null,
+                } : {})
+            }
+        });
+        // Log fora da operação: se falhar, o caixa já foi alterado
+        try {
+            await prisma.auditLog.create({
                 data: {
                     acao: 'REABRIR_CAIXA',
                     entidade: 'CaixaDiario',
@@ -1617,8 +1689,10 @@ router.post('/reabrir', async (req, res) => {
                     usuarioId: req.user.id,
                     usuarioNome: req.user.nome || 'Admin'
                 }
-            })
-        ], { timeout: 20000, maxWait: 10000 });
+            });
+        } catch (logErr) {
+            console.error('[Caixa] Falha no log (operação já efetivada):', logErr.message);
+        }
 
         res.json(caixa);
     } catch (error) {
@@ -1649,11 +1723,12 @@ router.post('/reabrir-pendentes', async (req, res) => {
                 where: {
                     dataEntrega: { gte: inicioDia, lte: fimDia },
                     statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] },
-                    embarque: { responsavelId: cx.vendedorId }
+                    ...whereEntregasDoCaixa(cx.vendedorId)
                 },
                 include: {
                     pagamentosReais: { where: { valor: { gt: 0 } } },
-                    contaReceber: { select: { status: true, aguardandoConciliacao: true } }
+                    contaReceber: SELECT_CONTA_DO_CAIXA,
+                    entregasDiretas: INCLUDE_ENTREGA_DIRETA
                 }
             });
 
@@ -2372,7 +2447,8 @@ router.get('/vendedores-do-dia', async (req, res) => {
         const inicioDia = new Date(data + 'T00:00:00.000Z');
         const fimDia = new Date(data + 'T23:59:59.999Z');
 
-        const [ativos, caixas, despesas, diarios, embarques] = await Promise.all([
+        const { inicio: inicioDiretas, fim: fimDiretas } = intervaloDoCaixa(data, (await cfgConferencia.get()).soDiasUteis);
+        const [ativos, caixas, despesas, diarios, embarques, diretas] = await Promise.all([
             prisma.vendedor.findMany({ where: { ativo: true, acessoExterno: false }, select: { id: true, nome: true, permissoes: true }, orderBy: { nome: 'asc' } }),
             prisma.caixaDiario.findMany({
                 where: { dataReferencia: data, OR: [{ status: { not: 'ABERTO' } }, { adiantamento: { gt: 0 } }] },
@@ -2384,6 +2460,17 @@ router.get('/vendedores-do-dia', async (req, res) => {
                 where: { dataSaida: { gte: inicioDia, lte: fimDia } },
                 select: { responsavelId: true },
                 distinct: ['responsavelId']
+            }),
+            // Só a que tem linha de pagamento: a já paga não é movimento (entregaContaComoMovimento)
+            prisma.pedidoEntregaDireta.findMany({
+                where: {
+                    desfeitaEm: null,
+                    pedido: {
+                        embarqueId: null, dataEntrega: { gte: inicioDiretas, lte: fimDiretas },
+                        pagamentosReais: { some: { valor: { gt: 0 } } }
+                    }
+                },
+                select: { usuarioId: true }
             })
         ]);
 
@@ -2391,7 +2478,8 @@ router.get('/vendedores-do-dia', async (req, res) => {
             ...caixas.map(c => c.vendedorId),
             ...despesas.map(d => d.vendedorId),
             ...diarios.map(d => d.vendedorId),
-            ...embarques.map(e => e.responsavelId).filter(Boolean)
+            ...embarques.map(e => e.responsavelId).filter(Boolean),
+            ...diretas.map(d => d.usuarioId)
         ]);
 
         // Externo (contador, agente de IA) nunca tem caixa — nem como "inativo com movimento".
@@ -2463,13 +2551,15 @@ router.get('/relatorio', async (req, res) => {
             where: {
                 dataEntrega: { gte: inicioDia, lte: fimDia },
                 statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] },
-                embarque: { responsavelId: targetVendedor }
+                ...whereEntregasDoCaixa(targetVendedor)
             },
             include: {
                 cliente: { select: { NomeFantasia: true, Nome: true } },
                 itens: true,
                 pagamentosReais: { where: { valor: { gt: 0 } } },
-                itensDevolvidos: true
+                itensDevolvidos: true,
+                devolucoes: { where: { status: 'ATIVA' }, select: { valorTotal: true } },
+                entregasDiretas: INCLUDE_ENTREGA_DIRETA
             },
             orderBy: { dataEntrega: 'asc' }
         });
@@ -2627,6 +2717,9 @@ router.get('/relatorio', async (req, res) => {
                     condicao: e.nomeCondicaoPagamento || condicaoInfo?.nome || e.opcaoCondicaoPagamento || '-',
                     valorPedido: Math.round(valorPedido * 100) / 100,
                     status: e.statusEntrega,
+                    ...camposDoSelo(e),
+                    temDevolucao: e.devolucoes.length > 0,
+                    valorDevolvidoRegistrado: Math.round(e.devolucoes.reduce((s, d) => s + Number(d.valorTotal || 0), 0) * 100) / 100,
                     pagamentos: e.pagamentosReais.map(p => {
                         let debita;
                         // PIX Asaas confirmado pelo banco não passa pela mão do motorista
@@ -2972,7 +3065,8 @@ router.post('/quitar-ca', async (req, res) => {
                 cliente: { select: { UUID: true, NomeFantasia: true, Nome: true } },
                 embarque: { include: { responsavel: { select: { nome: true } } } },
                 itens: true,
-                pagamentosReais: { where: { valor: { gt: 0 } } }
+                pagamentosReais: { where: { valor: { gt: 0 } } },
+                entregasDiretas: INCLUDE_ENTREGA_DIRETA
             }
         });
 
@@ -3071,7 +3165,7 @@ router.post('/quitar-ca', async (req, res) => {
                     if (pedido.especial) continue; // especial: fiado local, sem ação no CA
                     // Rótulo derivado (nunca montado na mão): linha de MOTORISTA tem pessoa
                     // preenchida e sairia como "Vendedor responsável" no `if` antigo.
-                    const rotulo = rotuloResponsavel(p);
+                    const rotulo = rotuloResponsavel(p, { semCarga: !!entregaDiretaDe(pedido) });
                     if (!grupos['OUTRO']) grupos['OUTRO'] = { valor: 0, formaNome: rotulo };
                     grupos['OUTRO'].valor += Number(p.valor);
                     continue;
@@ -3166,8 +3260,6 @@ router.post('/quitar-ca', async (req, res) => {
         const mapaFormasEntrega = especiais.length > 0 ? await carregarMapaFormas(prisma) : {};
         for (const pedido of especiais) {
             const clienteNome = pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || 'N/A';
-            const motorista = pedido.embarque?.responsavel?.nome || 'N/I';
-
             try {
                 // Buscar ContaReceber + Parcelas locais
                 let contaReceber = await prisma.contaReceber.findUnique({
@@ -3235,7 +3327,7 @@ router.post('/quitar-ca', async (req, res) => {
                         // ⚠️ Este texto SAI DO APP (observação da baixa). O rótulo vem
                         // derivado: montado na mão, dívida de motorista virava "(vendedor)".
                         .map(p => {
-                            const papel = rotuloResponsavel(p, { curto: true });
+                            const papel = rotuloResponsavel(p, { curto: true, semCarga: !!entregaDiretaDe(pedido) });
                             return `${p.formaPagamentoNome}: R$ ${Number(p.valor).toFixed(2)}${papel ? ` (${papel})` : ''}`;
                         })
                         .join(', ');
@@ -3243,7 +3335,7 @@ router.post('/quitar-ca', async (req, res) => {
                     if (outrasFormas) obsComplemento += ` | Restante: ${outrasFormas}`;
                 }
 
-                const obs = `Motorista: ${motorista} | Caixa: ${dataPgto} | Solicitante: ${solicitante?.nome || req.user.id}${obsComplemento}`;
+                const obs = `${quemRecebeuNaEntrega(pedido)} | Caixa: ${dataPgto} | Solicitante: ${solicitante?.nome || req.user.id}${obsComplemento}`;
 
                 // A condição liberada para o pedido manda no que pode ser recebido.
                 // Mesmo critério da entrega (condicaoRecebimentoService) — sem segunda regra.
@@ -3307,14 +3399,19 @@ router.post('/quitar-ca', async (req, res) => {
                 // Baixa com ledger: cada recebimento vira linha em pagamentos_parcela e a
                 // parcela só vira PAGO se o recebido cobrir o valor (senão PARCIAL).
                 let baixa;
+                const direta = entregaDiretaDe(pedido);
                 await prisma.$transaction(async (tx) => {
+                    // Entrega sem carga pode ser desfeita por outra pessoa no meio da baixa
+                    if (direta) await entregaDiretaService.exigirRegistroVivo(tx, pedido.id, direta.id);
                     baixa = await aplicarRecebimentoEntrega(tx, {
                         contaReceberId: contaReceber.id,
                         filas: filasEspecial,
                         dataPagamento: new Date(dataPgto + 'T12:00:00-03:00'),
                         origem: 'CAIXA_BAIXA_CA',
                         registradoPorId: req.user.id, // no caixa, quem baixa é quem opera a tela
-                        observacao: obs
+                        observacao: obs,
+                        // sem carga: baixa anterior à entrega não é deste dinheiro
+                        registradoDesde: direta?.createdAt || null
                     });
                 }, { timeout: 20000, maxWait: 10000 });
 
@@ -3454,14 +3551,13 @@ router.post('/quitar-ca', async (req, res) => {
 
             for (const pedido of normais) {
                 const clienteNome = pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || 'N/A';
-                const motorista = pedido.embarque?.responsavel?.nome || 'N/I';
 
                 try {
                     const grupos = pedido._gruposPagamento;
                     const detalhePgtos = Object.entries(grupos)
                         .map(([, g]) => `${g.formaNome}: R$ ${g.valor.toFixed(2)}`)
                         .join(', ');
-                    const obsBase = `Motorista: ${motorista} | Caixa: ${dataPgto} | Solicitante: ${solicitante?.nome || req.user.id} | Pgto: ${detalhePgtos}`;
+                    const obsBase = `${quemRecebeuNaEntrega(pedido)} | Caixa: ${dataPgto} | Solicitante: ${solicitante?.nome || req.user.id} | Pgto: ${detalhePgtos}`;
 
                     let contaReceber = await prisma.contaReceber.findUnique({
                         where: { pedidoId: pedido.id },
@@ -3536,7 +3632,9 @@ router.post('/quitar-ca', async (req, res) => {
                     for (const f of filas) {
                         const jaReg = await totalJaRegistradoPorFila(prisma, {
                             contaReceberId: contaReceber.id, origem: 'CAIXA_BAIXA_CA',
-                            forma: f.nome, contaCaId: f.contaCaId, confirmado: f.confirmado
+                            forma: f.nome, contaCaId: f.contaCaId, confirmado: f.confirmado,
+                            // sem carga: baixa anterior à entrega não é deste dinheiro
+                            desde: entregaDiretaDe(pedido)?.createdAt || null
                         });
                         f.restante = round2(Math.max(0, f.restante - jaReg));
                     }
@@ -3548,13 +3646,17 @@ router.post('/quitar-ca', async (req, res) => {
                     // acertado na entrega (inclui a parte "responsável" E a parte aguardando —
                     // Pix/cartão informado NÃO é devolução, então não pode "abrir espaço" para
                     // desconto de devolução também). Fecha como desconto.
-                    const valorDevolvido = Math.max(0, round2(totalAberto - pedido._valorElegivel));
+                    // Na entrega SEM carga não há devolução na porta: o que não foi pago agora
+                    // (boleto, parte já paga antes) fica em aberto, nunca vira desconto.
+                    const direta = entregaDiretaDe(pedido);
+                    const valorDevolvido = direta ? 0 : Math.max(0, round2(totalAberto - pedido._valorElegivel));
 
                     const dataPagamento = new Date(dataPgto + 'T12:00:00-03:00');
                     const acoes = [];
                     const aguardandoDetalhe = []; // { forma, valor, numeroParcela } — p/ detalhe e log
 
                     await prisma.$transaction(async (tx) => {
+                        if (direta) await entregaDiretaService.exigirRegistroVivo(tx, pedido.id, direta.id, { semBaixa: true });
                         let descontoRestante = valorDevolvido;
                         for (const parcela of parcelasAbertas) {
                             let saldo = round2(Number(parcela.valor) - Number(parcela.valorPago || 0) - Number(parcela.valorDescontoTotal || 0));
@@ -3713,7 +3815,6 @@ router.post('/quitar-ca', async (req, res) => {
         if (contaCaixinha && normais.length > 0) {
             for (const pedido of normais) {
                 const clienteNome = pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || 'N/A';
-                const motorista = pedido.embarque?.responsavel?.nome || 'N/I';
 
                 try {
                     if (!pedido.idVendaContaAzul) {
@@ -3767,12 +3868,13 @@ router.post('/quitar-ca', async (req, res) => {
                     const detalhePgtos = Object.entries(grupos)
                         .map(([metodo, g]) => `${g.formaNome}: R$ ${g.valor.toFixed(2)}`)
                         .join(', ');
-                    const obsBase = `Motorista: ${motorista} | Caixa: ${dataPgto} | Solicitante: ${solicitante?.nome || req.user.id} | Pgto: ${detalhePgtos}`;
+                    const obsBase = `${quemRecebeuNaEntrega(pedido)} | Caixa: ${dataPgto} | Solicitante: ${solicitante?.nome || req.user.id} | Pgto: ${detalhePgtos}`;
 
                     // Calcular devolução antes de qualquer baixa: diferença entre parcela CA e valor recebido
                     const parcelaPreBaixa = await contaAzulService.buscarParcelaDetalhe(parcela.id);
                     const valorParcelaTotal = Math.round((parcelaPreBaixa.composicao_valor?.valor_bruto || 0) * 100) / 100;
-                    const valorDevolvido = Math.max(0, Math.round((valorParcelaTotal - pedido._valorElegivel) * 100) / 100);
+                    const valorDevolvido = entregaDiretaDe(pedido) ? 0
+                        : Math.max(0, Math.round((valorParcelaTotal - pedido._valorElegivel) * 100) / 100);
 
                     const acoes = [];
                     let valorBaixado = 0;

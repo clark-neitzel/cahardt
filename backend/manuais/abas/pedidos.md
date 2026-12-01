@@ -151,6 +151,9 @@ Quando **não** é possível cancelar (o app avisa e explica):
 
 > Cancelar **não apaga** o pedido: o número da venda continua reservado e o histórico fica. Para apagar de vez, use **Excluir** (só funciona em pedido sem NF-e emitida, fora de carga e não entregue).
 
+### Entrega do Delivery no Caixa (nos Detalhes do pedido, 12/2026)
+Pedido que está no quadro Delivery como **Entregue** mas ficou **fora do caixa** ganha o botão **Lançar no caixa** nos Detalhes (administrador ou `Pode_Editar_Caixa`) — escolhe quem recebeu e como o cliente pagou; entra no caixa de hoje dessa pessoa. Pedido já lançado mostra em qual caixa está e, para quem marcou ou pode editar o Caixa, **Desfazer entrega**. Detalhes no manual do Delivery. Pedido entregue assim não pode ser cancelado, excluído, ter a aprovação revertida nem entrar em carga sem antes desfazer a entrega.
+
 ### Devolver pelo pedido (botão Devolver)
 Para o escritório/gerência registrar a devolução sem passar pela conferência do Caixa. O botão **Devolver** aparece no cartão do pedido e nos **Detalhes** para quem tem as **duas** permissões: `Pode_Fazer_Devolucao` e **Devolver pela Tela de Pedidos** (`Pode_Devolver_Pelo_Pedido`, nasce desligada), ou `admin`. Quem enxerga só os próprios pedidos (sem "ver todos") só devolve os próprios.
 
@@ -179,7 +182,8 @@ Para o escritório/gerência registrar a devolução sem passar pela conferênci
 - A **taxa de entrega** não faz parte da devolução.
 - **Kit Festa devolvido antes da entrega:** a reserva é **cancelada** e o horário fica livre (não gera crédito de indicação).
 - No **Caixa** nada muda: o valor a prestar do motorista continua igual e não aparece falta de mercadoria.
-- Pedido devolvido antes da entrega continua com a entrega "pendente", mas **não** entra em carga, **não** conta no flex e não pode ser cancelado, excluído, revertido, convertido nem faturado em nota (se devolvido por inteiro). Devolvido por inteiro, ele também **sai da fila "Sem nota"** (Notas Fiscais e Central de Pendências) e **não gera boleto nem PIX** novo.
+- **Flex:** pedido com devolução **total** ativa (já entregue ou não) deixa de contar no orçamento de flex do vendedor; devolução parcial continua contando como antes. Revertida a devolução, volta a contar.
+- Pedido devolvido antes da entrega continua com a entrega "pendente", mas **não** entra em carga e não pode ser cancelado, excluído, revertido, convertido nem faturado em nota (se devolvido por inteiro). Devolvido por inteiro, ele também **sai da fila "Sem nota"** (Notas Fiscais e Central de Pendências) e **não gera boleto nem PIX** novo.
 - O **motivo** é obrigatório (só espaços não vale).
 
 **Reverter** uma devolução (aba Devoluções, permissão própria) volta o estoque, o título e a reserva do Kit Festa, mas **não recria o boleto/PIX cancelado** — gere de novo se precisar cobrar. O **motivo** da reversão não pode ficar em branco (só espaços não vale).

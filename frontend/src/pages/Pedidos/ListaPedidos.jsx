@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Ban, Tag, Undo2 } from 'lucide-react';
+import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Ban, Tag, Undo2, Wallet } from 'lucide-react';
 import pedidoService from '../../services/pedidoService';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
 import api, { API_URL } from '../../services/api';
@@ -27,6 +27,10 @@ import devolucaoService from '../../services/devolucaoService';
 import { podeDevolverPeloPedido, pedidoNoAlcance, pedidoAceitaDevolucao } from '../../utils/devolucaoPeloPedido';
 import { fmtNumero } from '../../utils/numeroPedido';
 import PageHeader from '../../components/PageHeader';
+import JanelaRecebimento from '../../components/EntregaCaixa/JanelaRecebimento';
+import JanelaDesfazerEntrega from '../../components/EntregaCaixa/JanelaDesfazerEntrega';
+import SituacaoNoCaixa from '../../components/EntregaCaixa/SituacaoNoCaixa';
+import { focarDepoisDeGravar } from '../../utils/entregaCaixa';
 import EstadoVazio from '../../components/EstadoVazio';
 import SeloInadimplencia from '../../components/SeloInadimplencia';
 import PopupContasEmAberto from '../../components/PopupContasEmAberto';
@@ -303,6 +307,8 @@ const ListaPedidos = () => {
     const [devolvendo, setDevolvendo] = useState(null);   // dados do pedido na janela de devolução
     const [elegDetalhe, setElegDetalhe] = useState(null); // { id, dados, erro } do pedido aberto no detalhe
     const [versaoEleg, setVersaoEleg] = useState(0);      // força conferir de novo
+    // "Lançar no caixa" / "Desfazer entrega" (entrega sem carga) — o servidor diz quem pode (entregaCaixa)
+    const [janelaCaixa, setJanelaCaixa] = useState(null); // { tipo: 'lancar'|'desfazer', pedidoId }
     const [reatribuindo, setReatribuindo] = useState(false);
     const [novoVendedorId, setNovoVendedorId] = useState('');
     
@@ -522,6 +528,27 @@ const ListaPedidos = () => {
             })
             .catch(() => { /* a devolução já foi registrada; a lista se acerta ao recarregar */ });
         setVersaoEleg(v => v + 1);
+    };
+
+    // Depois de lançar/desfazer no caixa: atualiza só o pedido (o especial pago em Pix muda de número)
+    const atualizarEntregaCaixa = () => {
+        const id = janelaCaixa?.pedidoId;
+        if (!id) return;
+        pedidoService.detalhar(id)
+            .then(d => {
+                if (d?.id !== id) return;
+                const campos = ['numero', 'especial', 'statusEntrega', 'dataEntrega'];
+                const aplicar = (p) => (!p || p.id !== id
+                    ? p
+                    : { ...p, ...Object.fromEntries(campos.filter(c => d[c] !== undefined).map(c => [c, d[c]])) });
+                setPedidos(prev => prev.map(aplicar));
+                setSelectedPedido(prev => aplicar(prev));
+                setDetalheExtra(atual => (atual?.id === id ? d : atual));
+                setVersaoEleg(v => v + 1);
+                // O botão usado (Lançar/Desfazer) sai da tela: o cursor vai para o quadro "Entrega"
+                focarDepoisDeGravar('[data-secao-entrega]');
+            })
+            .catch(() => toast.error('Gravado, mas não deu para atualizar a tela. Feche o pedido e abra de novo.'));
     };
 
     const carregarMais = () => {
@@ -2251,20 +2278,37 @@ const ListaPedidos = () => {
                             </div>
 
                             {/* Entrega — quem entregou, quando e onde (GPS) */}
-                            <div className="bg-sky-50/50 p-3 rounded border border-sky-100 space-y-1 text-xs">
+                            <div data-secao-entrega tabIndex={-1} className="bg-sky-50/50 p-3 rounded border border-sky-100 space-y-1 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                                 <p className="text-[10px] uppercase font-bold text-sky-700 flex items-center gap-1"><Truck className="h-3.5 w-3.5" /> Entrega</p>
                                 {(() => {
                                     const p = detalheExtra || selectedPedido;
                                     const st = p.statusEntrega;
+                                    const noCaixa = detalheExtra?.entregaCaixa;
+                                    if (noCaixa?.foraDoCaixa) return (<>
+                                        <p className="text-gray-700">Entregue no quadro Delivery. Sem carga.</p>
+                                        <SituacaoNoCaixa entrega={noCaixa} className="text-xs" />
+                                    </>);
                                     if (!p.embarque && (!st || st === 'PENDENTE')) return <p className="text-gray-500">Ainda não saiu em carga.</p>;
                                     return (<>
+                                        <SituacaoNoCaixa entrega={noCaixa} className="text-xs" />
+                                        {noCaixa?.podeDesfazer && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setJanelaCaixa({ tipo: 'desfazer', pedidoId: p.id })}
+                                                className="w-full sm:w-auto min-h-[44px] px-5 rounded-full border border-red-600 bg-white hover:bg-red-50 text-red-700 text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                                                data-desfazer-entrega
+                                            >
+                                                <RotateCcw className="h-4 w-4" /> Desfazer entrega
+                                            </button>
+                                        )}
                                         <div className="flex items-center gap-2 flex-wrap">
                                             {st && st !== 'PENDENTE' && (
                                                 <span className={`px-1.5 py-0.5 rounded-full font-bold ${st === 'ENTREGUE' ? 'bg-green-100 text-green-700' : st === 'ENTREGUE_PARCIAL' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
                                                     {st === 'ENTREGUE' ? 'Entregue' : st === 'ENTREGUE_PARCIAL' ? 'Entregue parcial' : 'Devolvido'}
                                                 </span>
                                             )}
-                                            {p.dataEntrega && <span className="font-bold text-gray-800">{fmtDataHora(p.dataEntrega)}</span>}
+                                            {/* Lançada depois: a data que vale é a da entrega antiga, não a do lançamento */}
+                                            {p.dataEntrega && <span className="font-bold text-gray-800">{noCaixa?.entregaDireta?.origem === 'ACERTO' && noCaixa.entregaDireta.entregueEm ? fmtData(noCaixa.entregaDireta.entregueEm) : fmtDataHora(p.dataEntrega)}</span>}
                                             {!p.dataEntrega && st === 'PENDENTE' && <span className="text-gray-500">Entrega pendente</span>}
                                         </div>
                                         {p.embarque && (
@@ -2280,7 +2324,7 @@ const ListaPedidos = () => {
                                                 <MapPin className="h-3 w-3" /> Ver GPS da entrega no mapa
                                             </a>
                                         )}
-                                        {p.observacaoEntrega && <p className="text-gray-500 italic">Obs. do motorista: “{p.observacaoEntrega}”</p>}
+                                        {p.observacaoEntrega && <p className="text-gray-500 italic">{noCaixa?.entregaDireta ? 'Obs. da entrega' : 'Obs. do motorista'}: “{p.observacaoEntrega}”</p>}
                                         {p.motivoDevolucao && <p className="text-red-600">Motivo da devolução: {p.motivoDevolucao}</p>}
                                     </>);
                                 })()}
@@ -2292,6 +2336,7 @@ const ListaPedidos = () => {
                                 <LinhaDoTempoPedido
                                     pedidoId={selectedPedido.id}
                                     pedido={detalheExtra}
+                                    chaveAtualizacao={versaoEleg}
                                     onVerQr={(cobrancaId) => {
                                         const total = (selectedPedido.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(selectedPedido.valorFrete || 0);
                                         setPixModal({ id: selectedPedido.id, numero: selectedPedido.numero, especial: selectedPedido.especial, clienteNome: selectedPedido.cliente?.NomeFantasia || selectedPedido.cliente?.Nome, valorSugerido: total, cobrancaId });
@@ -2398,6 +2443,16 @@ const ListaPedidos = () => {
                                     </button>
                                 </>);
                             })()}
+                            {detalheExtra?.id === selectedPedido.id && detalheExtra.entregaCaixa?.podeLancarNoCaixa && (
+                                <button
+                                    type="button"
+                                    onClick={() => setJanelaCaixa({ tipo: 'lancar', pedidoId: selectedPedido.id })}
+                                    className="order-2 sm:order-1 w-full min-h-[44px] px-5 py-2 rounded-full text-sm font-bold bg-primary hover:bg-primaryDark text-white shadow-sm flex items-center justify-center gap-2"
+                                    data-lancar-no-caixa
+                                >
+                                    <Wallet className="h-4 w-4" /> Lançar no caixa
+                                </button>
+                            )}
                             <div className="order-3 sm:order-2 min-w-0 mr-auto">
                                 <p className="text-[10px] uppercase font-bold text-gray-500 leading-none">Total Geral</p>
                                 <p className="text-xl sm:text-2xl font-black text-primary whitespace-nowrap">R$ {Number((selectedPedido.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(selectedPedido.valorFrete || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
@@ -2429,6 +2484,26 @@ const ListaPedidos = () => {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {janelaCaixa?.tipo === 'lancar' && (
+                <JanelaRecebimento
+                    key={janelaCaixa.pedidoId}
+                    pedidoId={janelaCaixa.pedidoId}
+                    modo="ACERTO"
+                    onFechar={() => setJanelaCaixa(null)}
+                    onConcluido={() => { atualizarEntregaCaixa(); setJanelaCaixa(null); }}
+                    onPedidoMudou={atualizarEntregaCaixa}
+                />
+            )}
+            {janelaCaixa?.tipo === 'desfazer' && (
+                <JanelaDesfazerEntrega
+                    key={janelaCaixa.pedidoId}
+                    pedidoId={janelaCaixa.pedidoId}
+                    onFechar={() => setJanelaCaixa(null)}
+                    onDesfeito={() => { atualizarEntregaCaixa(); setJanelaCaixa(null); }}
+                    onPedidoMudou={atualizarEntregaCaixa}
+                />
             )}
 
             {/* Devolução aberta pelo botão "Devolver" (cartão ou detalhe) */}

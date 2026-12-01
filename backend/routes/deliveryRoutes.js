@@ -22,4 +22,10 @@ router.patch('/pedidos/:pedidoId/hora-entrega', ctrl.setHoraEntrega);
 router.post('/pedidos/:pedidoId/reenviar', ctrl.reenviar);
 router.get('/pedidos/:pedidoId/previa-mensagem', ctrl.previaMensagem);
 
+// Entrega sem carga × Caixa (permissão conferida em cada uma — ver docs CONTRATO-F2)
+router.get('/pedidos/:pedidoId/recebimento', ctrl.recebimento);
+router.post('/pedidos/:pedidoId/lancar-no-caixa', ctrl.lancarNoCaixa);
+router.get('/pedidos/:pedidoId/entrega-direta', ctrl.entregaDireta);
+router.post('/pedidos/:pedidoId/desfazer-entrega', ctrl.desfazerEntrega);
+
 module.exports = router;

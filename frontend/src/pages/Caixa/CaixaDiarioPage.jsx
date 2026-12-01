@@ -21,6 +21,7 @@ import SeloInadimplencia from '../../components/SeloInadimplencia';
 import PopupContasEmAberto from '../../components/PopupContasEmAberto';
 import useInadimplenciaLote from '../../hooks/useInadimplenciaLote';
 import CampoNumero from '../../components/CampoNumero';
+import { diaMes } from '../../utils/entregaCaixa';
 
 const SESSION_KEY = '@CAHardt:CaixaFiltros';
 
@@ -60,6 +61,25 @@ const SeloGps = ({ selo }) => {
         </button>
     );
 };
+
+// ── Entrega SEM carga (Delivery/balcão) — campos opcionais do GET /caixa/resumo ──
+// O selo vem pronto do servidor (`seloEntrega`); entrega de carga não tem nenhum destes campos.
+const SeloSemCarga = ({ e }) => e.seloEntrega
+    ? <span className="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap" data-selo-sem-carga>{e.seloEntrega}</span>
+    : null;
+// Entrega antiga lançada pelo botão "Lançar no caixa": mostra quem lançou e quando foi entregue
+const LancadoDepois = ({ e }) => {
+    if (e.origemEntrega !== 'ACERTO' || !e.entregaDireta) return null;
+    const { lancadoPorNome, entregueEm } = e.entregaDireta;
+    return (
+        <div className="text-[11px] font-normal text-gray-600 mt-0.5 break-words">
+            Lançado depois{lancadoPorNome ? ` por ${lancadoPorNome}` : ''}{entregueEm ? ` · entregue em ${diaMes(entregueEm)}` : ''}
+        </div>
+    );
+};
+const pagoAntesPeloBanco = (e) => !!e.entregaDireta && !(e.pagamentos?.length > 0) && Number(e.entregaDireta.valorJaPago) > 0;
+// Devolução registrada fora da entrega do motorista (essa já aparece em `valorDevolvido`)
+const devolvidoRegistrado = (e) => (Number(e.valorDevolvido) > 0 ? 0 : Number(e.valorDevolvidoRegistrado || 0));
 
 const STATUS_BADGES = {
     ABERTO: { label: 'Aberto', class: 'bg-green-100 text-green-800' },
@@ -462,8 +482,10 @@ const CaixaDiarioPage = () => {
             if (resp?.pendencias?.length > 0) {
                 toast.error(resp.pendencias.join('\n'), { duration: 8000 });
             } else {
-                toast.error(resp?.error || 'Erro ao fechar caixa.');
+                toast.error(resp?.error || 'Erro ao fechar caixa.', { duration: 8000 });
             }
+            // 409: entrou ou saiu uma entrega (ex.: marcada no Delivery) enquanto fechava
+            if (error.response?.status === 409) { fetchResumo(); bumpPilulas(); }
         }
     };
 
@@ -1101,7 +1123,8 @@ const CaixaDiarioPage = () => {
                                                     <td className="py-2 px-2 text-gray-500 whitespace-nowrap">{e.numero}</td>
                                                     <td className="py-2 px-2 font-medium text-gray-900 min-w-0">
                                                         <div className="flex flex-wrap items-center gap-1">
-                                                            <SeloGps selo={e.seloGps} />
+                                                            {/* Delivery/balcão não registra GPS: o selo só confundiria */}
+                                                            {!e.seloEntrega && <SeloGps selo={e.seloGps} />}
                                                             <span className="truncate max-w-[180px] lg:max-w-[280px]" title={e.clienteNome}>{e.clienteNome}</span>
                                                             {e.clienteId && seloDeve(e)}
                                                             {e.especial && <span className="text-[10px] font-bold text-violet-700 bg-violet-100 px-1.5 py-0.5 rounded">ESP.</span>}
@@ -1124,8 +1147,10 @@ const CaixaDiarioPage = () => {
                                                             {e.quitado === 'QUITADO' && <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">QUIT.</span>}
                                                             {e.quitado === 'PARCIAL' && <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">PARC.</span>}
                                                             {e.quitado === 'ALTERADO' && <span className="text-[10px] font-bold text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded">ALT.</span>}
-                                                            {e.devolucaoFinalizada && <span className="text-[10px] font-bold text-gray-600 bg-gray-200 px-1.5 py-0.5 rounded">DEV.</span>}
+                                                            {(e.devolucaoFinalizada || e.temDevolucao) && <span className="text-[10px] font-bold text-gray-600 bg-gray-200 px-1.5 py-0.5 rounded">DEV.</span>}
                                                         </div>
+                                                        {e.seloEntrega && <div className="mt-1"><SeloSemCarga e={e} /></div>}
+                                                        <LancadoDepois e={e} />
                                                         <div className="lg:hidden text-xs text-gray-400 mt-0.5 truncate" title={e.condicaoPagamento}>{e.condicaoPagamento}</div>
                                                     </td>
                                                     <td className="py-2 px-2 text-gray-500 hidden lg:table-cell whitespace-nowrap">{e.condicaoPagamento}</td>
@@ -1156,6 +1181,10 @@ const CaixaDiarioPage = () => {
                                                                     Devolvido: R$ {Number(e.valorDevolvido).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                                                                 </span>
                                                             )}
+                                                            {devolvidoRegistrado(e) > 0 && (
+                                                                <span className="text-red-600 font-medium tabular-nums">Devolvido: R$ {fmtMoeda(devolvidoRegistrado(e))}</span>
+                                                            )}
+                                                            {pagoAntesPeloBanco(e) && <span className="text-gray-600">Pago antes pelo banco</span>}
                                                         </div>
                                                     </td>
                                                     <td className="py-2 px-2 text-right">
@@ -1202,7 +1231,7 @@ const CaixaDiarioPage = () => {
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex items-center gap-1 text-sm">
                                                         <span className="text-gray-400 font-mono">#{e.numero}</span>
-                                                        <SeloGps selo={e.seloGps} />
+                                                        {!e.seloEntrega && <SeloGps selo={e.seloGps} />}
                                                         <span className="font-medium text-gray-900 truncate" title={e.clienteNome}>{e.clienteNome}</span>
                                                         {e.clienteId && seloDeve(e)}
                                                     </div>
@@ -1222,8 +1251,9 @@ const CaixaDiarioPage = () => {
                                             </div>
 
                                             {/* Badges */}
-                                            {(e.especial || e.quitado || e.devolucaoFinalizada) && (
+                                            {(e.especial || e.quitado || e.devolucaoFinalizada || e.temDevolucao || e.seloEntrega) && (
                                                 <div className="flex flex-wrap gap-1 mt-2">
+                                                    <SeloSemCarga e={e} />
                                                     {e.especial && <span className="text-[10px] font-bold text-violet-700 bg-violet-100 px-1.5 py-0.5 rounded">ESPECIAL</span>}
                                                     {aguardaConferencia(e) && (
                                                         <span
@@ -1244,12 +1274,13 @@ const CaixaDiarioPage = () => {
                                                     {e.quitado === 'QUITADO' && <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">QUITADO</span>}
                                                     {e.quitado === 'PARCIAL' && <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">PARCIAL</span>}
                                                     {e.quitado === 'ALTERADO' && <span className="text-[10px] font-bold text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded">ALTERADO</span>}
-                                                    {e.devolucaoFinalizada && <span className="text-[10px] font-bold text-gray-600 bg-gray-200 px-1.5 py-0.5 rounded">DEV. FEITA</span>}
+                                                    {(e.devolucaoFinalizada || e.temDevolucao) && <span className="text-[10px] font-bold text-gray-600 bg-gray-200 px-1.5 py-0.5 rounded">DEV. FEITA</span>}
                                                 </div>
                                             )}
+                                            <LancadoDepois e={e} />
 
                                             {/* Pagamentos */}
-                                            {(e.pagamentos?.length > 0 || e.valorDevolvido > 0) && (
+                                            {(e.pagamentos?.length > 0 || e.valorDevolvido > 0 || devolvidoRegistrado(e) > 0 || pagoAntesPeloBanco(e)) && (
                                                 <div className="flex flex-wrap gap-1 mt-2">
                                                     {e.pagamentos?.map((p, i) => (
                                                         <span key={i} className={`text-[11px] px-1.5 py-0.5 rounded tabular-nums ${p.debitaCaixa ? 'bg-green-100 text-green-700 font-medium' : 'bg-gray-100 text-gray-500'}`}>
@@ -1262,6 +1293,12 @@ const CaixaDiarioPage = () => {
                                                             Devolvido: R$ {Number(e.valorDevolvido).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                                                         </span>
                                                     )}
+                                                    {devolvidoRegistrado(e) > 0 && (
+                                                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium tabular-nums">
+                                                            Devolvido: R$ {fmtMoeda(devolvidoRegistrado(e))}
+                                                        </span>
+                                                    )}
+                                                    {pagoAntesPeloBanco(e) && <span className="text-[11px] text-gray-600">Pago antes pelo banco</span>}
                                                 </div>
                                             )}
 

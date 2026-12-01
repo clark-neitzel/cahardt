@@ -742,7 +742,8 @@ const pedidoController = {
                 const pixDiv = require('../services/pixDivergenciaService');
                 // Baixas do Caixa (e lastro no extrato) só para o financeiro; os demais recebem []
                 const baixas = ehFinanceiro
-                    ? await pixDiv.carregarBaixasDoPedido(prisma, pedido.id, pedido.embarque?.responsavel?.nome || null)
+                    ? await pixDiv.carregarBaixasDoPedido(prisma, pedido.id, pedido.embarque?.responsavel?.nome
+                        || (await prisma.pedidoEntregaDireta.findFirst({ where: { pedidoId: pedido.id, desfeitaEm: null }, select: { usuarioNome: true } }))?.usuarioNome || null)
                     : [];
                 pedido.baixasCaixa = baixas.map(b => ({
                     valor: b.valor, em: b.em, porNome: b.porNome, origem: b.origem, forma: b.forma,
@@ -755,6 +756,14 @@ const pedidoController = {
                 pedido.baixasCaixa = pedido.baixasCaixa || [];
                 pedido.permissoesPix = pedido.permissoesPix || { ver: false, enviar: false, cancelar: false };
                 pedido.avisoDivergenciaPix = null;
+            }
+            // Entrega x Caixa (Delivery/balcão): só ADIÇÃO de campo (botões "Lançar no caixa" /
+            // "Desfazer entrega"). null = fora do Delivery. Falha aqui nunca derruba o detalhe.
+            try {
+                pedido.entregaCaixa = await require('../services/entregaDiretaService').estadoDoPedido(pedido.id, req.user);
+            } catch (e) {
+                console.error('Falha ao montar a entrega do pedido (segue sem):', e.message);
+                pedido.entregaCaixa = null;
             }
             res.json(pedido);
         } catch (error) {
@@ -938,7 +947,7 @@ const pedidoController = {
             // que ser explícita (senão especial entregue e ainda não conferido passa reto).
             if (['ENTREGUE', 'ENTREGUE_PARCIAL'].includes(pedido.statusEntrega)) {
                 return res.status(400).json({
-                    error: 'Não é possível reverter: este pedido já foi entregue. Para desfazer a entrega, use o estorno em Auditoria de Entregas; para anular a venda, registre a devolução.'
+                    error: 'Não é possível reverter: este pedido já foi entregue. Para desfazer a entrega, use "Desfazer entrega" (Delivery/balcão) ou o estorno em Auditoria de Entregas; para anular a venda, registre a devolução.'
                 });
             }
 
@@ -966,15 +975,19 @@ const pedidoController = {
                 }
             }
 
-            // Reverter pedido para ABERTO
-            const pedidoRevertido = await prisma.pedido.update({
-                where: { id },
+            // Reverter pedido para ABERTO — só se ninguém entregou nem devolveu desde a checagem
+            const revertido = await prisma.pedido.updateMany({
+                where: { id, devolucaoFinalizada: false, statusEntrega: { notIn: ['ENTREGUE', 'ENTREGUE_PARCIAL'] } },
                 data: {
                     statusEnvio: 'ABERTO',
                     situacaoCA: null,
                     enviadoEm: null
                 }
             });
+            if (revertido.count !== 1) {
+                return res.status(409).json({ error: 'Não é possível reverter: o pedido foi entregue ou devolvido agora há pouco. Atualize a tela.' });
+            }
+            const pedidoRevertido = await prisma.pedido.findUnique({ where: { id } });
 
             // Devolver ao estoque o que a aprovação baixou (idempotente — credita só o saldo baixado)
             try {
@@ -1282,14 +1295,21 @@ const pedidoController = {
                 });
             }
 
-            const pedidoRevertido = await prisma.pedido.update({
-                where: { id },
-                data: {
-                    statusEnvio: 'ABERTO',
-                    situacaoCA: null,
-                    enviadoEm: null
-                }
-            });
+            // Entregue no Delivery/balcão: a mercadoria saiu — desfaça a entrega antes. A trava
+            // na linha do pedido impede que a entrega seja gravada no meio da reversão.
+            const pedidoRevertido = await prisma.$transaction(async (tx) => {
+                await tx.pedido.updateMany({ where: { id }, data: { statusEnvio: 'ABERTO' } });
+                const entregue = await tx.pedidoEntregaDireta.count({ where: { pedidoId: id, desfeitaEm: null } });
+                if (entregue > 0) throw Object.assign(new Error('ENTREGA_SEM_CARGA'), { statusCode: 409 });
+                return tx.pedido.update({
+                    where: { id },
+                    data: {
+                        statusEnvio: 'ABERTO',
+                        situacaoCA: null,
+                        enviadoEm: null
+                    }
+                });
+            }, { timeout: 20000, maxWait: 10000 });
 
             // Devolver ao estoque o que a aprovação baixou (idempotente — credita só o saldo baixado)
             try {
@@ -1315,6 +1335,9 @@ const pedidoController = {
 
             res.json({ message: 'Bonificação revertida para ABERTO com sucesso.', pedido: pedidoRevertido });
         } catch (error) {
+            if (error.message === 'ENTREGA_SEM_CARGA') {
+                return res.status(409).json({ error: 'Não é possível reverter: esta bonificação foi entregue pelo Delivery/balcão. Use "Desfazer entrega" antes.' });
+            }
             console.error('Erro ao reverter bonificação:', error);
             res.status(500).json({ error: 'Erro ao reverter bonificação.' });
         }
@@ -1918,13 +1941,17 @@ const pedidoController = {
 
             const data = { contaAzulUpdatedAt: new Date() };
             let statusEnvioFinal = pedido.statusEnvio;
+            // Entrega sem carga que está no caixa de alguém não é apagada por esta consulta
+            const temEntregaNoCaixa = await prisma.pedidoEntregaDireta.count({ where: { pedidoId: id, desfeitaEm: null } }) > 0;
             if (!situacaoNome || situacaoNome === 'CANCELADO') {
                 data.statusEnvio = 'EXCLUIDO';
                 data.situacaoCA = situacaoNome || 'EXCLUIDO';
                 data.revisaoPendente = true;
                 data.embarqueId = null;
-                data.statusEntrega = 'PENDENTE';
-                data.dataEntrega = null;
+                if (!temEntregaNoCaixa) {
+                    data.statusEntrega = 'PENDENTE';
+                    data.dataEntrega = null;
+                }
                 statusEnvioFinal = 'EXCLUIDO';
             } else if (situacaoNome !== pedido.situacaoCA) {
                 data.situacaoCA = situacaoNome;
@@ -1977,6 +2004,7 @@ const pedidoController = {
                         where: { id: req.params.id },
                         select: { statusEnvio: true, embarqueId: true }
                     });
+                    const temEntregaNoCaixa = await prisma.pedidoEntregaDireta.count({ where: { pedidoId: req.params.id, desfeitaEm: null } }) > 0;
                     await prisma.pedido.update({
                         where: { id: req.params.id },
                         data: {
@@ -1984,8 +2012,7 @@ const pedidoController = {
                             situacaoCA: 'EXCLUIDO',
                             revisaoPendente: true,
                             embarqueId: null,
-                            statusEntrega: 'PENDENTE',
-                            dataEntrega: null,
+                            ...(temEntregaNoCaixa ? {} : { statusEntrega: 'PENDENTE', dataEntrega: null }),
                             contaAzulUpdatedAt: new Date()
                         }
                     });

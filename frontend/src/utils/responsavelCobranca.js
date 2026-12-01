@@ -55,13 +55,24 @@ export const papelResponsavel = (p) => {
     return null;
 };
 
+/**
+ * Rótulo curto na tela. Em entrega SEM carga (Delivery/balcão) não há motorista: o papel
+ * 'MOTORISTA' é de quem recebeu — a tela escreve "Quem recebeu".
+ */
+export const rotuloPapelCurto = (papel, semCarga = false) =>
+    (semCarga && papel === 'MOTORISTA' ? 'Quem recebeu' : ROTULO_PAPEL_CURTO[papel]);
+
 /** A linha é de responsável pela cobrança (ou seja: NÃO quita)? */
 export const ehLinhaResponsavel = (p) => papelResponsavel(p) !== null;
 
-/** Rótulo pronto ('Motorista responsável'…) ou `null` quando não é linha de responsável. */
-export const rotuloResponsavel = (p, { curto = false } = {}) => {
+/**
+ * Rótulo pronto ('Motorista responsável'…) ou `null` quando não é linha de responsável.
+ * `semCarga` (entrega do Delivery/balcão): 'Quem recebeu' no lugar de motorista — igual ao servidor.
+ */
+export const rotuloResponsavel = (p, { curto = false, semCarga = false } = {}) => {
     const papel = papelResponsavel(p);
     if (!papel) return null;
+    if (semCarga && papel === 'MOTORISTA') return rotuloPapelCurto(papel, true);
     return (curto ? ROTULO_PAPEL_CURTO : ROTULO_PAPEL)[papel];
 };
 

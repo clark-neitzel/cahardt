@@ -25,11 +25,25 @@ const deliveryService = {
     listarPedidos: async () => (await api.get('/delivery/pedidos')).data,
     // avisar: undefined → só { novaEtapa } (backend decide pelo flag do card);
     // true/false → { novaEtapa, avisar } (a escolha da hora vence o flag persistente).
-    // Resposta: DeliveryStatus + { avisarCliente, semMudanca }.
-    moverEtapa: async (pedidoId, novaEtapa, avisar) => {
+    // recebimento: { pagamentos } — obrigatório ao marcar "Entregue" um pedido sem carga ainda não entregue.
+    // Resposta: DeliveryStatus + { avisarCliente, semMudanca, entrega }.
+    moverEtapa: async (pedidoId, novaEtapa, avisar, recebimento) => {
         const body = typeof avisar === 'boolean' ? { novaEtapa, avisar } : { novaEtapa };
+        if (recebimento) body.recebimento = recebimento;
         return (await api.patch(`/delivery/pedidos/${pedidoId}/etapa`, body)).data;
     },
+    // ── Entrega sem carga × Caixa (contrato: docs/devolucao-delivery-caixa/CONTRATO-F2.md) ──
+    // modo: 'DELIVERY' (quem marca recebe) | 'ACERTO' (usuarioId = quem recebeu). Só leitura.
+    recebimento: async (pedidoId, { modo = 'DELIVERY', usuarioId } = {}) =>
+        (await api.get(`/delivery/pedidos/${pedidoId}/recebimento`, {
+            params: { modo, ...(usuarioId ? { usuarioId } : {}) }
+        })).data,
+    lancarNoCaixa: async (pedidoId, usuarioId, pagamentos) =>
+        (await api.post(`/delivery/pedidos/${pedidoId}/lancar-no-caixa`, { usuarioId, pagamentos })).data,
+    entregaDireta: async (pedidoId) =>
+        (await api.get(`/delivery/pedidos/${pedidoId}/entrega-direta`)).data,
+    desfazerEntrega: async (pedidoId, motivo) =>
+        (await api.post(`/delivery/pedidos/${pedidoId}/desfazer-entrega`, { motivo })).data,
     setSilenciarWhatsapp: async (pedidoId, silenciar) =>
         (await api.patch(`/delivery/pedidos/${pedidoId}/silenciar-whatsapp`, { silenciar })).data,
     setHoraEntrega: async (pedidoId, horaEntrega) =>

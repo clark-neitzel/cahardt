@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import caixaService from '../../services/caixaService';
+import { diaMes } from '../../utils/entregaCaixa';
 
 const CATEGORIA_LABELS = {
     MERCADORIA_EMPRESA: 'Mercadoria',
@@ -151,17 +152,37 @@ const RelatorioCaixaPrint = () => {
         </tr>
     );
 
+    // Entregas SEM carga (Delivery/balcão) lançadas depois: quem lançou sai abaixo da tabela
+    const lancadasDepois = entregasCalc
+        .map((e, i) => ({ ...e, _linha: i + 1 }))
+        .filter(e => e.origemEntrega === 'ACERTO' && e.entregaDireta);
+    // Quem assina: motorista (carga), quem recebeu (só Delivery/balcão) ou os dois no caixa misto
+    const temSemCarga = entregasCalc.some(e => e.seloEntrega);
+    const temCarga = entregasCalc.some(e => !e.seloEntrega);
+    const assinaturaDoCaixa = !temSemCarga ? 'Assinatura Motorista'
+        : temCarga ? 'Assinatura Motorista / Quem recebeu' : 'Assinatura de Quem recebeu';
+    // Devolução registrada fora da entrega do motorista (não muda o valor a prestar)
+    const devolvidoRegistrado = (e) => (Number(e.valorDevolvido) > 0 ? 0 : Number(e.valorDevolvidoRegistrado || 0));
+    const textoPagamento = (e) => {
+        const partes = (e.pagamentos || []).map(p => `${p.formaNome || p.forma}: ${fmt(p.valor)}`);
+        if (!partes.length && e.entregaDireta && Number(e.entregaDireta.valorJaPago) > 0) partes.push('Pago antes pelo banco');
+        if (devolvidoRegistrado(e) > 0) partes.push(`Devolvido: R$ ${fmt(devolvidoRegistrado(e))}`);
+        return partes.join(' | ');
+    };
+
     const linhaEntrega = (e, idx) => (
         <tr key={idx}>
             <td className="c" style={{ fontWeight: 700 }}>{idx + 1}</td>
-            <td style={{ fontWeight: 700, maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <td style={{ fontWeight: 700, maxWidth: e.seloEntrega ? '230px' : '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {e.especial && <span className="tag-esp">ESP</span>}
+                {e.seloEntrega && <span className="tag-semcarga">{e.seloEntrega}</span>}
+                {e.temDevolucao && <span className="tag-dev">DEV.</span>}
                 {e.clienteNome}
             </td>
             <td>{e.condicaoPagamento || e.condicao}</td>
             <td className="r">{fmt(e.valorPedido)}</td>
             <td className="c" style={{ fontWeight: 700, fontSize: '8px' }}>{STATUS_LABELS[e._st] || e._st}</td>
-            <td>{(e.pagamentos || []).map(p => `${p.formaNome || p.forma}: ${fmt(p.valor)}`).join(' | ')}</td>
+            <td>{textoPagamento(e)}</td>
             <td className="r dinheiro-col" style={{ fontWeight: e._dinheiro > 0 ? 800 : 400 }}>
                 {e._dinheiro > 0 ? fmt(e._dinheiro) : '—'}
             </td>
@@ -194,6 +215,9 @@ const RelatorioCaixaPrint = () => {
                 .rpt .dinheiro-col { background: #f3faf7; }
                 .rpt tr.subtotal td { border-top: 2px solid #1E3932; font-weight: 900; font-size: 10px; background: #f3faf7; padding: 3px 5px; }
                 .rpt .tag-esp { font-size: 7px; font-weight: 900; color: #6d28d9; background: #ede9fe; padding: 0 3px; border-radius: 3px; margin-right: 3px; }
+                .rpt .tag-semcarga { font-size: 6.5px; font-weight: 900; color: #075985; background: #e0f2fe; border: 0.5px solid #7dd3fc; padding: 0 3px; border-radius: 3px; margin-right: 3px; }
+                .rpt .tag-dev { font-size: 7px; font-weight: 900; color: #374151; background: #e5e7eb; padding: 0 3px; border-radius: 3px; margin-right: 3px; }
+                .rpt .lancadas { font-size: 8.5px; color: #333; margin-top: 3px; line-height: 1.35; }
 
                 .rpt .hdr { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #1E3932; padding-bottom: 4px; margin-bottom: 5px; }
                 .rpt .brand { font-size: 15px; font-weight: 900; letter-spacing: .8px; color: #1E3932; }
@@ -318,6 +342,13 @@ const RelatorioCaixaPrint = () => {
                     </table>
                 )}
 
+                {lancadasDepois.length > 0 && (
+                    <div className="lancadas">
+                        <b>Lançadas depois no caixa:</b>{' '}
+                        {lancadasDepois.map(e => `linha ${e._linha} por ${e.entregaDireta.lancadoPorNome || '—'}${e.entregaDireta.entregueEm ? ` (entregue em ${diaMes(e.entregaDireta.entregueEm)})` : ''}`).join(' · ')}
+                    </div>
+                )}
+
                 {/* Conferência do dinheiro: quem contou, quanto e a diferença.
                     Sai impresso para a folha valer como comprovante da prestação. */}
                 {relatorio.conferenciaDinheiro && (
@@ -338,7 +369,7 @@ const RelatorioCaixaPrint = () => {
                 )}
 
                 <div className="assin">
-                    <div>Assinatura Motorista</div>
+                    <div>{assinaturaDoCaixa}</div>
                     <div>Assinatura Conferente</div>
                 </div>
 

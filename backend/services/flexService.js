@@ -39,10 +39,9 @@ function aplicarRegraFlex(flexBruto, regra) {
     return flexBruto;
 }
 
-// Devolvido por inteiro ANTES da entrega continua com statusEntrega PENDENTE: sem este
-// filtro a venda que voltou seguiria contando no flex do vendedor.
-const SEM_DEVOLUCAO_TOTAL_ANTES_DA_ENTREGA = {
-    statusEntrega: 'PENDENTE',
+// Devolução TOTAL ativa tira o pedido do flex, entregue ou não (o statusEntrega pode seguir
+// PENDENTE ou ENTREGUE): a venda voltou. Devolução parcial não entra neste filtro.
+const COM_DEVOLUCAO_TOTAL_ATIVA = {
     devolucoes: { some: { status: 'ATIVA', escopo: 'TOTAL' } }
 };
 
@@ -78,7 +77,7 @@ async function calcularFlexDinamico(vendedorId, tx) {
             statusEnvio: { not: 'EXCLUIDO' },
             bonificacao: false,
             statusEntrega: { not: 'DEVOLVIDO' },
-            NOT: SEM_DEVOLUCAO_TOTAL_ANTES_DA_ENTREGA
+            NOT: COM_DEVOLUCAO_TOTAL_ATIVA
         },
         select: {
             itens: { select: { produtoId: true, valor: true, quantidade: true, flexGerado: true } }
@@ -130,7 +129,7 @@ async function calcularFlexBulk(vendedorIds) {
                 statusEnvio: { not: 'EXCLUIDO' },
                 bonificacao: false,
                 statusEntrega: { not: 'DEVOLVIDO' },
-                NOT: SEM_DEVOLUCAO_TOTAL_ANTES_DA_ENTREGA
+                NOT: COM_DEVOLUCAO_TOTAL_ATIVA
             },
             select: {
                 vendedorId: true,

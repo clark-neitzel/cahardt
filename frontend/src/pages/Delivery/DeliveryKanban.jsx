@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useMemo } from 're
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { MessageCircle, Settings, RefreshCw, Send, MessageSquareOff, MessageSquare, Search, ChevronDown, X, AlertCircle, AlertTriangle, Calendar, Printer, Clock, MoreHorizontal } from 'lucide-react';
+import { MessageCircle, Settings, RefreshCw, Send, MessageSquareOff, MessageSquare, Search, ChevronDown, X, AlertCircle, AlertTriangle, Calendar, Printer, Clock, MoreHorizontal, Wallet, RotateCcw } from 'lucide-react';
 import CampoHorarioEntrega, { horaValida } from '../../components/CampoHorarioEntrega';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
@@ -13,6 +13,10 @@ import { pedidoDoDelivery, LINK_KIT_FESTA, precarregarFontesEtiqueta } from '../
 import PainelEtiquetas from '../KitFesta/PainelEtiquetas';
 import ModalPreviaWhatsapp from './ModalPreviaWhatsapp';
 import JanelaMoverEtapa from './JanelaMoverEtapa';
+import JanelaRecebimento from '../../components/EntregaCaixa/JanelaRecebimento';
+import JanelaDesfazerEntrega from '../../components/EntregaCaixa/JanelaDesfazerEntrega';
+import SituacaoNoCaixa from '../../components/EntregaCaixa/SituacaoNoCaixa';
+import { CODIGOS_FECHAR_E_RECARREGAR, devolverFoco, focarDepoisDeGravar } from '../../utils/entregaCaixa';
 
 const { ETAPAS, LABELS } = deliveryService;
 const COL_COLORS = {
@@ -164,6 +168,9 @@ export default function DeliveryKanban() {
     // nunca deixa a janela/modal com dado velho.
     const [detalheId, setDetalheId] = useState(null);
     const [moverId, setMoverId] = useState(null);
+    // Entrega x Caixa: janelas que buscam os próprios dados — o polling não mexe no que foi digitado
+    const [receber, setReceber] = useState(null);     // { pedidoId, modo: 'DELIVERY'|'ACERTO', avisar }
+    const [desfazerId, setDesfazerId] = useState(null);
     // Modal de prévia do WhatsApp antes de reenviar
     const [previaCard, setPreviaCard] = useState(null);
 
@@ -224,14 +231,46 @@ export default function DeliveryKanban() {
 
     // Chamada pela janela. Lança Error(mensagem) se falhar (a janela fica aberta e mostra o erro).
     // Nada otimista: o card só muda depois do sucesso.
+    // Pedido sem carga indo para "Entregue": nada é gravado aqui — abre "Como o cliente pagou?"
+    // e a entrega (com o aviso ao cliente) só acontece quando aquela janela confirmar.
+    const abrirRecebimento = (pedidoId, avisar) => {
+        setMoverId(null);
+        setReceber({ pedidoId, modo: 'DELIVERY', avisar });
+    };
+
+    // Fechou uma janela do caixa: o cursor volta para o cartão do pedido (ou, no celular, se ele
+    // mudou de coluna, para o botão da etapa que está na tela) — nunca fica solto na página.
+    const destinosDoPedido = (pedidoId) => [`[data-cartao="${pedidoId}"]`, '[data-etapa-ativa="true"]'];
+    const fecharEFocar = (fechar, pedidoId) => { fechar(); devolverFoco(...destinosDoPedido(pedidoId)); };
+    const gravouNoCaixa = async (fechar, pedidoId) => { fechar(); await carregar(); focarDepoisDeGravar(...destinosDoPedido(pedidoId)); };
+
     const confirmarMover = async (destino, avisar) => {
         const card = cardMover;
         if (!card) throw new Error('Pedido não encontrado na lista.');
+        if (destino === 'ENTREGUE' && card.entrega?.exigeRecebimento) {
+            abrirRecebimento(card.id, avisar);
+            return;
+        }
         let r;
         try {
             r = await deliveryService.moverEtapa(card.id, destino, avisar);
         } catch (e) {
-            throw new Error(e.response?.data?.error || e.message || 'Erro ao mover.');
+            const codigo = e.response?.data?.codigo;
+            const texto = e.response?.data?.error || e.message || 'Erro ao mover.';
+            // O cartão estava desatualizado (ex.: saiu de uma carga): segue para o recebimento
+            if (codigo === 'RECEBIMENTO_NECESSARIO') {
+                carregar();
+                abrirRecebimento(card.id, avisar);
+                return;
+            }
+            if (CODIGOS_FECHAR_E_RECARREGAR.has(codigo)) {
+                toast.error(texto, { duration: 9000 });
+                setMoverId(null);
+                carregar();
+                return;
+            }
+            if (codigo === 'USE_DESFAZER') carregar();
+            throw new Error(texto);
         }
         // semMudanca vem ANTES de avisarCliente: nesse caso o backend não disparou nada
         if (r?.semMudanca) {
@@ -475,6 +514,8 @@ export default function DeliveryKanban() {
                     perm={perm}
                     onClose={() => setDetalheId(null)}
                     onMover={() => abrirMover(cardDetalhe)}
+                    onLancar={() => { setDetalheId(null); setReceber({ pedidoId: cardDetalhe.id, modo: 'ACERTO' }); }}
+                    onDesfazer={() => { setDetalheId(null); setDesfazerId(cardDetalhe.id); }}
                 />
             )}
             {cardMover && (
@@ -483,6 +524,27 @@ export default function DeliveryKanban() {
                     perm={perm}
                     onConfirmar={confirmarMover}
                     onFechar={() => setMoverId(null)}
+                />
+            )}
+            {receber && (
+                <JanelaRecebimento
+                    key={`${receber.modo}-${receber.pedidoId}`}
+                    pedidoId={receber.pedidoId}
+                    modo={receber.modo}
+                    avisar={receber.avisar}
+                    onVoltar={receber.modo === 'DELIVERY' ? () => { setMoverId(receber.pedidoId); setReceber(null); } : undefined}
+                    onFechar={() => fecharEFocar(() => setReceber(null), receber.pedidoId)}
+                    onConcluido={() => gravouNoCaixa(() => setReceber(null), receber.pedidoId)}
+                    onPedidoMudou={carregar}
+                />
+            )}
+            {desfazerId && (
+                <JanelaDesfazerEntrega
+                    key={desfazerId}
+                    pedidoId={desfazerId}
+                    onFechar={() => fecharEFocar(() => setDesfazerId(null), desfazerId)}
+                    onDesfeito={() => gravouNoCaixa(() => setDesfazerId(null), desfazerId)}
+                    onPedidoMudou={carregar}
                 />
             )}
             {etqCard && (
@@ -526,6 +588,7 @@ export default function DeliveryKanban() {
                                         type="button"
                                         onClick={() => setEtapaAtiva(etapa)}
                                         aria-pressed={ativa}
+                                        data-etapa-ativa={ativa}
                                         className={`min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold leading-tight ${COR_TOPO[etapa]} ${
                                             ativa ? 'bg-mint border-primary border-t-primary text-primaryDark' : 'bg-white border-gray-200 text-gray-600'
                                         }`}
@@ -557,6 +620,8 @@ export default function DeliveryKanban() {
                                             onToggleSilenciar={toggleSilenciar}
                                             onEtiquetas={imprimirEtiquetas}
                                             onHora={setHoraCard}
+                                            onLancar={(c) => setReceber({ pedidoId: c.id, modo: 'ACERTO' })}
+                                            onDesfazer={(c) => setDesfazerId(c.id)}
                                             onAbrirDetalhes={() => setDetalheId(card.id)}
                                         />
                                     ))}
@@ -578,10 +643,20 @@ export default function DeliveryKanban() {
 // Quem pode ir para a etapa `et` (espelha o backend: admin ou etapa liberada)
 const podeIrPara = (perm, et) => !!et && !!(perm?.admin || perm?.etapasPermitidas?.includes(et));
 
+// Cartão antigo "entregue no quadro, fora do caixa": o servidor diz se esta pessoa pode voltar a etapa
+const semVoltar = (card) => card.entrega?.podeVoltar === false;
+const destinoLiberado = (perm, card, et) => et !== card.etapa && podeIrPara(perm, et)
+    && !(semVoltar(card) && ETAPAS.indexOf(et) < ETAPAS.indexOf(card.etapa));
+const AvisoSemVoltar = ({ className = 'text-[11px]' }) => (
+    <p className={`text-gray-600 leading-snug break-words ${className}`} data-sem-voltar>
+        Para voltar a etapa, fale com o administrador ou com quem edita o Caixa: só eles voltam este pedido ou usam o “Lançar no caixa”.
+    </p>
+);
+
 // Botão de ícone com alvo de toque de 44px (38px só quando as colunas ficam estreitas, em lg)
 const BTN_ICONE = 'min-h-[44px] min-w-[44px] lg:min-w-[38px] inline-flex items-center justify-center rounded-full hover:bg-gray-100';
 
-function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAbrirDetalhes, onEtiquetas, onHora }) {
+function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAbrirDetalhes, onEtiquetas, onHora, onLancar, onDesfazer }) {
     const tel = card.cliente?.Telefone_Celular || card.cliente?.Telefone;
     const wa = whatsappLink(tel);
 
@@ -589,9 +664,12 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
     const proxima = etapaSeguinte(card.etapa);
     const podeProxima = podeIrPara(perm, proxima);
     // "…" abre a janela com as outras etapas — só vale se existir alguma que o usuário possa usar
-    const podeAlgumaOutra = ETAPAS.some(e => e !== card.etapa && podeIrPara(perm, e));
+    const podeAlgumaOutra = ETAPAS.some(e => destinoLiberado(perm, card, e));
+    const voltarTravado = semVoltar(card);
 
     const [itensAbertos, setItensAbertos] = useState(false);
+    const noCaixa = !!card.entrega?.entregaDireta;      // só sai de "Entregue" pelo "Desfazer entrega"
+    const podeLancar = !!card.entrega?.podeLancarNoCaixa;
 
     const entrega = classificarEntrega(card.dataVenda);
     const atrasado = entrega?.label === 'Atrasado' && card.etapa !== 'ENTREGUE';
@@ -630,7 +708,9 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
     return (
         <div
             onClick={handleCardClick}
-            className={`rounded-xl shadow-sm border p-3 text-xs space-y-2 cursor-pointer transition-colors ${
+            data-cartao={card.id}
+            tabIndex={-1}
+            className={`rounded-xl shadow-sm border p-3 text-xs space-y-2 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 naoFaturado
                     ? 'bg-gray-100 border-gray-300 opacity-90 hover:bg-gray-50'
                     : 'bg-white border-gray-200 hover:bg-gray-50'
@@ -751,9 +831,20 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
                 )}
             </div>
 
+            <SituacaoNoCaixa entrega={card.entrega} />
+
             {/* Ação principal = próximo passo; "…" abre a janela com todas as etapas */}
             <div className="flex gap-2 items-stretch">
-                {proxima ? (
+                {podeLancar ? (
+                    <button
+                        type="button"
+                        onClick={() => onLancar(card)}
+                        className="flex-1 min-h-[44px] rounded-full text-sm font-extrabold bg-primary hover:bg-primaryDark text-white shadow-sm inline-flex items-center justify-center gap-1.5"
+                        data-lancar-no-caixa
+                    >
+                        <Wallet className="h-4 w-4" /> Lançar no caixa
+                    </button>
+                ) : proxima ? (
                     <button
                         onClick={() => onMover(card)}
                         disabled={!naoFaturado && (!podeProxima || moving)}
@@ -769,9 +860,9 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
                         {moving ? '...' : ROTULO_PROXIMO[proxima]}
                     </button>
                 ) : (
-                    <div className="flex-1 flex items-center justify-center text-sm text-green-700 font-bold">Entregue ✓</div>
+                    <div className="flex-1 flex items-center justify-center min-h-[32px] text-sm text-green-700 font-bold">Entregue ✓</div>
                 )}
-                <button
+                {!noCaixa && !(voltarTravado && !proxima) && <button
                     onClick={() => onMover(card)}
                     disabled={!naoFaturado && (!podeAlgumaOutra || moving)}
                     title={naoFaturado ? 'Fature o pedido para movimentar' : 'Outras etapas (voltar ou pular)'}
@@ -779,13 +870,24 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
                     className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-gray-300 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                     <MoreHorizontal className="h-5 w-5" />
-                </button>
+                </button>}
             </div>
+            {voltarTravado && <AvisoSemVoltar />}
+            {card.entrega?.podeDesfazer && (
+                <button
+                    type="button"
+                    onClick={() => onDesfazer(card)}
+                    className="w-full min-h-[44px] rounded-full border border-red-600 bg-white hover:bg-red-50 text-red-700 text-sm font-bold inline-flex items-center justify-center gap-1.5"
+                    data-desfazer-entrega
+                >
+                    <RotateCcw className="h-4 w-4" /> Desfazer entrega
+                </button>
+            )}
         </div>
     );
 }
 
-function ModalDetalhes({ card, perm, onClose, onMover }) {
+function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer }) {
     const cliente = card.cliente || {};
     const tel = cliente.Telefone_Celular || cliente.Telefone;
     const wa = whatsappLink(tel);
@@ -797,7 +899,7 @@ function ModalDetalhes({ card, perm, onClose, onMover }) {
     const naoFaturado = card.situacaoCA !== 'FATURADO';
     const proxima = etapaSeguinte(card.etapa);
     const podeProxima = podeIrPara(perm, proxima);
-    const podeAlgumaOutra = ETAPAS.some(e => e !== card.etapa && podeIrPara(perm, e));
+    const podeAlgumaOutra = ETAPAS.some(e => destinoLiberado(perm, card, e));
 
     return createPortal(
         <div
@@ -830,6 +932,9 @@ function ModalDetalhes({ card, perm, onClose, onMover }) {
                         divergeCadastro={card.kitFesta?.divergeCadastro ?? null}
                         enderecoCadastro={enderecoDoCadastro(cliente)}
                     />
+
+                    <SituacaoNoCaixa entrega={card.entrega} className="text-xs" />
+                    {semVoltar(card) && <AvisoSemVoltar className="text-xs" />}
 
                     {naoFaturado && (
                         <div className="flex items-start gap-2 bg-amber-50 border border-amber-300 rounded-lg p-2 text-xs text-amber-900">
@@ -918,7 +1023,7 @@ function ModalDetalhes({ card, perm, onClose, onMover }) {
                 </div>
 
                 {/* Rodapé fixo: o corpo rola, o botão de avançar fica sempre à vista */}
-                <div className="px-4 md:px-5 py-3 border-t bg-gray-50 flex gap-2 shrink-0 rounded-b-2xl pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <div className="px-4 md:px-5 py-3 border-t bg-gray-50 flex flex-wrap gap-2 shrink-0 rounded-b-2xl pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                     <button onClick={onClose} className="min-h-[44px] px-4 text-sm font-medium border border-gray-300 rounded-full bg-white hover:bg-gray-100">
                         Fechar
                     </button>
@@ -936,14 +1041,35 @@ function ModalDetalhes({ card, perm, onClose, onMover }) {
                         >
                             {ROTULO_PROXIMO[proxima]}
                         </button>
+                    ) : card.entrega?.entregaDireta ? (
+                        card.entrega.podeDesfazer && (
+                            <button
+                                type="button"
+                                onClick={onDesfazer}
+                                className="flex-1 min-h-[44px] rounded-full text-sm font-bold border border-red-600 text-red-700 bg-white hover:bg-red-50 inline-flex items-center justify-center gap-1.5"
+                            >
+                                <RotateCcw className="h-4 w-4" /> Desfazer entrega
+                            </button>
+                        )
                     ) : (
-                        <button
-                            onClick={onMover}
-                            disabled={!naoFaturado && !podeAlgumaOutra}
-                            className="flex-1 min-h-[44px] rounded-full text-sm font-bold border border-primary text-primary bg-white hover:bg-mint/40 disabled:opacity-40"
-                        >
-                            Mover…
-                        </button>
+                        <>
+                            {!semVoltar(card) && <button
+                                onClick={onMover}
+                                disabled={!naoFaturado && !podeAlgumaOutra}
+                                className={`min-h-[44px] px-4 rounded-full text-sm font-bold border border-primary text-primary bg-white hover:bg-mint/40 disabled:opacity-40 ${card.entrega?.podeLancarNoCaixa ? '' : 'flex-1'}`}
+                            >
+                                Mover…
+                            </button>}
+                            {card.entrega?.podeLancarNoCaixa && (
+                                <button
+                                    type="button"
+                                    onClick={onLancar}
+                                    className="flex-1 min-h-[44px] px-4 rounded-full text-sm font-extrabold bg-primary hover:bg-primaryDark text-white shadow-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                                >
+                                    <Wallet className="h-4 w-4" /> Lançar no caixa
+                                </button>
+                            )}
+                        </>
                     )}
                 </div>
             </div>

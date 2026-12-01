@@ -114,6 +114,17 @@ No cabeçalho da faixa fica um resumo contando quantas pílulas há de cada stat
 
 **Aviso de dias anteriores pendentes:** se existir algum caixa de um dia **diferente** do que está na tela ainda esperando conferência (A conferir ou Devolução pendente), aparece uma faixa amarela avisando, com a data e a quantidade — tocar na data pula direto para aquele dia. Sem `admin`/`Pode_Editar_Caixa`, esse aviso conta só os caixas do próprio usuário.
 
+### Entregas do Delivery e do balcão (selo "Delivery / Balcão", 12/2026)
+Pedido **sem carga** marcado como Entregue no **Delivery** entra no caixa de **quem marcou**; entrega antiga lançada pelo botão **Lançar no caixa** entra no caixa de hoje de **quem foi escolhido** (a linha mostra quem lançou e a data da entrega). Também aparece no relatório impresso.
+- Funciona como as entregas de carga: dinheiro soma no valor a prestar (quando a condição entra no caixa); PIX Asaas não soma; dinheiro, Pix e cartão pedem **Baixa**; Pix comum/cartão ficam aguardando a Conciliação e **não impedem fechar**; boleto não pede baixa; valor de responsável fica em aberto no nome dele.
+- Na Baixa dessas linhas, o que não foi recebido agora (boleto, parte paga antes) **fica em aberto** — nunca vira desconto de devolução.
+- Pedido que já estava pago aparece sem linha de pagamento ("pago antes pelo banco"). É só informação: **sozinho não conta como movimento** — não cria pílula "Aberto R$ 0,00", não vai para a fila de conferência (nem na virada do dia). Aparece no caixa de quem teve outro movimento no dia.
+- Nessas entregas não existe motorista: quem ficou de cobrar "ele mesmo" aparece como **Quem recebeu**, e a observação da baixa diz "Quem recebeu (Delivery/Balcão): nome".
+- A pendência de Baixa só sai com a **baixa do Caixa feita depois da entrega** (baixas e descontos anteriores não valem), ou quando o título já está quitado/devolvido/cancelado. O mesmo vale para liberar a devolução: o dinheiro recebido na entrega precisa ter baixa própria.
+- Não gera Conferência de Devoluções nem falta. Devolução feita pelo botão de Pedidos mostra o selo de devolvido e não muda o valor a prestar.
+- Para desfazer, use **Desfazer entrega** no Delivery (ou o estorno em Auditoria de Entregas), com o caixa aberto e sem baixa.
+- Caixa **fechado** não recebe essas entregas com valor a receber. Se uma entrar ou sair enquanto alguém fecha, o sistema pede para atualizar a tela e fechar de novo.
+
 ### Registrar baixa dos recebimentos (individual)
 > Desde 23/07/2026 a baixa é registrada **nas parcelas do próprio app**. O botão continua o mesmo.
 1. Na lista de entregas, localize a entrega com pagamento em Dinheiro, PIX ou Cartão
@@ -492,6 +503,8 @@ Quando a falta não é culpa do motorista (ex.: o produto não foi carregado de 
 | Conferir e reverter conferência | `Pode_Reverter_Caixa` ou `admin` (reverter); `admin` ou `Pode_Editar_Caixa` (conferir) |
 | Reabrir caixa fechado | `Pode_Reverter_Caixa` ou `admin` |
 | Registrar devolução | `Pode_Fazer_Devolucao` ou `admin` |
+| Receber valor marcando entrega no Delivery (sem carga) | permissão do Delivery para Entregue + `Pode_Acessar_Caixa` (ou `Pode_Editar_Caixa`) |
+| Lançar no caixa uma entrega antiga do Delivery | `Pode_Editar_Caixa` ou `admin` |
 | Digitar/confirmar a conferência de devoluções | `Pode_Conferir_Devolucao_Caixa` ou `admin` (demais usuários veem só consulta) |
 | Pedir autorização para desconsiderar falta | `Pode_Conferir_Devolucao_Caixa` ou `admin` (envia o pedido) |
 | Receber o pop-up e autorizar/rejeitar com senha | `Pode_Autorizar_Desconsiderar_Devolucao` ou `admin` (autoriza com a própria senha, no próprio app) |
@@ -529,6 +542,8 @@ Quando a falta não é culpa do motorista (ex.: o produto não foi carregado de 
 | `frontend/src/pages/Pedidos/ModalDevolucao.jsx` | Modal de devolução acessível pelo caixa |
 | `frontend/src/pages/Veiculos/VeiculoFicha.jsx` | Ficha do veículo embutida no caixa |
 | `frontend/src/services/caixaService.js` | Chamadas de API do caixa |
+| `backend/services/entregaDiretaService.js` | Entrega sem carga (Delivery/balcão): registrar, lançar no caixa e desfazer |
+| `backend/utils/entregasDoCaixa.js` | Quais entregas pertencem a cada caixa |
 | `backend/routes/caixa.js` | Rotas do backend |
 | `backend/services/rotaHistoricaService.js` | Reconstrói a rota (Dia de venda/vendedor/Ativo) como ela era num dia passado, lendo o audit_log — usado no checklist "clientes sem atendimento" do caixa retroativo e no dashboard do admin quando reaberto num dia passado |
 

@@ -882,7 +882,37 @@ model Pedido {
   // Local de entrega do pedido (Entrega 2) — só relação para a tabela lateral; NENHUMA coluna em pedidos
   localEntrega PedidoLocalEntrega?
 
+  // Entrega marcada SEM carga (Delivery/balcão) — diz no caixa de quem ela entra. NENHUMA coluna em pedidos
+  entregasDiretas PedidoEntregaDireta[]
+
   @@map("pedidos")
+}
+
+// Entrega SEM carga (Delivery/balcão, 12/2026): o pedido não tem motorista, então o caixa é o de
+// quem marcou "Entregue" (origem DELIVERY) ou o de quem foi escolhido no botão "Lançar no caixa"
+// (origem ACERTO). Registro ATIVO = `desfeitaEm` nulo; desfazer nunca apaga a linha.
+// Os pagamentos continuam em `pedido_pagamentos_reais`, como na entrega do motorista.
+model PedidoEntregaDireta {
+  id               String    @id @default(uuid())
+  pedidoId         String    @map("pedido_id")
+  usuarioId        String    @map("usuario_id") // caixa onde a entrega entra (snapshot, sem FK)
+  usuarioNome      String    @map("usuario_nome")
+  origem           String    @default("DELIVERY") // DELIVERY | ACERTO
+  entregueEm       DateTime  @map("entregue_em") // quando foi entregue (ACERTO: data antiga do quadro)
+  valorJaPago      Decimal   @default(0) @map("valor_ja_pago") @db.Decimal(12, 2) // pago antes da entrega
+  lancadoPorId     String?   @map("lancado_por_id") // ACERTO: quem usou o botão
+  lancadoPorNome   String?   @map("lancado_por_nome")
+  desfeitaEm       DateTime? @map("desfeita_em")
+  desfeitaPorId    String?   @map("desfeita_por_id")
+  desfeitaPorNome  String?   @map("desfeita_por_nome")
+  motivoDesfazer   String?   @map("motivo_desfazer") @db.Text
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  pedido Pedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  @@index([pedidoId])
+  @@index([usuarioId, desfeitaEm])
+  @@map("pedido_entregas_diretas")
 }
 
 model PedidoItem {

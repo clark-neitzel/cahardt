@@ -2,6 +2,7 @@ const prisma = require('../config/database');
 
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
 const { resumoKitFesta } = require('../utils/enderecoEntrega');
+const { INCLUDE_ENTREGA_DIRETA, entregaDiretaDe } = require('../utils/entregasDoCaixa');
 const ETAPAS = ['PEDIDO', 'PRODUCAO', 'SAINDO', 'ENTREGUE'];
 
 const deliveryService = {
@@ -181,7 +182,7 @@ const deliveryService = {
     // Regras de ordenação:
     //   - etapa ENTREGUE: mais recentes primeiro (scroll, limitado a 50)
     //   - demais: data do pedido (dataVenda) — atrasados/hoje primeiro, futuros crescentes
-    listarPedidos: async () => {
+    listarPedidos: async (user = null) => {
         const filtros = await deliveryService._produtoWhereFiltros();
         if (!filtros.length) {
             return { PEDIDO: [], PRODUCAO: [], SAINDO: [], ENTREGUE: [] };
@@ -228,6 +229,7 @@ const deliveryService = {
                 contaReceber: {
                     include: { parcelas: true }
                 },
+                entregasDiretas: INCLUDE_ENTREGA_DIRETA,
                 // Pedido que nasceu no site do Kit Festa: horário e caixas para as etiquetas
                 kitFestaPedido: {
                     select: {
@@ -280,6 +282,10 @@ const deliveryService = {
                 aberto,
                 statusPagamento,
                 observacoes: p.observacoes,
+                // Entrega x Caixa (12/2026): botões "Desfazer entrega"/"Lançar no caixa" e a janela de recebimento
+                entrega: require('./entregaDiretaService').estadoNaTela({
+                    pedido: p, etapa: st?.etapa, registro: entregaDiretaDe(p), usuario: user, totalDevolvido: false
+                }),
                 // Kit Festa: dados do site + enderecoEntrega e divergeCadastro (só acréscimo; null p/ pedido comum)
                 kitFesta: p.kitFestaPedido
                     ? { ...p.kitFestaPedido, ...resumoKitFesta(p.kitFestaPedido, p.cliente) }
@@ -325,7 +331,7 @@ const deliveryService = {
 
     // ── Movimentar etapa ──
     // Permite avançar e retroceder. Admin sempre pode; vendedor precisa ter a etapa destino permitida.
-    moverEtapa: async ({ pedidoId, novaEtapa, avisar, user }) => {
+    moverEtapa: async ({ pedidoId, novaEtapa, avisar, recebimento, user }) => {
         if (!ETAPAS.includes(novaEtapa)) {
             throw new Error('Etapa inválida.');
         }
@@ -348,7 +354,10 @@ const deliveryService = {
         // esteja em cache no navegador de quem clicou (regra de 17/09).
         const pedido = await prisma.pedido.findUnique({
             where: { id: pedidoId },
-            select: { situacaoCA: true, cancelado: true, statusEnvio: true, devolucaoFinalizada: true }
+            select: {
+                situacaoCA: true, cancelado: true, statusEnvio: true, devolucaoFinalizada: true,
+                embarqueId: true, statusEntrega: true
+            }
         });
         if (pedido?.cancelado) {
             throw new Error('Pedido cancelado não pode ser movimentado no Delivery.');
@@ -363,10 +372,55 @@ const deliveryService = {
             throw new Error('Pedido ainda não foi faturado. Fature primeiro para movimentar no Delivery.');
         }
 
-        const atualizado = await prisma.deliveryStatus.update({
-            where: { pedidoId },
-            data: { etapa: novaEtapa, etapaAt: new Date() }
-        });
+        const entregaDiretaService = require('./entregaDiretaService');
+        const erroQuadro = (codigo, mensagem, statusHttp = 409) => Object.assign(new Error(mensagem), { statusHttp, codigo });
+
+        // Cartão antigo em "Entregue" que nunca entrou no caixa: voltar de etapa apagaria a única
+        // pista de que falta lançar. Só quem acerta o caixa pode (decisão do dono, 12/2026)
+        if (entregaDiretaService.cartaoForaDoCaixa(pedido, atual.etapa)
+            && !entregaDiretaService.podeAcertarCaixa(user?.permissoes)) {
+            throw erroQuadro('SEM_PERMISSAO', 'Este pedido está em "Entregue" mas ainda não entrou em nenhum caixa. '
+                + 'Peça ao administrador ou a quem edita o Caixa para usar "Lançar no caixa". '
+                + 'Só eles podem voltar a etapa dele.', 403);
+        }
+
+        // Sem carga e ainda não entregue: "Entregue" grava a entrega e o recebimento juntos.
+        // Em carga (ou já entregue pelo motorista) o quadro só anda, como sempre.
+        const exigeRecebimento = novaEtapa === 'ENTREGUE' && !pedido?.embarqueId && pedido?.statusEntrega === 'PENDENTE';
+        // Veio recebimento mas o pedido não aceita mais (entrou numa carga ou já foi entregue):
+        // recusa em vez de descartar o dinheiro informado em silêncio
+        if (recebimento && novaEtapa === 'ENTREGUE' && !exigeRecebimento) {
+            throw erroQuadro('RECEBIMENTO_NAO_SE_APLICA', pedido?.embarqueId
+                ? 'Este pedido entrou numa carga: quem recebe é o motorista. Nada foi lançado. Atualize a tela.'
+                : 'A entrega deste pedido já foi registrada. Nada novo foi lançado. Atualize a tela.');
+        }
+        let atualizado;
+        let entrega = null;
+        if (exigeRecebimento) {
+            if (!recebimento) {
+                throw erroQuadro('RECEBIMENTO_NECESSARIO', 'Atualize o app para marcar como entregue: agora é preciso informar como o cliente pagou.');
+            }
+            entrega = await entregaDiretaService.registrar({
+                pedidoId, modo: 'DELIVERY', ator: user, pagamentos: recebimento.pagamentos || [], etapaAtual: atual.etapa
+            });
+            atualizado = await prisma.deliveryStatus.findUnique({ where: { pedidoId } });
+        } else {
+            atualizado = await prisma.$transaction(async (tx) => {
+                // Condicional (e trava a linha): se outra pessoa moveu o cartão no meio, não sobrescreve
+                const movido = await tx.deliveryStatus.updateMany({
+                    where: { pedidoId, etapa: atual.etapa },
+                    data: { etapa: novaEtapa, etapaAt: new Date() }
+                });
+                if (movido.count !== 1) throw erroQuadro('ETAPA_MUDOU', 'Outra pessoa moveu este pedido no quadro. Atualize a tela.');
+                // Entrega já lançada no caixa só sai de "Entregue" pelo "Desfazer entrega"
+                // (conferido com a linha travada: o "Lançar no caixa" passa antes ou depois)
+                if (atual.etapa === 'ENTREGUE'
+                    && await entregaDiretaService.registroAtivo(pedidoId, pedido?.embarqueId, tx)) {
+                    throw erroQuadro('USE_DESFAZER', 'Esta entrega já está no caixa. Para voltar o pedido, use "Desfazer entrega".');
+                }
+                return tx.deliveryStatus.findUnique({ where: { pedidoId } });
+            }, { timeout: 20000, maxWait: 10000 });
+        }
 
         // Agenda Google Produção: Kit Festa mostra a etapa do Delivery no título (best-effort, fora de transação)
         try {
@@ -385,7 +439,7 @@ const deliveryService = {
                 .catch(err => console.error('[Delivery] webhook falhou:', err.message));
         }, 0);
 
-        return { ...atualizado, avisarCliente: !skipWhatsapp, semMudanca: false };
+        return { ...atualizado, avisarCliente: !skipWhatsapp, semMudanca: false, entrega };
     },
 
     // Reenvia a notificação da etapa atual (bot + whatsapp cliente)

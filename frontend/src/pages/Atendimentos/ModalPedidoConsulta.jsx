@@ -33,6 +33,7 @@ import PixAvulsoModal from '../Pedidos/PixAvulsoModal';
 import atendimentoService from '../../services/atendimentoService';
 import { abrirLinkExterno } from '../../utils/linkExterno';
 import LinhaDoTempoPedido from '../../components/historico/LinhaDoTempoPedido';
+import SituacaoNoCaixa from '../../components/EntregaCaixa/SituacaoNoCaixa';
 
 import {
     fmtMoeda, fmtData, fmtDataHora, fmtDataCampo, fmtDataOuHoraCampo,
@@ -391,7 +392,7 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                                 cobrava dívida em pedido que não tem conta a receber. */}
                             {entrega.temLinhas && (
                                 <div className="pt-2 mt-1 border-t border-green-200 space-y-1">
-                                    <p className="text-[10px] uppercase font-bold text-gray-500">Na entrega, o motorista registrou</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-500">{p.entregaCaixa?.entregaDireta ? 'Registrado na entrega (Delivery/balcão)' : 'Na entrega, o motorista registrou'}</p>
                                     {/* Esta linha aparece SEMPRE, mesmo zerada: é o contraste com as de baixo
                                         que deixa claro que "registrado na entrega" não é sinônimo de dinheiro.
                                         O rótulo fala do REGISTRO, não de quem ficou com o valor: a popup não
@@ -479,7 +480,10 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                         {/* Entrega */}
                         <div className="bg-sky-50/60 p-3 rounded-lg border border-sky-200 space-y-1 text-xs">
                             <CabecalhoSecao icone={Truck} className="text-sky-700">Entrega</CabecalhoSecao>
-                            {(!p.embarque && (!p.statusEntrega || p.statusEntrega === 'PENDENTE')) ? (
+                            <SituacaoNoCaixa entrega={p.entregaCaixa} className="text-xs" />
+                            {p.entregaCaixa?.foraDoCaixa ? (
+                                <p className="text-gray-600">Sem carga.</p>
+                            ) : (!p.embarque && (!p.statusEntrega || p.statusEntrega === 'PENDENTE')) ? (
                                 <p className="text-gray-600">Ainda não saiu em carga.</p>
                             ) : (<>
                                 <div className="flex items-center gap-2 flex-wrap">
@@ -490,7 +494,7 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                                             {p.statusEntrega === 'ENTREGUE' ? 'Entregue' : p.statusEntrega === 'ENTREGUE_PARCIAL' ? 'Entregue parcial' : 'Devolvido'}
                                         </span>
                                     )}
-                                    {p.dataEntrega && <span className="font-bold text-gray-900">{fmtDataHora(p.dataEntrega)}</span>}
+                                    {p.dataEntrega && <span className="font-bold text-gray-900">{p.entregaCaixa?.entregaDireta?.origem === 'ACERTO' && p.entregaCaixa.entregaDireta.entregueEm ? fmtData(p.entregaCaixa.entregaDireta.entregueEm) : fmtDataHora(p.dataEntrega)}</span>}
                                     {!p.dataEntrega && p.statusEntrega === 'PENDENTE' && <span className="text-gray-600">Entrega pendente</span>}
                                 </div>
                                 {p.embarque && (
@@ -514,7 +518,7 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                                         <MapPin className="h-3.5 w-3.5" /> Ver no mapa onde foi entregue
                                     </button>
                                 )}
-                                {p.observacaoEntrega && <p className="text-gray-600 italic">Obs. do motorista: “{p.observacaoEntrega}”</p>}
+                                {p.observacaoEntrega && <p className="text-gray-600 italic">{p.entregaCaixa?.entregaDireta ? 'Obs. da entrega' : 'Obs. do motorista'}: “{p.observacaoEntrega}”</p>}
                                 {p.motivoDevolucao && <p className="text-red-600">Motivo da devolução: {p.motivoDevolucao}</p>}
                             </>)}
                         </div>

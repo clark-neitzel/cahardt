@@ -1,4 +1,4 @@
-import React, { Children, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Children, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search, Check } from 'lucide-react';
 import { chaveBusca } from '../utils/cidade';
@@ -56,6 +56,7 @@ const SelectBusca = ({ value, onChange, children, className = '', disabled = fal
     const btnRef = useRef(null);
     const menuRef = useRef(null);
     const inputRef = useRef(null);
+    const listaRef = useRef(null);
 
     const opcoes = useMemo(() => coletarOpcoes(children), [children]);
     const selecionavel = opcoes.filter(o => !o.grupo);
@@ -86,7 +87,31 @@ const SelectBusca = ({ value, onChange, children, className = '', disabled = fal
         setCoords({ left, top: r.bottom + 4, bottom: vh - r.top + 4, width, abrirCima, maxH });
     }, []);
 
-    useEffect(() => { setHi(navegaveis[0] ?? 0); }, [query, open]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Rola só a lista (nunca a página nem a janela de trás) até a opção i
+    const rolarAte = (i, centralizar = false) => {
+        const lista = listaRef.current;
+        const item = lista?.querySelector(`[data-i="${i}"]`);
+        if (!item) return;
+        const topo = item.offsetTop, base = topo + item.offsetHeight;
+        if (centralizar) lista.scrollTop = topo - (lista.clientHeight - item.offsetHeight) / 2;
+        else if (topo < lista.scrollTop) lista.scrollTop = topo;
+        else if (base > lista.scrollTop + lista.clientHeight) lista.scrollTop = base - lista.clientHeight;
+    };
+
+    // Destaque: ao abrir, a opção que já está escolhida (Enter, Enter não troca o valor);
+    // com busca digitada ou sem escolha, o primeiro resultado.
+    // `assinatura` refaz a conta se a lista chegar ou mudar com o menu aberto.
+    const assinatura = opcoes.map(o => (o.grupo ? `#${o.grupo}` : String(o.value))).join('|');
+    useLayoutEffect(() => {
+        if (!open) return;
+        const marcada = chaveBusca(query) ? -1 : filtrados.findIndex(o => !o.grupo && String(o.value) === String(value));
+        // "Selecione…" desabilitado e sem valor conta como sem escolha
+        const usarMarcada = marcada >= 0 && !(filtrados[marcada].disabled && String(value) === '');
+        const alvo = usarMarcada ? marcada : (navegaveis[0] ?? 0);
+        setHi(alvo);
+        if (listaRef.current) listaRef.current.scrollTop = 0;
+        rolarAte(alvo, usarMarcada);
+    }, [query, open, value, assinatura]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         if (!open) return;
@@ -109,6 +134,30 @@ const SelectBusca = ({ value, onChange, children, className = '', disabled = fal
 
     useEffect(() => { if (open && mostrarBusca && inputRef.current) inputRef.current.focus(); }, [open, mostrarBusca]);
 
+    // O cursor nunca some: ao fechar o menu, quem estava dentro dele volta para o botão
+    // (o campo de busca sai da tela e o foco cairia no vazio da página).
+    const voltarAoBotao = () => {
+        const ativo = document.activeElement;
+        if (!ativo || ativo === document.body || menuRef.current?.contains(ativo)) {
+            btnRef.current?.focus({ preventScroll: true });
+        }
+    };
+
+    // Esc com o menu aberto fecha SÓ o menu — a janela que estiver atrás não pode fechar junto
+    // (perderia o que foi digitado). Ouvido na captura para valer com o foco em qualquer lugar.
+    useEffect(() => {
+        if (!open) return undefined;
+        const escMenu = (e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            voltarAoBotao();
+            setOpen(false);
+        };
+        document.addEventListener('keydown', escMenu, true);
+        return () => document.removeEventListener('keydown', escMenu, true);
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
     const abrir = () => {
         if (disabled) return;
         if (!open) { posicionar(); setQuery(''); }
@@ -117,27 +166,51 @@ const SelectBusca = ({ value, onChange, children, className = '', disabled = fal
 
     const escolher = (o) => {
         if (o.disabled || o.grupo) return;
+        // Antes do onChange: se a tela quiser levar o cursor para outro campo, a vontade dela vence
+        voltarAoBotao();
         onChange?.({ target: { value: o.value } });
         setOpen(false);
         setQuery('');
     };
 
     const moverHi = (dir) => {
-        if (!navegaveis.length) return;
-        const pos = navegaveis.indexOf(hi);
-        const prox = pos === -1 ? 0 : Math.min(Math.max(pos + dir, 0), navegaveis.length - 1);
-        setHi(navegaveis[prox]);
+        // Parte de onde o destaque está, mesmo que seja uma opção desabilitada
+        const prox = dir > 0 ? navegaveis.find(i => i > hi) : [...navegaveis].reverse().find(i => i < hi);
+        if (prox === undefined) return;
+        setHi(prox);
+        // Na primeira opção, volta ao topo para o título do grupo aparecer
+        if (prox === navegaveis[0] && listaRef.current) listaRef.current.scrollTop = 0;
+        rolarAte(prox);
+    };
+    // Enter/espaço no destaque. Se ele é a opção já escolhida, mas desabilitada, só fecha.
+    const confirmarDestaque = () => {
+        const o = filtrados[hi];
+        if (!o) return;
+        if (o.disabled && String(o.value) === String(value)) { voltarAoBotao(); setOpen(false); return; }
+        escolher(o);
     };
     const onKey = (e) => {
         if (e.key === 'ArrowDown') { e.preventDefault(); moverHi(1); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); moverHi(-1); }
-        else if (e.key === 'Enter') { e.preventDefault(); if (filtrados[hi]) escolher(filtrados[hi]); }
-        else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+        else if (e.key === 'Enter') { e.preventDefault(); confirmarDestaque(); }
+        // Tab sai do menu: o cursor volta ao botão e segue dali para o próximo campo
+        else if (e.key === 'Tab') { btnRef.current?.focus({ preventScroll: true }); setOpen(false); }
+    };
+    // Menu curto (sem campo de busca): o cursor fica no botão, então as teclas são tratadas aqui
+    const onKeyBotao = (e) => {
+        if (!open) {
+            if (!disabled && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); abrir(); }
+            return;
+        }
+        if (e.key === 'Tab') setOpen(false);
+        else if (e.key === ' ') { e.preventDefault(); confirmarDestaque(); }
+        else onKey(e);
     };
 
     const menu = open && coords ? createPortal(
         <div
             ref={menuRef}
+            data-menu-select
             style={{
                 position: 'fixed',
                 left: coords.left,
@@ -161,7 +234,7 @@ const SelectBusca = ({ value, onChange, children, className = '', disabled = fal
                     </div>
                 </div>
             )}
-            <div className="overflow-y-auto py-1" style={{ maxHeight: coords.maxH }}>
+            <div ref={listaRef} className="relative overflow-y-auto py-1" style={{ maxHeight: coords.maxH }}>
                 {filtrados.length === 0 && <div className="px-3 py-3 text-sm text-gray-400">Nada encontrado.</div>}
                 {filtrados.map((o, i) => (
                     o.grupo ? (
@@ -170,8 +243,10 @@ const SelectBusca = ({ value, onChange, children, className = '', disabled = fal
                         <button
                             key={`${String(o.value)}-${i}`}
                             type="button"
+                            data-i={i}
                             disabled={o.disabled}
-                            onMouseEnter={() => setHi(i)}
+                            // Só mouse que se mexe: a lista rolando sob o cursor parado não rouba o destaque
+                            onMouseMove={() => setHi(i)}
                             onClick={() => escolher(o)}
                             className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between gap-2 disabled:text-gray-300 disabled:cursor-not-allowed ${i === hi && !o.disabled ? 'bg-mint/50' : 'hover:bg-gray-50'} ${String(o.value) === String(value) ? 'font-semibold text-primary' : 'text-gray-800'}`}
                         >
@@ -186,12 +261,15 @@ const SelectBusca = ({ value, onChange, children, className = '', disabled = fal
     ) : null;
 
     return (
-        <div className={`relative ${className}`}>
+        <div className={`relative ${className}`} data-menu-select>
             <button
                 ref={btnRef}
                 type="button"
                 disabled={disabled}
                 onClick={abrir}
+                onKeyDown={onKeyBotao}
+                aria-haspopup="listbox"
+                aria-expanded={open}
                 className={`w-full h-full flex items-center justify-between gap-1.5 border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm bg-white text-left focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400 ${open ? 'border-primary ring-1 ring-primary' : ''}`}
             >
                 <span className={`truncate ${selecionado ? 'text-gray-800' : 'text-gray-400'}`}>{selecionado ? selecionado.label : placeholder}</span>

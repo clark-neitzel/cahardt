@@ -1601,19 +1601,29 @@ router.patch('/:id/cancelar', verificarAuth, checkBaixa, async (req, res) => {
             });
         }
 
-        await prisma.$transaction([
-            prisma.parcela.updateMany({
+        await prisma.$transaction(async (tx) => {
+            if (conta.pedidoId) {
+                // Mesma trava da carga para a entrega SEM carga (Delivery/balcão): o dinheiro está no
+                // caixa de alguém e ficaria sem título para a baixa. A linha do pedido é travada para
+                // a entrega não ser gravada no meio.
+                await tx.$queryRaw`SELECT id FROM pedidos WHERE id = ${conta.pedidoId} FOR UPDATE`;
+                if (await tx.pedidoEntregaDireta.count({ where: { pedidoId: conta.pedidoId, desfeitaEm: null } })) {
+                    throw Object.assign(new Error('Este pedido foi entregue pelo Delivery/balcão. Para devolver use Pedidos → Devolver; se a entrega foi marcada por engano, use "Desfazer entrega" antes.'), { statusHttp: 400 });
+                }
+            }
+            await tx.parcela.updateMany({
                 where: { contaReceberId: conta.id, status: { not: 'PAGO' } },
                 data: { status: 'CANCELADO' }
-            }),
-            prisma.contaReceber.update({
+            });
+            await tx.contaReceber.update({
                 where: { id: conta.id },
                 data: { status: 'CANCELADO' }
-            })
-        ]);
+            });
+        }, { timeout: 20000, maxWait: 10000 });
 
         res.json({ message: 'Conta cancelada com sucesso!' });
     } catch (error) {
+        if (error.statusHttp) return res.status(error.statusHttp).json({ error: error.message });
         console.error('Erro ao cancelar conta:', error);
         res.status(500).json({ error: 'Erro ao cancelar conta.' });
     }
@@ -1640,16 +1650,19 @@ router.patch('/:id/reverter-cancelamento', verificarAuth, async (req, res) => {
         const parcelasCanceladas = conta.parcelas.filter(p => p.status === 'CANCELADO');
         const parcelasPagas = conta.parcelas.filter(p => p.status === 'PAGO');
 
-        await prisma.$transaction([
-            prisma.parcela.updateMany({
+        await prisma.$transaction(async (tx) => {
+            await tx.parcela.updateMany({
                 where: { contaReceberId: conta.id, status: 'CANCELADO' },
                 data: { status: 'PENDENTE' }
-            }),
-            prisma.contaReceber.update({
+            });
+            await tx.contaReceber.update({
                 where: { id: conta.id },
                 data: { status: parcelasPagas.length > 0 ? 'PARCIAL' : 'ABERTO' }
-            }),
-            prisma.auditLog.create({
+            });
+        }, { timeout: 20000, maxWait: 10000 });
+        // Log fora da transação: se falhar, o cancelamento já foi revertido
+        try {
+            await prisma.auditLog.create({
                 data: {
                     acao: 'REVERTER_CANCELAMENTO',
                     entidade: 'ContaReceber',
@@ -1658,8 +1671,10 @@ router.patch('/:id/reverter-cancelamento', verificarAuth, async (req, res) => {
                     usuarioId: req.user.id,
                     usuarioNome: req.user.nome || req.user.login || '-'
                 }
-            })
-        ]);
+            });
+        } catch (logErr) {
+            console.error('[ContasReceber] Falha no log (operação já efetivada):', logErr.message);
+        }
 
         res.json({ message: 'Cancelamento revertido! Parcelas voltaram para PENDENTE.' });
     } catch (error) {

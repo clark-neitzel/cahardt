@@ -18,8 +18,11 @@ const { ETAPAS, LABELS } = deliveryService;
  *   onFechar     () => void
  */
 export default function JanelaMoverEtapa({ card, perm, onConfirmar, onFechar }) {
-    const permitida = (et) => !!(perm?.admin || perm?.etapasPermitidas?.includes(et));
     const idxAtual = ETAPAS.indexOf(card.etapa);
+    // Cartão antigo fora do caixa: o servidor diz se esta pessoa pode voltar a etapa
+    const voltarTravado = card.entrega?.podeVoltar === false;
+    const travadaPorVoltar = (et) => voltarTravado && ETAPAS.indexOf(et) < idxAtual;
+    const permitida = (et) => !!(perm?.admin || perm?.etapasPermitidas?.includes(et)) && !travadaPorVoltar(et);
     const outras = ETAPAS.filter((e) => e !== card.etapa);
 
     const proxima = ETAPAS[idxAtual + 1];
@@ -119,7 +122,7 @@ export default function JanelaMoverEtapa({ card, perm, onConfirmar, onFechar }) 
                                 <span className="min-w-0">
                                     <span className="block text-sm font-bold text-gray-900">{LABELS[et]}</span>
                                     <span className="block text-[11px] text-gray-500 font-medium">
-                                        {liberado ? subtitulo(et) : 'sem permissão para esta etapa'}
+                                        {liberado ? subtitulo(et) : travadaPorVoltar(et) ? 'só o administrador ou quem edita o Caixa volta' : 'sem permissão para esta etapa'}
                                     </span>
                                 </span>
                             </button>
@@ -128,6 +131,12 @@ export default function JanelaMoverEtapa({ card, perm, onConfirmar, onFechar }) 
                 </div>
 
                 <div className="mt-3 space-y-1.5">
+                    {voltarTravado && (
+                        <div className="flex items-start gap-2 text-xs bg-amber-50 border border-amber-300 text-amber-900 rounded-lg px-2.5 py-1.5" data-sem-voltar>
+                            <Info className="h-4 w-4 shrink-0 mt-px" />
+                            <span>Este pedido está entregue no quadro, <b>fora do caixa</b>. Só o administrador ou quem edita o Caixa volta a etapa ou usa o “Lançar no caixa”.</span>
+                        </div>
+                    )}
                     {silenciado && (
                         <div className="flex items-start gap-2 text-xs bg-gray-100 border border-gray-300 text-gray-700 rounded-lg px-2.5 py-1.5">
                             <BellOff className="h-4 w-4 shrink-0 mt-px" />

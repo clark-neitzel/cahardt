@@ -727,12 +727,11 @@ async function emitirVenda(pedidoId) {
         throw new Error('Pedido cancelado/excluído (faturamento antigo) — não é possível emitir NF-e.');
     }
     if (pedido.especial) throw new Error('Pedido especial não gera nota fiscal.');
-    // Devolvido por inteiro sem passar pela entrega do motorista (botão Devolver em
-    // Pedidos): não há venda para documentar. Devolução feita no Caixa (PARCIAL/DEVOLVIDO)
-    // não entra aqui — lá a nota de venda pode ser emitida para referenciar a de devolução.
-    if (pedido.devolucaoFinalizada && pedido.statusEntrega === 'PENDENTE') {
-        const total = await prisma.devolucao.count({ where: { pedidoOriginalId: pedido.id, status: 'ATIVA', escopo: 'TOTAL' } });
-        if (total > 0) throw new Error('Este pedido foi devolvido por inteiro — não há venda para emitir nota fiscal.');
+    // Devolvido por inteiro sem ter sido entregue (nem pelo motorista, nem marcado Entregue no
+    // Delivery): não há venda para documentar. Devolução de pedido ENTREGUE não entra aqui — lá
+    // a nota de venda pode ser emitida para referenciar a de devolução.
+    if (await require('./devolucaoElegibilidadeService').devolvidoSemTerSidoEntregue(pedido)) {
+        throw new Error('Este pedido foi devolvido por inteiro — não há venda para emitir nota fiscal.');
     }
     // Bonificação COM NOTA (09/2026): só emite a BN# que quem criou marcou "com nota"
     // E que já foi aprovada (a aprovação é o que baixa o estoque da bonificação).

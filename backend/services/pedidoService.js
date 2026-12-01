@@ -1128,11 +1128,11 @@ const pedidoService = {
             // Trava a linha do pedido ANTES de mexer em qualquer coisa: devolução registrada
             // entre a leitura acima e aqui derruba a exclusão (senão o estoque voltaria 2×).
             const trava = await tx.pedido.updateMany({
-                where: { id, devolucaoFinalizada: false },
+                where: { id, devolucaoFinalizada: false, statusEntrega: 'PENDENTE' },
                 data: { devolucaoFinalizada: false }
             });
             if (trava.count !== 1) {
-                throw new Error('Não é possível excluir: uma devolução foi registrada neste pedido (ou ele já foi excluído). Atualize a tela.');
+                throw new Error('Não é possível excluir: o pedido foi entregue ou recebeu uma devolução (ou já foi excluído). Atualize a tela.');
             }
             // Busca movimentações de SAIDA deste pedido para criar entradas compensatórias
             const saidaMovs = await tx.movimentacaoEstoque.findMany({
@@ -1285,7 +1285,7 @@ const pedidoService = {
             // Marca o cancelamento PRIMEIRO e só se continuar sem devolução: a registrada
             // entre a leitura acima e aqui derruba tudo (senão o estoque voltaria 2×).
             const trava = await tx.pedido.updateMany({
-                where: { id, cancelado: false, devolucaoFinalizada: false },
+                where: { id, cancelado: false, devolucaoFinalizada: false, statusEntrega: 'PENDENTE' },
                 data: {
                     cancelado: true,
                     canceladoEm: new Date(),
@@ -1296,7 +1296,7 @@ const pedidoService = {
                 }
             });
             if (trava.count !== 1) {
-                throw new Error('Não é possível cancelar: o pedido já foi cancelado ou recebeu uma devolução. Atualize a tela.');
+                throw new Error('Não é possível cancelar: o pedido já foi cancelado, entregue ou recebeu uma devolução. Atualize a tela.');
             }
             // Cancela conta a receber e parcelas ainda em aberto
             if (pedido.contaReceber) {

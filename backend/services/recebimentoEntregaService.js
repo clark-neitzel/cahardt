@@ -106,9 +106,11 @@ function classificarBaixaPorForma({ formaNome, ehPixAsaas = false, contaEspecieI
  * para que uma fila CONFIRMADA (dinheiro) e uma fila AGUARDANDO (pix comum, mesma
  * forma/conta null) nunca sejam tratadas como a mesma fila.
  */
-async function totalJaRegistradoPorFila(tx, { contaReceberId, origem, forma, contaCaId, confirmado = true }) {
+async function totalJaRegistradoPorFila(tx, { contaReceberId, origem, forma, contaCaId, confirmado = true, desde = null }) {
     const linhas = await tx.pagamentoParcela.findMany({
         where: {
+            // `desde` (entrega sem carga): só conta o que foi lançado depois de a entrega ser gravada
+            ...(desde ? { createdAt: { gte: desde } } : {}),
             estornado: false,
             parcela: { contaReceberId },
             origem,
@@ -167,7 +169,7 @@ async function recalcularStatusConta(tx, contaReceberId) {
  * @param observacao    texto do histórico (a marca é acrescentada aqui)
  */
 async function aplicarRecebimentoEntrega(tx, {
-    contaReceberId, filas, dataPagamento, origem, registradoPorId, observacao
+    contaReceberId, filas, dataPagamento, origem, registradoPorId, observacao, registradoDesde = null
 }) {
     const obs = observacao || null;
     // Fila sem `confirmado` explícito é tratada como confirmada (compatibilidade com
@@ -183,7 +185,8 @@ async function aplicarRecebimentoEntrega(tx, {
     const pendentes = [];
     for (const f of filasNormalizadas) {
         const registradoFila = await totalJaRegistradoPorFila(tx, {
-            contaReceberId, origem, forma: f.nome, contaCaId: f.contaCaId, confirmado: f.confirmado
+            contaReceberId, origem, forma: f.nome, contaCaId: f.contaCaId, confirmado: f.confirmado,
+            desde: registradoDesde
         });
         jaRegistrado = round2(jaRegistrado + registradoFila);
         const disponivel = round2(Number(f.valor) - registradoFila);
@@ -364,10 +367,13 @@ const papelResponsavel = (p) => {
  * Use sempre este, nunca monte o texto na mão com `if`: rótulo errado aqui vira dívida de
  * motorista escrita como "vendedor" na observação da baixa, que sai do app.
  * `curto: true` devolve a forma entre parênteses ('motorista').
+ * `semCarga: true` (entrega do Delivery/balcão): 'Quem recebeu' no lugar de 'Motorista responsável'.
  */
-const rotuloResponsavel = (p, { curto = false } = {}) => {
+const rotuloResponsavel = (p, { curto = false, semCarga = false } = {}) => {
     const papel = papelResponsavel(p);
     if (!papel) return null;
+    // Entrega sem carga (Delivery/balcão) não tem motorista: o papel MOTORISTA é quem recebeu
+    if (semCarga && papel === 'MOTORISTA') return curto ? 'quem recebeu' : 'Quem recebeu';
     return (curto ? ROTULO_CURTO_RESPONSAVEL : ROTULO_RESPONSAVEL)[papel];
 };
 

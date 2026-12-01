@@ -19,6 +19,8 @@ Kanban de acompanhamento de pedidos de entrega (Kit Festa). Os pedidos faturados
 - Ver os pedidos de entrega organizados em 4 etapas: Pedido, Produção, Saindo e Entregue. No **celular** (e no iPad em pé) ficam **4 botões no topo** (Pedido · Produção · Saindo · Entregue), cada um com a **contagem** de pedidos (zero fica apagado) — toque num botão e aparece só a lista daquela etapa, sem rolar a tela. No computador (tela larga) as 4 colunas ficam lado a lado e a página inteira rola (a coluna não tem rolagem própria)
 - Ver **onde entregar** em cada card: bloco **"Entregar em"** logo abaixo do cliente (veja a seção abaixo)
 - Mover um pedido de uma etapa para outra pela **janela "Mover pedido"** (avançar, pular ou voltar), escolhendo na hora se avisa o cliente no WhatsApp
+- Ao marcar **Entregue** um pedido **sem carga**, informar **como o cliente pagou** — o valor entra no **Caixa de quem marcou** (veja "Entregue: o valor entra no caixa")
+- **Desfazer entrega** marcada errada e **Lançar no caixa** entregas antigas que ficaram fora
 - Buscar pedido por cliente ou número
 - Filtrar pelo **período da entrega** (seletor de período, que olha para a frente — veja a seção abaixo)
 - Reenviar mensagem de WhatsApp manualmente para o cliente
@@ -52,6 +54,38 @@ Kanban de acompanhamento de pedidos de entrega (Kit Festa). Os pedidos faturados
 6. Se der erro (rede, etapa inválida), a janela **fica aberta**, mostra o motivo e libera os botões para tentar de novo; o card só muda de coluna **depois** de dar certo. Os botões ficam travados durante o envio (um duplo clique não move duas vezes)
 7. O aviso na tela diz "→ Etapa · aviso ao cliente solicitado" ou "→ Etapa · sem aviso ao cliente" (ao mover para Pedido: "nesta etapa não há mensagem ao cliente") — o WhatsApp sai em segundo plano e pode ser pulado (cliente sem WhatsApp, optou por não receber), então a tela não afirma que o cliente "foi avisado". Se o pedido já estava na etapa escolhida (alguém moveu antes), o aviso é "Pedido já estava nesta etapa" e nada é enviado
 8. A atualização automática (30 s) não atrapalha: a janela sempre mostra o estado atual do pedido; se o pedido sair da lista enquanto ela está aberta, ela fecha com um aviso
+
+### Entregue: o valor entra no caixa de quem marcou (12/2026)
+
+Vale para pedido **sem carga** (entrega feita pelo Delivery ou no balcão) que ainda não foi marcado como entregue. Pedido **em carga** continua como antes: mover o cartão só move o quadro, quem recebe é o motorista no app dele.
+
+1. Mova o cartão para **Entregue** e escolha se avisa o cliente. Abre a janela **"Como o cliente pagou?"**.
+2. A janela mostra **quanto falta receber**, o que **já foi pago** e a **taxa de entrega** separada (a taxa não entra na conta).
+3. Escolha a forma e o valor (pode dividir em mais de uma forma). Precisa fechar em zero. As formas são as que a condição de pagamento do pedido permite. **"PIX Asaas" não se escolhe à mão**: a linha entra sozinha quando o banco confirma o pagamento do QR.
+4. Se o cliente vai pagar depois, use a forma de responsável e diga **quem vai cobrar** (eu mesmo, escritório ou um vendedor) — a escolha é obrigatória. A conta continua em aberto no nome dele; "eu mesmo" aparece no Caixa como **Quem recebeu**. Usuário de acesso externo e agente de IA não podem ser escolhidos.
+5. **Confirmar entrega** grava a entrega e o recebimento juntos. Só depois disso o aviso de WhatsApp sai. Clique duplo não lança em dobro.
+
+- **Pedido já pago** (boleto/PIX confirmado, ou já baixado): não há o que receber, é só confirmar. O sistema não deixa cobrar de novo. Valor pago em parte: só falta o restante (inclui Pix/cartão aguardando o banco e cobrança de rota já recebida).
+- **QR PIX na hora:** quem pode cobrar por PIX (`Pode_Executar_Entregas`, `Pode_Baixar_Contas_Receber`, `Pode_Ver_Todas_Entregas` ou admin) gera o QR dentro da janela; confirmado pelo banco, a linha aparece travada.
+- **Especial pago em Pix** vira pedido normal com número novo (o escritório emite a NF-e). Se o cliente não quiser nota, receba em dinheiro.
+- **Quem recebe precisa de acesso ao Caixa.** Sem ele, o sistema não deixa marcar entregue um pedido com valor a receber — peça a liberação ao administrador (`Pode_Acessar_Caixa`).
+- **Caixa do dia já fechado:** com valor a receber o sistema recusa (peça a reabertura). Pedido já pago pode ser marcado normalmente.
+- **Entregou depois das 21h:** continua no caixa do mesmo dia. Com a regra "Caixa só de segunda a sexta", sábado e domingo entram no caixa da segunda.
+- **Bonificação:** confirma sem valor.
+- App desatualizado mostra "Atualize o app para marcar como entregue".
+- Marcar Entregue **não dá baixa em título**: a baixa continua na conferência do Caixa Diário (dinheiro e PIX Asaas quitam; Pix comum/cartão esperam a Conciliação; boleto não pede baixa).
+
+### Desfazer entrega
+
+No cartão em Entregue aparece **"No caixa de Fulano · data hora"** e o botão **Desfazer entrega** (para quem marcou, quem pode editar o Caixa ou o administrador). Pede o **motivo**, mostra o que vai sair do caixa, apaga os pagamentos e a marca de conferido, deixa o pedido como **não entregue** e devolve o cartão para **Saindo Entrega** (lançamento feito pelo "Lançar no caixa" continua em Entregue, como "fora do caixa"). PIX já recebido pelo banco continua pago. Especial que virou pedido com nota não volta a ser especial.
+
+**Não dá para desfazer** quando: o caixa daquele dia está fechado (peça reabertura); o recebimento já teve **Baixa no Caixa** (estorne a baixa em Contas a Receber antes); há **devolução** registrada depois da entrega (reverta antes). Um cartão com entrega no caixa **não volta de etapa** arrastando: use o Desfazer.
+
+### Lançar no caixa (entregas antigas)
+
+**Voltar de etapa** um cartão "fora do caixa" é restrito ao **administrador ou a quem pode editar o Caixa** (para a pendência não sumir sem ser lançada). Os demais não voltam esse cartão: peçam o **Lançar no caixa**.
+
+Cartão marcado **"Entregue no quadro, mas fora do caixa"** = foi movido para Entregue sem passar pelo caixa. Administrador ou quem pode editar o Caixa usa **Lançar no caixa** (no cartão ou nos detalhes do pedido em Pedidos): escolhe **quem recebeu**, informa como o cliente pagou e confirma. Entra no **caixa de hoje** dessa pessoa (não no da data antiga), mostrando quem lançou e a data da entrega. Se já houve devolução parcial, o valor vem descontado; já pago só ganha a marca de entregue; pedido devolvido por inteiro não é lançado. Um de cada vez, sem lote, e **sem mensagem ao cliente**.
 
 ### Entregar em (onde entregar o pedido)
 Cada card e o detalhe do pedido têm o bloco **"Entregar em"**:
@@ -105,6 +139,8 @@ Cada card tem um **ícone de impressora** (primeiro ícone da linha, antes do de
 |-----------|--------|
 | `delivery` (view) | Ver o Kanban |
 | `etapasPermitidas` (configurado no delivery) | Quais etapas o usuário pode movimentar |
+| `Pode_Acessar_Caixa` / `Pode_Editar_Caixa` | Necessário para marcar Entregue um pedido sem carga com valor a receber |
+| `Pode_Editar_Caixa` ou `admin` | "Lançar no caixa", voltar de etapa um cartão fora do caixa e desfazer entrega marcada por outra pessoa |
 | `admin` | Acesso total + botão de Configurar |
 
 ---
@@ -135,6 +171,7 @@ Exemplo em uso: o usuário **Produção** foi liberado em 15/10/2026 para ver a 
 ## Depende de / Interfere em
 
 - **Pedidos** — somente pedidos FATURADOS aparecem aqui
+- **Caixa Diário** — a entrega sem carga marcada aqui aparece no caixa de quem marcou, com o selo "Delivery / Balcão"
 - **WhatsApp** — a movimentação de etapa dispara envio automático de mensagem
 - **Config: Categorias de Produto** — determina quais pedidos entram no Kanban
 

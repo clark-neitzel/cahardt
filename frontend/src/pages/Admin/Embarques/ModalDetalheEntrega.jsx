@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Truck, User, Package, DollarSign, AlertTriangle, CheckCircle, Clock, RotateCcw, MapPin } from 'lucide-react';
 import entregasService from '../../../services/entregasService';
+import { diaMes, diaMesHora } from '../../../utils/entregaCaixa';
 
 const STATUS_LABEL = {
     ENTREGUE: { label: 'Entregue', cls: 'bg-green-100 text-green-800' },
@@ -114,10 +115,28 @@ const ModalDetalheEntrega = ({ entregaId, onClose }) => {
                                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
                                     <Truck className="h-3.5 w-3.5" /> Logística
                                 </p>
-                                <p className="text-sm font-semibold text-gray-800">
-                                    {dados.embarque?.responsavel?.nome || 'Sem responsável'}
-                                    <span className="text-xs text-gray-400 ml-1 font-mono">EMB #{dados.embarque?.numero || '—'}</span>
-                                </p>
+                                {dados.seloEntrega ? (
+                                    <div>
+                                        <span className="inline-block text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded">{dados.seloEntrega}</span>
+                                        {dados.entregaDireta?.usuarioNome && (
+                                            <p className="text-sm font-semibold text-gray-800 mt-1 break-words">
+                                                Caixa de {dados.entregaDireta.usuarioNome}
+                                                {dados.entregaDireta.marcadaEm ? ` · ${diaMesHora(dados.entregaDireta.marcadaEm)}` : ''}
+                                            </p>
+                                        )}
+                                        {dados.entregaDireta?.origem === 'ACERTO' && dados.entregaDireta.lancadoPorNome && (
+                                            <p className="text-xs text-gray-600 break-words">
+                                                Lançado depois por {dados.entregaDireta.lancadoPorNome}
+                                                {dados.entregaDireta.entregueEm ? ` · entregue em ${diaMes(dados.entregaDireta.entregueEm)}` : ''}
+                                            </p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <p className="text-sm font-semibold text-gray-800">
+                                        {dados.embarque?.responsavel?.nome || 'Sem responsável'}
+                                        <span className="text-xs text-gray-400 ml-1 font-mono">EMB #{dados.embarque?.numero || '—'}</span>
+                                    </p>
+                                )}
                                 <p className="text-xs text-gray-500">
                                     Vendedor: <strong>{dados.vendedor?.nome || 'N/A'}</strong>
                                 </p>
@@ -208,7 +227,7 @@ const ModalDetalheEntrega = ({ entregaId, onClose }) => {
                                         <tbody className="divide-y divide-green-100">
                                             {dados.pagamentosReais.map((pgto, i) => (
                                                 <tr key={i}>
-                                                    <td className="px-4 py-2.5 text-gray-800">{pgto.formaPagamento}</td>
+                                                    <td className="px-4 py-2.5 text-gray-800">{pgto.formaPagamentoNome || pgto.formaPagamento}</td>
                                                     <td className="px-4 py-2.5 text-right font-semibold text-green-700">{fmt(pgto.valor)}</td>
                                                 </tr>
                                             ))}
@@ -243,7 +262,7 @@ const ModalDetalheEntrega = ({ entregaId, onClose }) => {
                         {/* Observação da entrega */}
                         {dados.observacaoEntrega && (
                             <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
-                                <p className="text-xs font-semibold text-yellow-700 mb-1">📋 Observação do Motorista</p>
+                                <p className="text-xs font-semibold text-yellow-700 mb-1">📋 Observação {dados.seloEntrega ? 'da entrega' : 'do Motorista'}</p>
                                 <p className="text-sm text-gray-700">{dados.observacaoEntrega}</p>
                             </div>
                         )}

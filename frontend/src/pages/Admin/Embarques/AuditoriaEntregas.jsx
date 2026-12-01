@@ -8,8 +8,11 @@ import vendedorService from '../../../services/vendedorService';
 import SelectBusca from '../../../components/SelectBusca';
 import { useFiltroSalvo } from '../../../hooks/useFiltrosSalvos';
 import { somenteAtivos, rotuloVendedor } from '../../../utils/vendedoresFiltro';
-import { papelResponsavel, ROTULO_PAPEL_CURTO, papelExigePessoa } from '../../../utils/responsavelCobranca';
+import { papelResponsavel, rotuloPapelCurto, papelExigePessoa } from '../../../utils/responsavelCobranca';
 import CampoNumero from '../../../components/CampoNumero';
+import JanelaDesfazerEntrega from '../../../components/EntregaCaixa/JanelaDesfazerEntrega';
+import { diaMes, devolverFoco, focarDepoisDeGravar } from '../../../utils/entregaCaixa';
+import deliveryService from '../../../services/deliveryService';
 
 const hojeISO = new Date().toISOString().slice(0, 10);
 
@@ -17,12 +20,12 @@ const hojeISO = new Date().toISOString().slice(0, 10);
 // (`responsavelPapel`), derivado no ponto único de `utils/responsavelCobranca` — nunca
 // adivinhado por "tem vendedor? então é vendedor", que escrevia dívida de MOTORISTA
 // como se fosse do vendedor.
-const responsavelDoPagamento = (pg, vendedores) => {
+const responsavelDoPagamento = (pg, vendedores, semCarga) => {
     const papel = papelResponsavel(pg);
     if (!papel) return null;
     if (papel === 'ESCRITORIO') return 'Resp.: Escritório';
     const v = (vendedores || []).find(x => x.id === pg?.vendedorResponsavelId);
-    const rotulo = ROTULO_PAPEL_CURTO[papel].toLowerCase();
+    const rotulo = rotuloPapelCurto(papel, semCarga).toLowerCase();
     return v?.nome ? `Resp.: ${v.nome} (${rotulo})` : `Resp.: ${rotulo}`;
 };
 
@@ -30,6 +33,22 @@ const responsavelDoPagamento = (pg, vendedores) => {
 const LINHA_PGTO_VAZIA = {
     _selectId: '', formaPagamentoEntregaId: null, formaPagamentoNome: '', valor: '',
     responsavelPapel: null, vendedorResponsavelId: null
+};
+
+// Entrega SEM carga (Delivery/balcão): no lugar de carga e motorista vão o selo e quem recebeu
+const SemCarga = ({ entrega }) => {
+    const registro = entrega.entregaDireta;
+    return (
+        <div className="min-w-0">
+            <span className="inline-block text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded">{entrega.seloEntrega}</span>
+            {registro?.usuarioNome && <p className="text-xs text-gray-600 font-normal mt-0.5 break-words">Caixa de {registro.usuarioNome}</p>}
+            {registro?.origem === 'ACERTO' && registro.lancadoPorNome && (
+                <p className="text-[11px] text-gray-500 font-normal break-words">
+                    Lançado depois por {registro.lancadoPorNome}{registro.entregueEm ? ` · entregue em ${diaMes(registro.entregueEm)}` : ''}
+                </p>
+            )}
+        </div>
+    );
 };
 
 const AuditoriaEntregas = () => {
@@ -48,6 +67,7 @@ const AuditoriaEntregas = () => {
     // precisa saber o nome de um inativo que já esteja marcado numa entrega antiga.
     const [vendedores, setVendedores] = useState([]);
     const [salvandoEdicao, setSalvandoEdicao] = useState(false);
+    const [desfazendo, setDesfazendo] = useState(null); // entrega sem carga em estorno (exige motivo)
 
     const fetchAuditoria = async () => {
         try {
@@ -207,7 +227,9 @@ const AuditoriaEntregas = () => {
         // papel, em vez de deixar o escritório levar erro genérico depois de salvar.
         const semPessoa = pagamentos.find(p => papelExigePessoa(p.responsavelPapel) && !p.vendedorResponsavelId);
         if (semPessoa) {
-            toast.error(`Escolha quem é o ${ROTULO_PAPEL_CURTO[semPessoa.responsavelPapel].toLowerCase()} responsável pela cobrança.`);
+            toast.error(editandoEntrega.seloEntrega && semPessoa.responsavelPapel === 'MOTORISTA'
+                ? 'Escolha quem recebeu e ficou de cobrar.'
+                : `Escolha quem é o ${rotuloPapelCurto(semPessoa.responsavelPapel).toLowerCase()} responsável pela cobrança.`);
             return;
         }
 
@@ -224,7 +246,40 @@ const AuditoriaEntregas = () => {
         }
     };
 
-    const handleEstorno = async (pedidoId, cliente) => {
+    // Estorno de entrega sem carga: o servidor diz ANTES do motivo se dá para desfazer (caixa fechado,
+    // baixa feita, devolução). Quem estorna mas não pode consultar (403) segue com os dados da lista —
+    // aí a recusa, se houver, aparece na hora de gravar.
+    const buscarEstorno = async (entrega) => {
+        try {
+            return await deliveryService.entregaDireta(entrega.id);
+        } catch (e) {
+            if (e.response?.status === 403) return dadosDoEstorno(entrega);
+            throw e;
+        }
+    };
+    // A linha estornada some da lista: o cursor vai para a busca de cliente
+    const fecharEstorno = () => { setDesfazendo(null); devolverFoco('[data-filtro-cliente]'); };
+
+    // O que a janela de motivo mostra no estorno de uma entrega sem carga (já veio na lista)
+    const dadosDoEstorno = (entrega) => {
+        const acerto = entrega.entregaDireta?.origem === 'ACERTO';
+        return {
+            podeDesfazer: true,
+            bloqueios: [],
+            avisos: (entrega.pagamentosReais || []).some(p => p.cobrancaAsaasId) ? ['PIX já recebido pelo banco continua pago.'] : [],
+            pedido: { numero: entrega.numero, especial: entrega.especial, bonificacao: entrega.bonificacao, clienteNome: entrega.cliente?.NomeFantasia || entrega.cliente?.Nome },
+            caixa: { usuarioNome: entrega.entregaDireta?.usuarioNome },
+            pagamentos: (entrega.pagamentosReais || []).map(p => ({ forma: p.formaPagamentoNome, valor: p.valor })),
+            etapaDepois: acerto ? 'ENTREGUE' : 'SAINDO',
+            etapaDepoisRotulo: 'Saindo Entrega'
+        };
+    };
+
+    const handleEstorno = async (entrega) => {
+        // Sem carga: o servidor exige o motivo
+        if (entrega.entregaDireta) { setDesfazendo(entrega); return; }
+        const pedidoId = entrega.id;
+        const cliente = entrega.cliente?.NomeFantasia;
         if (!window.confirm(`ATENÇÃO FINANCEIRO: Tem certeza que deseja estornar a baixa de entrega do cliente ${cliente}? Essa ação apagará a entrada de dinheiro do caixa do motorista e devolverá o pedido para o Caminhão.`)) return;
 
         try {
@@ -271,7 +326,7 @@ const AuditoriaEntregas = () => {
                         />
                     </div>
                     <div>
-                        <label className="block text-[10px] uppercase font-semibold text-gray-500 mb-1">Motorista</label>
+                        <label className="block text-[10px] uppercase font-semibold text-gray-500 mb-1">Motorista / quem recebeu</label>
                         <input
                             type="text"
                             placeholder="Nome"
@@ -288,6 +343,7 @@ const AuditoriaEntregas = () => {
                             className="w-full px-2 py-2 border border-gray-300 rounded-md text-sm shadow-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500"
                             value={clienteFilter}
                             onChange={(e) => setClienteFilter(e.target.value)}
+                            data-filtro-cliente
                         />
                     </div>
                     <div className="col-span-2 md:col-span-1 flex items-end">
@@ -319,10 +375,10 @@ const AuditoriaEntregas = () => {
                     <thead className="bg-gray-50">
                         <tr>
                             <th className="w-[11%] px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Data</th>
-                            <th className="w-[10%] px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Viagem / Resp.</th>
-                            <th className="w-[22%] px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">NF / Cliente</th>
+                            <th className="w-[15%] px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Viagem / Resp.</th>
+                            <th className="w-[21%] px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">NF / Cliente</th>
                             <th className="w-[10%] px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Status</th>
-                            <th className="w-[37%] px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Caixa / Devoluções</th>
+                            <th className="w-[33%] px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Caixa / Devoluções</th>
                             <th className="w-[10%] px-4 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">Ações</th>
                         </tr>
                     </thead>
@@ -347,10 +403,12 @@ const AuditoriaEntregas = () => {
                                     {new Date(entrega.dataEntrega).toLocaleString('pt-BR')}
                                 </td>
                                 <td className="px-4 py-4 text-gray-900 font-medium">
-                                    <div className="flex flex-col">
-                                        <span className="flex items-center font-mono"><Truck className="h-3 w-3 mr-1" /> #{entrega.embarque?.numero}</span>
-                                        <span className="text-xs text-gray-500">{entrega.embarque?.responsavel?.nome}</span>
-                                    </div>
+                                    {entrega.seloEntrega ? <SemCarga entrega={entrega} /> : (
+                                        <div className="flex flex-col">
+                                            <span className="flex items-center font-mono"><Truck className="h-3 w-3 mr-1" /> #{entrega.embarque?.numero ?? '—'}</span>
+                                            <span className="text-xs text-gray-500">{entrega.embarque?.responsavel?.nome}</span>
+                                        </div>
+                                    )}
                                 </td>
                                 <td className="px-4 py-4">
                                     <div className="flex flex-col">
@@ -379,9 +437,9 @@ const AuditoriaEntregas = () => {
                                             {entrega.pagamentosReais.map(pg => (
                                                 <div key={pg.id} className="text-green-700">
                                                     + R$ {Number(pg.valor).toFixed(2)} ({pg.formaPagamentoNome})
-                                                    {responsavelDoPagamento(pg, vendedores) && (
+                                                    {responsavelDoPagamento(pg, vendedores, !!entrega.seloEntrega) && (
                                                         <span className="ml-1 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-100 text-amber-700">
-                                                            {responsavelDoPagamento(pg, vendedores)}
+                                                            {responsavelDoPagamento(pg, vendedores, !!entrega.seloEntrega)}
                                                         </span>
                                                     )}
                                                 </div>
@@ -409,7 +467,7 @@ const AuditoriaEntregas = () => {
                                             <Pencil className="h-4 w-4" />
                                         </button>
                                         <button
-                                            onClick={() => handleEstorno(entrega.id, entrega.cliente?.NomeFantasia)}
+                                            onClick={() => handleEstorno(entrega)}
                                             className="text-red-600 hover:text-red-900 bg-red-50 p-2 rounded-md transition-colors"
                                         >
                                             Estornar
@@ -441,12 +499,14 @@ const AuditoriaEntregas = () => {
                                 {entrega.statusEntrega === 'ENTREGUE' && <span className="text-[10px] font-bold bg-green-100 text-green-800 px-1.5 py-0.5 rounded">ENTREGUE</span>}
                                 {entrega.statusEntrega === 'ENTREGUE_PARCIAL' && <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">PARCIAL</span>}
                                 {entrega.statusEntrega === 'DEVOLVIDO' && <span className="text-[10px] font-bold bg-red-100 text-red-800 px-1.5 py-0.5 rounded">DEVOLVIDO</span>}
-                                <span className="text-[10px] text-gray-400 flex items-center gap-0.5 font-mono"><Truck className="h-3 w-3" />#{entrega.embarque?.numero}</span>
+                                {!entrega.seloEntrega && <span className="text-[10px] text-gray-500 flex items-center gap-0.5 font-mono"><Truck className="h-3 w-3" />#{entrega.embarque?.numero ?? '—'}</span>}
                             </div>
                             <span className="text-[10px] text-gray-400">{new Date(entrega.dataEntrega).toLocaleString('pt-BR')}</span>
                         </div>
                         <p className="font-bold text-[13px] text-gray-900">{entrega.cliente?.NomeFantasia || entrega.cliente?.Nome || <span className="text-gray-400 italic font-normal">Sem cadastro</span>}</p>
-                        <p className="text-[11px] text-gray-500">{entrega.embarque?.responsavel?.nome}</p>
+                        {entrega.seloEntrega
+                            ? <div className="mt-1"><SemCarga entrega={entrega} /></div>
+                            : <p className="text-[11px] text-gray-500">{entrega.embarque?.responsavel?.nome}</p>}
 
                         {entrega.divergenciaPagamento && (
                             <div className="text-[10px] font-bold text-amber-600 mt-1 flex items-center gap-0.5">
@@ -461,9 +521,9 @@ const AuditoriaEntregas = () => {
                                         <span className="text-[10px] bg-green-50 text-green-700 px-1 py-0.5 rounded font-mono">
                                             {pg.formaPagamentoNome}: R$ {Number(pg.valor).toFixed(2)}
                                         </span>
-                                        {responsavelDoPagamento(pg, vendedores) && (
+                                        {responsavelDoPagamento(pg, vendedores, !!entrega.seloEntrega) && (
                                             <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-semibold">
-                                                {responsavelDoPagamento(pg, vendedores)}
+                                                {responsavelDoPagamento(pg, vendedores, !!entrega.seloEntrega)}
                                             </span>
                                         )}
                                     </React.Fragment>
@@ -482,13 +542,13 @@ const AuditoriaEntregas = () => {
                         <div className="mt-2 flex gap-2">
                             <button
                                 onClick={() => abrirEdicao(entrega)}
-                                className="flex-1 text-[11px] font-semibold text-sky-600 bg-sky-50 py-1.5 rounded-lg border border-sky-200 flex items-center justify-center gap-1"
+                                className="flex-1 min-h-[44px] text-[11px] font-semibold text-sky-600 bg-sky-50 py-1.5 rounded-lg border border-sky-200 flex items-center justify-center gap-1"
                             >
                                 <Pencil className="h-3 w-3" /> Editar
                             </button>
                             <button
-                                onClick={() => handleEstorno(entrega.id, entrega.cliente?.NomeFantasia)}
-                                className="flex-1 text-[11px] font-semibold text-red-600 bg-red-50 py-1.5 rounded-lg border border-red-200"
+                                onClick={() => handleEstorno(entrega)}
+                                className="flex-1 min-h-[44px] text-[11px] font-semibold text-red-600 bg-red-50 py-1.5 rounded-lg border border-red-200"
                             >
                                 Estornar
                             </button>
@@ -496,6 +556,21 @@ const AuditoriaEntregas = () => {
                     </div>
                 ))}
             </div>
+
+        {desfazendo && (
+            <JanelaDesfazerEntrega
+                key={desfazendo.id}
+                pedidoId={desfazendo.id}
+                buscar={() => buscarEstorno(desfazendo)}
+                executar={async (id, motivo) => {
+                    await api.delete(`/entregas/${id}/estorno`, { data: { motivo } });
+                    return { etapa: dadosDoEstorno(desfazendo).etapaDepois, etapaRotulo: 'Saindo Entrega' };
+                }}
+                onFechar={fecharEstorno}
+                onDesfeito={async () => { setDesfazendo(null); await fetchAuditoria(); focarDepoisDeGravar('[data-filtro-cliente]'); }}
+                onPedidoMudou={fetchAuditoria}
+            />
+        )}
 
         {/* Modal Editar Pagamento */}
         {editandoEntrega && (
@@ -517,7 +592,7 @@ const AuditoriaEntregas = () => {
                         {editPagamentos.map((pg, idx) => {
                             const papel = pg.responsavelPapel || null;
                             const opcoesPapel = [
-                                { valor: 'MOTORISTA', texto: 'Motorista' },
+                                { valor: 'MOTORISTA', texto: rotuloPapelCurto('MOTORISTA', !!editandoEntrega.seloEntrega) },
                                 { valor: 'ESCRITORIO', texto: 'Escritório' },
                                 { valor: 'VENDEDOR', texto: 'Vendedor' }
                             ];
@@ -602,7 +677,7 @@ const AuditoriaEntregas = () => {
                                     {papelExigePessoa(papel) && (
                                         <div>
                                             <label className="block text-xs font-medium text-gray-600 mb-1">
-                                                Qual {ROTULO_PAPEL_CURTO[papel].toLowerCase()}?
+                                                {editandoEntrega.seloEntrega && papel === 'MOTORISTA' ? 'Quem recebeu?' : `Qual ${rotuloPapelCurto(papel).toLowerCase()}?`}
                                             </label>
                                             <SelectBusca
                                                 className="w-full"

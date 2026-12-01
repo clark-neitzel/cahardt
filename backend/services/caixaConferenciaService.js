@@ -24,6 +24,7 @@ const {
 } = require('../utils/diasUteisCaixa');
 const { ehResponsavelPelaCobranca } = require('./recebimentoEntregaService');
 const { vendedorOperaCaixa, idsQueOperamCaixa, SELECT_OPERA_CAIXA } = require('./vendedorCaixa');
+const { whereEntregasDoCaixa, entregaDiretaDe, entregaContaComoMovimento } = require('../utils/entregasDoCaixa');
 
 const PERM_CONFERIR = 'Pode_Conferir_Dinheiro_Caixa';
 const PERM_AUTORIZAR_DIF = 'Pode_Autorizar_Diferenca_Caixa';
@@ -88,10 +89,10 @@ const calcularValorAPrestar = async (vendedorId, data, cfg = null) => {
             where: {
                 dataEntrega: { gte: inicio, lte: fim },
                 statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] },
-                embarque: { responsavelId: vendedorId },
+                ...whereEntregasDoCaixa(vendedorId), // cargas + entregas sem carga (Delivery/balcão)
             },
             select: {
-                id: true, statusEntrega: true, opcaoCondicaoPagamento: true,
+                id: true, embarqueId: true, statusEntrega: true, opcaoCondicaoPagamento: true,
                 pagamentosReais: { where: { valor: { gt: 0 } } },
                 itensDevolvidos: { select: { id: true } },
             },
@@ -169,7 +170,8 @@ const calcularValorAPrestar = async (vendedorId, data, cfg = null) => {
         temDevolucoesDia,
         devolucaoPendente,
         temMovimento: temMovimentoNoDia({
-            entregasCount: entregas.length, totalDespesas, adiantamento,
+            // `entregasCount` acima mostra todas; sem carga já paga não é movimento
+            entregasCount: entregas.filter(entregaContaComoMovimento).length, totalDespesas, adiantamento,
             cobrancasCount: cobrancasComDinheiro.length, recebimentosTitulos,
         }),
     };
@@ -740,7 +742,11 @@ const resumoDoDia = async (data, { usuario, podeVerOutros }) => {
                 dataEntrega: { gte: inicio, lte: fim },
                 statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] },
             },
-            select: { embarque: { select: { responsavelId: true } } },
+            select: {
+                embarqueId: true,
+                embarque: { select: { responsavelId: true } },
+                entregasDiretas: { where: { desfeitaEm: null }, select: { usuarioId: true } },
+            },
         }),
         prisma.cobrancaRota.findMany({ where: { dataReferencia: { in: dias } }, select: { cobradoPorId: true } }),
         prisma.caixaDiario.findMany({ where: { dataReferencia: data }, select: { vendedorId: true } }),
@@ -760,7 +766,7 @@ const resumoDoDia = async (data, { usuario, podeVerOutros }) => {
 
     const candidatos = new Set([
         ...despesasVend.map(d => d.vendedorId),
-        ...entregasVend.map(e => e.embarque?.responsavelId).filter(Boolean),
+        ...entregasVend.map(e => e.embarque?.responsavelId || entregaDiretaDe(e)?.usuarioId).filter(Boolean),
         ...cobrancasVend.map(c => c.cobradoPorId).filter(Boolean),
         ...caixasVend.map(c => c.vendedorId),
         ...comAtividade,

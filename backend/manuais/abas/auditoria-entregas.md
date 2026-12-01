@@ -118,6 +118,12 @@ Devoluções.
 | `frontend/src/pages/Admin/Embarques/AuditoriaEntregas.jsx` | Tela completa de auditoria |
 | `backend/src/routes/entregas.js` | Rota `GET /entregas/auditoria`, `PATCH /entregas/:id/editar`, `DELETE /entregas/:id/estorno` |
 
+## Entrega do Delivery / balcão (sem carga) — 12/2026
+
+Aparece aqui com o selo **Delivery / Balcão** e sem número de carga; o filtro por motorista encontra pelo nome de quem recebeu. Regras próprias:
+- **Editar**: só pagamento e observação, e com o caixa daquela entrega aberto. Mudar status ou itens devolvidos não é permitido (para devolver: Pedidos → Devolver).
+- **Estornar**: é o mesmo "Desfazer entrega" do Delivery — pede o **motivo**, exige caixa aberto, sem baixa e sem devolução posterior; apaga os pagamentos e o cartão volta para Saindo Entrega (lançamento antigo continua em Entregue). Se algo impedir (caixa fechado, baixa feita, devolução registrada), a janela já abre em "Não dá para desfazer" listando **todos** os motivos.
+
 ## Entrega cujo título já foi baixado no financeiro
 
 Desde 08/2026, **estornar** ou **editar** o lançamento de uma entrega é **recusado** quando o título daquele pedido já tem baixa (total ou parcial) no financeiro — a mensagem aparece na tela. Motivo: apagar/reescrever os pagamentos da entrega deixaria a baixa sem lastro, e **título já quitado não reabre sozinho**.

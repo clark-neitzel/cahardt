@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Entrega do Delivery entra no Caixa — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem: cartão compacto) -->
+<meta property="og:title" content="Novidade no Hardt App: Entrega do Delivery entra no Caixa">
+<meta property="og:description" content="Ao marcar Entregue, o app pergunta como o cliente pagou e o valor entra no seu caixa. Veja as telas.">
+<meta property="og:type" content="website">
+<style>
+  :root { --primary:#00754A; --primary-dark:#006241; --house:#1E3932; --mint:#d4e9e2; --cream:#f2f0eb; --gold:#cba258; --ink:rgba(0,0,0,.87); --ink-soft:#5f6b66; letter-spacing:-0.01em; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--cream); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.55; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:620px; margin:0 auto; padding:0 16px 56px; }
+  .hero { background:linear-gradient(168deg,var(--house) 0%,#16302a 100%); color:#fff; padding:40px 16px 48px; }
+  .hero-inner { max-width:620px; margin:0 auto; text-align:center; }
+  .eyebrow { display:inline-block; background:var(--gold); color:#2b230f; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; padding:6px 14px; border-radius:999px; margin-bottom:18px; }
+  .hero h1 { font-size:clamp(28px,7vw,40px); font-weight:800; line-height:1.12; margin:0 0 12px; text-wrap:balance; }
+  .hero p { color:rgba(255,255,255,.78); font-size:16px; max-width:46ch; margin:0 auto; text-wrap:balance; }
+  .sec-label { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.16em; color:var(--primary-dark); margin:30px 4px 12px; }
+  .acc { background:#fff; border:1px solid #e3e1da; border-radius:16px; margin-bottom:10px; overflow:hidden; box-shadow:0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width:100%; display:flex; align-items:center; gap:12px; background:none; border:none; font:inherit; color:inherit; text-align:left; padding:15px 16px; cursor:pointer; min-height:56px; }
+  .acc-head:focus-visible { outline:3px solid var(--gold); outline-offset:-3px; }
+  .acc-ico { width:38px; height:38px; border-radius:11px; background:var(--mint); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .acc-head strong { flex:1; font-size:15.5px; font-weight:700; }
+  .acc-seta { color:#6f7a75; transition:transform .2s; font-size:13px; }
+  .acc.aberto .acc-seta { transform:rotate(180deg); }
+  .acc-corpo { display:none; padding:0 16px 16px; }
+  .acc.aberto .acc-corpo { display:block; }
+  .acc-corpo p, .acc-corpo li { font-size:14px; color:var(--ink-soft); }
+  .acc-corpo p { margin:0 0 10px; }
+  .acc-corpo ul, .acc-corpo ol { margin:0; padding-left:20px; }
+  .acc-corpo li { margin-bottom:7px; }
+  .acc-corpo b { color:var(--ink); }
+
+  .tela { background:#fff; border:1px solid #d8d5cc; border-radius:16px; overflow:hidden; margin-bottom:14px; }
+  .tela-titulo { background:var(--house); color:#fff; font-size:13px; font-weight:800; padding:10px 14px; }
+  .tela-corpo { padding:12px; background:#f7f6f2; }
+  .app-card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.05); padding:12px; margin-bottom:10px; }
+  .app-card:last-child { margin-bottom:0; }
+  .linha { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+  .linha > span:first-child { min-width:0; }
+  .num { font-size:11px; font-weight:800; background:var(--mint); color:var(--primary-dark); border-radius:5px; padding:2px 6px; margin-right:6px; }
+  .nome { font-size:13.5px; font-weight:700; }
+  .valor { font-size:13.5px; font-weight:800; white-space:nowrap; }
+  .meta { font-size:12px; color:var(--ink-soft); margin-top:3px; }
+  .botoes { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; margin-top:10px; align-items:center; }
+  .bt { display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:999px; font-size:12px; font-weight:700; padding:8px 12px; border:1px solid #d1d5db; background:#fff; color:#374151; }
+  .bt.dev { border-color:#dc2626; color:#b91c1c; }
+  .bt.cheio { border-color:#dc2626; background:#dc2626; color:#fff; }
+  .bt.apagado { border-color:#e5e7eb; background:#e5e7eb; color:#4b5563; }
+  .bt.largo { width:100%; padding:12px; font-size:13px; }
+  .selo { font-size:11px; font-weight:800; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-radius:5px; padding:2px 6px; margin-right:auto; }
+  .quadro { border:1px solid; border-radius:12px; padding:10px 12px; font-size:12.5px; margin-bottom:8px; line-height:1.45; }
+  .quadro.amarelo { background:#fffbeb; border-color:#fcd34d; color:#78350f; }
+  .quadro.verde { background:#e4f1ec; border-color:#9fcbbb; color:var(--primary-dark); }
+  .quadro.cinza { background:#f3f4f6; border-color:#d1d5db; color:#374151; }
+  .quadro.vermelho { background:#fee2e2; border-color:#fca5a5; color:#7f1d1d; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:9px 10px; margin-bottom:8px; }
+  .item.zero { background:#f9fafb; border-color:#e5e7eb; }
+  .item > div:first-child { min-width:0; }
+  .item small { display:block; color:var(--ink-soft); font-size:11.5px; }
+  .item strong { font-size:13px; }
+  .qtd { flex-shrink:0; min-width:64px; min-height:40px; display:flex; align-items:center; justify-content:center; gap:4px; border:1px solid #d1d5db; border-radius:9px; background:#fff; font-weight:800; font-size:13px; }
+  .qtd.travada { background:#e5e7eb; color:#4b5563; }
+  .campo { border:1px solid #d1d5db; border-radius:9px; background:#fff; padding:10px 12px; font-size:12.5px; color:#6b7280; margin-bottom:10px; }
+  .rotulo { font-size:12.5px; font-weight:700; margin-bottom:4px; }
+  .rodape { display:flex; flex-direction:column; gap:8px; border-top:1px solid #e5e7eb; padding-top:10px; }
+  .pin { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:20px; height:20px; border-radius:999px; background:var(--gold); color:#1b1303; font-size:11px; font-weight:800; line-height:1; box-shadow:0 0 0 2px #fff; vertical-align:middle; }
+  .legenda { padding:12px 14px 8px; }
+  .legenda div { display:flex; gap:8px; font-size:13px; color:var(--ink-soft); margin-bottom:8px; align-items:flex-start; }
+  .legenda .pin { margin:1px 0 0; }
+  .legenda b { color:var(--ink); }
+  .rodape-pagina { text-align:center; font-size:12px; color:var(--ink-soft); margin-top:30px; }
+
+  .bt.verde { border-color:var(--primary); background:var(--primary); color:#fff; }
+  .bt.contorno { border-color:var(--primary); color:var(--primary-dark); }
+  .bt.menta { border-color:var(--mint); background:var(--mint); color:var(--primary-dark); }
+  .falta { background:var(--house); color:#fff; border-radius:12px; padding:12px 14px; margin-bottom:8px; }
+  .falta small { display:block; font-size:11px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; opacity:.75; }
+  .falta strong { display:block; font-size:28px; font-weight:900; line-height:1.2; }
+  .falta span.det { font-size:12px; opacity:.85; }
+  .valor-campo { background:#e4f1ec; border-bottom:2px solid var(--mint); border-radius:8px; padding:9px 12px; font-size:19px; font-weight:800; color:var(--primary-dark); margin-bottom:6px; }
+  .mini { font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#6b7280; margin-bottom:4px; }
+  .tres { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  .tres .bt.escolher{border:1px solid #f59e0b}
+  .tres .bt { padding:9px 4px; }
+  .opcao { display:flex; gap:10px; align-items:center; border:2px solid #e5e7eb; border-radius:12px; padding:10px 12px; margin-bottom:8px; font-size:13px; font-weight:700; background:#fff; }
+  .opcao.marcada { border-color:var(--primary); background:#ecf7f2; }
+  .bola { width:16px; height:16px; border-radius:999px; border:2px solid #9ca3af; flex-shrink:0; }
+  .marcada .bola { border-color:var(--primary); background:var(--primary); box-shadow:inset 0 0 0 2px #fff; }
+  .tag { display:inline-block; font-size:11px; font-weight:800; border-radius:5px; padding:2px 6px; margin-right:4px; background:#e0f2fe; color:#075985; }
+  .tag.dev { background:#e5e7eb; color:#4b5563; }
+  .tag.quit { background:#d1fae5; color:#047857; }
+  .pg { display:inline-block; font-size:11.5px; font-weight:700; border-radius:5px; padding:2px 7px; margin:6px 4px 0 0; background:#dcfce7; color:#15803d; }
+  .pg.cinza { background:#f3f4f6; color:#4b5563; font-weight:500; }
+  .pg.verm { background:#fee2e2; color:#b91c1c; }
+  .travado { display:flex; justify-content:space-between; align-items:center; gap:8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:10px 12px; margin-bottom:8px; color:#166534; font-size:13px; }
+  .travado small { display:block; font-size:11px; font-weight:800; text-transform:uppercase; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">Novidade</span>
+    <h1>Entrega do Delivery entra no Caixa</h1>
+    <p>Marcou Entregue no Delivery ou no balcão? O app pergunta como o cliente pagou e o dinheiro já entra no seu caixa.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="sec-label">As telas do app</div>
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128666;</span><strong>Marcar como entregue</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 1 &middot; Delivery: mover o pedido</div>
+  <div class="tela-corpo">
+    <div class="app-card">
+      <div class="nome">Cliente Exemplo</div>
+      <div class="meta" style="margin-bottom:10px">Pedido #9005 &middot; agora em <b>Saindo Entrega</b></div>
+      <div class="opcao marcada"><span class="bola"></span><span>Entregue <span class="pin">1</span></span></div>
+      <div class="rodape"><span class="bt verde largo">Mover e avisar o cliente</span><span class="bt largo">Mover sem avisar</span></div>
+    </div>
+  </div>
+  <div class="legenda"><div><span class="pin">1</span><span>Igual a hoje. Mas agora, <b>antes de gravar</b>, abre a pergunta de como o cliente pagou.</span></div></div>
+</div>
+<div class="tela">
+  <div class="tela-titulo">Tela 2 &middot; Como o cliente pagou?</div>
+  <div class="tela-corpo">
+    <div class="falta"><small>Falta receber <span class="pin">2</span></small><strong>R$ 135,00</strong><span class="det">Pedido R$ 135,00 &middot; já pago R$ 0,00</span></div>
+    <div class="quadro cinza"><div class="linha"><span>Taxa de entrega (à parte, não está nesta conta)</span><b style="white-space:nowrap">R$ 15,00</b></div></div>
+    <span class="bt menta largo" style="margin-bottom:8px">Cobrar com QR PIX <span class="pin">3</span></span>
+    <div class="app-card"><div class="mini">Como pagou? <span class="pin">4</span></div><div class="campo">Dinheiro &#9662;</div><div class="mini">Valor recebido (R$)</div><div class="valor-campo">100,00</div></div>
+    <div class="app-card"><div class="mini">Como pagou?</div><div class="campo">Pix &#9662;</div><div class="mini">Valor recebido (R$)</div><div class="valor-campo">35,00</div></div>
+    <span class="bt contorno largo" style="margin-bottom:8px">+ Outra forma de pagamento</span>
+    <div class="quadro verde"><div class="linha"><span><b>Falta registrar</b> <span class="pin">5</span></span><b style="white-space:nowrap">R$ 0,00</b></div></div>
+    <div class="quadro verde">Este recebimento vai para o <b>seu caixa de hoje</b>. <span class="pin">6</span></div>
+    <div class="rodape"><span class="bt verde largo">Confirmar entrega <span class="pin">7</span></span><span class="bt largo">Voltar</span></div>
+  </div>
+  <div class="legenda"><div><span class="pin">2</span><span>Quanto o cliente ainda tem que pagar. O que já foi pago aparece travado e não é cobrado de novo.</span></div><div><span class="pin">3</span><span>Gera o QR na hora. Só aparece para quem pode cobrar por PIX.</span></div><div><span class="pin">4</span><span>Escolha a forma e o valor. Pode dividir em mais de uma.</span></div><div><span class="pin">5</span><span>Precisa chegar em zero para o botão liberar.</span></div><div><span class="pin">6</span><span>O dinheiro entra no caixa de <b>quem está marcando</b> a entrega.</span></div><div><span class="pin">7</span><span>Só aqui a entrega é gravada, e só depois sai o aviso ao cliente.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128176;</span><strong>Outras situações</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 3 &middot; Vai pagar depois, já pago e caixa fechado</div>
+  <div class="tela-corpo">
+    <div class="app-card"><div class="mini">Como pagou?</div><div class="campo">Escritório responsável &#9662;</div>
+      <div class="mini">Quem vai cobrar este valor? <span class="pin">8</span></div>
+      <div class="tres"><span class="bt escolher">Eu mesmo</span><span class="bt escolher">Escritório</span><span class="bt escolher">Vendedor</span></div>
+<div class="meta" style="margin-top:8px;color:#92400e;font-weight:700">Escolha uma opção: Eu mesmo, Escritório ou Vendedor.</div></div>
+    <div class="travado"><span><b>PIX Asaas</b><small>Confirmado pelo banco <span class="pin">9</span></small></span><b style="white-space:nowrap">R$ 189,00</b></div>
+    <div class="quadro vermelho"><b>Seu caixa de hoje já está fechado.</b> Peça para reabrir o caixa e confirme de novo. <span class="pin">10</span></div>
+  </div>
+  <div class="legenda"><div><span class="pin">8</span><span>Nas formas de responsável, <b>toque em quem vai cobrar</b>: nada vem marcado e a entrega só grava depois da escolha. A conta continua em aberto nesse nome e o valor <b>não entra no que você presta</b>.</span></div><div><span class="pin">9</span><span>Pedido já pago: é só confirmar.</span></div><div><span class="pin">10</span><span>Com valor a receber, é preciso ter <b>acesso ao Caixa</b> e o caixa do dia <b>aberto</b>.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#8634;</span><strong>Marcou errado? Desfaça</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 4 &middot; Cartão entregue e desfazer</div>
+  <div class="tela-corpo">
+    <div class="app-card">
+      <div class="nome">Cliente Exemplo</div><div class="meta" style="margin-bottom:8px">Pedido #9005</div>
+      <div class="quadro verde">No caixa de <b>Atendente Exemplo</b> &middot; 01/12 14:10 <span class="pin">11</span></div>
+      <div class="meta" style="text-align:center;color:#15803d;font-weight:800;margin:0 0 8px">Entregue &#10003;</div>
+      <span class="bt dev largo">&#8630; Desfazer entrega <span class="pin">12</span></span>
+    </div>
+    <div class="app-card">
+      <div class="nome">Desfazer a entrega?</div>
+      <div class="meta" style="margin-bottom:8px">Sai do caixa: Dinheiro R$ 100,00 &middot; Pix R$ 35,00</div>
+      <div class="rotulo">Por que está desfazendo? * <span class="pin">13</span></div>
+      <div class="campo">Ex.: marquei o pedido errado</div>
+      <div class="rodape"><span class="bt cheio largo">Desfazer entrega</span><span class="bt largo">Cancelar</span></div>
+    </div>
+  </div>
+  <div class="legenda"><div><span class="pin">11</span><span>O cartão mostra em qual caixa entrou.</span></div><div><span class="pin">12</span><span>Aparece para quem marcou, para quem pode editar o Caixa e para o administrador.</span></div><div><span class="pin">13</span><span>O motivo é obrigatório. Não dá para desfazer com o caixa fechado, depois da Baixa ou com devolução registrada: o app diz o motivo.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128188;</span><strong>Entregas antigas</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 5 &middot; Lançar no caixa (entregas antigas)</div>
+  <div class="tela-corpo">
+    <div class="app-card">
+      <div class="nome">Cliente Exemplo 6</div><div class="meta" style="margin-bottom:8px">Pedido #9006</div>
+      <div class="quadro amarelo"><b>Entregue no quadro, mas fora do caixa</b></div>
+      <span class="bt verde largo">Lançar no caixa <span class="pin">14</span></span>
+    </div>
+    <div class="app-card">
+      <div class="rotulo">Quem recebeu? * <span class="pin">15</span></div><div class="campo">Atendente Exemplo &#9662;</div>
+      <div class="quadro cinza">Entra no caixa de <b>hoje, 01/12</b> <span class="pin">16</span></div>
+      <div class="falta"><small>Falta receber</small><strong>R$ 190,00</strong><span class="det">Pedido R$ 240,00 &minus; devolvido R$ 50,00</span></div>
+      <div class="rodape"><span class="bt verde largo">Lançar no caixa</span><span class="bt largo">Cancelar</span></div>
+    </div>
+  </div>
+  <div class="legenda"><div><span class="pin">14</span><span>Fica no cartão do Delivery e nos detalhes do pedido. Só para administrador ou quem pode editar o Caixa. <b>Voltar a etapa</b> desse cartão antigo também é só com eles.</span></div><div><span class="pin">15</span><span>Escolha quem ficou com o dinheiro.</span></div><div><span class="pin">16</span><span>Entra no caixa de <b>hoje</b> dessa pessoa, não no da data antiga. Um pedido por vez, sem mensagem ao cliente.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#129534;</span><strong>No Caixa Diário</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 6 &middot; Caixa Diário</div>
+  <div class="tela-corpo">
+    <div class="app-card">
+      <div class="linha"><span><span class="num">#9005</span><span class="nome">Cliente Exemplo</span></span><span class="valor">R$ 135,00</span></div>
+      <div><span class="tag" style="margin-top:6px">DELIVERY / BALCÃO</span> <span class="pin">17</span></div>
+      <span class="pg">Dinheiro: R$ 100,00</span><span class="pg cinza">Pix: R$ 35,00</span>
+    </div>
+    <div class="app-card">
+      <div class="linha"><span><span class="num">#9007</span><span class="nome">Cliente Exemplo 7</span></span><span class="valor">R$ 189,00</span></div>
+      <div style="margin-top:6px"><span class="tag">DELIVERY / BALCÃO</span><span class="tag quit">QUITADO</span></div>
+      <div class="meta">Pago antes pelo banco <span class="pin">18</span></div>
+    </div>
+    <div class="app-card">
+      <div class="linha"><span><span class="num">#9006</span><span class="nome">Cliente Exemplo 6</span></span><span class="valor">R$ 240,00</span></div>
+      <div style="margin-top:6px"><span class="tag">DELIVERY / BALCÃO</span><span class="tag dev">DEV. FEITA</span></div>
+      <div class="meta">Lançado depois por Gerente Exemplo &middot; entregue em 17/11 <span class="pin">19</span></div>
+      <span class="pg">Dinheiro: R$ 190,00</span><span class="pg verm">Devolvido: R$ 50,00</span>
+    </div>
+  </div>
+  <div class="legenda"><div><span class="pin">17</span><span>Selo novo. Também sai na folha impressa do caixa. A Baixa funciona como nas entregas de carga.</span></div><div><span class="pin">18</span><span>Pedido já pago aparece sem linha de pagamento.</span></div><div><span class="pin">19</span><span>Entrega antiga lançada depois: mostra quem lançou e quando foi entregue.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <div class="sec-label">Bom saber</div>
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#9989;</span><strong>Regras que valem</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Pedido que está <b>numa carga</b> não muda: quem recebe é o motorista.</li>
+        <li>Marcar Entregue <b>não dá baixa</b> no título: a baixa continua na conferência do Caixa. Pix comum e cartão esperam a conciliação com o banco.</li>
+        <li><b>Pedido especial pago em Pix</b> vira pedido normal, com número novo, e o escritório emite a nota. Se o cliente não quiser nota, receba em dinheiro.</li>
+        <li>O aviso no fim separa o que foi para o <b>caixa</b>, o que ficou <b>em aberto</b>, o <b>PIX confirmado pelo banco</b> e o que <b>já estava pago</b>.</li>
+<li>Em entrega sem carga não existe motorista: o app escreve <b>Quem recebeu</b>.</li>
+<li>Clicar duas vezes <b>não lança em dobro</b>.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128100;</span><strong>Para começar a usar</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+      <ol>
+        <li><b>Feche e abra o app</b>. Aparelho com a versão antiga mostra "Atualize o app" ao marcar Entregue.</li>
+        <li>Quem recebe dinheiro precisa de <b>acesso ao Caixa</b>: peça ao administrador.</li>
+        <li>O administrador (ou quem pode editar o Caixa) acerta as entregas antigas com <b>Lançar no caixa</b>.</li>
+      </ol>
+    </div>
+  </section>
+
+  <p class="rodape-pagina">Os nomes e valores das telas são exemplos. Dúvidas? Fale com o escritório.</p>
+</main>
+
+<script>
+  document.querySelectorAll('.acc-head').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var aberto = b.parentElement.classList.toggle('aberto');
+      b.setAttribute('aria-expanded', aberto);
+    });
+  });
+</script>
+</body>
+</html>

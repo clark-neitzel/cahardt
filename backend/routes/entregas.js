@@ -3,111 +3,15 @@ const router = express.Router();
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
 const prisma = require('../config/database'); // singleton compartilhado (pool único)
 const verificarAuth = require('../middlewares/authMiddleware');
+const { acharRegrasCondicao } = require('../services/condicaoRecebimentoService');
 const {
-    acharRegrasCondicao, carregarMapaFormas, formaPermitida, nomesFormasPermitidas
-} = require('../services/condicaoRecebimentoService');
-const {
-    baixaDeEntregaViva, MSG_TITULO_JA_BAIXADO, PAPEIS_RESPONSAVEL, ehResponsavelPelaCobranca
+    baixaDeEntregaViva, MSG_TITULO_JA_BAIXADO, ehResponsavelPelaCobranca
 } = require('../services/recebimentoEntregaService');
-
-// ─────────────────────────────────────────────────────────────────────────────
-// RESPONSÁVEL PELA COBRANÇA — quem o SERVIDOR aceita, e de quem
-// ─────────────────────────────────────────────────────────────────────────────
-// Até 08/2026 o servidor copiava o que o app mandasse: o checkout gravava o usuário
-// logado (o MOTORISTA) numa coluna chamada `vendedorResponsavelId`, e um POST feito à
-// mão podia pendurar a dívida em QUALQUER pessoa. Agora:
-//   • o motorista pode marcar os TRÊS papéis no checkout, INCLUSIVE o dele mesmo
-//     (decisão do dono, 08/2026 — "sim, inclusive a dele"). Quem controla isso é a
-//     APROVAÇÃO de quem confere o caixa, não uma trava na hora de marcar;
-//   • MOTORISTA  → a pessoa é SEMPRE quem está logado (id do payload é IGNORADO);
-//   • ESCRITORIO → sem pessoa;
-//   • VENDEDOR   → a pessoa VEM DO PAYLOAD (o motorista escolhe da lista);
-//   • em qualquer caso a pessoa tem que EXISTIR e estar ATIVA, e papel fora da lista
-//     é recusado com 400.
-// O papel vai para `responsavelPapel`; a PESSOA continua em `vendedorResponsavelId`
-// (uma coluna só de pessoa — ver comentário do schema).
-
-/**
- * Lê a marcação de responsável de UMA linha de pagamento do payload e devolve os três
- * campos já normalizados, ou `{ erro }` com a mensagem para o cliente.
- *
- * `contexto`:
- *   'CHECKOUT'  → POST /:id/concluir (motorista em campo)
- *   'AUDITORIA' → PATCH /:id/editar  (escritório)
- *
- * Compatibilidade: payload antigo, sem `responsavelPapel`, continua funcionando —
- * `vendedorResponsavelId` preenchido vira MOTORISTA no checkout e VENDEDOR na Auditoria
- * (é o que cada tela realmente quer dizer), `escritorioResponsavel` vira ESCRITORIO.
- */
-const lerResponsavel = (pgto, { contexto, usuarioLogadoId }) => {
-    const vazio = { responsavelPapel: null, vendedorResponsavelId: null, escritorioResponsavel: false };
-
-    let papel = String(pgto?.responsavelPapel || '').trim().toUpperCase();
-    if (!papel) {
-        // Payload legado (frontend ainda não atualizado)
-        if (pgto?.vendedorResponsavelId) papel = contexto === 'CHECKOUT' ? 'MOTORISTA' : 'VENDEDOR';
-        else if (pgto?.escritorioResponsavel) papel = 'ESCRITORIO';
-        else return vazio;
-    }
-    if (!PAPEIS_RESPONSAVEL.includes(papel)) {
-        return { erro: `Papel de responsável inválido: "${pgto?.responsavelPapel}". Use ${PAPEIS_RESPONSAVEL.join(', ')}.` };
-    }
-
-    if (papel === 'ESCRITORIO') {
-        return { responsavelPapel: 'ESCRITORIO', vendedorResponsavelId: null, escritorioResponsavel: true };
-    }
-
-    // MOTORISTA no checkout: a pessoa é SEMPRE quem está logado. O que vier no payload
-    // é descartado de propósito — é o buraco que permitia pendurar a dívida em terceiro.
-    // VENDEDOR no checkout é PERMITIDO e a pessoa vem do payload (o motorista escolhe da
-    // lista) — ela ainda passa por `validarPessoasResponsaveis` (existe? está ativa?).
-    const pessoaId = (papel === 'MOTORISTA' && contexto === 'CHECKOUT')
-        ? usuarioLogadoId
-        : (pgto?.vendedorResponsavelId || null);
-
-    if (!pessoaId) {
-        return { erro: `Marque quem é o ${papel === 'MOTORISTA' ? 'motorista' : 'vendedor'} responsável por este valor.` };
-    }
-    return { responsavelPapel: papel, vendedorResponsavelId: pessoaId, escritorioResponsavel: false };
-};
-
-/**
- * Todas as pessoas apontadas existem? E as pessoas NOVAS estão ativas?
- * Devolve a mensagem de erro ou null.
- *
- * `idsJaMarcados`: pessoas que JÁ constavam como responsáveis neste pedido antes da
- * edição. Elas passam mesmo INATIVAS.
- *
- * ⚠️ Por que a exceção existe: a Auditoria manda `responsavelPapel` em toda linha, então
- * toda linha conta como "declarada" e cai nesta validação — inclusive quando o escritório
- * só quis corrigir o VALOR e nem tocou no responsável. Sem a exceção, bastava a pessoa ter
- * saído da empresa para o PATCH devolver 400, e a única saída do usuário seria reatribuir
- * a dívida a outra pessoa ou tirar o responsável — as duas coisas que esta fatia existe
- * para impedir. E é exatamente quando alguém sai que essas dívidas são auditadas.
- * A tela, aliás, OFERECE a pessoa inativa de propósito ("Fulano (inativo)"); recusar aqui
- * seria o frontend e o backend discordando.
- *
- * Continua barrado: MUDAR o responsável para alguém inativo (id que não estava no pedido).
- * No checkout não se passa `idsJaMarcados` — lá a pessoa é sempre nova e precisa estar ativa.
- */
-const validarPessoasResponsaveis = async (linhas, { idsJaMarcados = [] } = {}) => {
-    const ids = [...new Set((linhas || []).map(l => l.vendedorResponsavelId).filter(Boolean))];
-    if (ids.length === 0) return null;
-    const jaMarcados = new Set(idsJaMarcados.filter(Boolean));
-    const pessoas = await prisma.vendedor.findMany({
-        where: { id: { in: ids } },
-        select: { id: true, nome: true, ativo: true }
-    });
-    for (const id of ids) {
-        const pessoa = pessoas.find(p => p.id === id);
-        if (!pessoa) return 'Responsável pela cobrança não encontrado no cadastro de usuários.';
-        // Manter quem já estava nunca é recusado — só a atribuição NOVA exige pessoa ativa.
-        if (!pessoa.ativo && !jaMarcados.has(id)) {
-            return `${pessoa.nome} está inativo e não pode ficar como responsável pela cobrança.`;
-        }
-    }
-    return null;
-};
+const {
+    lerResponsavel, validarPessoasResponsaveis, validarPagamentosDaEntrega
+} = require('../services/pagamentoEntregaService');
+const entregaDiretaService = require('../services/entregaDiretaService');
+const { INCLUDE_ENTREGA_DIRETA, camposDoSelo, whereEntregasDoCaixa } = require('../utils/entregasDoCaixa');
 
 // Coordenada aproveitável de verdade. O app do motorista manda marcadores quando não
 // consegue posição ("FalhaSinal" no erro do GPS, "0,0" no desktop sem módulo) — gravar isso
@@ -187,7 +91,7 @@ const checkAuditor = async (req, res, next) => {
 const checkAjustador = async (req, res, next) => {
     try {
         const perms = await getPerms(req.user.id);
-        if (perms.admin || perms.Pode_Ajustar_Entregas) return next();
+        if (entregaDiretaService.podeEstornarPelaAuditoria(perms)) return next();
         return res.status(403).json({ error: 'Acesso negado. Ação restritiva ao Financeiro.' });
     } catch (e) {
         return res.status(403).json({ error: 'Erro ao verificar permissão.' });
@@ -384,7 +288,8 @@ router.get('/concluidas', verificarAuth, checkAcessoEntregador, async (req, res)
         const perms = req._perms || {};
         const verTodas = perms.admin || perms.Pode_Ver_Todas_Entregas;
 
-        const where = { statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] } };
+        // Painel do motorista: só carga. Entrega sem carga (Delivery/balcão) fica no Caixa e na Auditoria
+        const where = { statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'] }, embarqueId: { not: null } };
         if (!verTodas) {
             where.embarque = { responsavelId: req.user.id };
         } else if (req.query.responsavelId) {
@@ -584,6 +489,9 @@ router.post('/:id/concluir', verificarAuth, checkAcessoEntregador, async (req, r
 
         if (!pedido) return res.status(404).json({ error: 'Pedido não localizado.' });
         if (pedido.statusEntrega !== 'PENDENTE') return res.status(400).json({ error: `Este pedido já foi finalizado anteriormente como ${pedido.statusEntrega}.` });
+        if (!pedido.embarque) {
+            return res.status(400).json({ error: 'Este pedido não está em uma carga. Se foi entregue no balcão ou pelo Delivery, marque como Entregue no quadro Delivery.' });
+        }
         const permsUser = await getPerms(req.user.id);
         if (pedido.embarque.responsavelId !== req.user.id && !permsUser.admin) {
             return res.status(403).json({ error: 'Este pedido pertence à carga de outro motorista.' });
@@ -633,87 +541,15 @@ router.post('/:id/concluir', verificarAuth, checkAcessoEntregador, async (req, r
         }
 
         // Se há saldo a pagar, as linhas de pagamento (Dinheiro, Pix, Dívida Escritório, etc) do array de `pagamentos` devem somar o valor líquido.
-        let somaRecebida = 0;
-        const operacoesPgto = [];
+        let operacoesPgto = [];
 
         if (valorSaldoDevedor > 0) {
-            if (!pagamentos || !pagamentos.length) {
-                return res.status(400).json({ error: `Falta registrar R$ ${valorSaldoDevedor.toFixed(2)} em pagamentos para esta entrega.` });
-            }
-            for (const pgto of pagamentos) {
-                if (Number(pgto.valor) <= 0) {
-                    return res.status(400).json({ error: 'Cada pagamento deve ter valor maior que R$ 0,00.' });
-                }
-                somaRecebida += Number(pgto.valor);
-                // O servidor NÃO copia mais a marcação do app: decide o papel e, no caso do
-                // motorista, quem é a pessoa (o usuário logado).
-                const resp = lerResponsavel(pgto, { contexto: 'CHECKOUT', usuarioLogadoId: req.user.id });
-                if (resp.erro) return res.status(400).json({ error: resp.erro });
-                operacoesPgto.push({
-                    formaPagamentoEntregaId: pgto.formaPagamentoEntregaId,
-                    formaPagamentoNome: pgto.formaPagamentoNome,
-                    valor: Number(pgto.valor),
-                    responsavelPapel: resp.responsavelPapel,
-                    vendedorResponsavelId: resp.vendedorResponsavelId,
-                    escritorioResponsavel: resp.escritorioResponsavel,
-                    cobrancaAsaasId: pgto.cobrancaAsaasId || null
-                });
-            }
-
-            const erroPessoa = await validarPessoasResponsaveis(operacoesPgto);
-            if (erroPessoa) return res.status(400).json({ error: erroPessoa });
-
-            // PIX Asaas: pagamento cujo dinheiro o banco JÁ confirmou (QR pago na frente do motorista).
-            // Valida que a cobrança é deste pedido, está RECEBIDA, bate o valor e nunca foi usada.
-            const idsCobrancaAsaas = operacoesPgto.map(p => p.cobrancaAsaasId).filter(Boolean);
-            if (idsCobrancaAsaas.length > 0) {
-                const cobrancas = await prisma.cobrancaAsaas.findMany({ where: { id: { in: idsCobrancaAsaas } } });
-                for (const op of operacoesPgto.filter(p => p.cobrancaAsaasId)) {
-                    const cob = cobrancas.find(c => c.id === op.cobrancaAsaasId);
-                    if (!cob || cob.pedidoId !== id) {
-                        return res.status(400).json({ error: 'Cobrança PIX não pertence a este pedido.' });
-                    }
-                    if (cob.status !== 'RECEBIDO') {
-                        return res.status(400).json({ error: 'O PIX ainda não foi confirmado como pago. Aguarde a confirmação ou remova a linha.' });
-                    }
-                    if (Math.abs(Number(cob.valorRecebido ?? cob.valor) - op.valor) > 0.05) {
-                        return res.status(400).json({ error: `Valor do pagamento PIX (R$ ${op.valor.toFixed(2)}) não bate com o PIX recebido (R$ ${Number(cob.valorRecebido ?? cob.valor).toFixed(2)}).` });
-                    }
-                    // Padroniza: dinheiro confirmado, sem responsável de dívida
-                    op.formaPagamentoNome = 'PIX Asaas';
-                    op.responsavelPapel = null;
-                    op.escritorioResponsavel = false;
-                    op.vendedorResponsavelId = null;
-                }
-                const jaUsada = await prisma.pedidoPagamentoReal.findFirst({
-                    where: { cobrancaAsaasId: { in: idsCobrancaAsaas } },
-                    select: { id: true }
-                });
-                if (jaUsada) {
-                    return res.status(400).json({ error: 'Este PIX já foi registrado em outra entrega.' });
-                }
-            }
-
-            // Validar formas de recebimento permitidas pela condição
-            if (regrasCondicao?.formasRecebimentoPermitidas?.length > 0) {
-                // Mesmo critério usado na baixa do caixa (condicaoRecebimentoService)
-                const mapaNomes = await carregarMapaFormas(prisma);
-                for (const op of operacoesPgto) {
-                    if (formaPermitida({ regrasCondicao, mapaNomes, ...op })) continue;
-                    const liberadas = nomesFormasPermitidas({ regrasCondicao, mapaNomes });
-                    return res.status(400).json({
-                        error: `Forma de pagamento "${op.formaPagamentoNome}" não é permitida para esta condição.`
-                            + (liberadas.length ? ` Use uma das liberadas: ${liberadas.join(', ')}.` : '')
-                    });
-                }
-            }
-
-            // Tolerância de centavos
-            if (Math.abs(somaRecebida - valorSaldoDevedor) > 0.05) {
-                return res.status(400).json({
-                    error: `A conta não fecha: Saldo do Pedido (R$ ${valorSaldoDevedor.toFixed(2)}) e Pagamentos Apontados (R$ ${somaRecebida.toFixed(2)}).`
-                });
-            }
+            // Critério único com o Delivery/balcão — services/pagamentoEntregaService
+            const validacao = await validarPagamentosDaEntrega({
+                pedidoId: id, pagamentos, valorSaldoDevedor, usuarioLogadoId: req.user.id, regrasCondicao
+            });
+            if (validacao.erro) return res.status(400).json({ error: validacao.erro });
+            operacoesPgto = validacao.operacoesPgto;
         }
 
         let entregaJaFinalizada = false;
@@ -904,6 +740,10 @@ router.patch('/:id/editar', verificarAuth, checkAjustador, async (req, res) => {
         if (!pedido) return res.status(404).json({ error: 'Pedido não localizado.' });
         if (pedido.statusEntrega === 'PENDENTE') return res.status(400).json({ error: 'Este pedido ainda não foi finalizado.' });
 
+        // Entrega SEM carga (Delivery/balcão): aqui só se corrige pagamento e observação, e
+        // só com o caixa dela aberto.
+        const direta = await entregaDiretaService.registroAtivo(id, pedido.embarqueId);
+
         // Baixa NASCIDA DESTA ENTREGA (conferência do caixa) trava a edição: reescrever
         // os pagamentos aqui deixaria a baixa sem lastro. Baixa de outra procedência
         // (conciliação, sync do CA, Asaas, manual) não entra — corrigir a forma lançada
@@ -921,6 +761,16 @@ router.patch('/:id/editar', verificarAuth, checkAjustador, async (req, res) => {
         const mudaStatus = !!statusEntrega && statusEntrega !== pedido.statusEntrega;
         if (mudaStatus && await temDevolucaoAtiva(prisma, id)) {
             return res.status(409).json({ error: MSG_ENTREGA_COM_DEVOLUCAO });
+        }
+
+        if (direta) {
+            if (mudaStatus || itensDevolvidos?.length) {
+                return res.status(409).json({ error: 'Esta entrega foi marcada no Delivery/balcão: aqui só dá para corrigir o pagamento e a observação. Para devolver mercadoria use Pedidos → Devolver; para desfazer use "Desfazer entrega".' });
+            }
+            if (pagamentos) {
+                const fechado = await entregaDiretaService.motivoCaixaDaEntregaFechado(direta, pedido.dataEntrega);
+                if (fechado) return res.status(409).json({ error: fechado });
+            }
         }
 
         // Marcações atuais de responsável — lidas ANTES do delete/recreate para não se perderem
@@ -957,6 +807,8 @@ router.patch('/:id/editar', verificarAuth, checkAjustador, async (req, res) => {
         if (erroPessoaEdicao) return res.status(400).json({ error: erroPessoaEdicao });
 
         await prisma.$transaction(async (tx) => {
+            // Entrega sem carga: trava o pedido e reconfere (pode ter sido desfeita, ou o caixa fechado, no meio)
+            if (direta) await entregaDiretaService.exigirRegistroVivo(tx, id, direta.id, { caixaAberto: !!pagamentos, dataEntrega: pedido.dataEntrega, registro: direta });
             // Atualiza campos do pedido
             const updateData = {};
             if (statusEntrega) updateData.statusEntrega = statusEntrega;
@@ -1023,7 +875,7 @@ router.patch('/:id/editar', verificarAuth, checkAjustador, async (req, res) => {
             ...(convertidoEdicao ? { convertido: convertidoEdicao } : {})
         });
     } catch (error) {
-        if (error.statusCode === 409) return res.status(409).json({ error: error.message });
+        if (error.statusCode === 409 || error.statusHttp === 409) return res.status(409).json({ error: error.message });
         console.error('Erro ao editar lançamento de entrega:', error);
         res.status(500).json({ error: 'Erro ao atualizar lançamento.' });
     }
@@ -1048,10 +900,13 @@ router.get('/auditoria', verificarAuth, checkAuditor, async (req, res) => {
         }
 
         if (motorista) {
-            where.embarque = {
-                ...(where.embarque || {}),
-                responsavel: { nome: { contains: motorista, mode: 'insensitive' } }
-            };
+            // Motorista da carga OU quem recebeu a entrega sem carga (Delivery/balcão)
+            where.AND = [{
+                OR: [
+                    { embarque: { responsavel: { nome: { contains: motorista, mode: 'insensitive' } } } },
+                    { embarqueId: null, entregasDiretas: { some: { desfeitaEm: null, usuarioNome: { contains: motorista, mode: 'insensitive' } } } }
+                ]
+            }];
         }
 
         if (cliente) {
@@ -1072,13 +927,14 @@ router.get('/auditoria', verificarAuth, checkAuditor, async (req, res) => {
                 embarque: { select: { numero: true, responsavel: { select: { nome: true } } } },
                 cliente: { select: { NomeFantasia: true, Nome: true } },
                 pagamentosReais: true,
-                itensDevolvidos: { include: { produto: { select: { nome: true } } } }
+                itensDevolvidos: { include: { produto: { select: { nome: true } } } },
+                entregasDiretas: INCLUDE_ENTREGA_DIRETA
             },
             orderBy: { dataEntrega: 'desc' },
             take: 500
         });
 
-        res.json(entregas);
+        res.json(entregas.map(({ entregasDiretas, ...e }) => ({ ...e, ...camposDoSelo({ ...e, entregasDiretas }) })));
     } catch (error) {
         console.error('Erro ao listar auditoria de entregas:', error);
         res.status(500).json({ error: 'Erro interno na Auditoria.' });
@@ -1115,7 +971,8 @@ router.get('/gerencial', verificarAuth, checkAuditor, async (req, res) => {
         if (vendedorId) where.vendedorId = vendedorId;
 
         if (entregadorId) {
-            where.embarque = { responsavelId: entregadorId };
+            // Cargas do entregador + entregas sem carga que ele recebeu
+            where.AND = [whereEntregasDoCaixa(entregadorId)];
         }
 
         if (dataInicio || dataFim) {
@@ -1128,7 +985,7 @@ router.get('/gerencial', verificarAuth, checkAuditor, async (req, res) => {
             }
         }
 
-        const [total, entregas] = await prisma.$transaction([
+        const [total, entregas] = await Promise.all([
             prisma.pedido.count({ where }),
             prisma.pedido.findMany({
                 where,
@@ -1138,7 +995,8 @@ router.get('/gerencial', verificarAuth, checkAuditor, async (req, res) => {
                     vendedor: { select: { id: true, nome: true } },
                     itens: { include: { produto: { select: { nome: true } } } },
                     itensDevolvidos: { include: { produto: { select: { nome: true } } } },
-                    pagamentosReais: true
+                    pagamentosReais: true,
+                    entregasDiretas: INCLUDE_ENTREGA_DIRETA
                 },
                 orderBy: { dataEntrega: 'desc' },
                 skip,
@@ -1150,7 +1008,7 @@ router.get('/gerencial', verificarAuth, checkAuditor, async (req, res) => {
         const totalPages = Math.ceil(total / Number(limit));
 
         res.json({
-            data: entregas,
+            data: entregas.map(({ entregasDiretas, ...e }) => ({ ...e, ...camposDoSelo({ ...e, entregasDiretas }) })),
             meta: { total, totalPages, currentPage: Number(page) }
         });
     } catch (error) {
@@ -1168,6 +1026,18 @@ router.delete('/:id/estorno', verificarAuth, checkAjustador, async (req, res) =>
 
         const pedido = await prisma.pedido.findUnique({ where: { id } });
         if (!pedido) return res.status(404).json({ error: 'Pedido inexistente.' });
+
+        // Entrega SEM carga (Delivery/balcão): mesmo "Desfazer entrega" do Delivery — exige
+        // motivo, caixa aberto, apaga os pagamentos e volta o cartão para "Saindo".
+        if (await entregaDiretaService.registroAtivo(id, pedido.embarqueId)) {
+            await entregaDiretaService.desfazer({
+                pedidoId: id,
+                usuario: req.user,
+                motivo: req.body?.motivo ?? req.query?.motivo,
+                autorizadoPelaAuditoria: true
+            });
+            return res.status(204).send();
+        }
 
         // Idem: só a baixa nascida da conferência do caixa desta entrega trava o estorno.
         const baixaEstorno = await baixaDeEntregaViva(id);
@@ -1202,6 +1072,7 @@ router.delete('/:id/estorno', verificarAuth, checkAjustador, async (req, res) =>
         res.status(204).send();
     } catch (error) {
         if (error.statusCode === 409) return res.status(409).json({ error: error.message });
+        if (error.statusHttp) return res.status(error.statusHttp).json({ error: error.message, codigo: error.codigo });
         console.error('Erro ao estornar check-in logístico:', error);
         res.status(500).json({ error: 'Erro de estorno crítico.' });
     }
@@ -1221,7 +1092,8 @@ router.get('/:id', verificarAuth, checkAuditor, async (req, res) => {
                 vendedor: { select: { id: true, nome: true } },
                 itens: { include: { produto: { select: { id: true, nome: true, unidade: true } } } },
                 pagamentosReais: true,
-                itensDevolvidos: { include: { produto: { select: { id: true, nome: true, unidade: true } } } }
+                itensDevolvidos: { include: { produto: { select: { id: true, nome: true, unidade: true } } } },
+                entregasDiretas: INCLUDE_ENTREGA_DIRETA
             }
         });
 
@@ -1238,7 +1110,8 @@ router.get('/:id', verificarAuth, checkAuditor, async (req, res) => {
         }
 
         pedido.itens = ordenarItensPorNome(pedido.itens);
-        res.json({ ...pedido, condicaoNome });
+        const { entregasDiretas, ...semRegistros } = pedido;
+        res.json({ ...semRegistros, condicaoNome, ...camposDoSelo(pedido) });
     } catch (error) {
         console.error('Erro ao detalhar entrega:', error);
         res.status(500).json({ error: 'Erro ao buscar detalhes da entrega.' });

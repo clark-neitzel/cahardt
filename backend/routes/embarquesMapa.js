@@ -1588,8 +1588,13 @@ router.post('/aplicar-divisao', verificarAuth, checkAcessoEmbarque, async (req, 
                 let alterado;
                 if (m.tipo === 'pedido') {
                     alterado = await tx.pedido.updateMany({
-                        // Para ENTRAR em carga, a devolução não pode ter sido registrada no meio
-                        where: { ...whereGuard, ...(m.embarqueId ? { devolucaoFinalizada: false } : {}) },
+                        // Para ENTRAR em carga, a devolução não pode ter sido registrada no meio;
+                        // e quem estava sem carga não pode ter sido entregue no Delivery/balcão
+                        where: {
+                            ...whereGuard,
+                            ...(m.embarqueId ? { devolucaoFinalizada: false } : {}),
+                            ...(m.embarqueId && !whereGuard.embarqueId ? { statusEntrega: 'PENDENTE' } : {})
+                        },
                         // // Mudou de carga → a conferência da doca não vale mais (senão chegaria já verde na carga nova).
                         data: m.embarqueId
                             ? { embarqueId: m.embarqueId, statusEntrega: 'PENDENTE', ...conferenciaCarga.RESET_CONFERENCIA }

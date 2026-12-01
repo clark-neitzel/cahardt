@@ -68,7 +68,7 @@ router.get('/fila', checkVer, async (req, res) => {
         const semVendaParaFaturar = {
             NOT: {
                 AND: [
-                    elegibilidade.whereDevolvidoAntesDaEntrega(),
+                    await elegibilidade.whereDevolvidoAntesDaEntrega(),
                     { nfeChave: null },
                     { notasFiscaisApp: { none: { ref: { startsWith: prefixo }, status: { in: ['AUTORIZADO', 'PROCESSANDO', 'CANCELADO'] } } } },
                 ],

@@ -20,6 +20,7 @@ const {
     round2, ehRecebimentoProprio, formaExigeBaixaNoCaixa
 } = require('./recebimentoEntregaService');
 const { normalizarChaveNFeTolerante } = require('../utils/documento');
+const { INCLUDE_ENTREGA_DIRETA, entregaDiretaDe } = require('../utils/entregasDoCaixa');
 
 const STATUS_FLUXO_CAIXA = ['ENTREGUE_PARCIAL', 'DEVOLVIDO'];
 const STATUS_ENTREGUE = ['ENTREGUE', 'ENTREGUE_PARCIAL'];
@@ -66,15 +67,35 @@ const aguardandoConciliacaoDe = (parcelas) => soma(
     l => l.valorRecebido);
 
 /**
- * Devolvido por inteiro sem ter saído para entrega: não há venda para faturar.
- * Mesmo critério da trava de `focusNfeEmissaoService.emitirVenda` — usado pela fila de
- * emissão e pelo contador "Sem nota".
+ * Devolvido por inteiro SEM ter sido entregue: não há venda para faturar.
+ * "Entregue" é o MESMO critério da elegibilidade (`foiEntregue`): confirmado na entrega OU
+ * marcado Entregue no Delivery (pedido antigo do quadro, ainda com statusEntrega PENDENTE).
+ * Usado pela trava de `focusNfeEmissaoService.emitirVenda`, pela fila de emissão e pelos
+ * contadores de nota das Pendências.
+ * O quadro Delivery não tem relação no banco com o pedido, por isso a consulta em dois passos.
  */
-const whereDevolvidoAntesDaEntrega = () => ({
-    devolucaoFinalizada: true,
-    statusEntrega: 'PENDENTE',
-    devolucoes: { some: { status: 'ATIVA', escopo: 'TOTAL' } }
-});
+const whereDevolvidoAntesDaEntrega = async (db = prisma) => {
+    const base = {
+        devolucaoFinalizada: true,
+        statusEntrega: 'PENDENTE',
+        devolucoes: { some: { status: 'ATIVA', escopo: 'TOTAL' } }
+    };
+    const candidatos = await db.pedido.findMany({ where: base, select: { id: true } });
+    if (!candidatos.length) return base;
+    const entregues = await db.deliveryStatus.findMany({
+        where: { etapa: 'ENTREGUE', pedidoId: { in: candidatos.map(c => c.id) } },
+        select: { pedidoId: true }
+    });
+    if (!entregues.length) return base;
+    return { ...base, id: { notIn: entregues.map(e => e.pedidoId) } };
+};
+
+/** Este pedido (já carregado) foi devolvido por inteiro sem ter sido entregue? */
+const devolvidoSemTerSidoEntregue = async (pedido, db = prisma) => {
+    if (!pedido?.devolucaoFinalizada || foiEntregue(pedido, await etapaDelivery(pedido.id))) return false;
+    if (pedido.statusEntrega !== 'PENDENTE') return false;
+    return (await db.devolucao.count({ where: { pedidoOriginalId: pedido.id, status: 'ATIVA', escopo: 'TOTAL' } })) > 0;
+};
 
 /** A NF-e de venda (ou da bonificação) está na SEFAZ esperando retorno? */
 async function notaDeVendaProcessando(pedidoId) {
@@ -124,9 +145,13 @@ function recebimentoSemBaixa(pedido) {
     if (pedido.baixaCaRealizada) return 0;
     if (pedido.contaReceber?.status === 'QUITADO') return 0;
     const recebido = soma(linhas, l => l.valor);
+    // Entrega sem carga: o que foi baixado ANTES de ela ser gravada pagou outra coisa e não
+    // prova que o dinheiro desta entrega entrou no título
+    const direta = entregaDiretaDe(pedido);
     const noTitulo = soma(
         (pedido.contaReceber?.parcelas || []).flatMap(p => p.pagamentos || []).filter(l =>
-            !l.estornado && ['CAIXA_BAIXA_CA', 'CAIXA_ROTA'].includes(l.origem)),
+            !l.estornado && ['CAIXA_BAIXA_CA', 'CAIXA_ROTA'].includes(l.origem)
+            && (!direta || l.createdAt >= direta.createdAt)),
         l => l.valorRecebido
     );
     const falta = round2(recebido - noTitulo);
@@ -199,6 +224,7 @@ async function carregarPedido(pedidoId, db = prisma) {
             embarque: { select: { numero: true, responsavelId: true } },
             pagamentosReais: true,
             kitFestaPedido: { select: { id: true, numero: true, status: true } },
+            entregasDiretas: INCLUDE_ENTREGA_DIRETA,
             contaReceber: {
                 include: {
                     parcelas: {
@@ -393,5 +419,6 @@ module.exports = {
     abatidoPorDevolucao,
     aguardandoConciliacaoDe,
     whereDevolvidoAntesDaEntrega,
+    devolvidoSemTerSidoEntregue,
     avaliarElegibilidade
 };

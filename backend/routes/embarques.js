@@ -78,13 +78,18 @@ const registrarLogEmbarque = async (embarqueId, versao, acao, alteracoes, userId
     }
 };
 
-// Coloca os pedidos na carga SÓ se nenhum ganhou devolução desde a checagem de bloqueio.
+// Coloca os pedidos na carga SÓ se nenhum ganhou devolução (nem foi entregue sem carga, no
+// Delivery/balcão) desde a checagem de bloqueio.
 // Tudo ou nada: um que falhe desfaz o lote (a transação do chamador faz rollback).
-const MSG_PEDIDO_MUDOU = 'Um dos pedidos foi devolvido ou excluído enquanto você montava a carga. Atualize a tela e tente de novo.';
+const MSG_PEDIDO_MUDOU = 'Um dos pedidos foi entregue, devolvido ou excluído enquanto você montava a carga. Atualize a tela e tente de novo.';
 const atrelarPedidos = async (tx, embarqueId, pedidosIds) => {
     const ids = [...new Set(pedidosIds)];
     const r = await tx.pedido.updateMany({
-        where: { id: { in: ids }, devolucaoFinalizada: false },
+        where: {
+            id: { in: ids }, devolucaoFinalizada: false,
+            // Entregue SEM carga voltaria a PENDENTE e sumiria do caixa de quem recebeu
+            OR: [{ embarqueId: { not: null } }, { statusEntrega: 'PENDENTE' }]
+        },
         data: {
             embarqueId,
             statusEntrega: 'PENDENTE', // Status de Partida do motorista

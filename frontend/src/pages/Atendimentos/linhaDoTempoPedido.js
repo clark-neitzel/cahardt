@@ -229,6 +229,9 @@ export const formaEhRotuloDeResponsavel = (p) =>
     ROTULOS_RESPONSAVEL_COMO_FORMA.includes(String(p?.formaPagamentoNome || '').trim().toLowerCase());
 
 /** Totais da entrega por balde — usado no cartão "Recebimento" e na linha do tempo. */
+// Entrega sem carga (marcada no Delivery/balcão): quem registrou não é um motorista.
+const entregaSemCarga = (p) => !!p?.entregaCaixa?.entregaDireta;
+
 export function resumoPagamentosEntrega(pedido) {
     const r = { recebido: 0, asaasConfirmado: 0, aCobrar: 0, combinado: 0, combinadoSemForma: 0, temFormaDeVerdade: false, responsaveis: [], formasCombinadas: [], temLinhas: false };
     const linhas = pedido?.pagamentosReais || [];
@@ -249,7 +252,7 @@ export function resumoPagamentosEntrega(pedido) {
         if (!orfa) r.temFormaDeVerdade = true;
         if (balde === 'a_cobrar') {
             r.aCobrar += v;
-            const rot = rotuloResponsavel(pg) || 'Responsável';
+            const rot = rotuloResponsavel(pg, { semCarga: entregaSemCarga(pedido) }) || 'Responsável';
             resp.set(rot, (resp.get(rot) || 0) + v);
         } else if (balde === 'recebido') {
             r.recebido += v;
@@ -326,9 +329,14 @@ export function textoRodapeEntrega(p, resumo) {
     // A abertura só promete "a forma que o motorista informou" quando ALGUMA linha traz uma
     // forma de verdade. No pedido cuja única linha é órfã (rótulo de responsável escrito no
     // campo da forma — #890 na base) não há forma nenhuma, e a frase mentia.
+    const lancadaDepois = p?.entregaCaixa?.entregaDireta?.origem === 'ACERTO';
     const partes = [resumo?.temFormaDeVerdade === false
         ? 'Estas linhas são o que ficou registrado no fechamento da entrega. Nenhuma delas veio com forma de pagamento.'
-        : 'Estas linhas são o que ficou registrado no fechamento da entrega, com a forma que o motorista informou.'];
+        : lancadaDepois
+            ? 'Estas linhas são o que ficou registrado quando a entrega antiga foi lançada no caixa, com a forma informada no lançamento.'
+            : entregaSemCarga(p)
+                ? 'Estas linhas são o que ficou registrado quando a entrega foi marcada no Delivery/balcão, com a forma informada na hora.'
+                : 'Estas linhas são o que ficou registrado no fechamento da entrega, com a forma que o motorista informou.'];
     if (resumo?.asaasConfirmado > 0) {
         partes.push('O PIX Asaas é uma cobrança do app confirmada pelo banco: esse valor caiu direto na conta da empresa.');
     }
@@ -519,6 +527,7 @@ const ONDE = {
     ENTREGA: { codigo: 'ENTREGA', rotulo: 'Entrega' },
     DEVOLUCOES: { codigo: 'DEVOLUCOES', rotulo: 'Devoluções' },
     ATENDIMENTOS: { codigo: 'ATENDIMENTOS', rotulo: 'Atendimentos' },
+    DELIVERY: { codigo: 'DELIVERY', rotulo: 'Delivery / Balcão' },
 };
 const ROTULO_CANAL = { VISITA: 'Visita', WHATSAPP: 'WhatsApp', LIGACAO: 'Ligação', SITE: 'Site' };
 const ondeDoCanal = (canal) => {
@@ -718,7 +727,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido, opcoes = {}) {
                 t: pg.createdAt,
                 cor: 'vermelho',
                 titulo: `${ROTULO_ENTREGA_EVENTO.a_cobrar} · ${fmtMoeda(pg.valor)}`,
-                sub: `${rotuloResponsavel(pg)} — ninguém pagou na hora`,
+                sub: `${rotuloResponsavel(pg, { semCarga: entregaSemCarga(p) })} — ninguém pagou na hora`,
             });
         } else if (balde === 'asaas') {
             // Cobrança do app confirmada pelo banco: o valor caiu na CONTA da empresa.
@@ -734,7 +743,7 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido, opcoes = {}) {
             ev.push({
                 t: pg.createdAt,
                 titulo: `${ROTULO_ENTREGA_EVENTO.recebido} · ${fmtMoeda(pg.valor)}`,
-                sub: `${pg.formaPagamentoNome || 'forma não informada'} — forma que o motorista informou ao fechar a entrega`,
+                sub: `${pg.formaPagamentoNome || 'forma não informada'} — ${entregaSemCarga(p) ? 'forma informada ao marcar a entrega no Delivery/balcão' : 'forma que o motorista informou ao fechar a entrega'}`,
             });
         } else if (formaEhRotuloDeResponsavel(pg)) {
             // Nome do responsável gravado no campo da forma, sem nenhuma marcação de
@@ -754,8 +763,20 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido, opcoes = {}) {
                 sub: `${pg.formaPagamentoNome || 'forma não informada'} — forma que não traz dinheiro na hora${notaSemTitulo}`,
             });
         }
+        // Entrega sem carga: sabemos quem registrou e por onde (quadro Delivery ou lançamento no Caixa)
+        const direta = p.entregaCaixa?.entregaDireta;
+        const depois = direta?.origem === 'ACERTO';
         for (let i = iniciais; i < ev.length; i++) {
-            Object.assign(ev[i], { categoria: 'ENTREGA', quem: quemDe(null), onde: ONDE.ENTREGA });
+            Object.assign(ev[i], {
+                categoria: 'ENTREGA',
+                quem: quemDe(direta ? (depois ? direta.lancadoPorNome : direta.usuarioNome) : null),
+                onde: !direta ? ONDE.ENTREGA : depois ? ONDE.CAIXA : ONDE.DELIVERY,
+            });
+            // Lançada depois: o dinheiro foi recebido antes — a data da linha é a do lançamento
+            if (depois && balde === 'recebido') {
+                ev[i].titulo = `Recebimento lançado depois no caixa · ${fmtMoeda(pg.valor)}`;
+                ev[i].sub = `${pg.formaPagamentoNome || 'forma não informada'} — forma informada ao lançar no caixa`;
+            }
         }
     });
 
@@ -819,7 +840,31 @@ export function montarLinhaDoTempo(p, atendimentosDoPedido, opcoes = {}) {
     }
 
     // 13. Entrega
-    if (p.dataEntrega) {
+    // Entrega antiga lançada depois no caixa: `dataEntrega` é o dia do lançamento, não o da entrega
+    const acerto = p.entregaCaixa?.entregaDireta?.origem === 'ACERTO' ? p.entregaCaixa.entregaDireta : null;
+    if (acerto) {
+        ev.push({
+            t: acerto.entregueEm,
+            soData: ehValorSoData(acerto.entregueEm),
+            titulo: 'Entregue',
+            sub: 'marcada no quadro Delivery',
+            categoria: 'ENTREGA', quem: quemDe(null), onde: ONDE.DELIVERY,
+        });
+        ev.push({
+            t: acerto.marcadaEm,
+            titulo: `Lançada no caixa de ${acerto.usuarioNome || 'quem recebeu'}`,
+            sub: 'entrega antiga, lançada depois',
+            categoria: 'ENTREGA', quem: quemDe(acerto.lancadoPorNome), onde: ONDE.CAIXA,
+        });
+    } else if (p.dataEntrega && p.entregaCaixa?.entregaDireta) {
+        const direta = p.entregaCaixa.entregaDireta;
+        ev.push({
+            t: p.dataEntrega,
+            titulo: 'Entregue',
+            sub: direta.usuarioNome ? `entrou no caixa de ${direta.usuarioNome}` : null,
+            categoria: 'ENTREGA', quem: quemDe(direta.usuarioNome), onde: ONDE.DELIVERY,
+        });
+    } else if (p.dataEntrega) {
         ev.push({
             t: p.dataEntrega,
             cor: p.statusEntrega === 'DEVOLVIDO' ? 'vermelho' : undefined,
@@ -916,7 +961,7 @@ export function avisosDaLinhaDoTempo(p) {
     // foi gerada, quando o banco confirmou e quando o motorista fechou a entrega com ela.
     // É um pagamento só. Sem este aviso, o mesmo valor lido três vezes parece três entradas.
     if (resumo.asaasConfirmado > 0) {
-        avisos.push('O PIX Asaas aparece mais de uma vez na linha do tempo — “gerado”, “pago” e o registro do motorista ao fechar a entrega. É UM pagamento só, confirmado pelo banco e recebido direto na conta da empresa: não some as linhas.');
+        avisos.push(`O PIX Asaas aparece mais de uma vez na linha do tempo — “gerado”, “pago” e o registro ${entregaSemCarga(p) ? 'da entrega' : 'do motorista ao fechar a entrega'}. É UM pagamento só, confirmado pelo banco e recebido direto na conta da empresa: não some as linhas.`);
     }
 
     // ⚠️ O TEXTO ABAIXO TEM QUE DESCREVER O QUE `ordemDoEvento` FAZ DE VERDADE.

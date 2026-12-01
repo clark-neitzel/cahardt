@@ -265,11 +265,17 @@ const ListaEntregasGerencial = () => {
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
-                                        <div className="text-sm font-medium text-gray-900 flex items-center gap-1">
-                                            <Truck className="h-4 w-4 text-gray-400" />
-                                            {entrega.embarque?.responsavel?.nome || 'Sem Responsável'}
-                                        </div>
-                                        <div className="text-xs text-gray-500 font-mono mt-1">EMB #{entrega.embarque?.numero || 'Avulso'}</div>
+                                        {entrega.seloEntrega ? (<>
+                                            {/* Sem carga: no lugar do motorista vai quem recebeu */}
+                                            <div className="text-sm font-medium text-gray-900">{entrega.entregaDireta?.usuarioNome || 'Sem Responsável'}</div>
+                                            <span className="inline-block mt-1 text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded">{entrega.seloEntrega}</span>
+                                        </>) : (<>
+                                            <div className="text-sm font-medium text-gray-900 flex items-center gap-1">
+                                                <Truck className="h-4 w-4 text-gray-400" />
+                                                {entrega.embarque?.responsavel?.nome || 'Sem Responsável'}
+                                            </div>
+                                            <div className="text-xs text-gray-500 font-mono mt-1">EMB #{entrega.embarque?.numero || 'Avulso'}</div>
+                                        </>)}
                                     </td>
                                     <td className="px-6 py-4 text-sm text-gray-600">
                                         <div className="flex items-center gap-1">
@@ -337,9 +343,16 @@ const ListaEntregasGerencial = () => {
                         )}
 
                         <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100">
-                            <span className="flex items-center gap-1 text-[11px] text-gray-600 bg-gray-50 p-1 rounded">
-                                <Truck className="h-3.5 w-3.5 text-gray-400" /> {entrega.embarque?.responsavel?.nome?.split(' ')[0] || 'N/A'}
-                            </span>
+                            {entrega.seloEntrega ? (<>
+                                <span className="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-1 rounded">{entrega.seloEntrega}</span>
+                                {entrega.entregaDireta?.usuarioNome && (
+                                    <span className="text-[11px] text-gray-600 bg-gray-50 p-1 rounded break-words">Caixa de {entrega.entregaDireta.usuarioNome}</span>
+                                )}
+                            </>) : (
+                                <span className="flex items-center gap-1 text-[11px] text-gray-600 bg-gray-50 p-1 rounded">
+                                    <Truck className="h-3.5 w-3.5 text-gray-400" /> {entrega.embarque?.responsavel?.nome?.split(' ')[0] || 'N/A'}
+                                </span>
+                            )}
                             <span className="flex items-center gap-1 text-[11px] text-gray-600 bg-gray-50 p-1 rounded">
                                 <User className="h-3.5 w-3.5 text-gray-400" /> {entrega.vendedor?.nome?.split(' ')[0] || 'N/A'}
                             </span>
