@@ -1,6 +1,6 @@
 # Ponto
 
-**Rota:** `/rh/ponto` · **Permissão:** `Pode_Ver_RH` (ver) / `Pode_Editar_RH` (ajustar/importar)
+**Rota:** `/rh/ponto` · **Permissão:** `Pode_Ver_Ponto` (ver) / `Pode_Editar_Ponto` (ajustar/importar)
 
 Controle de ponto eletrônico da equipe. O funcionário bate o ponto por um **link pessoal** (sem login) e o RH acompanha tudo aqui. Trabalha junto com a aba **Funcionários** (cadastro, escala e cartão de ponto).
 

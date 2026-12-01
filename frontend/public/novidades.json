@@ -1,5 +1,11 @@
 [
   {
+    "slug": "documentos-protegidos",
+    "titulo": "Documentos só com permissão",
+    "resumo": "Documentos, exames e atestados de funcionários: só administrador e quem cuida de Ponto e Funcionários. Fotos de currículo: só administrador e quem cuida de Currículos. Para mandar a alguém, envie o arquivo, não o link.",
+    "data": "2026-12-01"
+  },
+  {
     "slug": "delivery-no-caixa",
     "titulo": "Entrega do Delivery entra no Caixa",
     "resumo": "Ao marcar Entregue no Delivery, o app pergunta como o cliente pagou e o valor entra no seu caixa. Quem recebe precisa de acesso ao Caixa. Marcou errado? Use Desfazer entrega. Entregas antigas: botão Lançar no caixa.",

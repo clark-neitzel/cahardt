@@ -1,7 +1,7 @@
 ---
 aba: Currículos (RH)
 rota: /rh/curriculos
-permissao: admin (ou permissão de RH)
+permissao: admin, Pode_Ver_RH ou Pode_Editar_RH
 ---
 
 # Currículos (RH)
@@ -76,6 +76,9 @@ Módulo de gestão de candidatos para vagas na empresa. Quando alguém envia um 
 | Permissão | Efeito |
 |-----------|--------|
 | `admin` | Acesso total |
+| `Pode_Ver_RH` (Ver Currículos) | Abre a tela, o detalhe dos candidatos e as fotos |
+| `Pode_Editar_RH` (Editar Currículos) | Altera status e observações e convida pelo WhatsApp |
+| `Pode_Excluir_RH` (Excluir Currículos) | Exclui o currículo e a foto |
 
 ---
 
@@ -88,6 +91,10 @@ Página aberta (sem login) onde o candidato envia ou atualiza o próprio curríc
   - O código vale 30 minutos, com limite de tentativas.
   - **Perdeu o número cadastrado?** A tela oferece "Falar com a empresa no WhatsApp". No horário comercial, o RH atualiza o telefone do candidato (na tela de detalhe) e ele consegue receber o código no número novo.
 - Isso corrige uma falha em que qualquer pessoa puxava o currículo completo (nome, endereço, contato) só digitando um CPF.
+
+## Fotos dos currículos
+
+- **Quem abre a foto do currículo (desde 12/2026):** só o **administrador**, quem tem a permissão **Ver Currículos** ou **Editar Currículos** (com o app logado) e o **próprio candidato**. É a mesma permissão da tela de Currículos, então para quem trabalha nela nada muda: a foto continua aparecendo. Os demais veem "Acesso negado", mesmo com o app logado e com o endereço em mãos — inclusive quem só tem permissão de **Ponto e Funcionários** e o usuário externo (contador). Na página pública de candidatura, depois que o candidato confirma o código, ele continua vendo a própria foto, sem login — e só a dele. Endereço antigo ou salvo, sem a autorização do app, também não abre. **Atenção:** o endereço copiado de uma foto aberta dentro do app leva a autorização de quem abriu e ainda funciona por até 12 horas — não repasse. Se quem tem a permissão vir "Acesso negado", é só atualizar o app pelo ícone de atualizar e abrir a foto de novo pela tela (permissão recém-dada vale em cerca de 1 minuto); quem não tem e precisa deve pedir ao administrador. Se o candidato não vir a própria foto, peça para ele refazer o acesso pelo código.
 
 ---
 

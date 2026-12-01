@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: documentos protegidos — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp: só título e descrição (cartão compacto) -->
+<meta property="og:title" content="🔒 Novidade no Hardt App: documentos só abrem para quem tem permissão">
+<meta property="og:description" content="Documentos, exames, atestados e fotos de currículo passam a abrir só para quem cuida desses assuntos. Na tela, continua igual.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A; --primary-dark: #006241; --house: #1E3932; --mint: #d4e9e2; --cream: #f2f0eb;
+    --gold: #cba258; --ink: rgba(0,0,0,.87); --ink-soft: #5f6b66; letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.55; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 36px 16px 56px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow { display: inline-block; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; padding: 6px 14px; border-radius: 999px; margin-bottom: 14px; }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.8); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; color: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── QUEM ABRE ── */
+  .quem { display: grid; gap: 10px; }
+  .quem-item { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 14px 16px; }
+  .quem-t { font-size: 14.5px; font-weight: 800; color: var(--primary-dark); margin-bottom: 6px; }
+  .quem-item ul { margin: 0; padding-left: 18px; }
+  .quem-item li { font-size: 14px; color: var(--ink-soft); margin-bottom: 4px; }
+  .quem-item b { color: var(--ink); }
+
+  /* ── MOCKUPS DAS TELAS ── */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; }
+  .tela-corpo { padding: 14px; background: #f7f6f2; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* peças dos mockups */
+  .app { max-width: 340px; margin: 0 auto; border: 1px solid #e5e3dc; border-radius: 14px; background: #fff; overflow: hidden; }
+  .app-top { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #f3f4f6; padding: 12px; }
+  .avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--mint); color: var(--primary-dark); font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .app-top .nome { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 800; color: #111827; }
+  .app-top .nome small { display: block; font-size: 11px; font-weight: 500; color: #6b7280; }
+  .badge { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #dcfce7; color: #166534; }
+  .abas { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 8px 12px 0; border-bottom: 1px solid #f3f4f6; font-size: 11.5px; color: #6b7280; }
+  .abas span { padding-bottom: 7px; }
+  .abas .on { color: var(--primary); font-weight: 800; border-bottom: 2px solid var(--primary); }
+  .app-corpo { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .lista { border: 1px solid #e5e7eb; border-radius: 10px; }
+  .item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; font-size: 12px; color: #374151; }
+  .item + .item { border-top: 1px solid #e5e7eb; }
+  .item .t { min-width: 0; overflow-wrap: anywhere; }
+  .item .a { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .ver { color: var(--primary); font-weight: 800; }
+  .nav { max-width: 340px; margin: 0 auto; border: 1px solid #d1d5db; border-radius: 14px; background: #fff; overflow: hidden; }
+  .nav-barra { display: flex; align-items: center; gap: 6px; background: #f3f4f6; border-bottom: 1px solid #e5e7eb; padding: 9px 10px; font-size: 11px; color: #4b5563; }
+  .nav-barra span:first-child { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-corpo { padding: 16px 12px 34px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #111827; }
+  .cand { max-width: 340px; margin: 0 auto; background: #fff; border: 1px solid #e5e3dc; border-radius: 14px; padding: 14px; }
+  .cand-t { font-size: 13px; font-weight: 800; color: #111827; margin-bottom: 10px; }
+  .cand-l { display: flex; align-items: center; gap: 12px; }
+  .foto { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #86efac; background: #f0fdf4; display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0; }
+  .cand-bts { flex: 1; display: flex; gap: 8px; }
+  .cand-bts span { flex: 1; text-align: center; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 4px; font-size: 11.5px; color: #4b5563; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Documentos só para<br>quem tem permissão</h1>
+    <p>Documentos, exames e atestados de funcionários e as fotos de currículo passam a abrir <b>só para quem cuida desses assuntos</b>, com o app logado. Na tela, continua igual.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="sec-label" style="margin-top:28px">Quem abre agora</div>
+
+  <div class="quem">
+    <div class="quem-item">
+      <div class="quem-t">📄 Documentos, exames e atestados de funcionários</div>
+      <ul>
+        <li><b>Administrador</b></li>
+        <li>Quem tem <b>Ver</b> ou <b>Editar Ponto e Funcionários</b></li>
+      </ul>
+    </div>
+    <div class="quem-item">
+      <div class="quem-t">🙂 Fotos dos currículos</div>
+      <ul>
+        <li><b>Administrador</b></li>
+        <li>Quem tem <b>Ver</b> ou <b>Editar Currículos</b></li>
+        <li>O <b>próprio candidato</b> (só a foto dele)</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-label">As telas do app</div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 1 · Ficha do funcionário, aba Documentos</div>
+    <div class="tela-corpo">
+      <div class="app" aria-hidden="true">
+        <div class="app-top">
+          <div class="avatar">FE</div>
+          <div class="nome">Funcionário Exemplo<small>Produção</small></div>
+          <span class="badge">Ativo</span>
+        </div>
+        <div class="abas"><span>Dados</span><span class="on">Documentos</span><span>Exames</span><span>Atestados</span><span>Cartão de ponto</span><span>Desempenho</span></div>
+        <div class="app-corpo">
+          <div class="lista">
+            <div class="item"><span class="t">📄 documento.pdf · RG</span><span class="a"><span class="ver">Ver</span><span class="pin">1</span>🗑</span></div>
+            <div class="item"><span class="t">📄 comprovante.jpg · RG</span><span class="a"><span class="ver">Ver</span>🗑</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O botão <b>Ver</b> continua igual, aqui e nas abas <b>Exames</b> e <b>Atestados</b>. Quem usa o app não precisa fazer nada de diferente.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 2 · Arquivo aberto por quem não pode</div>
+    <div class="tela-corpo">
+      <div class="nav" aria-hidden="true">
+        <div class="nav-barra"><span>🔒 …/uploads/funcionarios/…/documento.pdf</span><span class="pin">1</span></div>
+        <div class="nav-corpo">{"error":"Acesso negado."}<span class="pin">2</span></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O arquivo <b>não abre</b> para quem não tem a permissão, mesmo com o app logado. Endereço <b>antigo ou salvo</b>, sem a autorização do app, também não abre.</span></div>
+      <div><span class="pin">2</span><span>É essa a mensagem que aparece. <b>Você tem a permissão?</b> Atualize o app pelo ícone de atualizar e abra de novo <b>pela tela</b>. Não tem e precisa? Peça ao administrador.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">Tela 3 · Candidato na página pública de currículo</div>
+    <div class="tela-corpo">
+      <div class="cand" aria-hidden="true">
+        <div class="cand-t">Foto</div>
+        <div class="cand-l">
+          <div class="foto">🙂</div>
+          <span class="pin" style="margin-left:-6px">1</span>
+          <div class="cand-bts"><span>📷 Câmera</span><span>⬆ Galeria</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Depois de confirmar o <b>código recebido no WhatsApp</b>, o candidato continua vendo a <b>própria foto</b>, sem login. A foto de outra pessoa ele não abre.</span></div>
+    </div>
+  </div>
+
+  <div class="sec-label">Detalhes</div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔒</span><strong>Quem fica de fora</strong><span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Quem cuida <b>só de Currículos</b> não abre documentos de funcionários.</li>
+        <li>Quem cuida <b>só de Ponto e Funcionários</b> não abre fotos de currículos.</li>
+        <li>O restante da equipe e o <b>usuário externo</b> (contador) não abrem nenhum dos dois, mesmo com o app logado.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">⚠️</span><strong>Precisa mandar um documento a alguém?</strong><span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Baixe o arquivo</b> e envie <b>o arquivo</b>, não o link.</li>
+        <li><b>Não repasse o endereço</b> de um documento aberto no app: ele leva a sua autorização, que ainda vale <b>por até 12 horas</b>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">✅</span><strong>O que não muda</strong><span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>A <b>foto de rosto</b> do funcionário no <b>tablet do Como Fazer</b>.</li>
+        <li>O <b>envio de currículo</b> pela página pública.</li>
+        <li>Quem pode entrar nas telas de <b>Funcionários</b> e <b>Currículos</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><span class="passo-n">1</span><div>Quem já usa as telas de Funcionários e de Currículos não precisa fazer nada. Toque no <b>ícone de atualizar</b> do app se ele aparecer.</div></div>
+    <div class="passo"><span class="passo-n">2</span><div>Abra os documentos <b>pela ficha</b>, no botão <b>Ver</b>.</div></div>
+    <div class="passo"><span class="passo-n">3</span><div>Apareceu <b>"Acesso negado"</b>? Atualize o app e abra de novo. Continua? Peça ao administrador para conferir a sua permissão. Se o candidato não vir a própria foto, peça para refazer o acesso pelo código.</div></div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Luke</strong> dentro do app.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    var acc = btn.parentElement;
+    var abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

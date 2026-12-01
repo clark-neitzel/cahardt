@@ -145,6 +145,9 @@ app.use('/uploads/cache-fiscal', (req, res) => res.status(403).json({ error: 'Ac
 // (/api/anexos/:id/arquivo e /api/contas-pagar/:id/pdf), nunca por URL pública.
 app.use('/uploads/anexos', (req, res) => res.status(403).json({ error: 'Acesso negado.' }));
 app.use('/uploads/contas-pagar', (req, res) => res.status(403).json({ error: 'Acesso negado.' }));
+// Documentos de funcionário (exceto foto-*): admin ou Ver/Editar Ponto; foto de currículo: admin ou Ver/Editar RH
+// (ou o próprio candidato); xml-nfe e backfill-cidades: nunca. TEM que ficar ANTES do express.static (o teste confere).
+app.use('/uploads', require('./middlewares/uploadsProtegidos'));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Dados vivos NUNCA são cacheados. O Safari do iOS (app PWA instalado na tela
