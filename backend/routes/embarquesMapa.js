@@ -49,7 +49,8 @@ const {
 // paradas reais das cargas — um ZZ#/BN# embarcado é entrega de verdade, e um
 // cancelado dentro de carga NÃO é.
 const whereElegivelNaCarga = () => {
-    const { embarqueId, ...resto } = wherePedidosLivresParaEmbarque();
+    // `statusEntrega` é condição só de "estar livre": parada já entregue continua no mapa
+    const { embarqueId, statusEntrega, ...resto } = wherePedidosLivresParaEmbarque();
     return resto;
 };
 const conferenciaCarga = require('../services/conferenciaCargaService');
@@ -1587,7 +1588,8 @@ router.post('/aplicar-divisao', verificarAuth, checkAcessoEmbarque, async (req, 
                 let alterado;
                 if (m.tipo === 'pedido') {
                     alterado = await tx.pedido.updateMany({
-                        where: whereGuard,
+                        // Para ENTRAR em carga, a devolução não pode ter sido registrada no meio
+                        where: { ...whereGuard, ...(m.embarqueId ? { devolucaoFinalizada: false } : {}) },
                         // // Mudou de carga → a conferência da doca não vale mais (senão chegaria já verde na carga nova).
                         data: m.embarqueId
                             ? { embarqueId: m.embarqueId, statusEntrega: 'PENDENTE', ...conferenciaCarga.RESET_CONFERENCIA }

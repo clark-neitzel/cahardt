@@ -245,6 +245,21 @@ test('baixa: segunda cobrança que passa do saldo é recusada e continua COBRADA
     assert.deepEqual(banco.cobrancas.map((c) => c.status).sort(), ['BAIXADA', 'COBRADA']);
 });
 
+test('baixa: parcela CANCELADO é recusada — nada é gravado e a cobrança continua COBRADA', async () => {
+    for (const formaPagamentoNome of ['Dinheiro', 'Pix']) {
+        novoBanco({ parcela: { status: 'CANCELADO' }, cobrancas: [{ formaPagamentoNome }] });
+        const r = await baixar();
+        assert.equal(statusDe(r), 'ERRO');
+        assert.match(r.body.resultados[0].motivo, /cancelado/);
+        assert.equal(banco.pagamentos.length, 0);
+        assert.equal(banco.parcelas[0].status, 'CANCELADO');
+        assert.equal(banco.parcelas[0].valorPago, null);
+        assert.equal(banco.contas[0].aguardandoConciliacao, false);
+        assert.equal(cob().status, 'COBRADA');
+        assert.deepEqual(canceladasNoAsaas, []);
+    }
+});
+
 // ── Desfazer ────────────────────────────────────────────────────────────────────────
 const NAO_COBRADA = { status: 'NAO_COBRADA', valorCobrado: null, formaPagamentoNome: null };
 

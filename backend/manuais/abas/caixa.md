@@ -191,6 +191,8 @@ O cartão **Cobranças da Rota** aparece quando o motorista/vendedor registrou a
 5. O que foi cobrado em **dinheiro** entra na linha "+ Cobranças da rota (dinheiro)" do **valor a prestar**; PIX/cartão não passam pela mão do motorista e não somam
 6. **O caixa não fecha** com cobrança de rota ainda em "Aberto" — baixe todas antes de fechar o dia. Cobrança de **Pix/cartão já baixada mas aguardando conciliação NÃO é mais "Aberto"** — ela vira "Baixada" na tela mesmo sem ter quitado de verdade, e por isso **não trava** o fechamento
 7. Clicar duas vezes não duplica: cobrança já baixada devolve "já estava baixada" e é ignorada — vale também quando **duas pessoas (ou dois aparelhos) baixam ao mesmo tempo**: só uma baixa é gravada. Se o motorista **desfizer o registro no meio da baixa**, aparece o aviso de que o registro foi desfeito e **nada é baixado** (atualize o caixa e confira). Duas cobranças do **mesmo título** somam na parcela; a que passar do saldo é recusada e continua "Aberto"
+8. **Cobrança antes, devolução depois.** Enquanto houver cobrança "Aberto" em uma parcela do pedido, o app **não deixa registrar a devolução** (nem aqui na conferência, nem pela tela de Pedidos): dê a baixa da cobrança primeiro e depois registre a devolução — o que o cliente pagou a mais vira o aviso de crédito a devolver (se o caixa daquele dia já estiver fechado, ele precisa ser reaberto por quem tem permissão para a baixa aparecer)
+9. **Título cancelado não recebe baixa de rota.** Se a parcela foi cancelada (devolução antiga, cancelamento do pedido ou da conta), a baixa é recusada com aviso, nada é gravado e a cobrança continua "Aberto". Registro **de hoje**: quem cobrou desfaz em Rota → Entregas, em "Registradas hoje"; registro de dias anteriores: avise o administrador. O valor recebido precisa ser acertado com o cliente
 
 ### Títulos recebidos (baixa manual do Contas a Receber)
 O cartão **Títulos Recebidos** aparece quando alguém quitou um título **em dinheiro ou cheque** pela tela **Financeiro → Contas a Receber** usando o seu login. Como o valor ficou fisicamente com essa pessoa, ele entra no caixa dela **do dia em que a baixa foi feita**.
@@ -352,6 +354,18 @@ No card do veículo do dia (quando o dia foi **Presencial**), o Caixa mostra o r
 > volta ao estoque e a NF-e de devolução é emitida. Marcar a entrega como "Devolvido" no
 > celular do motorista **não** faz nada disso — é só o registro do que aconteceu na porta,
 > justamente para o motorista poder pedir correção se marcou errado.
+
+### Devolução feita pela tela de Pedidos (botão Devolver)
+- Não muda o **valor a prestar** do motorista, não gera falta nem pede Conferência de Devoluções; se o pedido está na lista do dia, aparece só como devolvido (com a DANFE da devolução quando houver).
+- Se a entrega recebeu dinheiro/Pix/cartão, o botão só libera **depois da baixa no Caixa**.
+- Se o pedido tem **cobrança de rota cobrada na rua e ainda sem baixa**, a devolução (por Pedidos ou pela conferência do Caixa) só libera depois que ela for baixada no cartão "Cobranças da Rota".
+- Se um **boleto/PIX do Asaas** do pedido já foi pago e a **baixa ainda não entrou**, a devolução (por Pedidos ou pela conferência do Caixa) é recusada: aguarde alguns minutos e tente de novo; se continuar, avise o administrador.
+
+### Baixa antes ou depois de registrar a devolução
+As duas ordens fecham igual. Se a **Baixa** foi feita primeiro, a diferença entre o título e o
+recebido já entrou como **desconto de devolução**; ao registrar a devolução depois, esse valor
+**não é abatido de novo nem vira "crédito a devolver"**. Crédito só aparece quando o cliente
+**pagou em dinheiro confirmado** mais do que passa a dever.
 
 ### Quando a NF de devolução NÃO sai
 

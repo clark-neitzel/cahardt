@@ -33,8 +33,9 @@ Central de consulta e gerenciamento de todos os pedidos lançados no sistema. Aq
 - Aprovar ou reverter pedidos Especiais e Bonificações (quem tem permissão)
 - Pílula **Asaas**: gerar/gerenciar **boleto pelo Asaas** (por parcela, com envio por WhatsApp). **Check verde ✓** = boleto emitido (cinza = pago). Só em pedido a prazo faturado; não aparece em especial, bonificação nem à vista
 - Pílula **PIX Asaas** (pedidos à vista e especiais): gerar cobrança PIX / link de pagamento
-- Baixar a **DANFE (PDF da NF-e)** de pedido faturado (ícone de recibo) — o app usa o XML autorizado guardado e gera o PDF na hora
+- Baixar a **DANFE (PDF da NF-e)** de pedido faturado (ícone de recibo) — o app usa o XML autorizado guardado e gera o PDF na hora. Quando não há nota, a mensagem diz o motivo: *"Pedido especial não tem nota fiscal"*, *"em processamento na SEFAZ"*, *"Nota fiscal rejeitada: motivo"* ou *"Este pedido ainda não tem nota fiscal emitida"*
 - Reatribuir pedido para outro vendedor (quem tem permissão)
+- **Devolver um pedido** direto desta tela, inclusive antes de a entrega acontecer (botão **Devolver** — permissão própria; ver "Devolver pelo pedido")
 - Excluir pedidos (quem tem permissão específica por tipo)
 - **Cancelar pedido** (pílula âmbar **Cancelar**) — quando a venda não vai acontecer (cliente baixado na Receita, desistência) mas o registro precisa continuar no histórico
 - Avançar status de amostras (Solicitada → Preparação → Liberado)
@@ -146,8 +147,42 @@ Quando **não** é possível cancelar (o app avisa e explica):
 - A **NF-e já foi emitida** (autorizada ou em processamento na SEFAZ) → o caminho é cancelar a nota na SEFAZ ou registrar uma **devolução**
 - A conta a receber está **quitada** ou há **parcela paga** / cobrança Asaas paga → estorne a baixa antes
 - O pedido está numa **carga/embarque** ou já foi **entregue** → tire da carga, ou registre uma devolução
+- O pedido **tem devolução registrada** → o estoque e a cobrança já foram acertados por ela; se foi engano, reverta a devolução antes (vale também para **Excluir** e para **Reverter** especial/bonificação)
 
 > Cancelar **não apaga** o pedido: o número da venda continua reservado e o histórico fica. Para apagar de vez, use **Excluir** (só funciona em pedido sem NF-e emitida, fora de carga e não entregue).
+
+### Devolver pelo pedido (botão Devolver)
+Para o escritório/gerência registrar a devolução sem passar pela conferência do Caixa. O botão **Devolver** aparece no cartão do pedido e nos **Detalhes** para quem tem as **duas** permissões: `Pode_Fazer_Devolucao` e **Devolver pela Tela de Pedidos** (`Pode_Devolver_Pelo_Pedido`, nasce desligada), ou `admin`. Quem enxerga só os próprios pedidos (sem "ver todos") só devolve os próprios.
+
+**Quando dá para devolver:** pedido **faturado** (ou especial/bonificação aprovados), sem devolução anterior.
+- **Ainda não entregue** (e fora de carga): **só o pedido inteiro** — as quantidades vêm travadas.
+- **Já entregue** (pelo motorista, ou marcado "Entregue" no Delivery): dá para devolver **só uma parte** ou tudo.
+
+**Quando não dá** (nos Detalhes o botão fica apagado e o motivo aparece):
+- Pedido **cancelado**, excluído, ainda não faturado ou que **já tem devolução**.
+- Pedido **numa carga com a entrega ainda não registrada** (pode estar na rua) — aguarde a entrega ou tire da carga.
+- **Dinheiro/Pix/cartão recebido na entrega ainda sem baixa no Caixa** — faça a baixa no Caixa primeiro.
+- **Cobrança de rota já registrada como cobrada na rua e ainda sem baixa** (de qualquer parcela do pedido) — o app mostra o valor, quem recebeu e o dia: **dê a baixa da cobrança no Caixa antes de devolver** (cartão "Cobranças da Rota" do caixa de quem cobrou). Vale também para a devolução feita pela conferência do Caixa. Cobrança que só está **na lista para cobrar** (ninguém recebeu) **não** trava. Se a cobrança foi em Pix/cartão, depois da baixa a tela de Pedidos ainda espera a Conciliação Bancária (item abaixo).
+- **Boleto/PIX do Asaas já pago e com a baixa ainda por entrar** — aguarde alguns minutos (o app tenta a baixa sozinho de tempos em tempos) e tente de novo; se continuar, avise o administrador. Vale também para a devolução feita pela conferência do Caixa. **Não** trava quando a parcela já está paga ou cancelada, nem quando a cobrança foi cancelada ou estornada. O QR PIX da entrega não entra nesta regra.
+- Pagamento em **Pix/cartão aguardando a Conciliação Bancária** — concilie primeiro.
+- **NF-e de venda (ou da bonificação) em processamento na SEFAZ** — aguarde o retorno e tente de novo.
+
+**O que acontece ao registrar:**
+- O **estoque volta** (uma vez só; dois cliques não duplicam).
+- O **título** é ajustado: devolução total tira o pedido da cobrança; parcial reduz as parcelas em aberto. Se o cliente **já tinha pago** mais do que passa a dever (inclusive PIX pago pelo QR e ainda não lançado), a devolução registra o aviso **"CRÉDITO A DEVOLVER AO CLIENTE"** — o acerto é manual. O crédito sai **só de dinheiro realmente recebido** (desconto não vira crédito).
+- **Baixa do Caixa feita antes de registrar a devolução:** o que a baixa já lançou como desconto de devolução **não é abatido de novo nem vira crédito**. A observação da devolução informa esse valor.
+- **Pix/cartão ainda a conciliar** acima do que o cliente passa a dever: a tela avisa que, quando o banco confirmar, a diferença será crédito a devolver.
+- **O mesmo produto em duas linhas** do pedido: cada linha é devolvida com o próprio preço e a própria quantidade.
+- **Avisos depois de registrar:** se o Asaas não cancelar um boleto/PIX, a tela manda **cancelar manualmente**; se algum for cancelado, avisa **"Sobram R$ X a cobrar: gere um novo boleto/PIX"** com todo o saldo em aberto do pedido que ficou **sem boleto/PIX ativo** (inclusive o de parcela que nunca teve boleto). Parcela cujo boleto/PIX continua ativo — mesmo por falha no cancelamento — não entra nessa soma.
+- **Boleto/PIX em aberto** no Asaas são cancelados (inclusive o QR da entrega).
+- **Nota fiscal:** pedido com NF de venda emite a **NF-e de devolução no mesmo clique** (bonificação só com NF autorizada). **Especial nunca emite.** Pedido sem NF de venda: a devolução é registrada sem nota (a janela avisa antes). Se a nota falhar, a devolução continua registrada e dá para emitir na aba Devoluções.
+- A **taxa de entrega** não faz parte da devolução.
+- **Kit Festa devolvido antes da entrega:** a reserva é **cancelada** e o horário fica livre (não gera crédito de indicação).
+- No **Caixa** nada muda: o valor a prestar do motorista continua igual e não aparece falta de mercadoria.
+- Pedido devolvido antes da entrega continua com a entrega "pendente", mas **não** entra em carga, **não** conta no flex e não pode ser cancelado, excluído, revertido, convertido nem faturado em nota (se devolvido por inteiro). Devolvido por inteiro, ele também **sai da fila "Sem nota"** (Notas Fiscais e Central de Pendências) e **não gera boleto nem PIX** novo.
+- O **motivo** é obrigatório (só espaços não vale).
+
+**Reverter** uma devolução (aba Devoluções, permissão própria) volta o estoque, o título e a reserva do Kit Festa, mas **não recria o boleto/PIX cancelado** — gere de novo se precisar cobrar. O **motivo** da reversão não pode ficar em branco (só espaços não vale).
 
 ### Acompanhar pedidos pendentes
 - O painel no topo da lista mostra alertas coloridos: quantos pedidos estão em **Enviar**, **Aprovados** e **Erro**
@@ -283,7 +318,7 @@ Status possíveis: `SOLICITADA → PREPARACAO → LIBERADO → ENTREGUE`
 ### Devoluções
 Visível apenas para quem tem `Pode_Fazer_Devolucao` ou `admin`. Renderiza o componente `ListaDevolucoes`.
 
-Mostra todas as devoluções registradas (parciais ou totais) com motivo, motorista, data, valor e status (ATIVA ou REVERTIDA).
+Mostra todas as devoluções registradas (parciais ou totais) com motivo, motorista, data, valor e status (ATIVA ou REVERTIDA). As devoluções nascem na conferência do **Caixa** (entrega parcial/devolvida) ou pelo botão **Devolver** desta tela (ver "Devolver pelo pedido").
 
 Desde 23/07/2026 o acerto financeiro da devolução acontece **nas parcelas do próprio app**: o valor devolvido vira **desconto** nas parcelas em aberto do pedido (histórico "Devolução TOTAL/PARCIAL #N"). Se as parcelas já estiverem pagas, o app avisa que o acerto precisa ser manual em Contas a Receber (estorno + desconto).
 
@@ -404,6 +439,7 @@ completo.
 | Ver pedidos de todos os vendedores | `pedidos.clientes = "todos"` ou `admin` |
 | Reatribuir vendedor | `Pode_Reatribuir_Vendedor` ou `admin` |
 | Ver sub-aba Devoluções | `Pode_Fazer_Devolucao` ou `admin` |
+| Botão **Devolver** (pedido não entregue, ou entregue por inteiro) | `Pode_Fazer_Devolucao` **e** `Pode_Devolver_Pelo_Pedido`, ou `admin`; sem "ver todos os pedidos", só os próprios |
 | Enviar pedido além do estoque disponível | **Bloqueado** se `Bloqueio_Venda_Sem_Estoque` estiver ligado (salvar como ABERTO pode; restrição, vale até para admin) |
 
 ---

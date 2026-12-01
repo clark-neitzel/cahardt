@@ -78,6 +78,23 @@ const registrarLogEmbarque = async (embarqueId, versao, acao, alteracoes, userId
     }
 };
 
+// Coloca os pedidos na carga SÓ se nenhum ganhou devolução desde a checagem de bloqueio.
+// Tudo ou nada: um que falhe desfaz o lote (a transação do chamador faz rollback).
+const MSG_PEDIDO_MUDOU = 'Um dos pedidos foi devolvido ou excluído enquanto você montava a carga. Atualize a tela e tente de novo.';
+const atrelarPedidos = async (tx, embarqueId, pedidosIds) => {
+    const ids = [...new Set(pedidosIds)];
+    const r = await tx.pedido.updateMany({
+        where: { id: { in: ids }, devolucaoFinalizada: false },
+        data: {
+            embarqueId,
+            statusEntrega: 'PENDENTE', // Status de Partida do motorista
+            // Item que ENTRA ou SAI de carga volta a "não conferido" — senão chegaria já verde na carga nova.
+            ...conferenciaCarga.RESET_CONFERENCIA
+        }
+    });
+    if (r.count !== ids.length) throw Object.assign(new Error(MSG_PEDIDO_MUDOU), { statusCode: 409 });
+};
+
 // ==========================================
 // 1. LISTAGEM DE EMBARQUES
 // ==========================================
@@ -183,6 +200,7 @@ const wherePedidosLivresParaEmbarque = (idsNoDelivery = []) => ({
     embarqueId: null,
     cancelado: false,
     devolucaoFinalizada: false,
+    statusEntrega: 'PENDENTE', // entregue sem carga (balcão) não volta a ficar disponível
     statusEnvio: { not: 'EXCLUIDO' },
     ...(idsNoDelivery.length > 0 ? { id: { notIn: idsNoDelivery } } : {}),
     OR: [
@@ -351,6 +369,7 @@ async function bloqueadosParaEmbarque(pedidosIds, opts = {}) {
         select: {
             id: true, numero: true, embarqueId: true, situacaoCA: true, statusEnvio: true,
             especial: true, bonificacao: true, cancelado: true, devolucaoFinalizada: true,
+            statusEntrega: true,
             cliente: { select: { NomeFantasia: true, Nome: true } }
         }
     });
@@ -364,6 +383,9 @@ async function bloqueadosParaEmbarque(pedidosIds, opts = {}) {
         if (p.devolucaoFinalizada) { bloquear('pedido já devolvido'); continue; }
         if (p.statusEnvio === 'EXCLUIDO') { bloquear('pedido excluído'); continue; }
         if (p.embarqueId && !(cargasPermitidas && cargasPermitidas.has(p.embarqueId))) { bloquear('já está em outra carga'); continue; }
+        // Entregue SEM carga (balcão/Delivery): entrar numa carga voltaria o pedido a
+        // PENDENTE e apagaria a entrega.
+        if (!p.embarqueId && p.statusEntrega && p.statusEntrega !== 'PENDENTE') { bloquear('pedido já entregue'); continue; }
         if (p.situacaoCA === 'FATURADO') continue;                     // OK: faturado
         if (p.especial && p.statusEnvio === 'RECEBIDO') continue;      // OK: especial aprovado
         if (p.bonificacao && p.statusEnvio === 'RECEBIDO') continue;   // OK: bonificação aprovada
@@ -397,28 +419,18 @@ router.post('/', verificarAuth, checkAcessoEmbarque, async (req, res) => {
             }
         }
 
-        // Criar o embarque e opcionalmente atrelar pedidos iniciais (se vierem)
-        const embarque = await prisma.embarque.create({
-            data: {
-                dataSaida: new Date(`${dataSaida}T12:00:00-03:00`),
-                responsavelId,
-                ...(pedidosIds && pedidosIds.length > 0 ? {
-                    pedidos: {
-                        connect: pedidosIds.map(id => ({ id }))
-                    }
-                } : {})
-            },
-            include: { responsavel: { select: { nome: true } } }
-        });
-
-        // Se atrelou pedidos na criação, força o status PENDENTE para entregador (embora default seja PENDENTE)
-        if (pedidosIds && pedidosIds.length > 0) {
-            await prisma.pedido.updateMany({
-                where: { id: { in: pedidosIds } },
-                // // Item que ENTRA ou SAI de carga volta a "não conferido" — senão chegaria já verde na carga nova.
-                data: { statusEntrega: 'PENDENTE', ...conferenciaCarga.RESET_CONFERENCIA }
+        // Criar o embarque e opcionalmente atrelar pedidos iniciais (se vierem), juntos
+        const embarque = await prisma.$transaction(async (tx) => {
+            const criado = await tx.embarque.create({
+                data: {
+                    dataSaida: new Date(`${dataSaida}T12:00:00-03:00`),
+                    responsavelId
+                },
+                include: { responsavel: { select: { nome: true } } }
             });
-        }
+            if (pedidosIds && pedidosIds.length > 0) await atrelarPedidos(tx, criado.id, pedidosIds);
+            return criado;
+        }, { timeout: 20000, maxWait: 10000 });
 
         // Histórico: nasce como versão 1 (best-effort)
         await registrarLogEmbarque(embarque.id, 1, 'CRIADA', {
@@ -428,6 +440,7 @@ router.post('/', verificarAuth, checkAcessoEmbarque, async (req, res) => {
 
         res.status(201).json(embarque);
     } catch (error) {
+        if (error.statusCode === 409) return res.status(409).json({ error: error.message });
         console.error('Erro ao criar embarque:', error);
         res.status(500).json({ error: 'Erro ao processar a criação do embarque.' });
     }
@@ -462,15 +475,10 @@ router.post('/:id/pedidos', verificarAuth, checkAcessoEmbarque, async (req, res)
         }
 
         // Atrelar no prisma
-        await prisma.pedido.updateMany({
-            where: { id: { in: pedidosIds } },
-            data: {
-                embarqueId,
-                statusEntrega: 'PENDENTE', // Status de Partida do motorista
-                // Item que ENTRA ou SAI de carga volta a "não conferido" — senão chegaria já verde na carga nova.
-                ...conferenciaCarga.RESET_CONFERENCIA
-            }
-        });
+        await prisma.$transaction(
+            (tx) => atrelarPedidos(tx, embarqueId, pedidosIds),
+            { timeout: 20000, maxWait: 10000 }
+        );
 
         // Versionamento (best-effort): registra quais pedidos entraram
         try {
@@ -490,6 +498,7 @@ router.post('/:id/pedidos', verificarAuth, checkAcessoEmbarque, async (req, res)
 
         res.json({ message: `${pedidosIds.length} pedidos atrelados com sucesso ao Embarque.` });
     } catch (error) {
+        if (error.statusCode === 409) return res.status(409).json({ error: error.message });
         console.error('Erro ao adicionar pedidos na carga:', error);
         res.status(500).json({ error: 'Falha crítica ao atrelar cargas.' });
     }

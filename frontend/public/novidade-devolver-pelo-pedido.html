@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Devolver direto em Pedidos — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem: cartão compacto) -->
+<meta property="og:title" content="Novidade no Hardt App: Devolver direto em Pedidos">
+<meta property="og:description" content="O botão Devolver agora fica no pedido, inclusive antes da entrega. Veja quem pode usar e como funciona.">
+<meta property="og:type" content="website">
+<style>
+  :root { --primary:#00754A; --primary-dark:#006241; --house:#1E3932; --mint:#d4e9e2; --cream:#f2f0eb; --gold:#cba258; --ink:rgba(0,0,0,.87); --ink-soft:#5f6b66; letter-spacing:-0.01em; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--cream); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.55; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:620px; margin:0 auto; padding:0 16px 56px; }
+  .hero { background:linear-gradient(168deg,var(--house) 0%,#16302a 100%); color:#fff; padding:40px 16px 48px; }
+  .hero-inner { max-width:620px; margin:0 auto; text-align:center; }
+  .eyebrow { display:inline-block; background:var(--gold); color:#2b230f; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.14em; padding:6px 14px; border-radius:999px; margin-bottom:18px; }
+  .hero h1 { font-size:clamp(28px,7vw,40px); font-weight:800; line-height:1.12; margin:0 0 12px; text-wrap:balance; }
+  .hero p { color:rgba(255,255,255,.78); font-size:16px; max-width:46ch; margin:0 auto; text-wrap:balance; }
+  .sec-label { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.16em; color:var(--primary-dark); margin:30px 4px 12px; }
+  .acc { background:#fff; border:1px solid #e3e1da; border-radius:16px; margin-bottom:10px; overflow:hidden; box-shadow:0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width:100%; display:flex; align-items:center; gap:12px; background:none; border:none; font:inherit; color:inherit; text-align:left; padding:15px 16px; cursor:pointer; min-height:56px; }
+  .acc-head:focus-visible { outline:3px solid var(--gold); outline-offset:-3px; }
+  .acc-ico { width:38px; height:38px; border-radius:11px; background:var(--mint); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .acc-head strong { flex:1; font-size:15.5px; font-weight:700; }
+  .acc-seta { color:#6f7a75; transition:transform .2s; font-size:13px; }
+  .acc.aberto .acc-seta { transform:rotate(180deg); }
+  .acc-corpo { display:none; padding:0 16px 16px; }
+  .acc.aberto .acc-corpo { display:block; }
+  .acc-corpo p, .acc-corpo li { font-size:14px; color:var(--ink-soft); }
+  .acc-corpo p { margin:0 0 10px; }
+  .acc-corpo ul, .acc-corpo ol { margin:0; padding-left:20px; }
+  .acc-corpo li { margin-bottom:7px; }
+  .acc-corpo b { color:var(--ink); }
+
+  .tela { background:#fff; border:1px solid #d8d5cc; border-radius:16px; overflow:hidden; margin-bottom:14px; }
+  .tela-titulo { background:var(--house); color:#fff; font-size:13px; font-weight:800; padding:10px 14px; }
+  .tela-corpo { padding:12px; background:#f7f6f2; }
+  .app-card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; box-shadow:0 1px 2px rgba(0,0,0,.05); padding:12px; margin-bottom:10px; }
+  .app-card:last-child { margin-bottom:0; }
+  .linha { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+  .linha > span:first-child { min-width:0; }
+  .num { font-size:11px; font-weight:800; background:var(--mint); color:var(--primary-dark); border-radius:5px; padding:2px 6px; margin-right:6px; }
+  .nome { font-size:13.5px; font-weight:700; }
+  .valor { font-size:13.5px; font-weight:800; white-space:nowrap; }
+  .meta { font-size:12px; color:var(--ink-soft); margin-top:3px; }
+  .botoes { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; margin-top:10px; align-items:center; }
+  .bt { display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:999px; font-size:12px; font-weight:700; padding:8px 12px; border:1px solid #d1d5db; background:#fff; color:#374151; }
+  .bt.dev { border-color:#dc2626; color:#b91c1c; }
+  .bt.cheio { border-color:#dc2626; background:#dc2626; color:#fff; }
+  .bt.apagado { border-color:#e5e7eb; background:#e5e7eb; color:#4b5563; }
+  .bt.largo { width:100%; padding:12px; font-size:13px; }
+  .selo { font-size:11px; font-weight:800; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-radius:5px; padding:2px 6px; margin-right:auto; }
+  .quadro { border:1px solid; border-radius:12px; padding:10px 12px; font-size:12.5px; margin-bottom:8px; line-height:1.45; }
+  .quadro.amarelo { background:#fffbeb; border-color:#fcd34d; color:#78350f; }
+  .quadro.verde { background:#e4f1ec; border-color:#9fcbbb; color:var(--primary-dark); }
+  .quadro.cinza { background:#f3f4f6; border-color:#d1d5db; color:#374151; }
+  .quadro.vermelho { background:#fee2e2; border-color:#fca5a5; color:#7f1d1d; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:9px 10px; margin-bottom:8px; }
+  .item.zero { background:#f9fafb; border-color:#e5e7eb; }
+  .item > div:first-child { min-width:0; }
+  .item small { display:block; color:var(--ink-soft); font-size:11.5px; }
+  .item strong { font-size:13px; }
+  .qtd { flex-shrink:0; min-width:64px; min-height:40px; display:flex; align-items:center; justify-content:center; gap:4px; border:1px solid #d1d5db; border-radius:9px; background:#fff; font-weight:800; font-size:13px; }
+  .qtd.travada { background:#e5e7eb; color:#4b5563; }
+  .campo { border:1px solid #d1d5db; border-radius:9px; background:#fff; padding:10px 12px; font-size:12.5px; color:#6b7280; margin-bottom:10px; }
+  .rotulo { font-size:12.5px; font-weight:700; margin-bottom:4px; }
+  .rodape { display:flex; flex-direction:column; gap:8px; border-top:1px solid #e5e7eb; padding-top:10px; }
+  .pin { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:20px; height:20px; border-radius:999px; background:var(--gold); color:#1b1303; font-size:11px; font-weight:800; line-height:1; box-shadow:0 0 0 2px #fff; vertical-align:middle; }
+  .legenda { padding:12px 14px 8px; }
+  .legenda div { display:flex; gap:8px; font-size:13px; color:var(--ink-soft); margin-bottom:8px; align-items:flex-start; }
+  .legenda .pin { margin:1px 0 0; }
+  .legenda b { color:var(--ink); }
+  .rodape-pagina { text-align:center; font-size:12px; color:var(--ink-soft); margin-top:30px; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">Novidade</span>
+    <h1>Devolver direto em Pedidos</h1>
+    <p>Para escritório e gerência: a devolução não precisa mais passar pelo Caixa. O botão fica no próprio pedido.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="sec-label">As telas do app</div>
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128203;</span><strong>Onde fica o botão</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 1 &middot; Lista de pedidos</div>
+  <div class="tela-corpo">
+    <div class="app-card">
+      <div class="linha"><span><span class="num">#9001</span><span class="nome">Cliente Exemplo</span></span><span class="valor">R$ 189,00</span></div>
+      <div class="meta">Entrega 02/12 &middot; ainda não saiu</div>
+      <div class="botoes"><span class="selo">FATURADO</span><span class="bt">DANFE</span><span class="bt dev">&#8630; Devolver</span><span class="pin">1</span><span class="bt">Detalhes</span></div>
+    </div>
+    <div class="app-card">
+      <div class="linha"><span><span class="num">#9003</span><span class="nome">Cliente Exemplo 3</span></span><span class="valor">R$ 96,00</span></div>
+      <div class="meta">Carga #311 &middot; entrega pendente <span class="pin">2</span></div>
+      <div class="botoes"><span class="selo">FATURADO</span><span class="bt">DANFE</span><span class="bt">Detalhes</span></div>
+    </div>
+  </div>
+  <div class="legenda"><div><span class="pin">1</span><span><b>Botão Devolver.</b> Abre a janela de devolução daquele pedido.</span></div><div><span class="pin">2</span><span>Pedido <b>numa carga e ainda não entregue</b> não mostra o botão: quem resolve é a entrega do motorista, como hoje.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128269;</span><strong>Dentro dos detalhes</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 2 &middot; Detalhes do pedido</div>
+  <div class="tela-corpo">
+    <div class="app-card">
+      <div class="nome">Pedido #9003</div>
+      <div class="meta" style="margin-bottom:10px">Cliente Exemplo 3</div>
+      <div class="rodape">
+        <div class="quadro amarelo" style="margin:0"><b>Não dá para devolver agora.</b> O pedido está na carga #311, ainda não entregue. <span class="pin">3</span></div>
+        <span class="bt apagado largo">&#8630; Devolver pedido</span>
+        <div class="linha" style="align-items:center"><span><span class="meta">Total geral</span><br><b>R$ 96,00</b></span><span class="bt">Fechar</span></div>
+      </div>
+    </div>
+    <div class="app-card">
+      <div class="nome">Pedido #9001</div>
+      <div class="meta" style="margin-bottom:10px">Cliente Exemplo</div>
+      <div class="rodape">
+        <span class="bt dev largo">&#8630; Devolver pedido <span class="pin">4</span></span>
+        <div class="linha" style="align-items:center"><span><span class="meta">Total geral</span><br><b>R$ 189,00</b></span><span class="bt">Fechar</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="legenda"><div><span class="pin">3</span><span>Quando não pode, o botão fica <b>apagado</b> e a janela <b>diz o motivo</b>.</span></div><div><span class="pin">4</span><span>Quando pode, o botão fica no <b>rodapé</b>, sempre à vista.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128274;</span><strong>Antes da entrega: só o pedido inteiro</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 3 &middot; Ainda não entregue: pedido inteiro</div>
+  <div class="tela-corpo">
+    <div class="quadro amarelo"><b>Ainda não foi entregue: a devolução é do pedido inteiro.</b> <span class="pin">5</span></div>
+    <div class="item"><div><strong>Kit Festa 100 salgados</strong><small>1 un &times; R$ 129,00</small></div><span class="qtd travada">&#128274; 1</span></div>
+    <div class="item"><div><strong>Bolo salgado 1 kg</strong><small>1 un &times; R$ 60,00</small></div><span class="qtd travada">&#128274; 1</span></div>
+    <div class="quadro vermelho"><div class="linha" style="align-items:center"><span><b>Valor da devolução</b> <span class="pin">6</span></span><b style="white-space:nowrap">R$ 189,00</b></div></div>
+    <div class="quadro verde"><b>Nota de devolução automática.</b> Sai na SEFAZ no mesmo clique. <span class="pin">7</span></div>
+    <div class="quadro amarelo"><b>O cliente já pagou R$ 189,00.</b> Vira crédito dele; o dinheiro não volta sozinho. <span class="pin">8</span></div>
+    <div class="rotulo">Motivo da devolução *</div>
+    <div class="campo">Descreva o motivo da devolução...</div>
+    <div class="rodape"><span class="bt cheio largo">Devolver pedido inteiro &middot; R$ 189,00 <span class="pin">9</span></span><span class="bt largo">Cancelar</span></div>
+  </div>
+  <div class="legenda"><div><span class="pin">5</span><span>Aviso no topo explicando por que não dá para escolher quantidade.</span></div><div><span class="pin">6</span><span>Valor devolvido. O estoque volta e a conta do cliente é acertada.</span></div><div><span class="pin">7</span><span>A nota sai sozinha. Em pedido especial não existe nota, e o app avisa isso.</span></div><div><span class="pin">8</span><span>Se o cliente já pagou, o app avisa. <b>O acerto do crédito é feito por vocês.</b></span></div><div><span class="pin">9</span><span>Só libera com o motivo preenchido e não aceita dois cliques.</span></div></div>
+</div>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128230;</span><strong>Depois da entrega: tudo ou uma parte</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+<div class="tela">
+  <div class="tela-titulo">Tela 4 &middot; Já entregue: pode ser uma parte</div>
+  <div class="tela-corpo">
+    <div class="quadro verde"><b>Já foi entregue (R$ 240,00):</b> informe só o que voltou.</div>
+    <div class="item"><div><strong>Coxinha congelada 1 kg</strong><small>6 un &times; R$ 25,00</small></div><span class="qtd">2</span></div>
+    <div class="item zero"><div><strong>Bolinha de queijo 1 kg</strong><small>3 un &times; R$ 30,00</small></div><span class="qtd" style="color:#6b7280;font-weight:400">0</span></div>
+    <div style="text-align:right;margin:-2px 0 8px"><span class="pin">10</span></div>
+    <div class="quadro vermelho"><div class="linha" style="align-items:center"><span><b>Valor da devolução</b> <span class="pin">11</span></span><b style="white-space:nowrap">R$ 50,00</b></div></div>
+    <div class="quadro amarelo"><b>O boleto em aberto será cancelado no banco.</b> Para o que sobrar, gere um novo. <span class="pin">12</span></div>
+    <div class="rodape"><span class="bt cheio largo">Registrar devolução &middot; R$ 50,00</span><span class="bt largo">Cancelar</span></div>
+  </div>
+  <div class="legenda"><div><span class="pin">10</span><span>Digite a quantidade que voltou de cada item.</span></div><div><span class="pin">11</span><span>O valor é calculado na hora.</span></div><div><span class="pin">12</span><span>O boleto ou PIX antigo é cancelado para o cliente não pagar o valor cheio. <b>Reverter a devolução não recria o boleto.</b></span></div></div>
+</div>
+    </div>
+  </section>
+
+  <div class="sec-label">Bom saber</div>
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#9989;</span><strong>O que acontece ao confirmar</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+      <ul>
+        <li>O <b>estoque volta</b> e a <b>conta do cliente é ajustada</b>.</li>
+        <li>Boleto ou PIX em aberto do pedido é <b>cancelado no banco</b>.</li>
+        <li>Havendo nota de venda, a <b>nota de devolução sai sozinha</b>. Se a SEFAZ falhar, a devolução continua registrada e dá para emitir depois em <b>Pedidos, aba Devoluções</b>.</li>
+        <li>Pedido especial <b>não gera nota</b>. Bonificação só gera nota se a nota dela foi autorizada.</li>
+        <li>Kit Festa devolvido antes da entrega <b>libera o horário</b> na agenda.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#9940;</span><strong>Quando não dá para devolver</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Pedido numa <b>carga com entrega pendente</b>.</li>
+        <li>Há <b>recebimento sem baixa no Caixa</b> ou <b>aguardando conciliação</b>.</li>
+        <li>Pedido que <b>já tem devolução</b>, cancelado, excluído ou ainda não faturado.</li>
+      </ul>
+      <p style="margin-top:10px">A janela mostra o motivo. A devolução feita <b>dentro do Caixa continua igual</b>.</p>
+    </div>
+  </section>
+
+  <section class="acc aberto">
+    <button type="button" class="acc-head" aria-expanded="true"><span class="acc-ico">&#128100;</span><strong>Quem pode usar e como começar</strong><span class="acc-seta">&#9660;</span></button>
+    <div class="acc-corpo">
+      <ol>
+        <li>O administrador abre <b>Usuários</b>, escolhe a pessoa e vai em <b>Financeiro</b> nas permissões.</li>
+        <li>Liga <b>Fazer Devolução</b> e depois <b>Devolver pela Tela de Pedidos</b> (vem desligada para todos).</li>
+        <li>A pessoa fecha e abre o app. O botão aparece em Pedidos.</li>
+      </ol>
+      <p style="margin-top:10px">Quem só enxerga os próprios pedidos só devolve os próprios.</p>
+    </div>
+  </section>
+
+  <p class="rodape-pagina">Dúvidas? Fale com o escritório.</p>
+</main>
+
+<script>
+  document.querySelectorAll('.acc-head').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var aberto = b.parentElement.classList.toggle('aberto');
+      b.setAttribute('aria-expanded', aberto);
+    });
+  });
+</script>
+</body>
+</html>

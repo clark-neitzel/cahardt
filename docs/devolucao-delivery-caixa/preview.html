@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia — Devolução e entrega no Caixa</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=container-queries"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    fontFamily: { sans: ['Manrope', 'SF Pro Text', '-apple-system', 'sans-serif'] },
+    colors: { primary: '#00754A', primaryDark: '#006241', secondary: '#f2f0eb', house: '#1E3932', mint: '#d4e9e2' }
+  } } };
+</script>
+<style>
+  :root { letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  html, body { margin: 0; background: #f2f0eb; color: rgba(0,0,0,.87); }
+  section { scroll-margin-top: 130px; }
+  button { cursor: default; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 20px; height: 20px; border-radius: 999px; background: #cba258; color: #1b1303; font-size: 11px; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px #fff; vertical-align: middle; }
+  .variante { display: flex; flex-direction: column; gap: 14px; }
+  .legenda { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px; min-width: 0; }
+  .device { min-width: 0; overflow: hidden; }
+  .screen { background: #f2f0eb; min-width: 0; }
+  .cena > .inteira { max-height: none; }
+  /* Computador */
+  .modo-pc .device { width: 100%; border: 1px solid #cfcbc2; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.08); }
+  .modo-pc .barra-cel { display: none; }
+  .barra-pc { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #e6e3dc; font-size: 12px; font-weight: 600; color: #4b5563; }
+  .barra-pc i { width: 10px; height: 10px; border-radius: 99px; background: #b9b5ab; }
+  .barra-pc span { margin-left: 8px; }
+  /* Celular: moldura com 375px úteis */
+  .modo-cel .barra-pc { display: none; }
+  .modo-cel .device { width: 397px; max-width: 100%; margin: 0 auto; background: #151515; border: 11px solid #151515; border-radius: 40px; }
+  .modo-cel .barra-cel { display: flex; justify-content: space-between; align-items: center; padding: 4px 22px 6px; background: #fff; font-size: 12px; font-weight: 700; border-radius: 28px 28px 0 0; }
+  .barra-cel b { width: 90px; height: 18px; border-radius: 99px; background: #151515; }
+  .modo-cel .screen { border-radius: 0 0 28px 28px; overflow: hidden; }
+  @media (min-width: 800px) {
+    .modo-cel .variante { flex-direction: row; align-items: flex-start; gap: 24px; }
+    .modo-cel .device { flex: 0 0 397px; margin: 0; }
+    .modo-cel .legenda { flex: 1 1 0; position: sticky; top: 140px; }
+  }
+  @media (max-width: 430px) {
+    .modo-cel .device { width: 100%; border-width: 4px; border-radius: 22px; }
+    .modo-cel .barra-cel { border-radius: 18px 18px 0 0; }
+    .modo-cel .screen { border-radius: 0 0 18px 18px; }
+  }
+</style>
+</head>
+<body class="modo-pc font-sans">
+<header class="sm:sticky sm:top-0 z-50 bg-house text-white shadow">
+  <div class="max-w-[1240px] mx-auto px-3 md:px-6 py-2.5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div class="min-w-0"><h1 class="text-sm md:text-lg font-extrabold leading-tight">Devolução pelo pedido e entrega no Caixa</h1><p class="text-[11px] md:text-xs text-white/70">Prévia para aprovação · dados inventados · nada mudou no sistema</p></div>
+      <div class="inline-flex self-start sm:self-auto bg-white/10 rounded-full p-1" role="group" aria-label="Largura da tela">
+        <button type="button" data-modo="pc" class="alterna min-h-[44px] px-4 rounded-full text-sm font-bold inline-flex items-center gap-2"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>Computador</button>
+        <button type="button" data-modo="cel" class="alterna min-h-[44px] px-4 rounded-full text-sm font-bold inline-flex items-center gap-2"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>Celular</button>
+      </div>
+    </div>
+    <nav class="flex flex-wrap gap-1.5 mt-2">
+      <a href="#a" class="px-2.5 py-1.5 rounded-full bg-white/10 text-[11px] md:text-xs font-semibold text-white">a) <span class="hidden sm:inline">Botão Devolver</span></a><a href="#b" class="px-2.5 py-1.5 rounded-full bg-white/10 text-[11px] md:text-xs font-semibold text-white">b) <span class="hidden sm:inline">Janela de devolução</span></a><a href="#c" class="px-2.5 py-1.5 rounded-full bg-white/10 text-[11px] md:text-xs font-semibold text-white">c) <span class="hidden sm:inline">Como pagou</span></a><a href="#d" class="px-2.5 py-1.5 rounded-full bg-white/10 text-[11px] md:text-xs font-semibold text-white">d) <span class="hidden sm:inline">Desfazer</span></a><a href="#e" class="px-2.5 py-1.5 rounded-full bg-white/10 text-[11px] md:text-xs font-semibold text-white">e) <span class="hidden sm:inline">Lançar no caixa</span></a><a href="#f" class="px-2.5 py-1.5 rounded-full bg-white/10 text-[11px] md:text-xs font-semibold text-white">f) <span class="hidden sm:inline">Caixa</span></a>
+    </nav>
+  </div>
+</header>
+<main class="max-w-[1240px] mx-auto px-3 md:px-6 py-4">
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+    <p class="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">O que esta prévia está assumindo (confirme ou corrija)</p>
+    <ul class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-sm text-gray-700 list-disc pl-5"><li>Pedido já entregue pelo motorista <b>pode</b> ser devolvido pelo botão de Pedidos (tudo ou parte).</li><li>O botão "Devolver" fica com <b>escritório e gerência</b> (permissão nova, começa desligada).</li><li>Quem recebe o dinheiro da entrega <b>precisa ter acesso ao Caixa</b>.</li><li>Caixa fechado <b>bloqueia</b> lançamento com valor a receber.</li><li>Entregas antigas: você escolhe quem recebeu e o valor entra no <b>caixa de hoje</b>.</li><li>Pedido já pago <b>não exige</b> conferência.</li><li>Crédito do cliente é <b>só aviso</b>; o acerto é manual.</li><li>Retirada na loja fora do quadro Delivery fica <b>para depois</b>.</li></ul>
+    <p class="text-xs text-gray-500 mt-3">Os círculos dourados numerados não fazem parte do app: eles apontam o que a legenda explica. Os botões do app não fazem nada aqui; funcionam o seletor Computador / Celular e a faixa amarela que abre uma janela inteira.</p>
+  </div>
+  
+<section id="a" data-secao="a" class="pt-4 pb-8 border-b border-gray-300">
+  <div class="flex items-start gap-3">
+    <span class="shrink-0 h-9 w-9 rounded-full bg-house text-white font-extrabold flex items-center justify-center">a</span>
+    <div class="min-w-0">
+      <h2 class="text-lg md:text-xl font-bold text-gray-900 leading-tight">Botão "Devolver" dentro de Pedidos</h2>
+      <p class="text-sm text-gray-600 mt-1">Hoje a devolução só existe dentro do Caixa. A proposta é ter o botão também no cartão do pedido e na janela de detalhes.</p>
+    </div>
+  </div>
+  
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">1. Lista de pedidos</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Pedidos</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container">
+<div class="flex bg-secondary">
+  <aside class="hidden @3xl:flex flex-col items-center gap-4 w-14 bg-house text-white/70 py-4">
+    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg>
+  </aside>
+  <div class="flex-1 min-w-0">
+    <div class="@3xl:hidden flex items-center gap-3 bg-house text-white px-3 py-2.5"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg><span class="font-bold text-sm">CA Hardt</span></div>
+    
+<div class="p-3 @3xl:p-5">
+  <div class="flex items-center gap-2 mb-3">
+    <div class="bg-mint p-1.5 @3xl:p-2 rounded-lg text-primary"><svg class="h-4 w-4 @3xl:h-5 @3xl:w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg></div>
+    <div class="text-base @3xl:text-2xl font-bold text-gray-900">Pedidos</div>
+  </div>
+  <div class="flex flex-wrap gap-1.5 mb-3 text-[11px] font-bold">
+    <span class="px-3 py-1.5 rounded-full bg-primary text-white">Pedidos</span>
+    <span class="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-gray-600">Especiais</span>
+    <span class="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-gray-600">Bonificações</span>
+    <span class="px-3 py-1.5 rounded-full bg-white border border-gray-200 text-gray-600">Devoluções</span>
+  </div>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    
+<div class="px-3 pt-3 pb-2 border-b border-gray-100">
+  <div class="flex items-start gap-2 mb-1">
+    <span class="mt-0.5 text-gray-400"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></span>
+    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 shadow-sm mt-0.5 text-primaryDark bg-mint/50 border-mint">#9001</span>
+    <div class="text-[13px] font-bold text-gray-900 flex-1 min-w-0 truncate">Cliente Exemplo</div>
+    <span class="text-[13px] font-black text-gray-900 whitespace-nowrap">R$ 189,00</span>
+  </div>
+  <div class="text-[11px] text-gray-500 mb-2 space-y-0.5">
+    <div class="text-gray-800 font-medium">Entrega: 02/12/2026 15:00 · ainda não saiu</div>
+    <div class="uppercase">Cidade Exemplo - Centro</div>
+    
+  </div>
+  <div class="flex flex-col @3xl:flex-row @3xl:items-center @3xl:justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-1"><span class="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border text-green-700 bg-green-50 border-green-200">Faturado</span></div>
+    <div class="flex items-center gap-1 flex-wrap justify-end"><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-green-50 text-green-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg><span class="hidden @3xl:inline">WhatsApp</span></span><span class="relative inline-flex"><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-[#eef1ff] text-[#0030b9] "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg><span class="hidden @3xl:inline">PIX</span></span><span class="absolute -top-1.5 -right-1 h-4 w-4 rounded-full border-2 border-white bg-green-600 text-white flex items-center justify-center"><svg class="h-2.5 w-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></span><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-teal-50 text-teal-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="m9 15 2 2 4-4"/></svg><span class="hidden @3xl:inline">DANFE</span></span><span class="inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] @3xl:min-h-[32px] rounded-full text-[12px] font-bold bg-white border border-red-600 text-red-700"><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Devolver <span class="pin" data-pin="1">1</span></span><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-white border border-gray-300 text-gray-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg><span class="hidden @3xl:inline">Etiqueta</span></span><span class="inline-flex items-center px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-white border border-gray-300 text-gray-700">Detalhes</span></div>
+  </div>
+</div>
+    
+<div class="px-3 pt-3 pb-2 border-b border-gray-100">
+  <div class="flex items-start gap-2 mb-1">
+    <span class="mt-0.5 text-gray-400"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></span>
+    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 shadow-sm mt-0.5 text-primaryDark bg-mint/50 border-mint">#9002</span>
+    <div class="text-[13px] font-bold text-gray-900 flex-1 min-w-0 truncate">Cliente Exemplo 2</div>
+    <span class="text-[13px] font-black text-gray-900 whitespace-nowrap">R$ 240,00</span>
+  </div>
+  <div class="text-[11px] text-gray-500 mb-2 space-y-0.5">
+    <div class="text-gray-800 font-medium">Entrega: 29/11/2026</div>
+    <div class="uppercase">Cidade Exemplo - Bairro Novo</div>
+    <div class="flex items-center gap-1 flex-wrap"><svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg><span class="font-semibold text-gray-700">Emb. #310</span><span>· Motorista Exemplo</span><span class="px-1 py-0.5 rounded text-[9px] font-bold bg-green-100 text-green-700">ENTREGUE</span></div>
+  </div>
+  <div class="flex flex-col @3xl:flex-row @3xl:items-center @3xl:justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-1"><span class="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border text-green-700 bg-green-50 border-green-200">Faturado</span></div>
+    <div class="flex items-center gap-1 flex-wrap justify-end"><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-green-50 text-green-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg><span class="hidden @3xl:inline">WhatsApp</span></span><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-[#eef1ff] text-[#0030b9] "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg><span class="hidden @3xl:inline">Asaas</span></span><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-teal-50 text-teal-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="m9 15 2 2 4-4"/></svg><span class="hidden @3xl:inline">DANFE</span></span><span class="inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] @3xl:min-h-[32px] rounded-full text-[12px] font-bold bg-white border border-red-600 text-red-700"><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Devolver <span class="pin" data-pin="2">2</span></span><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-white border border-gray-300 text-gray-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg><span class="hidden @3xl:inline">Etiqueta</span></span><span class="inline-flex items-center px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-white border border-gray-300 text-gray-700">Detalhes</span></div>
+  </div>
+</div>
+    
+<div class="px-3 pt-3 pb-2 border-b border-gray-100">
+  <div class="flex items-start gap-2 mb-1">
+    <span class="mt-0.5 text-gray-400"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></span>
+    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 shadow-sm mt-0.5 text-primaryDark bg-mint/50 border-mint">#9003</span>
+    <div class="text-[13px] font-bold text-gray-900 flex-1 min-w-0 truncate">Cliente Exemplo 3</div>
+    <span class="text-[13px] font-black text-gray-900 whitespace-nowrap">R$ 96,00</span>
+  </div>
+  <div class="text-[11px] text-gray-500 mb-2 space-y-0.5">
+    <div class="text-gray-800 font-medium">Entrega: 30/11/2026</div>
+    <div class="uppercase">Cidade Exemplo - Vila</div>
+    <div class="flex items-center gap-1 flex-wrap"><svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg><span class="font-semibold text-gray-700">Emb. #311</span><span>· Motorista Exemplo · entrega pendente</span> <span class="pin" data-pin="3">3</span></div>
+  </div>
+  <div class="flex flex-col @3xl:flex-row @3xl:items-center @3xl:justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-1"><span class="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border text-green-700 bg-green-50 border-green-200">Faturado</span></div>
+    <div class="flex items-center gap-1 flex-wrap justify-end"><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-green-50 text-green-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></svg><span class="hidden @3xl:inline">WhatsApp</span></span><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-[#eef1ff] text-[#0030b9] "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg><span class="hidden @3xl:inline">PIX</span></span><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-teal-50 text-teal-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="m9 15 2 2 4-4"/></svg><span class="hidden @3xl:inline">DANFE</span></span><span class="inline-flex items-center justify-center gap-1 px-2 @3xl:px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-white border border-gray-300 text-gray-700 "><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg><span class="hidden @3xl:inline">Etiqueta</span></span><span class="inline-flex items-center px-2.5 py-1.5 min-h-[32px] rounded-full text-[11px] font-bold bg-white border border-gray-300 text-gray-700">Detalhes</span></div>
+  </div>
+</div>
+  </div>
+</div>
+  </div>
+</div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="1">1</span><span class="min-w-0 text-sm text-gray-700 leading-snug"><b>Botão novo "Devolver".</b> Neste pedido a mercadoria ainda não foi entregue, então a devolução só pode ser do pedido inteiro.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="2">2</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pedido <b>já entregue</b> (pelo motorista ou pelo Delivery): o mesmo botão permite devolver tudo ou só uma parte.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="3">3</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pedido que está <b>numa carga e ainda não foi entregue</b> não mostra o botão. Quem resolve é a entrega do motorista, como hoje.</span></li>
+  </ol>
+  <p class="mt-3 text-xs text-gray-500">O botão só aparece para quem tiver a permissão nova (escritório e gerência). Quem só enxerga os próprios pedidos só devolve os próprios.</p>
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">2. Detalhes do pedido: pode devolver</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Pedidos · detalhes</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Pedido #9001</div>
+        <div class="text-xs text-gray-500">Cliente Exemplo</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3">
+    <div class="p-3 rounded-lg border bg-gray-50 border-gray-200"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Vendedor</div><p class="text-sm font-bold text-gray-800">Vendedor Exemplo</p></div>
+    <div class="grid grid-cols-2 gap-3 text-sm">
+      <div><p class="text-[10px] uppercase font-bold text-gray-500">Entrega</p><p class="font-bold">02/12/2026 15:00</p></div>
+      <div><p class="text-[10px] uppercase font-bold text-gray-500">Pagamento</p><p class="font-medium">PIX à vista</p></div>
+    </div>
+    <div class="p-3 rounded-lg border bg-green-50 border-green-100"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Recebimento</div><div class="flex justify-between gap-2 text-xs"><span class="text-gray-700">PIX · pago em 29/11</span><b>R$ 189,00 de R$ 189,00</b></div></div>
+    <div class="p-3 rounded-lg border bg-sky-50 border-sky-100"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Entrega</div><p class="text-xs text-gray-600">Ainda não saiu para entrega.</p></div>
+  </div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Fechar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-red-600 text-red-700 font-bold "><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Devolver pedido <span class="pin" data-pin="4">4</span></button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="4">4</span><span class="min-w-0 text-sm text-gray-700 leading-snug">O botão fica no <b>rodapé da janela</b>, sempre à vista, mesmo rolando os detalhes.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">3. Detalhes do pedido: não pode agora</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Pedidos · detalhes</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Pedido #9003</div>
+        <div class="text-xs text-gray-500">Cliente Exemplo 3</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3">
+    <div class="p-3 rounded-lg border bg-gray-50 border-gray-200"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Vendedor</div><p class="text-sm font-bold text-gray-800">Vendedor Exemplo</p></div>
+    <div class="grid grid-cols-2 gap-3 text-sm">
+      <div><p class="text-[10px] uppercase font-bold text-gray-500">Entrega</p><p class="font-bold">30/11/2026</p></div>
+      <div><p class="text-[10px] uppercase font-bold text-gray-500">Pagamento</p><p class="font-medium">Dinheiro</p></div>
+    </div>
+    <div class="p-3 rounded-lg border bg-green-50 border-green-100"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Recebimento</div><p class="text-xs text-gray-600">Nada recebido ainda.</p></div>
+    <div class="p-3 rounded-lg border bg-sky-50 border-sky-100"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Entrega</div><p class="text-xs text-gray-600">Carga Emb. <b>#311</b> · motorista <b>Motorista Exemplo</b> · entrega pendente.</p></div>
+  </div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><div class="order-last @3xl:order-none @3xl:mr-auto @3xl:flex-1 text-[13px] text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2">Não dá para devolver agora: o pedido está na carga #311, ainda não entregue. <span class="pin" data-pin="5">5</span></div><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Fechar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-gray-200 text-gray-500 font-bold cursor-not-allowed "><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Devolver pedido</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="5">5</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Quando não pode devolver, a janela <b>diz o motivo</b> em vez de só sumir com o botão.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+</section>
+<section id="b" data-secao="b" class="pt-4 pb-8 border-b border-gray-300">
+  <div class="flex items-start gap-3">
+    <span class="shrink-0 h-9 w-9 rounded-full bg-house text-white font-extrabold flex items-center justify-center">b</span>
+    <div class="min-w-0">
+      <h2 class="text-lg md:text-xl font-bold text-gray-900 leading-tight">Janela de devolução</h2>
+      <p class="text-sm text-gray-600 mt-1">É a mesma janela do Caixa, com as regras novas: antes da entrega só devolve inteiro; depois da entrega pode ser uma parte.</p>
+    </div>
+  </div>
+  
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">1. Ainda não entregue: só o pedido inteiro (quantidades travadas)</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Devolução · não entregue</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-4xl rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-red-100 p-1.5 rounded-lg text-red-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Registrar Devolução</div>
+        <div class="text-xs text-gray-500">Pedido #9001 · Cliente Exemplo <span class="text-primary font-medium">(com nota fiscal)</span></div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="grid grid-cols-1 @3xl:grid-cols-2 @3xl:grid-rows-[auto_1fr] gap-x-4 gap-y-3 items-start"><div class="space-y-3 min-w-0 @3xl:col-start-1 @3xl:row-start-1"><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-amber-50 border-amber-300 text-amber-900"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><div class="min-w-0 flex-1"><b>Ainda não foi entregue: a devolução é do pedido inteiro.</b> <span class="pin" data-pin="1">1</span></div></div>
+     <div class="flex items-center gap-1.5"><div class="text-sm font-semibold text-gray-700">Itens</div> <span class="pin" data-pin="2">2</span></div>
+     
+<div class="flex flex-col @3xl:flex-row @3xl:items-center gap-2 p-2.5 rounded-lg border bg-red-50 border-red-200">
+  <div class="flex-1 min-w-0"><p class="text-sm font-medium text-gray-900">Kit Festa 100 salgados</p><p class="text-xs text-gray-500">1 un × R$ 129,00</p></div>
+  <div class="flex flex-wrap items-center justify-between @3xl:justify-end gap-x-2 gap-y-1">
+    <span class="@3xl:hidden text-xs text-gray-500 whitespace-nowrap">Quantidade que volta</span>
+    <div class="flex items-center gap-2">
+      <div class="w-20 min-h-[44px] flex items-center justify-center gap-1 border rounded-lg text-sm font-bold bg-gray-200 border-gray-300 text-gray-600"><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>1</div>
+      <span class="text-xs font-semibold whitespace-nowrap w-20 text-right text-red-700">-R$ 129,00</span>
+    </div>
+  </div>
+</div>
+     
+<div class="flex flex-col @3xl:flex-row @3xl:items-center gap-2 p-2.5 rounded-lg border bg-red-50 border-red-200">
+  <div class="flex-1 min-w-0"><p class="text-sm font-medium text-gray-900">Bolo salgado 1 kg</p><p class="text-xs text-gray-500">1 un × R$ 60,00</p></div>
+  <div class="flex flex-wrap items-center justify-between @3xl:justify-end gap-x-2 gap-y-1">
+    <span class="@3xl:hidden text-xs text-gray-500 whitespace-nowrap">Quantidade que volta</span>
+    <div class="flex items-center gap-2">
+      <div class="w-20 min-h-[44px] flex items-center justify-center gap-1 border rounded-lg text-sm font-bold bg-gray-200 border-gray-300 text-gray-600"><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>1</div>
+      <span class="text-xs font-semibold whitespace-nowrap w-20 text-right text-red-700">-R$ 60,00</span>
+    </div>
+  </div>
+</div>
+</div><div class="space-y-3 min-w-0 @3xl:col-start-2 @3xl:row-start-1 @3xl:row-span-2"><div class="p-3 bg-red-100 rounded-lg border border-red-300">
+  <div class="flex justify-between items-center gap-2"><span class="text-sm font-semibold text-red-800">Valor da devolução <span class="pin" data-pin="3">3</span></span><span class="text-lg font-bold text-red-900 whitespace-nowrap">R$ 189,00</span></div>
+  <p class="text-xs text-red-700 mt-1">2 itens · o estoque volta · a conta a receber é ajustada</p></div>
+     <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-mint/60 border-primary/30 text-primaryDark"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span><div class="min-w-0 flex-1"><b>Nota de devolução automática.</b> Ao confirmar, o app emite a nota de devolução na SEFAZ, ligada à nota de venda nº 1201. <span class="pin" data-pin="4">4</span></div></div>
+     <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-amber-50 border-amber-300 text-amber-900"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg></span><div class="min-w-0 flex-1"><b>O cliente já pagou R$ 189,00.</b> Esse valor vira crédito dele. O dinheiro não volta sozinho: combine o abatimento ou a devolução. <span class="pin" data-pin="5">5</span></div></div>
+     <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-gray-100 border-gray-300 text-gray-700"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m14 14-4 4"/><path d="m10 14 4 4"/></svg></span><div class="min-w-0 flex-1"><b>Kit Festa:</b> o horário é liberado na agenda e o pedido sai do quadro Delivery. <span class="pin" data-pin="6">6</span></div></div></div><div class="space-y-3 min-w-0 @3xl:col-start-1 @3xl:row-start-2"><div><div class="text-sm font-semibold text-gray-700">Motivo da devolução *</div><div class="mt-1 h-16 w-full border border-gray-300 rounded-lg p-2.5 text-sm text-gray-500">Descreva o motivo da devolução...</div></div>
+     <div><div class="text-sm font-semibold text-gray-700">Observação (opcional)</div><div class="mt-1 h-12 w-full border border-gray-300 rounded-lg p-2.5 text-sm text-gray-500">Observações adicionais...</div></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Cancelar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-red-600 text-white shadow-sm font-bold ">Devolver pedido inteiro · R$ 189,00 <span class="pin" data-pin="7">7</span></button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="1">1</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Aviso no topo explicando por que não dá para escolher quantidade.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="2">2</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Os itens já vêm preenchidos com a quantidade total e <b>com cadeado</b>.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="3">3</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Valor devolvido. O estoque volta e a conta do cliente é acertada.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="4">4</span><span class="min-w-0 text-sm text-gray-700 leading-snug">A nota de devolução sai no mesmo clique, como já acontece no Caixa.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="5">5</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Se o cliente já pagou, o app avisa o valor do <b>crédito</b>. O acerto é feito por vocês.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="6">6</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Só aparece em Kit Festa.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="7">7</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Botão no rodapé, sempre visível. Só libera com o motivo preenchido e não aceita dois cliques.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">2. Já entregue: pode devolver uma parte</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Devolução · parcial</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-4xl rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-red-100 p-1.5 rounded-lg text-red-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Registrar Devolução</div>
+        <div class="text-xs text-gray-500">Pedido #9002 · Cliente Exemplo 2 <span class="text-primary font-medium">(com nota fiscal)</span></div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="grid grid-cols-1 @3xl:grid-cols-2 @3xl:grid-rows-[auto_1fr] gap-x-4 gap-y-3 items-start"><div class="space-y-3 min-w-0 @3xl:col-start-1 @3xl:row-start-1"><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-mint/60 border-primary/30 text-primaryDark"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><div class="min-w-0 flex-1"><b>Já foi entregue (R$ 240,00):</b> informe só o que voltou, tudo ou uma parte. <span class="pin" data-pin="8">8</span></div></div>
+     <div class="flex items-center gap-1.5"><div class="text-sm font-semibold text-gray-700">Itens para devolução</div> <span class="pin" data-pin="9">9</span></div>
+     
+<div class="flex flex-col @3xl:flex-row @3xl:items-center gap-2 p-2.5 rounded-lg border bg-red-50 border-red-200">
+  <div class="flex-1 min-w-0"><p class="text-sm font-medium text-gray-900">Coxinha congelada 1 kg</p><p class="text-xs text-gray-500">6 un × R$ 25,00</p></div>
+  <div class="flex flex-wrap items-center justify-between @3xl:justify-end gap-x-2 gap-y-1">
+    <span class="@3xl:hidden text-xs text-gray-500 whitespace-nowrap">Quantidade que volta</span>
+    <div class="flex items-center gap-2">
+      <div class="w-20 min-h-[44px] flex items-center justify-center gap-1 border rounded-lg text-sm font-bold bg-white border-gray-300 text-gray-900">2</div>
+      <span class="text-xs font-semibold whitespace-nowrap w-20 text-right text-red-700">-R$ 50,00</span>
+    </div>
+  </div>
+</div>
+     
+<div class="flex flex-col @3xl:flex-row @3xl:items-center gap-2 p-2.5 rounded-lg border bg-gray-50 border-gray-200">
+  <div class="flex-1 min-w-0"><p class="text-sm font-medium text-gray-900">Bolinha de queijo 1 kg</p><p class="text-xs text-gray-500">3 un × R$ 30,00</p></div>
+  <div class="flex flex-wrap items-center justify-between @3xl:justify-end gap-x-2 gap-y-1">
+    <span class="@3xl:hidden text-xs text-gray-500 whitespace-nowrap">Quantidade que volta</span>
+    <div class="flex items-center gap-2">
+      <div class="w-20 min-h-[44px] flex items-center justify-center gap-1 border rounded-lg text-sm font-bold bg-white border-gray-300 text-gray-900"><span class="text-gray-500 font-normal">0</span></div>
+      <span class="text-xs font-semibold whitespace-nowrap w-20 text-right text-gray-500"></span>
+    </div>
+  </div>
+</div>
+</div><div class="space-y-3 min-w-0 @3xl:col-start-2 @3xl:row-start-1 @3xl:row-span-2"><div class="p-3 bg-red-100 rounded-lg border border-red-300">
+  <div class="flex justify-between items-center gap-2"><span class="text-sm font-semibold text-red-800">Valor da devolução <span class="pin" data-pin="10">10</span></span><span class="text-lg font-bold text-red-900 whitespace-nowrap">R$ 50,00</span></div>
+  <p class="text-xs text-red-700 mt-1">1 item · o estoque volta · a conta passa de R$ 240,00 para R$ 190,00</p></div>
+     <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-mint/60 border-primary/30 text-primaryDark"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span><div class="min-w-0 flex-1"><b>Nota de devolução automática</b> de R$ 50,00, ligada à nota de venda nº 1202.</div></div>
+     <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-amber-50 border-amber-300 text-amber-900"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg></span><div class="min-w-0 flex-1"><b>O boleto em aberto de R$ 240,00 será cancelado no banco.</b> Sobram R$ 190,00 a cobrar: gere um novo boleto. <span class="pin" data-pin="11">11</span></div></div>
+     <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-gray-100 border-gray-300 text-gray-700"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></span><div class="min-w-0 flex-1">Se um dia a devolução for revertida, o boleto ou PIX cancelado <b>não volta sozinho</b>. <span class="pin" data-pin="12">12</span></div></div></div><div class="space-y-3 min-w-0 @3xl:col-start-1 @3xl:row-start-2"><div><div class="text-sm font-semibold text-gray-700">Motivo da devolução *</div><div class="mt-1 h-16 w-full border border-gray-300 rounded-lg p-2.5 text-sm text-gray-500">Descreva o motivo da devolução...</div></div>
+     <div><div class="text-sm font-semibold text-gray-700">Observação (opcional)</div><div class="mt-1 h-12 w-full border border-gray-300 rounded-lg p-2.5 text-sm text-gray-500">Observações adicionais...</div></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Cancelar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-red-600 text-white shadow-sm font-bold ">Registrar devolução · R$ 50,00</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="8">8</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Mercadoria entregue: aqui a devolução pode ser parcial. Se o motorista marcou a entrega como "Devolvido", continua sendo só inteira.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="9">9</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Digite a quantidade que voltou de cada item.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="10">10</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Mostra como fica a conta depois da devolução.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="11">11</span><span class="min-w-0 text-sm text-gray-700 leading-snug">O boleto ou PIX antigo é cancelado para o cliente não pagar o valor cheio.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="12">12</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Aviso para ninguém contar com o boleto voltar sozinho.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">3. Avisos sobre a nota fiscal</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Devolução · avisos</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-4xl rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-mint p-1.5 rounded-lg text-primary"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">O quadro da nota muda conforme o pedido</div>
+        <div class="text-xs text-gray-500">Só um destes aparece dentro da janela de devolução</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="grid grid-cols-1 @3xl:grid-cols-2 gap-4">
+    <div><p class="text-[11px] font-bold uppercase tracking-widest text-gray-600 mb-1">Pedido especial</p><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-purple-50 border-purple-200 text-purple-900"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="m14.5 12.5-5 5"/><path d="m9.5 12.5 5 5"/></svg></span><div class="min-w-0 flex-1"><b>Pedido especial não tem nota fiscal.</b> A devolução acerta só o estoque e a cobrança. <span class="pin" data-pin="13">13</span></div></div></div>
+    <div><p class="text-[11px] font-bold uppercase tracking-widest text-gray-600 mb-1">Bonificação com nota</p><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-mint/60 border-primary/30 text-primaryDark"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span><div class="min-w-0 flex-1"><b>Nota de devolução automática</b> da bonificação, ligada à nota nº 1180, sem cobrança. Bonificação sem nota: só o estoque volta. <span class="pin" data-pin="14">14</span></div></div></div>
+    <div><p class="text-[11px] font-bold uppercase tracking-widest text-gray-600 mb-1">Venda sem nota autorizada</p><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-amber-50 border-amber-300 text-amber-900"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><div class="min-w-0 flex-1"><b>Este pedido não tem nota autorizada</b> (nota rejeitada: motivo informado pela SEFAZ). A devolução é registrada, mas <b>não sai nota de devolução</b>. Se o cliente precisa da nota da venda, resolva antes: depois da devolução ela não pode mais ser emitida. <span class="pin" data-pin="15">15</span></div></div></div>
+    <div><p class="text-[11px] font-bold uppercase tracking-widest text-gray-600 mb-1">Se a SEFAZ falhar na hora</p><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-amber-50 border-amber-300 text-amber-900"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><div class="min-w-0 flex-1"><b>Devolução registrada, mas a nota não saiu:</b> SEFAZ sem resposta. Dá para emitir depois em Pedidos, aba Devoluções. <span class="pin" data-pin="16">16</span></div></div></div>
+  </div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="13">13</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pedido especial nunca gera nota.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="14">14</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Bonificação só gera nota de devolução quando a nota dela foi autorizada.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="15">15</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pedido sem nota (rejeitada, em processamento ou nunca emitida): o app avisa antes de confirmar.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="16">16</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Falha na nota <b>não desfaz</b> a devolução.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">4. Situações que bloqueiam</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Devolução · bloqueada</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-4xl rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-red-100 p-1.5 rounded-lg text-red-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Não dá para devolver agora</div>
+        <div class="text-xs text-gray-500">A janela mostra só o motivo que vale para o pedido</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="grid grid-cols-1 @3xl:grid-cols-2 gap-3">
+    <div class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"><span class="text-red-700 mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0"><p class="text-[13px] font-bold text-red-800">Está numa carga com entrega pendente <span class="pin" data-pin="17">17</span></p><p class="text-xs text-gray-700 mt-0.5">Espere o motorista dar a baixa da entrega (carga #311).</p></div></div>
+    <div class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"><span class="text-red-700 mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0"><p class="text-[13px] font-bold text-red-800">Há recebimento sem baixa no Caixa <span class="pin" data-pin="18">18</span></p><p class="text-xs text-gray-700 mt-0.5">Dê a baixa no Caixa de Atendente Exemplo, dia 29/11, e volte aqui.</p></div></div>
+    <div class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"><span class="text-red-700 mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0"><p class="text-[13px] font-bold text-red-800">Pagamento aguardando conciliação <span class="pin" data-pin="19">19</span></p><p class="text-xs text-gray-700 mt-0.5">Concilie o valor com o banco antes de devolver.</p></div></div>
+    <div class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"><span class="text-red-700 mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0"><p class="text-[13px] font-bold text-red-800">Este pedido já tem uma devolução</p><p class="text-xs text-gray-700 mt-0.5">Veja em Pedidos, aba Devoluções.</p></div></div>
+    <div class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"><span class="text-red-700 mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0"><p class="text-[13px] font-bold text-red-800">Pedido cancelado ou excluído</p><p class="text-xs text-gray-700 mt-0.5">Não há o que devolver.</p></div></div>
+    <div class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"><span class="text-red-700 mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0"><p class="text-[13px] font-bold text-red-800">Pedido ainda não faturado</p><p class="text-xs text-gray-700 mt-0.5">Se a venda não vai acontecer, use Cancelar pedido.</p></div></div>
+  </div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Fechar</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="17">17</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Carga em andamento.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="18">18</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Dinheiro lançado que ninguém conferiu ainda.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="19">19</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pagamento que ainda não foi confirmado com o banco.</span></li>
+  </ol>
+  <p class="mt-3 text-xs text-gray-500">A devolução feita dentro do Caixa continua funcionando como hoje.</p>
+</div>
+  </div>
+</div>
+</section>
+<section id="c" data-secao="c" class="pt-4 pb-8 border-b border-gray-300">
+  <div class="flex items-start gap-3">
+    <span class="shrink-0 h-9 w-9 rounded-full bg-house text-white font-extrabold flex items-center justify-center">c</span>
+    <div class="min-w-0">
+      <h2 class="text-lg md:text-xl font-bold text-gray-900 leading-tight">Delivery: "Como o cliente pagou?"</h2>
+      <p class="text-sm text-gray-600 mt-1">Ao mover um pedido sem carga para Entregue, aparece uma segunda janela para registrar o recebimento no caixa de quem marcou.</p>
+    </div>
+  </div>
+  
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">1. Passo 1: mover o pedido (janela que já existe)</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery · mover</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Cliente Exemplo 5</div>
+        <div class="text-xs text-gray-500">Pedido #9005 · agora em <b>Saindo Entrega</b></div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><p class="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">Mover para</p>
+    <div class="space-y-2"><div class="w-full flex items-center gap-3 min-h-[48px] px-3 py-2 rounded-xl border-2 border-gray-200"><span class="h-[18px] w-[18px] rounded-full border-2 shrink-0 border-gray-400"></span><span><span class="block text-sm font-bold text-gray-900">Pedido</span><span class="block text-[11px] text-gray-500">voltar</span></span></div><div class="w-full flex items-center gap-3 min-h-[48px] px-3 py-2 rounded-xl border-2 border-gray-200"><span class="h-[18px] w-[18px] rounded-full border-2 shrink-0 border-gray-400"></span><span><span class="block text-sm font-bold text-gray-900">Em Produção</span><span class="block text-[11px] text-gray-500">voltar</span></span></div><div class="w-full flex items-center gap-3 min-h-[48px] px-3 py-2 rounded-xl border-2 border-primary bg-[#ecf7f2]"><span class="h-[18px] w-[18px] rounded-full border-2 shrink-0 border-primary bg-primary ring-2 ring-inset ring-white"></span><span><span class="block text-sm font-bold text-gray-900">Entregue <span class="pin" data-pin="1">1</span></span><span class="block text-[11px] text-gray-500">próximo passo</span></span></div></div>
+    <div class="mt-3 bg-orange-50 border border-orange-300 rounded-xl px-3 py-2 text-xs"><p class="font-bold text-gray-900">Avisar o cliente no WhatsApp?</p><p class="text-gray-600 mt-0.5">Pedido parado há dias? Escolha "sem avisar" e só o quadro muda.</p></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Cancelar</button><button class="min-h-[44px] px-5 rounded-full text-sm font-bold bg-gray-700 text-white">Mover sem avisar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-primary text-white shadow-sm font-bold ">Mover e avisar o cliente</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="1">1</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Igual a hoje: escolhe <b>Entregue</b> e se avisa o cliente. O pedido só muda e o aviso só sai depois da confirmação no passo 2.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">2. Passo 2: registrar o recebimento</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery · recebimento</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-4xl rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-amber-100 p-1.5 rounded-lg text-amber-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Como o cliente pagou?</div>
+        <div class="text-xs text-gray-500">Pedido #9005 · Cliente Exemplo 5 · Saindo Entrega para Entregue</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="grid grid-cols-1 @3xl:grid-cols-2 @3xl:grid-rows-[auto_1fr] gap-x-4 gap-y-3 items-start"><div class="space-y-3 min-w-0 @3xl:col-start-1 @3xl:row-start-1"><div class="bg-house text-white rounded-xl p-4">
+  <p class="text-white/70 text-xs font-bold uppercase tracking-wider">Falta receber <span class="pin" data-pin="2">2</span></p>
+  <p class="text-3xl font-black">R$ 135,00</p>
+  <p class="text-white/80 text-xs mt-1">Pedido R$ 135,00 · já pago R$ 0,00 · previsto: Dinheiro</p></div>
+     <div class="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-[13px] text-gray-700 flex justify-between gap-3"><span>Taxa de entrega (à parte, não está nesta conta) <span class="pin" data-pin="3">3</span></span><b class="whitespace-nowrap">R$ 15,00</b></div>
+     <button class="w-full min-h-[44px] rounded-full bg-[#eef1ff] text-[#0030b9] text-sm font-bold flex items-center justify-center gap-2"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>Cobrar com QR PIX <span class="pin" data-pin="4">4</span></button></div><div class="space-y-3 min-w-0 @3xl:col-start-2 @3xl:row-start-1 @3xl:row-span-2"><div class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+  <div class="flex items-center justify-between gap-2 mb-1"><span class="text-[11px] uppercase font-bold text-gray-500">Como pagou? <span class="pin" data-pin="5">5</span></span><button class="h-11 w-11 -my-2 -mr-2 rounded-full text-red-600 flex items-center justify-center" aria-label="Remover"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>
+  <div class="min-h-[44px] w-full flex items-center justify-between gap-2 border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white"><span class="truncate">Dinheiro</span><svg class="h-4 w-4 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+  <div class="text-[11px] uppercase font-bold text-gray-500 mt-2">Valor recebido (R$)</div>
+  <div class="mt-1 min-h-[44px] flex items-center rounded bg-mint/40 border-b-2 border-mint px-2 font-mono text-xl font-bold text-primaryDark">100,00</div>
+  </div>
+     <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+  <div class="flex items-center justify-between gap-2 mb-1"><span class="text-[11px] uppercase font-bold text-gray-500">Como pagou? </span><button class="h-11 w-11 -my-2 -mr-2 rounded-full text-red-600 flex items-center justify-center" aria-label="Remover"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>
+  <div class="min-h-[44px] w-full flex items-center justify-between gap-2 border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white"><span class="truncate">Pix (comum)</span><svg class="h-4 w-4 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+  <div class="text-[11px] uppercase font-bold text-gray-500 mt-2">Valor recebido (R$)</div>
+  <div class="mt-1 min-h-[44px] flex items-center rounded bg-mint/40 border-b-2 border-mint px-2 font-mono text-xl font-bold text-primaryDark">35,00</div>
+  </div>
+     <button class="w-full min-h-[44px] rounded-full border border-dashed border-primary text-primary text-sm font-semibold flex items-center justify-center gap-2"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Outra forma de pagamento</button>
+     <div class="flex justify-between items-center rounded-xl bg-green-50 border border-green-200 px-3 py-2"><span class="text-sm font-semibold text-green-800">Falta registrar <span class="pin" data-pin="6">6</span></span><span class="font-black text-green-800">R$ 0,00</span></div></div><div class="space-y-3 min-w-0 @3xl:col-start-1 @3xl:row-start-2"><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-mint/60 border-primary/30 text-primaryDark"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span><div class="min-w-0 flex-1">Este recebimento vai para o <b>seu caixa de hoje</b>: Atendente Exemplo, 30/11. <span class="pin" data-pin="7">7</span></div></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Voltar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-primary text-white shadow-sm font-bold ">Confirmar entrega <span class="pin" data-pin="8">8</span></button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="2">2</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Quanto ainda falta o cliente pagar.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="3">3</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Só aparece quando o pedido tem taxa de entrega. Fica mostrada separada.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="4">4</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Gera o QR na hora. Só aparece para quem pode cobrar por PIX.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="5">5</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Escolha a forma e o valor. Pode dividir em mais de uma forma.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="6">6</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Precisa fechar em zero para confirmar.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="7">7</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Mostra em qual caixa o valor vai entrar: o de quem está marcando a entrega.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="8">8</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Grava a entrega e o recebimento juntos. Não aceita dois cliques.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">3. Cliente vai pagar depois</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery · recebimento</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-amber-100 p-1.5 rounded-lg text-amber-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Como o cliente pagou?</div>
+        <div class="text-xs text-gray-500">Pedido #9009 · Cliente Exemplo 9 · vai pagar depois</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3"><div class="bg-house text-white rounded-xl p-4">
+  <p class="text-white/70 text-xs font-bold uppercase tracking-wider">Falta receber </p>
+  <p class="text-3xl font-black">R$ 72,00</p>
+  <p class="text-white/80 text-xs mt-1">Pedido R$ 72,00 · já pago R$ 0,00</p></div><div class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+  <div class="flex items-center justify-between gap-2 mb-1"><span class="text-[11px] uppercase font-bold text-gray-500">Como pagou? </span><button class="h-11 w-11 -my-2 -mr-2 rounded-full text-red-600 flex items-center justify-center" aria-label="Remover"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>
+  <div class="min-h-[44px] w-full flex items-center justify-between gap-2 border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white"><span class="truncate">Escritório responsável</span><svg class="h-4 w-4 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+  <div class="text-[11px] uppercase font-bold text-gray-500 mt-2">Valor recebido (R$)</div>
+  <div class="mt-1 min-h-[44px] flex items-center rounded bg-mint/40 border-b-2 border-mint px-2 font-mono text-xl font-bold text-primaryDark">72,00</div>
+  <div class="mt-3 pt-3 border-t border-gray-100"><div class="text-[11px] uppercase font-bold text-gray-500">Quem vai cobrar este valor? <span class="pin" data-pin="9">9</span></div><div class="grid grid-cols-3 gap-2 mt-2"><span class="min-h-[44px] flex items-center justify-center text-center px-1 rounded-full text-xs font-bold border bg-white border-gray-300 text-gray-700">Eu mesmo</span><span class="min-h-[44px] flex items-center justify-center text-center px-1 rounded-full text-xs font-bold border bg-primary border-primary text-white">Escritório</span><span class="min-h-[44px] flex items-center justify-center text-center px-1 rounded-full text-xs font-bold border bg-white border-gray-300 text-gray-700">Vendedor</span></div></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Voltar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-primary text-white shadow-sm font-bold ">Confirmar entrega</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="9">9</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Como na tela do motorista: informa quem vai cobrar. A conta segue em aberto no nome dele.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">4. Pedido que já estava pago</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery · já pago</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-mint p-1.5 rounded-lg text-primary"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Como o cliente pagou?</div>
+        <div class="text-xs text-gray-500">Pedido #9007 · Cliente Exemplo 7 · Saindo Entrega para Entregue</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3"><div class="bg-house text-white rounded-xl p-4">
+  <p class="text-white/70 text-xs font-bold uppercase tracking-wider">Falta receber </p>
+  <p class="text-3xl font-black">R$ 0,00</p>
+  <p class="text-white/80 text-xs mt-1">Pedido R$ 189,00 · já pago R$ 189,00</p></div><div class="bg-green-50 p-3 rounded-xl border border-green-200 flex items-center justify-between gap-2">
+  <div class="flex items-center gap-2 min-w-0"><span class="text-green-600"><svg class="h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><div><p class="text-sm font-bold text-green-800">PIX Asaas <span class="pin" data-pin="10">10</span></p><p class="text-[11px] text-green-700 font-bold uppercase">Confirmado pelo banco</p></div></div>
+  <span class="text-lg font-black font-mono text-green-700 whitespace-nowrap">R$ 189,00</span></div><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-mint/60 border-primary/30 text-primaryDark"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><div class="min-w-0 flex-1"><b>Já está pago.</b> Nada para receber e nada para conferir no caixa. <span class="pin" data-pin="11">11</span></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Voltar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-primary text-white shadow-sm font-bold ">Confirmar entrega</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="10">10</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pagamento confirmado pelo banco vem travado, ninguém altera.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="11">11</span><span class="min-w-0 text-sm text-gray-700 leading-snug">É só confirmar. O pedido aparece no caixa como entregue, sem valor para prestar.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">5. QR PIX na hora</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery · PIX</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-mint p-1.5 rounded-lg text-primary"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Receber com PIX</div>
+        <div class="text-xs text-gray-500">Pedido ZZ#120 (especial) · Cliente Exemplo 8</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3 text-center">
+    <div class="text-left"><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-red-50 border-red-200 text-red-800"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><div class="min-w-0 flex-1"><b>Este pedido vai virar NOTA FISCAL.</b> Especial pago com PIX vira pedido normal, com número novo. Se o cliente não quiser nota, receba em dinheiro. <span class="pin" data-pin="12">12</span></div></div></div>
+    <p class="text-3xl font-black text-gray-900 font-mono">R$ 80,00</p>
+    <svg viewBox="-1 -1 23 23" class="mx-auto w-44 h-44 border border-gray-200 rounded-xl" fill="#111" aria-label="QR de exemplo"><rect x="0" y="0" width="1" height="1"/><rect x="1" y="0" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="6" y="0" width="1" height="1"/><rect x="8" y="0" width="1" height="1"/><rect x="10" y="0" width="1" height="1"/><rect x="13" y="0" width="1" height="1"/><rect x="14" y="0" width="1" height="1"/><rect x="15" y="0" width="1" height="1"/><rect x="16" y="0" width="1" height="1"/><rect x="17" y="0" width="1" height="1"/><rect x="18" y="0" width="1" height="1"/><rect x="19" y="0" width="1" height="1"/><rect x="20" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="9" y="1" width="1" height="1"/><rect x="11" y="1" width="1" height="1"/><rect x="14" y="1" width="1" height="1"/><rect x="20" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="11" y="2" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="17" y="2" width="1" height="1"/><rect x="18" y="2" width="1" height="1"/><rect x="20" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="4" y="3" width="1" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="14" y="3" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="17" y="3" width="1" height="1"/><rect x="18" y="3" width="1" height="1"/><rect x="20" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="14" y="4" width="1" height="1"/><rect x="16" y="4" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="18" y="4" width="1" height="1"/><rect x="20" y="4" width="1" height="1"/><rect x="0" y="5" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="10" y="5" width="1" height="1"/><rect x="13" y="5" width="1" height="1"/><rect x="14" y="5" width="1" height="1"/><rect x="20" y="5" width="1" height="1"/><rect x="0" y="6" width="1" height="1"/><rect x="1" y="6" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="11" y="6" width="1" height="1"/><rect x="14" y="6" width="1" height="1"/><rect x="15" y="6" width="1" height="1"/><rect x="16" y="6" width="1" height="1"/><rect x="17" y="6" width="1" height="1"/><rect x="18" y="6" width="1" height="1"/><rect x="19" y="6" width="1" height="1"/><rect x="20" y="6" width="1" height="1"/><rect x="0" y="7" width="1" height="1"/><rect x="1" y="7" width="1" height="1"/><rect x="5" y="7" width="1" height="1"/><rect x="6" y="7" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/><rect x="11" y="7" width="1" height="1"/><rect x="15" y="7" width="1" height="1"/><rect x="16" y="7" width="1" height="1"/><rect x="20" y="7" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/><rect x="4" y="9" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/><rect x="14" y="9" width="1" height="1"/><rect x="18" y="9" width="1" height="1"/><rect x="19" y="9" width="1" height="1"/><rect x="0" y="10" width="1" height="1"/><rect x="3" y="10" width="1" height="1"/><rect x="5" y="10" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/><rect x="13" y="10" width="1" height="1"/><rect x="15" y="10" width="1" height="1"/><rect x="18" y="10" width="1" height="1"/><rect x="20" y="10" width="1" height="1"/><rect x="1" y="11" width="1" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="6" y="11" width="1" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/><rect x="14" y="11" width="1" height="1"/><rect x="16" y="11" width="1" height="1"/><rect x="19" y="11" width="1" height="1"/><rect x="0" y="12" width="1" height="1"/><rect x="1" y="12" width="1" height="1"/><rect x="5" y="12" width="1" height="1"/><rect x="6" y="12" width="1" height="1"/><rect x="10" y="12" width="1" height="1"/><rect x="11" y="12" width="1" height="1"/><rect x="15" y="12" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="20" y="12" width="1" height="1"/><rect x="0" y="14" width="1" height="1"/><rect x="1" y="14" width="1" height="1"/><rect x="2" y="14" width="1" height="1"/><rect x="3" y="14" width="1" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="5" y="14" width="1" height="1"/><rect x="6" y="14" width="1" height="1"/><rect x="8" y="14" width="1" height="1"/><rect x="9" y="14" width="1" height="1"/><rect x="13" y="14" width="1" height="1"/><rect x="14" y="14" width="1" height="1"/><rect x="18" y="14" width="1" height="1"/><rect x="19" y="14" width="1" height="1"/><rect x="0" y="15" width="1" height="1"/><rect x="6" y="15" width="1" height="1"/><rect x="8" y="15" width="1" height="1"/><rect x="10" y="15" width="1" height="1"/><rect x="13" y="15" width="1" height="1"/><rect x="15" y="15" width="1" height="1"/><rect x="18" y="15" width="1" height="1"/><rect x="20" y="15" width="1" height="1"/><rect x="0" y="16" width="1" height="1"/><rect x="2" y="16" width="1" height="1"/><rect x="3" y="16" width="1" height="1"/><rect x="4" y="16" width="1" height="1"/><rect x="6" y="16" width="1" height="1"/><rect x="9" y="16" width="1" height="1"/><rect x="11" y="16" width="1" height="1"/><rect x="14" y="16" width="1" height="1"/><rect x="16" y="16" width="1" height="1"/><rect x="19" y="16" width="1" height="1"/><rect x="0" y="17" width="1" height="1"/><rect x="2" y="17" width="1" height="1"/><rect x="3" y="17" width="1" height="1"/><rect x="4" y="17" width="1" height="1"/><rect x="6" y="17" width="1" height="1"/><rect x="10" y="17" width="1" height="1"/><rect x="11" y="17" width="1" height="1"/><rect x="15" y="17" width="1" height="1"/><rect x="16" y="17" width="1" height="1"/><rect x="20" y="17" width="1" height="1"/><rect x="0" y="18" width="1" height="1"/><rect x="2" y="18" width="1" height="1"/><rect x="3" y="18" width="1" height="1"/><rect x="4" y="18" width="1" height="1"/><rect x="6" y="18" width="1" height="1"/><rect x="0" y="19" width="1" height="1"/><rect x="6" y="19" width="1" height="1"/><rect x="8" y="19" width="1" height="1"/><rect x="9" y="19" width="1" height="1"/><rect x="13" y="19" width="1" height="1"/><rect x="14" y="19" width="1" height="1"/><rect x="18" y="19" width="1" height="1"/><rect x="19" y="19" width="1" height="1"/><rect x="0" y="20" width="1" height="1"/><rect x="1" y="20" width="1" height="1"/><rect x="2" y="20" width="1" height="1"/><rect x="3" y="20" width="1" height="1"/><rect x="4" y="20" width="1" height="1"/><rect x="5" y="20" width="1" height="1"/><rect x="6" y="20" width="1" height="1"/><rect x="8" y="20" width="1" height="1"/><rect x="10" y="20" width="1" height="1"/><rect x="13" y="20" width="1" height="1"/><rect x="15" y="20" width="1" height="1"/><rect x="18" y="20" width="1" height="1"/><rect x="20" y="20" width="1" height="1"/></svg>
+    <div class="flex items-center justify-center gap-2 text-primaryDark"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span class="text-sm font-semibold">Aguardando pagamento... <span class="pin" data-pin="13">13</span></span></div>
+    <button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-primary text-primary font-semibold w-full"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copiar código PIX (copia e cola)</button>
+    <button class="w-full min-h-[44px] text-red-700 rounded-full font-medium text-sm">Cancelar este QR</button>
+  </div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="12">12</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Aviso só para pedido especial, igual à tela do motorista.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="13">13</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Quando o banco confirma, volta para a janela anterior com a linha travada de PIX recebido.</span></li>
+  </ol>
+  <p class="mt-3 text-xs text-gray-500">Esta é a janela de PIX que o motorista já usa.</p>
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">6. Caixa fechado</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery · bloqueado</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-amber-100 p-1.5 rounded-lg text-amber-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Como o cliente pagou?</div>
+        <div class="text-xs text-gray-500">Pedido #9005 · Cliente Exemplo 5</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3"><div class="bg-house text-white rounded-xl p-4">
+  <p class="text-white/70 text-xs font-bold uppercase tracking-wider">Falta receber </p>
+  <p class="text-3xl font-black">R$ 135,00</p>
+  <p class="text-white/80 text-xs mt-1">Pedido R$ 135,00 · já pago R$ 0,00</p></div>
+    <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-red-50 border-red-200 text-red-800"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><div class="min-w-0 flex-1"><b>Seu caixa de hoje (30/11) já está fechado.</b> Não dá para lançar dinheiro nele. Peça para reabrir o caixa e confirme de novo. O pedido continua em Saindo Entrega. <span class="pin" data-pin="14">14</span></div></div>
+    <p class="text-[11px] font-bold uppercase tracking-widest text-gray-600">Outro bloqueio possível</p>
+    <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-red-50 border-red-200 text-red-800"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0 flex-1"><b>Você não tem acesso ao Caixa.</b> Quem recebe o valor precisa ter caixa: peça a liberação. <span class="pin" data-pin="15">15</span></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Voltar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-gray-200 text-gray-500 font-bold cursor-not-allowed ">Confirmar entrega</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="14">14</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Com valor a receber e caixa fechado, o app recusa. Pedido já pago pode ser marcado normalmente.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="15">15</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Quem recebe precisa de acesso ao Caixa.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div><div class="mt-4 bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+  <p class="text-xs font-bold uppercase tracking-widest text-gray-600 mb-3">O que acontece com cada forma de pagamento</p>
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"><div class="rounded-lg border border-gray-200 p-3"><p class="text-sm font-bold text-gray-900">Dinheiro</p><p class="text-[13px] text-gray-700 mt-1"><b>No caixa:</b> Soma no valor a prestar (quando a condição entra no caixa).</p><p class="text-[13px] text-gray-700"><b>Quitação:</b> Pede a Baixa no Caixa.</p></div><div class="rounded-lg border border-gray-200 p-3"><p class="text-sm font-bold text-gray-900">PIX com o QR do app</p><p class="text-[13px] text-gray-700 mt-1"><b>No caixa:</b> Não soma no valor a prestar.</p><p class="text-[13px] text-gray-700"><b>Quitação:</b> Pede a Baixa; o dinheiro está na conta do Asaas.</p></div><div class="rounded-lg border border-gray-200 p-3"><p class="text-sm font-bold text-gray-900">PIX ou boleto Asaas já pago antes</p><p class="text-[13px] text-gray-700 mt-1"><b>No caixa:</b> Não cria linha nova.</p><p class="text-[13px] text-gray-700"><b>Quitação:</b> Automático, nada a fazer.</p></div><div class="rounded-lg border border-gray-200 p-3"><p class="text-sm font-bold text-gray-900">Pix comum ou cartão</p><p class="text-[13px] text-gray-700 mt-1"><b>No caixa:</b> Soma ou não conforme o cadastro da forma.</p><p class="text-[13px] text-gray-700"><b>Quitação:</b> Só fica quitado na Conciliação com o banco. A espera não impede fechar o caixa.</p></div><div class="rounded-lg border border-gray-200 p-3"><p class="text-sm font-bold text-gray-900">Boleto</p><p class="text-[13px] text-gray-700 mt-1"><b>No caixa:</b> Soma ou não conforme o cadastro da condição.</p><p class="text-[13px] text-gray-700"><b>Quitação:</b> Sem Baixa: quita pelo Asaas ou pela Conciliação.</p></div><div class="rounded-lg border border-gray-200 p-3"><p class="text-sm font-bold text-gray-900">Vendedor ou Escritório vai cobrar</p><p class="text-[13px] text-gray-700 mt-1"><b>No caixa:</b> Fica no nome do responsável.</p><p class="text-[13px] text-gray-700"><b>Quitação:</b> A conta continua em aberto.</p></div></div></div>
+</section>
+<section id="d" data-secao="d" class="pt-4 pb-8 border-b border-gray-300">
+  <div class="flex items-start gap-3">
+    <span class="shrink-0 h-9 w-9 rounded-full bg-house text-white font-extrabold flex items-center justify-center">d</span>
+    <div class="min-w-0">
+      <h2 class="text-lg md:text-xl font-bold text-gray-900 leading-tight">Desfazer a entrega</h2>
+      <p class="text-sm text-gray-600 mt-1">Para corrigir entrega marcada errada no Delivery, devolvendo o caixa ao que era antes.</p>
+    </div>
+  </div>
+  
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">1. Cartão na coluna Entregue</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container">
+<div class="flex bg-secondary">
+  <aside class="hidden @3xl:flex flex-col items-center gap-4 w-14 bg-house text-white/70 py-4">
+    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg>
+  </aside>
+  <div class="flex-1 min-w-0">
+    <div class="@3xl:hidden flex items-center gap-3 bg-house text-white px-3 py-2.5"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg><span class="font-bold text-sm">CA Hardt</span></div>
+    
+<div class="p-3 @3xl:p-5">
+  <div class="mb-3"><div class="text-lg @3xl:text-2xl font-bold text-gray-900">Delivery — Kit Festa</div><div class="text-xs @3xl:text-sm text-gray-500">Pedidos de entrega por etapa</div></div>
+  <div class="@3xl:hidden grid grid-cols-4 gap-1.5 mb-3">
+    <div class="min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold text-center bg-white border-gray-200 text-gray-600"><span class="block text-xl font-extrabold leading-none">1</span>Pedido</div><div class="min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold text-center bg-white border-gray-200 text-gray-600"><span class="block text-xl font-extrabold leading-none">1</span>Produção</div><div class="min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold text-center bg-white border-gray-200 text-gray-600"><span class="block text-xl font-extrabold leading-none">1</span>Saindo</div><div class="min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold text-center bg-mint border-primary text-primaryDark"><span class="block text-xl font-extrabold leading-none">1</span>Entregue</div>
+  </div>
+  <div class="grid grid-cols-1 @3xl:grid-cols-4 gap-3 items-start">
+    <div class="hidden @3xl:block rounded-xl border-2 border-gray-200 bg-gray-50"><div class="px-3 py-2 border-b border-black/5 flex justify-between"><span class="font-semibold text-sm">Pedido</span><span class="text-xs bg-white px-2 py-0.5 rounded-full">1</span></div><div class="p-2"><div class="rounded-xl border border-gray-200 bg-white p-3 opacity-60"><div class="font-bold text-sm truncate">Cliente Exemplo 10</div><div class="text-[11px] text-gray-500">1 item</div><div class="mt-2 h-9 rounded-full bg-gray-200"></div></div></div></div><div class="hidden @3xl:block rounded-xl border-2 border-gray-200 bg-gray-50"><div class="px-3 py-2 border-b border-black/5 flex justify-between"><span class="font-semibold text-sm">Em Produção</span><span class="text-xs bg-white px-2 py-0.5 rounded-full">1</span></div><div class="p-2"><div class="rounded-xl border border-gray-200 bg-white p-3 opacity-60"><div class="font-bold text-sm truncate">Cliente Exemplo 11</div><div class="text-[11px] text-gray-500">1 item</div><div class="mt-2 h-9 rounded-full bg-gray-200"></div></div></div></div><div class="hidden @3xl:block rounded-xl border-2 border-gray-200 bg-gray-50"><div class="px-3 py-2 border-b border-black/5 flex justify-between"><span class="font-semibold text-sm">Saindo Entrega</span><span class="text-xs bg-white px-2 py-0.5 rounded-full">1</span></div><div class="p-2"><div class="rounded-xl border border-gray-200 bg-white p-3 opacity-60"><div class="font-bold text-sm truncate">Cliente Exemplo 12</div><div class="text-[11px] text-gray-500">1 item</div><div class="mt-2 h-9 rounded-full bg-gray-200"></div></div></div></div>
+    <div class="@3xl:rounded-xl @3xl:border-2 @3xl:border-green-200 @3xl:bg-green-50 min-w-0"><div class="hidden @3xl:flex px-3 py-2 border-b border-black/5 justify-between"><span class="font-semibold text-sm">Entregue</span><span class="text-xs bg-white px-2 py-0.5 rounded-full">1</span></div><div class="@3xl:p-2 space-y-2">
+<div class="rounded-xl shadow-sm border border-gray-200 bg-white p-3 text-xs space-y-2">
+  <div class="min-w-0"><div class="font-bold text-sm text-gray-900 truncate">Cliente Exemplo 5</div><div class="text-[11px] text-gray-500">Pedido #9005</div>
+    <div class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded border bg-gray-100 text-gray-700 border-gray-300"><svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>30/11 · Hoje</div></div>
+  <div class="border-t pt-2 text-[12px] font-semibold text-gray-700">2 itens · R$ 135,00</div>
+  <div><span class="px-2 py-0.5 text-[11px] font-semibold rounded-full whitespace-nowrap bg-red-100 text-red-800">Em aberto</span></div>
+  <div class="rounded-lg bg-mint/60 px-2 py-1.5 text-[11px] text-primaryDark">No caixa de <b>Atendente Exemplo</b> · 30/11 14:10 <span class="pin" data-pin="1">1</span></div><div class="flex items-center justify-center text-sm text-green-700 font-bold">Entregue ✓</div>
+      <button class="w-full min-h-[44px] rounded-full border border-red-600 bg-white text-red-700 text-sm font-bold flex items-center justify-center gap-1.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Desfazer entrega <span class="pin" data-pin="2">2</span></button>
+</div></div></div>
+  </div>
+</div>
+  </div>
+</div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="1">1</span><span class="min-w-0 text-sm text-gray-700 leading-snug">O cartão mostra em qual caixa entrou e a hora.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="2">2</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Só vê o botão quem marcou a entrega ou quem pode editar o Caixa.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">2. Confirmação</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery · desfazer</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-red-100 p-1.5 rounded-lg text-red-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Desfazer a entrega?</div>
+        <div class="text-xs text-gray-500">Pedido #9005 · Cliente Exemplo 5</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3">
+    <div class="rounded-xl border border-gray-200 p-3"><p class="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">Sai do caixa de Atendente Exemplo <span class="pin" data-pin="3">3</span></p>
+      <div class="flex justify-between text-sm"><span>Dinheiro</span><b>R$ 100,00</b></div><div class="flex justify-between text-sm"><span>Pix (comum)</span><b>R$ 35,00</b></div></div>
+    <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-amber-50 border-amber-300 text-amber-900"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><div class="min-w-0 flex-1">O pedido volta para <b>não entregue</b> e o cartão volta para <b>Saindo Entrega</b>. A marcação de conferido também é apagada. PIX já recebido pelo banco continua pago. <span class="pin" data-pin="4">4</span></div></div>
+    <div><div class="text-sm font-semibold text-gray-700">Por que está desfazendo? * <span class="pin" data-pin="5">5</span></div><div class="mt-1 h-16 w-full border border-gray-300 rounded-lg p-2.5 text-sm text-gray-500">Ex.: marquei o pedido errado</div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Cancelar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-red-600 text-white shadow-sm font-bold ">Desfazer entrega</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="3">3</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Mostra exatamente o que será apagado.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="4">4</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Explica para onde o pedido volta.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="5">5</span><span class="min-w-0 text-sm text-gray-700 leading-snug">O motivo fica registrado com o nome de quem desfez.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">3. Bloqueado</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery · desfazer</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-red-100 p-1.5 rounded-lg text-red-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Não dá para desfazer</div>
+        <div class="text-xs text-gray-500">Pedido #9005 · aparece o motivo que valer</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3"><div class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"><span class="text-red-700 mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0"><p class="text-[13px] font-bold text-red-800">O caixa de 30/11 já está fechado <span class="pin" data-pin="6">6</span></p><p class="text-xs text-gray-700 mt-0.5">Peça para reabrir o caixa de Atendente Exemplo.</p></div></div><div class="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"><span class="text-red-700 mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.929 4.929 19.07 19.071"/><circle cx="12" cy="12" r="10"/></svg></span><div class="min-w-0"><p class="text-[13px] font-bold text-red-800">O recebimento já teve Baixa no Caixa <span class="pin" data-pin="7">7</span></p><p class="text-xs text-gray-700 mt-0.5">Estorne a baixa no Caixa e tente de novo.</p></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Fechar</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="6">6</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Caixa fechado não é mexido.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="7">7</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Recebimento já conferido precisa ter a baixa estornada antes.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+</section>
+<section id="e" data-secao="e" class="pt-4 pb-8 border-b border-gray-300">
+  <div class="flex items-start gap-3">
+    <span class="shrink-0 h-9 w-9 rounded-full bg-house text-white font-extrabold flex items-center justify-center">e</span>
+    <div class="min-w-0">
+      <h2 class="text-lg md:text-xl font-bold text-gray-900 leading-tight">"Lançar no caixa" (acertar as entregas antigas)</h2>
+      <p class="text-sm text-gray-600 mt-1">Para as entregas já marcadas no Delivery que ficaram fora de qualquer caixa. É feito uma de cada vez.</p>
+    </div>
+  </div>
+  
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">1. No quadro Delivery</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Delivery</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container">
+<div class="flex bg-secondary">
+  <aside class="hidden @3xl:flex flex-col items-center gap-4 w-14 bg-house text-white/70 py-4">
+    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg>
+  </aside>
+  <div class="flex-1 min-w-0">
+    <div class="@3xl:hidden flex items-center gap-3 bg-house text-white px-3 py-2.5"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg><span class="font-bold text-sm">CA Hardt</span></div>
+    
+<div class="p-3 @3xl:p-5">
+  <div class="mb-3"><div class="text-lg @3xl:text-2xl font-bold text-gray-900">Delivery — Kit Festa</div><div class="text-xs @3xl:text-sm text-gray-500">Pedidos de entrega por etapa</div></div>
+  <div class="@3xl:hidden grid grid-cols-4 gap-1.5 mb-3">
+    <div class="min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold text-center bg-white border-gray-200 text-gray-600"><span class="block text-xl font-extrabold leading-none">1</span>Pedido</div><div class="min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold text-center bg-white border-gray-200 text-gray-600"><span class="block text-xl font-extrabold leading-none">1</span>Produção</div><div class="min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold text-center bg-white border-gray-200 text-gray-600"><span class="block text-xl font-extrabold leading-none">1</span>Saindo</div><div class="min-h-[52px] rounded-xl border border-t-4 px-1 pt-1 pb-1.5 text-[11px] font-bold text-center bg-mint border-primary text-primaryDark"><span class="block text-xl font-extrabold leading-none">2</span>Entregue</div>
+  </div>
+  <div class="grid grid-cols-1 @3xl:grid-cols-4 gap-3 items-start">
+    <div class="hidden @3xl:block rounded-xl border-2 border-gray-200 bg-gray-50"><div class="px-3 py-2 border-b border-black/5 flex justify-between"><span class="font-semibold text-sm">Pedido</span><span class="text-xs bg-white px-2 py-0.5 rounded-full">1</span></div><div class="p-2"><div class="rounded-xl border border-gray-200 bg-white p-3 opacity-60"><div class="font-bold text-sm truncate">Cliente Exemplo 10</div><div class="text-[11px] text-gray-500">1 item</div><div class="mt-2 h-9 rounded-full bg-gray-200"></div></div></div></div><div class="hidden @3xl:block rounded-xl border-2 border-gray-200 bg-gray-50"><div class="px-3 py-2 border-b border-black/5 flex justify-between"><span class="font-semibold text-sm">Em Produção</span><span class="text-xs bg-white px-2 py-0.5 rounded-full">1</span></div><div class="p-2"><div class="rounded-xl border border-gray-200 bg-white p-3 opacity-60"><div class="font-bold text-sm truncate">Cliente Exemplo 11</div><div class="text-[11px] text-gray-500">1 item</div><div class="mt-2 h-9 rounded-full bg-gray-200"></div></div></div></div><div class="hidden @3xl:block rounded-xl border-2 border-gray-200 bg-gray-50"><div class="px-3 py-2 border-b border-black/5 flex justify-between"><span class="font-semibold text-sm">Saindo Entrega</span><span class="text-xs bg-white px-2 py-0.5 rounded-full">1</span></div><div class="p-2"><div class="rounded-xl border border-gray-200 bg-white p-3 opacity-60"><div class="font-bold text-sm truncate">Cliente Exemplo 12</div><div class="text-[11px] text-gray-500">1 item</div><div class="mt-2 h-9 rounded-full bg-gray-200"></div></div></div></div>
+    <div class="@3xl:rounded-xl @3xl:border-2 @3xl:border-green-200 @3xl:bg-green-50 min-w-0"><div class="hidden @3xl:flex px-3 py-2 border-b border-black/5 justify-between"><span class="font-semibold text-sm">Entregue</span><span class="text-xs bg-white px-2 py-0.5 rounded-full">2</span></div><div class="@3xl:p-2 space-y-2">
+<div class="rounded-xl shadow-sm border border-gray-200 bg-white p-3 text-xs space-y-2">
+  <div class="min-w-0"><div class="font-bold text-sm text-gray-900 truncate">Cliente Exemplo 6</div><div class="text-[11px] text-gray-500">Pedido #9006</div>
+    <div class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded border bg-gray-100 text-gray-700 border-gray-300"><svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>14/11</div></div>
+  <div class="border-t pt-2 text-[12px] font-semibold text-gray-700">2 itens · R$ 240,00</div>
+  <div><span class="px-2 py-0.5 text-[11px] font-semibold rounded-full whitespace-nowrap bg-red-100 text-red-800">Em aberto</span></div>
+  <div class="rounded-lg bg-amber-50 border border-amber-300 px-2 py-1.5 text-[11px] text-amber-900 font-semibold">Entregue no quadro, mas fora do caixa <span class="pin" data-pin="1">1</span></div><button class="w-full min-h-[44px] rounded-full bg-primary text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>Lançar no caixa <span class="pin" data-pin="2">2</span></button>
+</div>
+<div class="rounded-xl shadow-sm border border-gray-200 bg-white p-3 text-xs space-y-2">
+  <div class="min-w-0"><div class="font-bold text-sm text-gray-900 truncate">Cliente Exemplo 5</div><div class="text-[11px] text-gray-500">Pedido #9005</div>
+    <div class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded border bg-gray-100 text-gray-700 border-gray-300"><svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>30/11 · Hoje</div></div>
+  <div class="border-t pt-2 text-[12px] font-semibold text-gray-700">2 itens · R$ 135,00</div>
+  <div><span class="px-2 py-0.5 text-[11px] font-semibold rounded-full whitespace-nowrap bg-red-100 text-red-800">Em aberto</span></div>
+  <div class="rounded-lg bg-mint/60 px-2 py-1.5 text-[11px] text-primaryDark">No caixa de <b>Atendente Exemplo</b></div><div class="flex items-center justify-center text-sm text-green-700 font-bold">Entregue ✓</div>
+</div></div></div>
+  </div>
+</div>
+  </div>
+</div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="1">1</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Aviso em quem ficou fora do caixa.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="2">2</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Botão novo. Só aparece para administrador ou quem pode editar o Caixa.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">2. Nos detalhes do pedido (Pedidos)</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Pedidos · detalhes</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Pedido #9006</div>
+        <div class="text-xs text-gray-500">Cliente Exemplo 6</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3">
+    <div class="p-3 rounded-lg border bg-gray-50 border-gray-200"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Vendedor</div><p class="text-sm font-bold text-gray-800">Vendedor Exemplo</p></div>
+    <div class="grid grid-cols-2 gap-3 text-sm">
+      <div><p class="text-[10px] uppercase font-bold text-gray-500">Entrega</p><p class="font-bold">14/11/2026</p></div>
+      <div><p class="text-[10px] uppercase font-bold text-gray-500">Pagamento</p><p class="font-medium">Dinheiro</p></div>
+    </div>
+    <div class="p-3 rounded-lg border bg-green-50 border-green-100"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Recebimento</div><p class="text-xs text-gray-600">Devolução parcial de R$ 50,00 já registrada. Nada recebido ainda.</p></div>
+    <div class="p-3 rounded-lg border bg-sky-50 border-sky-100"><div class="text-[10px] uppercase font-bold text-gray-600 mb-1">Entrega</div><p class="text-xs text-gray-600">Entregue no quadro Delivery. Sem carga e fora do caixa.</p></div>
+  </div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Fechar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-primary text-white shadow-sm font-bold "><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>Lançar no caixa <span class="pin" data-pin="3">3</span></button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="3">3</span><span class="min-w-0 text-sm text-gray-700 leading-snug">O mesmo botão também fica nos detalhes do pedido.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">3. Janela do acerto</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Lançar no caixa</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-4xl rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-amber-100 p-1.5 rounded-lg text-amber-600"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Lançar no caixa</div>
+        <div class="text-xs text-gray-500">Pedido #9006 · Cliente Exemplo 6 · entregue em 14/11</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="grid grid-cols-1 @3xl:grid-cols-2 gap-4 items-start"><div class="space-y-3 min-w-0"><div><div class="text-sm font-semibold text-gray-700">Quem recebeu? * <span class="pin" data-pin="4">4</span></div><div class="mt-1"><div class="min-h-[44px] w-full flex items-center justify-between gap-2 border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white"><span class="truncate">Atendente Exemplo</span><svg class="h-4 w-4 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div></div></div>
+     <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 px-3 py-2.5"><span class="text-sm text-gray-700">Entra no caixa de <b>hoje, 30/11</b> <span class="pin" data-pin="5">5</span></span><span class="px-2 py-0.5 text-[11px] font-semibold rounded-full whitespace-nowrap bg-blue-100 text-blue-800">Aberto</span></div>
+     <div class="bg-house text-white rounded-xl p-4">
+  <p class="text-white/70 text-xs font-bold uppercase tracking-wider">Falta receber <span class="pin" data-pin="6">6</span></p>
+  <p class="text-3xl font-black">R$ 190,00</p>
+  <p class="text-white/80 text-xs mt-1">Pedido R$ 240,00 − devolvido R$ 50,00 · já pago R$ 0,00</p></div></div><div class="space-y-3 min-w-0"><div class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+  <div class="flex items-center justify-between gap-2 mb-1"><span class="text-[11px] uppercase font-bold text-gray-500">Como pagou? </span><button class="h-11 w-11 -my-2 -mr-2 rounded-full text-red-600 flex items-center justify-center" aria-label="Remover"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button></div>
+  <div class="min-h-[44px] w-full flex items-center justify-between gap-2 border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white"><span class="truncate">Dinheiro</span><svg class="h-4 w-4 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+  <div class="text-[11px] uppercase font-bold text-gray-500 mt-2">Valor recebido (R$)</div>
+  <div class="mt-1 min-h-[44px] flex items-center rounded bg-mint/40 border-b-2 border-mint px-2 font-mono text-xl font-bold text-primaryDark">190,00</div>
+  </div><button class="w-full min-h-[44px] rounded-full border border-dashed border-primary text-primary text-sm font-semibold flex items-center justify-center gap-2"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Outra forma de pagamento</button>
+     <div class="flex justify-between items-center rounded-xl bg-green-50 border border-green-200 px-3 py-2"><span class="text-sm font-semibold text-green-800">Falta registrar</span><span class="font-black text-green-800">R$ 0,00</span></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Cancelar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-primary text-white shadow-sm font-bold ">Lançar no caixa <span class="pin" data-pin="7">7</span></button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="4">4</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Escolha quem ficou com o dinheiro.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="5">5</span><span class="min-w-0 text-sm text-gray-700 leading-snug">O valor entra no caixa de hoje dessa pessoa, não no da data antiga.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="6">6</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Se já houve devolução parcial, o valor vem descontado.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="7">7</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Um pedido de cada vez. Não existe lançar em lote.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">4. Já pago e caixa fechado</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Lançar no caixa</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container"><div class="cena bg-black/50 flex flex-col justify-end items-stretch @3xl:justify-center @3xl:items-center pt-8 @3xl:p-6">
+<div class="bg-white w-full @3xl:max-w-lg rounded-t-2xl @3xl:rounded-2xl shadow-xl flex flex-col max-h-[690px] @3xl:max-h-[780px] overflow-hidden">
+  <div class="shrink-0 flex items-start justify-between gap-2 px-4 @3xl:px-5 py-3 border-b border-gray-200">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="bg-mint p-1.5 rounded-lg text-primary"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></div>
+      <div class="min-w-0">
+        <div class="text-sm @3xl:text-base font-bold text-gray-900">Lançar no caixa</div>
+        <div class="text-xs text-gray-500">Pedido #9013 · Cliente Exemplo 13 · entregue em 18/11</div>
+      </div>
+    </div>
+    <button class="h-11 w-11 -m-1.5 rounded-full text-gray-500 flex items-center justify-center shrink-0" aria-label="Fechar"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  </div>
+  <div class="corpo flex-1 min-h-0 overflow-y-auto px-4 @3xl:px-5 py-4"><div class="space-y-3"><div><div class="text-sm font-semibold text-gray-700">Quem recebeu? *</div><div class="mt-1"><div class="min-h-[44px] w-full flex items-center justify-between gap-2 border border-gray-300 rounded px-3 py-2 text-sm text-gray-900 bg-white"><span class="truncate">Motorista Exemplo</span><svg class="h-4 w-4 text-gray-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div></div></div>
+    <div class="bg-green-50 p-3 rounded-xl border border-green-200 flex items-center justify-between gap-2">
+  <div class="flex items-center gap-2 min-w-0"><span class="text-green-600"><svg class="h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><div><p class="text-sm font-bold text-green-800">PIX Asaas </p><p class="text-[11px] text-green-700 font-bold uppercase">Confirmado pelo banco</p></div></div>
+  <span class="text-lg font-black font-mono text-green-700 whitespace-nowrap">R$ 96,00</span></div><div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-mint/60 border-primary/30 text-primaryDark"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><div class="min-w-0 flex-1"><b>Já está pago:</b> o pedido só será marcado como entregue. Não entra valor no caixa. <span class="pin" data-pin="8">8</span></div></div>
+    <p class="text-[11px] font-bold uppercase tracking-widest text-gray-600">Se houver valor a receber e o caixa escolhido estiver fechado</p>
+    <div class="flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[13px] leading-snug bg-red-50 border-red-200 text-red-800"><span class="mt-0.5"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><div class="min-w-0 flex-1"><b>O caixa de hoje de Motorista Exemplo está fechado.</b> Reabra o caixa ou confira quem recebeu. <span class="pin" data-pin="9">9</span></div></div></div></div>
+  <button type="button" class="dica-rolar hidden shrink-0 w-full min-h-[36px] text-center text-[11px] font-bold text-primaryDark bg-[#fbf3e2] border-t border-dashed border-[#cba258]">Há mais abaixo: role dentro da janela ou toque aqui para ver inteira</button>
+  <div class="rodape shrink-0 border-t border-gray-200 bg-gray-50 px-4 @3xl:px-5 py-3 flex flex-col-reverse @3xl:flex-row @3xl:justify-end @3xl:items-center gap-2"><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-white border border-gray-300 text-gray-700 font-semibold ">Cancelar</button><button class="min-h-[44px] px-5 py-2 rounded-full text-sm flex items-center justify-center gap-2 text-center @3xl:whitespace-nowrap bg-primary text-white shadow-sm font-bold ">Marcar como entregue</button></div>
+</div></div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="8">8</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pedido pago só ganha a marca de entregue.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="9">9</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Caixa fechado não recebe lançamento.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+</section>
+<section id="f" data-secao="f" class="pt-4 pb-8 border-b border-gray-300">
+  <div class="flex items-start gap-3">
+    <span class="shrink-0 h-9 w-9 rounded-full bg-house text-white font-extrabold flex items-center justify-center">f</span>
+    <div class="min-w-0">
+      <h2 class="text-lg md:text-xl font-bold text-gray-900 leading-tight">Caixa Diário com as entregas do Delivery e do balcão</h2>
+      <p class="text-sm text-gray-600 mt-1">Caixa de quem marcou as entregas. No exemplo, o Pix comum está cadastrado como forma que não entra no dinheiro do caixa.</p>
+    </div>
+  </div>
+  
+<div class="mt-6">
+  <h3 class="text-sm font-bold text-gray-900 mb-2">1. Entregas do dia</h3>
+  <div class="variante">
+    <div class="device">
+      <div class="barra-pc"><i></i><i></i><i></i><span>Caixa Diário</span></div>
+      <div class="barra-cel"><span>9:41</span><b></b><span>4G</span></div>
+      <div class="screen @container">
+<div class="flex bg-secondary">
+  <aside class="hidden @3xl:flex flex-col items-center gap-4 w-14 bg-house text-white/70 py-4">
+    <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg>
+  </aside>
+  <div class="flex-1 min-w-0">
+    <div class="@3xl:hidden flex items-center gap-3 bg-house text-white px-3 py-2.5"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg><span class="font-bold text-sm">CA Hardt</span></div>
+    
+<div class="p-3 @3xl:p-5 space-y-4">
+  <div class="flex items-center gap-3"><span class="text-amber-600"><svg class="h-7 w-7 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span><span class="text-xl @3xl:text-2xl font-bold text-gray-800">Caixa Diário</span><span class="px-2 py-0.5 text-[11px] font-semibold rounded-full whitespace-nowrap bg-blue-100 text-blue-800">Aberto</span></div>
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="inline-flex items-center gap-2 bg-white border border-gray-300 rounded-full px-3 py-2 text-sm font-semibold"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>30/11/2026<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>
+    <span class="rounded-full px-3 py-2 text-xs font-bold bg-primary text-white">Atendente Exemplo</span>
+    <span class="rounded-full px-3 py-2 text-xs font-bold bg-white border border-gray-300 text-gray-700">Motorista Exemplo</span>
+  </div>
+  <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-3 @3xl:p-4">
+    <div class="flex items-center justify-between mb-3"><div class="flex items-center gap-2"><span class="text-green-600"><svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></svg></span><span class="text-sm font-semibold text-gray-700">Entregas do Dia</span></div><span class="text-xs text-gray-500 flex items-center gap-1">Recolher <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></span></div>
+    <div class="grid grid-cols-2 @3xl:grid-cols-4 gap-3 mb-3"><div class="text-center p-2 rounded bg-gray-50"><p class="text-lg font-bold text-gray-800">4</p><p class="text-xs text-gray-800">Total</p></div><div class="text-center p-2 rounded bg-green-50"><p class="text-lg font-bold text-green-700">4</p><p class="text-xs text-green-700">Entregues</p></div><div class="text-center p-2 rounded bg-yellow-50"><p class="text-lg font-bold text-yellow-700">0</p><p class="text-xs text-yellow-700">Parciais</p></div><div class="text-center p-2 rounded bg-red-50"><p class="text-lg font-bold text-red-700">0</p><p class="text-xs text-red-700">Devolvidos</p></div></div>
+    <div class="grid grid-cols-2 gap-3 mb-3"><div class="p-3 bg-green-50 border border-green-200 rounded-lg"><p class="text-xs text-green-700 font-medium">Recebido (Caixa)</p><p class="text-base @3xl:text-lg font-bold text-green-800">R$ 290,00</p></div><div class="p-3 bg-gray-50 border border-gray-200 rounded-lg"><p class="text-xs text-gray-600 font-medium">Recebido (Outros)</p><p class="text-base @3xl:text-lg font-bold text-gray-800">R$ 115,00</p></div></div>
+    <div class="hidden @3xl:block border-t border-gray-200 pt-3"><table class="w-full text-sm">
+  <thead><tr class="text-[11px] text-gray-500 uppercase border-b bg-gray-50"><th class="py-2 px-2 w-14">Baixa</th><th class="py-2 px-2 text-left">Nº</th><th class="py-2 px-2 text-left">Cliente</th><th class="py-2 px-2 text-right">Valor</th><th class="py-2 px-2">Status</th><th class="py-2 px-2 text-left">Pagamentos</th><th></th></tr></thead>
+  <tbody class="divide-y divide-gray-100"><tr class="align-top">
+    <td class="py-2 px-2 text-center whitespace-nowrap"><span class="inline-block h-4 w-4 rounded border bg-white border-gray-400"></span> <span class="pin" data-pin="3">3</span></td>
+    <td class="py-2 px-2 text-gray-500">9005</td>
+    <td class="py-2 px-2"><div class="font-medium text-gray-900">Cliente Exemplo 5</div><div class="flex flex-wrap items-center gap-1 mt-1"><span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap">DELIVERY / BALCÃO</span><span class="pin" data-pin="1">1</span></div><div class="text-xs text-gray-500 mt-0.5">Dinheiro</div></td>
+    <td class="py-2 px-2 text-right font-medium whitespace-nowrap">R$ 135,00</td>
+    <td class="py-2 px-2 text-center"><span class="text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">ENTREGUE</span></td>
+    <td class="py-2 px-2 text-xs"><div class="flex flex-col gap-0.5"><span class="text-green-700 font-medium">Dinheiro: R$ 100,00 <span class="pin" data-pin="2">2</span></span><span class="text-gray-500">Pix: R$ 35,00 </span></div></td>
+    <td class="py-2 px-2 text-right whitespace-nowrap"></td></tr><tr class="align-top">
+    <td class="py-2 px-2 text-center whitespace-nowrap"> </td>
+    <td class="py-2 px-2 text-gray-500">9007</td>
+    <td class="py-2 px-2"><div class="font-medium text-gray-900">Cliente Exemplo 7</div><div class="flex flex-wrap items-center gap-1 mt-1"><span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap">DELIVERY / BALCÃO</span><span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">QUIT.</span></div><div class="text-xs text-gray-500 mt-0.5">PIX à vista</div></td>
+    <td class="py-2 px-2 text-right font-medium whitespace-nowrap">R$ 189,00</td>
+    <td class="py-2 px-2 text-center"><span class="text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">ENTREGUE</span></td>
+    <td class="py-2 px-2 text-xs"><div class="flex flex-col gap-0.5"><span class="text-gray-600">Pago antes pelo banco <span class="pin" data-pin="4">4</span></span></div></td>
+    <td class="py-2 px-2 text-right whitespace-nowrap"></td></tr><tr class="align-top">
+    <td class="py-2 px-2 text-center whitespace-nowrap"><span class="inline-block h-4 w-4 rounded border bg-white border-gray-400"></span> </td>
+    <td class="py-2 px-2 text-gray-500">9006</td>
+    <td class="py-2 px-2"><div class="font-medium text-gray-900">Cliente Exemplo 6</div><div class="flex flex-wrap items-center gap-1 mt-1"><span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap">DELIVERY / BALCÃO</span><span class="text-[10px] font-bold text-gray-600 bg-gray-200 px-1.5 py-0.5 rounded">DEV.</span></div><div class="text-xs text-gray-500 mt-0.5">Dinheiro</div><div class="text-[11px] text-gray-600 mt-0.5">Lançado depois por Gerente Exemplo · entregue em 14/11 <span class="pin" data-pin="5">5</span></div></td>
+    <td class="py-2 px-2 text-right font-medium whitespace-nowrap">R$ 240,00</td>
+    <td class="py-2 px-2 text-center"><span class="text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">ENTREGUE</span></td>
+    <td class="py-2 px-2 text-xs"><div class="flex flex-col gap-0.5"><span class="text-green-700 font-medium">Dinheiro: R$ 190,00 </span><span class="text-red-600 font-medium">Devolvido: R$ 50,00</span></div></td>
+    <td class="py-2 px-2 text-right whitespace-nowrap"><span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-1.5 rounded-full border border-emerald-200 whitespace-nowrap"><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>NF dev. 1210</span><span class="pin" data-pin="6">6</span></td></tr><tr class="align-top">
+    <td class="py-2 px-2 text-center whitespace-nowrap"><span class="inline-block h-4 w-4 rounded border bg-white border-gray-400"></span> </td>
+    <td class="py-2 px-2 text-gray-500">9008</td>
+    <td class="py-2 px-2"><div class="font-medium text-gray-900">Cliente Exemplo 8</div><div class="flex flex-wrap items-center gap-1 mt-1"><span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap">DELIVERY / BALCÃO</span></div><div class="text-xs text-gray-500 mt-0.5">PIX à vista</div></td>
+    <td class="py-2 px-2 text-right font-medium whitespace-nowrap">R$ 80,00</td>
+    <td class="py-2 px-2 text-center"><span class="text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">ENTREGUE</span></td>
+    <td class="py-2 px-2 text-xs"><div class="flex flex-col gap-0.5"><span class="text-gray-500">PIX Asaas: R$ 80,00 </span></div></td>
+    <td class="py-2 px-2 text-right whitespace-nowrap"></td></tr></tbody></table></div>
+    <div class="@3xl:hidden border-t border-gray-200 pt-3 space-y-2"><div class="rounded-lg p-3 border border-gray-200 bg-white">
+  <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-sm"><span class="text-gray-500 font-mono">#9005</span> <span class="font-medium text-gray-900">Cliente Exemplo 5</span></div><p class="text-xs text-gray-500">Dinheiro</p></div>
+  <div class="text-right shrink-0"><p class="font-bold text-sm whitespace-nowrap">R$ 135,00</p><span class="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">ENTREGUE</span></div></div>
+  <div class="flex flex-wrap items-center gap-1 mt-2"><span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap">DELIVERY / BALCÃO</span><span class="pin" data-pin="1">1</span></div>
+  <div class="flex flex-wrap items-center gap-1 mt-2"><span class="text-[11px] px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-medium">Dinheiro: R$ 100,00</span><span class="pin" data-pin="2">2</span><span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">Pix: R$ 35,00</span></div>
+  <div class="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-gray-100"><span class="flex items-center gap-2 text-xs text-primaryDark min-h-[44px]"><span class="inline-block h-4 w-4 rounded border bg-white border-gray-400"></span>Baixa <span class="pin" data-pin="3">3</span></span><span class="flex items-center gap-1"></span></div>
+</div><div class="rounded-lg p-3 border border-gray-200 bg-white">
+  <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-sm"><span class="text-gray-500 font-mono">#9007</span> <span class="font-medium text-gray-900">Cliente Exemplo 7</span></div><p class="text-xs text-gray-500">PIX à vista</p></div>
+  <div class="text-right shrink-0"><p class="font-bold text-sm whitespace-nowrap">R$ 189,00</p><span class="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">ENTREGUE</span></div></div>
+  <div class="flex flex-wrap items-center gap-1 mt-2"><span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap">DELIVERY / BALCÃO</span><span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">QUIT.</span></div>
+  <div class="flex flex-wrap items-center gap-1 mt-2"><span class="text-[11px] text-gray-600">Pago antes pelo banco <span class="pin" data-pin="4">4</span></span></div>
+  
+</div><div class="rounded-lg p-3 border border-gray-200 bg-white">
+  <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-sm"><span class="text-gray-500 font-mono">#9006</span> <span class="font-medium text-gray-900">Cliente Exemplo 6</span></div><p class="text-xs text-gray-500">Dinheiro</p></div>
+  <div class="text-right shrink-0"><p class="font-bold text-sm whitespace-nowrap">R$ 240,00</p><span class="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">ENTREGUE</span></div></div>
+  <div class="flex flex-wrap items-center gap-1 mt-2"><span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap">DELIVERY / BALCÃO</span><span class="text-[10px] font-bold text-gray-600 bg-gray-200 px-1.5 py-0.5 rounded">DEV.</span></div><div class="text-[11px] text-gray-600 mt-1">Lançado depois por Gerente Exemplo · entregue em 14/11 <span class="pin" data-pin="5">5</span></div>
+  <div class="flex flex-wrap items-center gap-1 mt-2"><span class="text-[11px] px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-medium">Dinheiro: R$ 190,00</span><span class="text-[11px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">Devolvido: R$ 50,00</span></div>
+  <div class="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-gray-100"><span class="flex items-center gap-2 text-xs text-primaryDark min-h-[44px]"><span class="inline-block h-4 w-4 rounded border bg-white border-gray-400"></span>Baixa </span><span class="flex items-center gap-1"><span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-1.5 rounded-full border border-emerald-200 whitespace-nowrap"><svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>NF dev. 1210</span><span class="pin" data-pin="6">6</span></span></div>
+</div><div class="rounded-lg p-3 border border-gray-200 bg-white">
+  <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-sm"><span class="text-gray-500 font-mono">#9008</span> <span class="font-medium text-gray-900">Cliente Exemplo 8</span></div><p class="text-xs text-gray-500">PIX à vista</p></div>
+  <div class="text-right shrink-0"><p class="font-bold text-sm whitespace-nowrap">R$ 80,00</p><span class="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">ENTREGUE</span></div></div>
+  <div class="flex flex-wrap items-center gap-1 mt-2"><span class="text-[10px] font-bold text-sky-800 bg-sky-100 px-1.5 py-0.5 rounded whitespace-nowrap">DELIVERY / BALCÃO</span></div>
+  <div class="flex flex-wrap items-center gap-1 mt-2"><span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">PIX Asaas: R$ 80,00</span></div>
+  <div class="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-gray-100"><span class="flex items-center gap-2 text-xs text-primaryDark min-h-[44px]"><span class="inline-block h-4 w-4 rounded border bg-white border-gray-400"></span>Baixa </span><span class="flex items-center gap-1"></span></div>
+</div></div>
+  </div>
+  <div class="bg-amber-50 border-2 border-amber-300 rounded-xl p-4">
+    <p class="text-sm font-medium text-amber-700 text-center">VALOR A PRESTAR <span class="pin" data-pin="7">7</span></p>
+    <p class="text-4xl font-black text-amber-900 text-center">R$ 290,00</p>
+    <div class="mt-3 border-t border-amber-200 pt-3 space-y-1 text-sm max-w-md mx-auto">
+      <div class="flex justify-between text-green-700"><span>+ Dinheiro</span><span class="font-medium">R$ 290,00</span></div>
+      <p class="text-xs text-amber-700 font-medium pt-2 border-t border-amber-200">Outros (não debitam do caixa):</p>
+      <div class="flex justify-between text-gray-600"><span>Pix</span><span>R$ 35,00</span></div>
+      <div class="flex justify-between text-gray-600"><span>PIX Asaas</span><span>R$ 80,00</span></div>
+    </div>
+  </div>
+  <div class="bg-amber-50 border border-amber-300 rounded-lg p-3"><p class="text-sm font-bold text-amber-800">Pendências para fechar o caixa:</p><p class="text-xs text-amber-800 mt-1">• 3 baixa(s) de recebimento pendente(s) <span class="pin" data-pin="8">8</span></p></div>
+</div>
+  </div>
+</div></div>
+    </div>
+    
+<div class="legenda">
+  <ol class="space-y-2.5">
+    <li class="flex gap-2.5"><span class="pin" data-leg="1">1</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Selo novo para diferenciar das entregas de carga. Sai também no relatório impresso do caixa.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="2">2</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Em verde, o que entra no valor a prestar; em cinza, o que não entra.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="3">3</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Baixa funciona como nas entregas de carga.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="4">4</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pedido já pago aparece sem linha de pagamento e sem nada para conferir.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="5">5</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Entrega antiga lançada pelo botão "Lançar no caixa": mostra quem lançou.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="6">6</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Pedido com devolução: selo DEV. e a nota de devolução para imprimir.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="7">7</span><span class="min-w-0 text-sm text-gray-700 leading-snug">Devolução feita pelo botão de Pedidos não gera falta nem muda o valor que já estava a prestar.</span></li><li class="flex gap-2.5"><span class="pin" data-leg="8">8</span><span class="min-w-0 text-sm text-gray-700 leading-snug">O caixa só fecha depois das baixas, como hoje. Pix comum que fica esperando a conciliação com o banco não impede o fechamento.</span></li>
+  </ol>
+  
+</div>
+  </div>
+</div>
+</section>
+</main>
+<script>
+  function ajustarDicas() {
+    document.querySelectorAll('.corpo').forEach(function (c) {
+      var d = c.nextElementSibling;
+      if (!d || !d.classList.contains('dica-rolar')) return;
+      if (c.parentElement.classList.contains('inteira')) return;
+      d.classList.add('hidden');
+      if (c.scrollHeight > c.clientHeight + 4) d.classList.remove('hidden');
+    });
+  }
+  // Só da prévia: abre a janela inteira / volta ao tamanho real da tela
+  document.querySelectorAll('.dica-rolar').forEach(function (d) {
+    d.style.cursor = 'pointer';
+    d.addEventListener('click', function () {
+      var j = d.parentElement;
+      var aberta = j.classList.toggle('inteira');
+      d.textContent = aberta ? 'Voltar ao tamanho real da tela' : 'Há mais abaixo: role dentro da janela ou toque aqui para ver inteira';
+    });
+  });
+  function modo(m) {
+    document.body.classList.toggle('modo-pc', m === 'pc');
+    document.body.classList.toggle('modo-cel', m === 'cel');
+    document.querySelectorAll('.alterna').forEach(function (b) {
+      var on = b.dataset.modo === m;
+      b.setAttribute('aria-pressed', on);
+      b.classList.toggle('bg-white', on);
+      b.classList.toggle('text-house', on);
+      b.classList.toggle('text-white', !on);
+    });
+    setTimeout(ajustarDicas, 120);
+  }
+  document.querySelectorAll('.alterna').forEach(function (b) {
+    b.style.cursor = 'pointer';
+    b.addEventListener('click', function () { modo(b.dataset.modo); });
+  });
+  var pedido = new URLSearchParams(location.search).get('modo');
+  modo(pedido === 'cel' || pedido === 'pc' ? pedido : (window.innerWidth < 800 ? 'cel' : 'pc'));
+  window.addEventListener('load', function () { setTimeout(ajustarDicas, 400); });
+  window.addEventListener('resize', ajustarDicas);
+</script>
+</body>
+</html>

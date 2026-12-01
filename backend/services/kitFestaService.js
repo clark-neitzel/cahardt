@@ -728,7 +728,9 @@ const kitFestaService = {
     // indicação antes do banco confirmar (regra do dono: sem confirmação, nada se efetiva).
     async sincronizarPagamentos() {
         const abertos = await prisma.kitFestaPedido.findMany({
-            where: { pago: false, pedidoId: { not: null } },
+            // Reserva cancelada (ex.: pedido devolvido antes da entrega) não vira "pago" nem
+            // gera crédito de indicação.
+            where: { pago: false, pedidoId: { not: null }, status: { not: 'CANCELADO' } },
             select: { id: true, pedidoId: true },
         });
         let atualizados = 0;

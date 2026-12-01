@@ -38,11 +38,13 @@ não derruba a tela toda).
 
 1. **Pedidos aguardando aprovação** — pedidos Especial (ZZ#) e Bonificação (BN#) que ainda não foram
    aprovados. Botão "Aprovar" na própria linha faz o mesmo que aprovar na tela Pedidos.
-2. **NF-e a emitir** — pedidos faturados que ainda não têm nenhuma tentativa de nota fiscal emitida.
+2. **NF-e a emitir** — pedidos faturados que ainda não têm nenhuma tentativa de nota fiscal emitida (pedido devolvido por inteiro antes da entrega não entra).
    Botão "Emitir NF-e" dispara a emissão, igual à fila de Notas Fiscais.
    Os **convertidos de especial sem nota aparecem primeiro** na lista (com o subtítulo "Era ZZ#… · convertido, falta emitir a NF-e"), ordenados pela **data da conversão** (o convertido mais recentemente vem primeiro), depois os demais por data da venda; o contador não mudou de critério. Inclui o pedido que era especial e foi convertido automaticamente (Pix na entrega ou crédito confirmado no extrato do banco, 10/2026): confira o Pix no extrato antes de emitir.
 3. **NF-e rejeitada pela SEFAZ** — notas que tentaram emitir e voltaram com erro/rejeição. Mostra o
-   motivo resumido. Botão "Tentar de novo" reemite.
+   motivo resumido. Botão "Tentar de novo" reemite. A nota de venda ou bonificação de pedido devolvido
+   por inteiro antes da entrega não aparece aqui (não há venda para faturar); a NF-e de **devolução**
+   rejeitada continua aparecendo.
 4. **Caixas para conferir** — caixas diários de vendedores esperando alguém contar o dinheiro (a partir
    do dia seguinte ao caixa). Não tem botão de 1 clique — precisa abrir o Caixa e contar de verdade.
 5. **Notas recebidas sem conta a pagar** — notas de fornecedor já capturadas (XML baixado) há mais de 2

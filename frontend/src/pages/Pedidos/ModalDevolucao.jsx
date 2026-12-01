@@ -1,30 +1,59 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Loader, Package, Upload, FileText } from 'lucide-react';
+import { X, Loader, Package, Upload, FileText, AlertTriangle } from 'lucide-react';
 import devolucaoService from '../../services/devolucaoService';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
 import CampoNumero from '../../components/CampoNumero';
+import ModalDevolucaoPeloPedido from './ModalDevolucaoPeloPedido';
+import { distribuirDevolvidosNasLinhas, arredondar2 } from '../../utils/devolucaoPeloPedido';
 
-const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
+// Avisos do servidor sobre o dinheiro do cliente (boleto/PIX que não cancelou, saldo que
+// ficou sem cobrança): cada um fica na tela até a pessoa tocar em "Entendi".
+const mostrarAlertas = (devolucao) => {
+    (devolucao?.alertas || []).filter(Boolean).forEach((texto, i) => {
+        toast((t) => (
+            <div className="flex flex-col items-end gap-2 min-w-0" data-alerta-devolucao>
+                <span className="self-stretch whitespace-pre-line break-words">{texto}</span>
+                <button type="button" onClick={() => toast.dismiss(t.id)}
+                    className="min-h-[44px] md:min-h-[32px] px-4 rounded-full bg-white border border-amber-400 text-amber-900 text-sm font-bold hover:bg-amber-100">
+                    Entendi
+                </button>
+            </div>
+        ), {
+            id: `alerta-devolucao-${devolucao.id}-${i}`,
+            duration: Infinity,
+            icon: <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />,
+            style: { maxWidth: '480px', borderRadius: '16px', background: '#fffbeb', color: '#78350f', border: '1px solid #fcd34d', overflowWrap: 'anywhere' }
+        });
+    });
+};
+
+const ModalDevolucao = ({ entrega, onClose, onSalvo, peloPedido = false }) => {
     // entrega: { pedidoId, clienteNome, numero, especial, statusEntrega, valorPedido, itensDevolvidos, idVendaContaAzul }
+    // peloPedido: aberto pelo botão "Devolver" da tela de Pedidos — as regras (pode ou não,
+    // só inteiro, gera nota, avisos) vêm do servidor. Sem ele (Caixa), nada muda.
+    const [elegibilidade, setElegibilidade] = useState(null);
+    const [erroCarga, setErroCarga] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const salvandoRef = useRef(false);   // trava síncrona: 2º clique no mesmo tick não dispara request
     const [pedido, setPedido] = useState(null);
-    const [itensQtd, setItensQtd] = useState({}); // produtoId → quantidade devolvida
+    const [itensQtd, setItensQtd] = useState({}); // id da LINHA do pedido → quantidade devolvida
     const [motivo, setMotivo] = useState('');
     const [observacao, setObservacao] = useState('');
     // Devolução COM nota = pedido não-especial (e não-bonificação). Desde o faturamento
     // local (23/07/2026) pedido novo NÃO tem idVendaContaAzul — usar isso como critério
     // mandava pedido normal pro caminho ESPECIAL, que nunca emite a NF de devolução.
-    const isCA = !entrega.especial && !entrega.bonificacao;
+    // Pelo botão de Pedidos vale o pedido recém-buscado (a lista pode estar velha).
+    const tipoDoPedido = peloPedido && pedido ? pedido : entrega;
+    const isCA = !tipoDoPedido.especial && !tipoDoPedido.bonificacao;
     // Não existe mais assistente de boleto: o boleto/PIX do Asaas é cancelado pelo próprio
     // backend ao registrar a devolução (isBoleto era sempre falso na prática; removido).
     // Bonificação COM NOTA (09/2026): BN# cuja NF-e de bonificação está AUTORIZADA ganha
     // NF-e de devolução automática (espelho da venda, sem cobrança). `nfBonificacaoAutorizada`
     // vem do GET /pedidos/:id — null/undefined = sem nota ou nota ainda não autorizada →
     // comportamento de sempre (só estoque, sem tentar emitir). NÃO altera `isCA`.
-    const nfBonif = !!entrega.bonificacao && !!pedido?.nfBonificacaoAutorizada;
+    const nfBonif = !!tipoDoPedido.bonificacao && !!pedido?.nfBonificacaoAutorizada;
     const numeroNfBonif = pedido?.nfBonificacaoAutorizada?.numero ?? null;
     const [notaDevolucaoCA, setNotaDevolucaoCA] = useState('');
     const [pdfFile, setPdfFile] = useState(null);
@@ -36,20 +65,23 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
     const carregarPedido = async () => {
         try {
             setLoading(true);
-            const res = await api.get(`/pedidos/${entrega.pedidoId}`);
+            setErroCarga('');
+            const [res, eleg] = await Promise.all([
+                api.get(`/pedidos/${entrega.pedidoId}`),
+                peloPedido ? devolucaoService.elegibilidade(entrega.pedidoId) : Promise.resolve(null)
+            ]);
             const ped = res.data;
             setPedido(ped);
+            setElegibilidade(eleg);
 
             // Pré-preencher quantidades com itensDevolvidos existentes (da entrega)
-            const qtdMap = {};
+            let qtdMap = {};
             if (ped.itensDevolvidos?.length > 0) {
-                ped.itensDevolvidos.forEach(dev => {
-                    qtdMap[dev.produtoId] = Number(dev.quantidade);
-                });
+                qtdMap = distribuirDevolvidosNasLinhas(ped.itens, ped.itensDevolvidos);
             } else if (entrega.statusEntrega === 'DEVOLVIDO') {
                 // Se foi devolvido total, preencher com quantidade original
                 ped.itens?.forEach(item => {
-                    qtdMap[item.produtoId] = Number(item.quantidade);
+                    qtdMap[item.id] = Number(item.quantidade);
                 });
             }
             setItensQtd(qtdMap);
@@ -57,6 +89,11 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
             // Pré-preencher motivo se houver
             if (ped.motivoDevolucao) setMotivo(ped.motivoDevolucao);
         } catch (error) {
+            if (peloPedido) {
+                // A janela fica aberta com "Tentar de novo" (sem isso o botão parece não fazer nada)
+                setErroCarga(error.response?.data?.error || 'Erro ao carregar dados do pedido.');
+                return;
+            }
             toast.error('Erro ao carregar dados do pedido.');
             onClose();
         } finally {
@@ -64,17 +101,24 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
         }
     };
 
-    const handleQtdChange = (produtoId, valor, max) => {
+    const handleQtdChange = (itemId, valor, max) => {
         const v = Math.max(0, Math.min(Number(valor) || 0, max));
-        setItensQtd(prev => ({ ...prev, [produtoId]: v }));
+        setItensQtd(prev => ({ ...prev, [itemId]: v }));
     };
 
-    const itensParaDevolver = pedido?.itens?.filter(i => (itensQtd[i.produtoId] || 0) > 0) || [];
-    const valorTotalDevolucao = itensParaDevolver.reduce((sum, i) => {
-        return sum + (itensQtd[i.produtoId] || 0) * Number(i.valor);
-    }, 0);
+    // Só o pedido inteiro (ainda não entregue, ou entrega marcada "Devolvido"): cada LINHA
+    // volta com a própria quantidade — o mesmo produto pode aparecer em duas linhas.
+    const travado = peloPedido && !!elegibilidade?.somenteTotal;
+    const qtdDaLinha = (i) => (travado ? Number(i.quantidade) : (itensQtd[i.id] || 0));
+
+    const itensParaDevolver = pedido?.itens?.filter(i => qtdDaLinha(i) > 0) || [];
+    // Arredonda linha a linha, como o servidor faz
+    const valorTotalDevolucao = arredondar2(itensParaDevolver.reduce((sum, i) => {
+        return sum + arredondar2(qtdDaLinha(i) * Number(i.valor));
+    }, 0));
 
     const handleSalvar = async () => {
+        if (peloPedido && !elegibilidade?.pode) return;
         if (!motivo.trim()) {
             toast.error('Informe o motivo da devolução.');
             return;
@@ -90,9 +134,11 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
         try {
             setSaving(true);
             const itens = itensParaDevolver.map(i => ({
+                itemId: i.id,
                 produtoId: i.produtoId,
-                quantidade: itensQtd[i.produtoId]
+                quantidade: qtdDaLinha(i)
             }));
+            let devolucaoCriada = null;
 
             if (isCA) {
                 const formData = new FormData();
@@ -104,17 +150,23 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
                 if (pdfFile) formData.append('pdf', pdfFile);
 
                 const devCriada = await devolucaoService.criarContaAzul(formData);
+                devolucaoCriada = devCriada;
+                mostrarAlertas(devCriada);
 
-                // NF-e de devolução: o APP emite sozinho (Focus NFe) — não é mais digitada do CA
-                try {
-                    await api.post(`/notas-fiscais/emitir-devolucao/${devCriada.id}`);
-                    toast.success('NF de devolução enviada à SEFAZ — acompanhe na aba Devoluções.');
-                } catch (eNf) {
-                    // A mensagem do backend pode ou não terminar com pontuação — não duplicar o ponto.
-                    const motivoNf = String(eNf.response?.data?.error || 'erro').trim();
-                    const motivoNfPontuado = /[.!?…:]$/.test(motivoNf) ? motivoNf : `${motivoNf}.`;
-                    toast(`Devolução registrada, mas a NF não saiu: ${motivoNfPontuado}\nDá para emitir depois na aba Pedidos → Devoluções.`,
-                        { icon: '⚠️', duration: 10000, style: { maxWidth: '480px', whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' } });
+                // NF-e de devolução: o APP emite sozinho (Focus NFe) — não é mais digitada do CA.
+                // No Caixa emite sempre; pelo botão de Pedidos, quando o servidor diz que há
+                // nota de venda para devolver (geraNota).
+                if (!peloPedido || elegibilidade?.geraNota) {
+                    try {
+                        await api.post(`/notas-fiscais/emitir-devolucao/${devCriada.id}`);
+                        toast.success('NF de devolução enviada à SEFAZ — acompanhe na aba Devoluções.');
+                    } catch (eNf) {
+                        // A mensagem do backend pode ou não terminar com pontuação — não duplicar o ponto.
+                        const motivoNf = String(eNf.response?.data?.error || 'erro').trim();
+                        const motivoNfPontuado = /[.!?…:]$/.test(motivoNf) ? motivoNf : `${motivoNf}.`;
+                        toast(`Devolução registrada, mas a NF não saiu: ${motivoNfPontuado}\nDá para emitir depois na aba Pedidos → Devoluções.`,
+                            { icon: '⚠️', duration: 10000, style: { maxWidth: '480px', whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' } });
+                    }
                 }
 
                 // Avisar resultado do processamento da cobrança.
@@ -142,10 +194,17 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
                     observacao: observacao.trim()
                 });
 
+                devolucaoCriada = devCriada;
+                mostrarAlertas(devCriada);
+
                 // Bonificação COM NOTA: emite a NF-e de devolução da bonificação no mesmo clique.
                 // Erro na NF NUNCA desfaz nem bloqueia a devolução (estoque já ajustado) —
                 // dá para emitir depois na aba Pedidos → Devoluções.
-                if (nfBonif && devCriada?.id) {
+                // Pedido especial NUNCA gera nota.
+                const emitirDaBonificacao = peloPedido
+                    ? !!elegibilidade?.geraNota && !tipoDoPedido.especial
+                    : nfBonif;
+                if (emitirDaBonificacao && devCriada?.id) {
                     try {
                         await api.post(`/notas-fiscais/emitir-devolucao/${devCriada.id}`);
                         toast.success('Devolução registrada e NF-e de devolução da bonificação emitida.');
@@ -155,10 +214,26 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
                         toast(`Devolução registrada, mas a NF não saiu: ${motivoNfPontuado}\nDá para emitir depois na aba Pedidos → Devoluções.`,
                             { icon: '⚠️', duration: 10000, style: { maxWidth: '480px', whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' } });
                     }
+                } else if (peloPedido) {
+                    toast.success('Devolução registrada.');
                 }
             }
 
-            onSalvo();
+            // Pelo botão de Pedidos: o que o servidor fez com o dinheiro do cliente
+            if (peloPedido) {
+                const credito = Number(devolucaoCriada?.creditoAoCliente || 0);
+                if (credito > 0.01) {
+                    toast(`Crédito a devolver ao cliente: R$ ${credito.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. O acerto é feito por vocês.`,
+                        { icon: '⚠️', duration: 12000, style: { maxWidth: '480px' } });
+                }
+                const canceladas = Number(devolucaoCriada?.cobrancasCanceladas || 0);
+                if (canceladas > 0) {
+                    toast(`${canceladas === 1 ? '1 boleto/PIX antigo cancelado' : `${canceladas} boletos/PIX antigos cancelados`} no banco.`,
+                        { icon: 'ℹ️', duration: 8000, style: { maxWidth: '480px' } });
+                }
+            }
+
+            onSalvo(devolucaoCriada);
         } catch (error) {
             toast.error(error.response?.data?.error || error.message || 'Erro ao registrar devolução.');
         } finally {
@@ -166,6 +241,31 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
             setSaving(false);
         }
     };
+
+    if (peloPedido) {
+        return (
+            <ModalDevolucaoPeloPedido
+                entrega={entrega}
+                pedido={pedido}
+                elegibilidade={elegibilidade}
+                carregando={loading}
+                erro={erroCarga}
+                onTentarDeNovo={carregarPedido}
+                salvando={saving}
+                itensQtd={itensQtd}
+                onQtd={handleQtdChange}
+                qtdDaLinha={qtdDaLinha}
+                itensParaDevolver={itensParaDevolver}
+                valorTotal={valorTotalDevolucao}
+                motivo={motivo}
+                onMotivo={setMotivo}
+                observacao={observacao}
+                onObservacao={setObservacao}
+                onConfirmar={handleSalvar}
+                onClose={onClose}
+            />
+        );
+    }
 
     return (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center" onClick={onClose}>
@@ -213,7 +313,7 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
                             <div className="space-y-2">
                                 {pedido?.itens?.map(item => {
                                     const max = Number(item.quantidade);
-                                    const qtd = itensQtd[item.produtoId] || 0;
+                                    const qtd = itensQtd[item.id] || 0;
                                     const valorItem = qtd * Number(item.valor);
                                     return (
                                         <div key={item.id} className={`flex items-center gap-3 p-2.5 rounded-lg border ${qtd > 0 ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
@@ -229,7 +329,7 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo }) => {
                                                     max={max}
                                                     step="any"
                                                     value={qtd || ''}
-                                                    onChange={e => handleQtdChange(item.produtoId, e.target.value, max)}
+                                                    onChange={e => handleQtdChange(item.id, e.target.value, max)}
                                                     placeholder="0"
                                                     className="w-20 text-center border rounded-lg py-1.5 text-sm focus:ring-2 focus:ring-primary focus:border-primary"
                                                 />

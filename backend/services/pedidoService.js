@@ -1080,6 +1080,11 @@ const pedidoService = {
         if (!pedido) throw new Error("Pedido não encontrado");
 
         // Travas de exclusão
+        // Devolvido antes da entrega continua PENDENTE: sem esta trava a exclusão
+        // devolveria o estoque pela segunda vez e apagaria o rastro da devolução.
+        if (pedido.devolucaoFinalizada) {
+            throw new Error("Não é possível excluir: o pedido tem devolução registrada. Se foi engano, reverta a devolução antes.");
+        }
         if (pedido.embarqueId) {
             throw new Error("Não é possível excluir: pedido está vinculado a uma carga/embarque.");
         }
@@ -1120,6 +1125,15 @@ const pedidoService = {
         const kitsDoPedido = await prisma.kitFestaPedido.findMany({ where: { pedidoId: id }, select: { id: true } }).catch(() => []);
         const gcalEventIdPedido = (await prisma.pedido.findUnique({ where: { id }, select: { gcalEventId: true } }).catch(() => null))?.gcalEventId || null;
         const resultado = await prisma.$transaction(async (tx) => {
+            // Trava a linha do pedido ANTES de mexer em qualquer coisa: devolução registrada
+            // entre a leitura acima e aqui derruba a exclusão (senão o estoque voltaria 2×).
+            const trava = await tx.pedido.updateMany({
+                where: { id, devolucaoFinalizada: false },
+                data: { devolucaoFinalizada: false }
+            });
+            if (trava.count !== 1) {
+                throw new Error('Não é possível excluir: uma devolução foi registrada neste pedido (ou ele já foi excluído). Atualize a tela.');
+            }
             // Busca movimentações de SAIDA deste pedido para criar entradas compensatórias
             const saidaMovs = await tx.movimentacaoEstoque.findMany({
                 where: { pedidoId: id, tipo: 'SAIDA' },
@@ -1232,6 +1246,10 @@ const pedidoService = {
         });
         if (!pedido) throw new Error('Pedido não encontrado.');
         if (pedido.cancelado) throw new Error('Este pedido já está cancelado.');
+        // Devolvido antes da entrega continua PENDENTE: cancelar creditaria o estoque de novo
+        if (pedido.devolucaoFinalizada) {
+            throw new Error('Não é possível cancelar: o pedido tem devolução registrada. Se foi engano, reverta a devolução antes.');
+        }
 
         // Mercadoria que já saiu não se cancela — o caminho é a devolução (que ajusta
         // estoque e cobrança pelo fluxo certo). Aqui o estoque volta integral.
@@ -1264,6 +1282,22 @@ const pedidoService = {
         }
 
         const atualizado = await prisma.$transaction(async (tx) => {
+            // Marca o cancelamento PRIMEIRO e só se continuar sem devolução: a registrada
+            // entre a leitura acima e aqui derruba tudo (senão o estoque voltaria 2×).
+            const trava = await tx.pedido.updateMany({
+                where: { id, cancelado: false, devolucaoFinalizada: false },
+                data: {
+                    cancelado: true,
+                    canceladoEm: new Date(),
+                    canceladoPorId: usuarioId || null,
+                    canceladoPorNome: usuarioNome || null,
+                    motivoCancelamento: motivo || null,
+                    revisaoPendente: false,
+                }
+            });
+            if (trava.count !== 1) {
+                throw new Error('Não é possível cancelar: o pedido já foi cancelado ou recebeu uma devolução. Atualize a tela.');
+            }
             // Cancela conta a receber e parcelas ainda em aberto
             if (pedido.contaReceber) {
                 await tx.parcela.updateMany({
@@ -1276,17 +1310,7 @@ const pedidoService = {
                     data: { status: 'CANCELADO' }
                 });
             }
-            return await tx.pedido.update({
-                where: { id },
-                data: {
-                    cancelado: true,
-                    canceladoEm: new Date(),
-                    canceladoPorId: usuarioId || null,
-                    canceladoPorNome: usuarioNome || null,
-                    motivoCancelamento: motivo || null,
-                    revisaoPendente: false,
-                }
-            });
+            return await tx.pedido.findUnique({ where: { id } });
         }, { timeout: 20000, maxWait: 10000 });
 
         // Devolve ao estoque o que o pedido baixou (idempotente — credita só o saldo baixado)

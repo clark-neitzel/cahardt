@@ -30,6 +30,8 @@ const ListaDevolucoes = ({ filtros }) => {
     const [expandedId, setExpandedId] = useState(null);
     const [revertendo, setRevertendo] = useState(null);
     const [motivoReversao, setMotivoReversao] = useState('');
+    const [enviandoReversao, setEnviandoReversao] = useState(null); // devolucaoId sendo revertida
+    const reversaoRef = useRef(false);                   // trava síncrona: 2º clique no mesmo tick não dispara request
     const [emitindoNF, setEmitindoNF] = useState(null);   // devolucaoId em emissão
     const emitindoNFRef = useRef(null);                  // trava síncrona: 2º clique no mesmo tick não dispara request
     const [baixandoDanfe, setBaixandoDanfe] = useState(null);
@@ -103,21 +105,27 @@ const ListaDevolucoes = ({ filtros }) => {
     const carregarMais = () => carregar(pagina + 1);
 
     const handleReverter = async (id) => {
-        if (!motivoReversao.trim()) {
+        if (reversaoRef.current) return;   // já tem reversão em andamento: ignora o clique repetido
+        // O motivo digitado vale só para a devolução em que foi escrito
+        if (revertendo !== id || !motivoReversao.trim()) {
             toast.error('Informe o motivo da reversão.');
             return;
         }
+        reversaoRef.current = true;
+        setEnviandoReversao(id);
         try {
-            setRevertendo(id);
             await devolucaoService.reverter(id, { motivoReversao: motivoReversao.trim() });
             toast.success('Devolução revertida com sucesso!');
             setRevertendo(null);
             setMotivoReversao('');
             setExpandedId(null);
-            carregar();
+            await carregar();
         } catch (error) {
+            // o motivo continua no campo para tentar de novo
             toast.error(error.response?.data?.error || 'Erro ao reverter devolução.');
-            setRevertendo(null);
+        } finally {
+            reversaoRef.current = false;
+            setEnviandoReversao(null);
         }
     };
 
@@ -312,21 +320,24 @@ const ListaDevolucoes = ({ filtros }) => {
                                     {/* Botão reverter */}
                                     {podeReverter && dev.status === 'ATIVA' && (
                                         <div className="border-t border-gray-100 pt-3 space-y-2">
+                                            <p className="text-xs text-gray-600">Reverter não recria o boleto ou PIX cancelado na devolução: se precisar cobrar, gere um novo.</p>
                                             <textarea
                                                 value={revertendo === dev.id ? motivoReversao : ''}
                                                 onChange={e => { setRevertendo(dev.id); setMotivoReversao(e.target.value); }}
                                                 onFocus={() => setRevertendo(dev.id)}
+                                                disabled={!!enviandoReversao}
                                                 placeholder="Motivo da reversão..."
                                                 className="w-full border border-gray-300 rounded-lg p-2 text-xs resize-none focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                                                 rows={2}
                                             />
                                             <button
                                                 onClick={() => handleReverter(dev.id)}
-                                                disabled={revertendo === dev.id && !motivoReversao.trim()}
-                                                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 text-white rounded-lg text-xs font-bold hover:bg-amber-600 disabled:opacity-50 transition-colors"
+                                                disabled={!!enviandoReversao || (revertendo === dev.id && !motivoReversao.trim())}
+                                                className="flex items-center justify-center gap-1.5 px-4 py-1.5 min-h-[44px] md:min-h-[32px] bg-amber-500 text-white rounded-full text-xs font-bold hover:bg-amber-600 disabled:opacity-50 transition-colors"
+                                                data-reverter-devolucao
                                             >
-                                                {revertendo === dev.id && motivoReversao === '...' ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
-                                                Reverter Devolução
+                                                {enviandoReversao === dev.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+                                                {enviandoReversao === dev.id ? 'Revertendo...' : 'Reverter Devolução'}
                                             </button>
                                         </div>
                                     )}

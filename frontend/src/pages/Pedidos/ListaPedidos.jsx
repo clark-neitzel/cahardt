@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Clock, Ban, QrCode, Tag } from 'lucide-react';
+import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Clock, Ban, QrCode, Tag, Undo2 } from 'lucide-react';
 import pedidoService from '../../services/pedidoService';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
 import api, { API_URL } from '../../services/api';
@@ -22,6 +22,9 @@ import PixAvulsoModal from './PixAvulsoModal';
 import ImprimirLoteModal from './ImprimirLoteModal';
 import EtiquetaPedidoModal from './EtiquetaPedidoModal';
 import ModalCancelarAmostra from './ModalCancelarAmostra';
+import ModalDevolucao from './ModalDevolucao';
+import devolucaoService from '../../services/devolucaoService';
+import { podeDevolverPeloPedido, pedidoNoAlcance, pedidoAceitaDevolucao } from '../../utils/devolucaoPeloPedido';
 import { fmtNumero } from '../../utils/numeroPedido';
 import PageHeader from '../../components/PageHeader';
 import EstadoVazio from '../../components/EstadoVazio';
@@ -294,6 +297,12 @@ const ListaPedidos = () => {
     // Etiqueta 100×120: espelha o backend (impressaoEtiquetasRoutes.podeOrigem 'PEDIDO')
     const podeEtiquetaPedido = user?.permissoes?.admin || user?.permissoes?.pedidos?.view === true || user?.permissoes?.pedidos?.edit === true;
     const podeCriarPedido = user?.permissoes?.admin || user?.permissoes?.pedidos?.edit === true;
+    // Botão "Devolver" (cartão e detalhe) — mesma expressão do servidor
+    const podeDevolver = podeDevolverPeloPedido(user?.permissoes);
+    const mostraDevolverNoCartao = (p) => podeDevolver && pedidoNoAlcance(user, p) && pedidoAceitaDevolucao(p);
+    const [devolvendo, setDevolvendo] = useState(null);   // dados do pedido na janela de devolução
+    const [elegDetalhe, setElegDetalhe] = useState(null); // { id, dados, erro } do pedido aberto no detalhe
+    const [versaoEleg, setVersaoEleg] = useState(0);      // força conferir de novo
     const [reatribuindo, setReatribuindo] = useState(false);
     const [novoVendedorId, setNovoVendedorId] = useState('');
     
@@ -461,6 +470,59 @@ const ListaPedidos = () => {
             .catch(() => { /* modal segue com os dados da lista */ });
         return () => { ativo = false; };
     }, [selectedPedido?.id]);
+
+    // Detalhe aberto: o servidor diz se dá para devolver — e, se não der, o motivo
+    useEffect(() => {
+        setElegDetalhe(null);
+        const id = selectedPedido?.id;
+        if (!id || !podeDevolver || !pedidoNoAlcance(user, selectedPedido)) return;
+        let ativo = true;
+        devolucaoService.elegibilidade(id)
+            .then(dados => { if (ativo) setElegDetalhe({ id, dados, erro: null }); })
+            .catch(e => { if (ativo) setElegDetalhe({ id, dados: null, erro: e.response?.data?.error || 'Não deu para conferir se este pedido pode ser devolvido.' }); });
+        return () => { ativo = false; };
+    }, [selectedPedido?.id, selectedPedido?.situacaoCA, selectedPedido?.statusEnvio, selectedPedido?.cancelado, selectedPedido?.devolucaoFinalizada, podeDevolver, versaoEleg]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const abrirDevolucao = (p) => setDevolvendo({
+        pedidoId: p.id,
+        numero: p.numero,
+        rotulo: fmtNumero(p),
+        clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || 'Cliente Desconhecido',
+        especial: !!p.especial,
+        bonificacao: !!p.bonificacao,
+        statusEntrega: p.statusEntrega,
+        valorPedido: (p.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(p.valorFrete || 0),
+        idVendaContaAzul: p.idVendaContaAzul
+    });
+
+    // Atualiza só o pedido devolvido (sem recarregar a lista: o scroll não volta ao topo)
+    const aoDevolver = (devolucao) => {
+        const id = devolvendo?.pedidoId;
+        setDevolvendo(null);
+        if (!id) return;
+        const aplicar = (p, extra) => {
+            if (!p || p.id !== id) return p;
+            const novo = { ...p, devolucaoFinalizada: true, ...extra };
+            // boleto/PIX em aberto cancelado no registro: o check do cartão deixa de valer
+            if (Number(devolucao?.cobrancasCanceladas || 0) > 0) {
+                if (novo.asaasBoleto === 'PENDENTE') delete novo.asaasBoleto;
+                if (novo.asaasPix === 'PENDENTE') delete novo.asaasPix;
+            }
+            return novo;
+        };
+        setPedidos(prev => prev.map(p => aplicar(p)));
+        setSelectedPedido(prev => aplicar(prev));
+        pedidoService.detalhar(id)
+            .then(d => {
+                if (d?.id !== id) return;
+                const extra = { devolucoes: (d.devolucoes || []).filter(x => !x.status || x.status === 'ATIVA') };
+                setPedidos(prev => prev.map(p => aplicar(p, extra)));
+                setSelectedPedido(prev => aplicar(prev, extra));
+                setDetalheExtra(atual => (atual?.id === id ? d : atual));
+            })
+            .catch(() => { /* a devolução já foi registrada; a lista se acerta ao recarregar */ });
+        setVersaoEleg(v => v + 1);
+    };
 
     const carregarMais = () => {
         const nova = pagina + 1;
@@ -1642,8 +1704,10 @@ const ListaPedidos = () => {
                                         </div>
                                     )}
 
-                                    {/* Linha 3: badges de status + botões de ação */}
-                                    <div className="flex items-center justify-between gap-2">
+                                    {/* Linha 3: badges de status + botões de ação.
+                                        Para quem tem o botão "Devolver", no celular os botões descem para a linha de baixo
+                                        (em todos os cartões, para a lista ficar igual). */}
+                                    <div className={`flex gap-2 ${podeDevolver ? 'flex-col md:flex-row md:items-center md:justify-between' : 'items-center justify-between'}`}>
                                         <div className="flex flex-wrap items-center gap-1 min-w-0">
                                             {pedido.cancelado && (
                                                 <span
@@ -1677,7 +1741,7 @@ const ListaPedidos = () => {
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+                                        <div className={`flex items-center gap-1 flex-wrap justify-end ${podeDevolver ? 'min-w-0' : 'shrink-0'}`}>
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); handleEnviarWhatsapp(pedido.id, 'pedido'); }}
                                                 disabled={getWsStatus(pedido.id) === 'enviando'}
@@ -1731,6 +1795,17 @@ const ListaPedidos = () => {
                                                 >
                                                     {gerandoDanfe === pedido.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileCheck className="h-3.5 w-3.5" />}
                                                     <span className="hidden lg:inline">DANFE</span>
+                                                </button>
+                                            )}
+                                            {mostraDevolverNoCartao(pedido) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); abrirDevolucao(pedido); }}
+                                                    className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] md:min-h-[32px] rounded-full text-[12px] font-bold bg-white border border-red-600 text-red-700 hover:bg-red-50 transition-colors"
+                                                    title="Registrar devolução deste pedido"
+                                                    data-devolver-pedido
+                                                >
+                                                    <Undo2 className="h-3.5 w-3.5" /> Devolver
                                                 </button>
                                             )}
                                             {/* Cancelar: mantém o pedido no histórico, tira da fila de faturamento
@@ -2340,12 +2415,42 @@ const ListaPedidos = () => {
                                 </div>
                             )}
                         </div>
-                        <div className="p-3 sm:p-4 border-t bg-gray-50 flex justify-between items-center gap-2">
-                            <div className="min-w-0">
+                        <div className="p-3 sm:p-4 border-t bg-gray-50 flex flex-wrap items-center gap-2">
+                            {/* Devolver: quando não dá, o botão fica apagado e o motivo aparece */}
+                            {podeDevolver && pedidoNoAlcance(user, selectedPedido) && (() => {
+                                const eleg = elegDetalhe?.id === selectedPedido.id ? elegDetalhe : null;
+                                const excluido = selectedPedido.statusEnvio === 'EXCLUIDO';
+                                const pode = !excluido && eleg?.dados?.pode === true;
+                                return (<>
+                                    {eleg && !pode && (
+                                        <div className="order-1 w-full text-[13px] leading-snug text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 break-words" data-motivo-devolucao>
+                                            {eleg.erro ? (
+                                                <>
+                                                    {eleg.erro}{' '}
+                                                    <button type="button" onClick={() => setVersaoEleg(v => v + 1)} className="underline font-bold min-h-[44px] sm:min-h-0">Tentar de novo</button>
+                                                </>
+                                            ) : (
+                                                <><b>Não dá para devolver agora.</b> {eleg.dados?.motivo || (excluido ? 'Pedido excluído não pode ser devolvido.' : '')}</>
+                                            )}
+                                        </div>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => abrirDevolucao(selectedPedido)}
+                                        disabled={!pode}
+                                        className={`order-2 sm:order-4 w-full sm:w-auto min-h-[44px] px-5 py-2 rounded-full text-sm font-bold flex items-center justify-center gap-2 ${pode ? 'bg-white border border-red-600 text-red-700 hover:bg-red-50' : 'bg-gray-200 text-gray-500 cursor-not-allowed'}`}
+                                        data-devolver-detalhe
+                                    >
+                                        {eleg ? <Undo2 className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
+                                        {eleg ? 'Devolver pedido' : 'Conferindo...'}
+                                    </button>
+                                </>);
+                            })()}
+                            <div className="order-3 sm:order-2 min-w-0 mr-auto">
                                 <p className="text-[10px] uppercase font-bold text-gray-500 leading-none">Total Geral</p>
                                 <p className="text-xl sm:text-2xl font-black text-primary whitespace-nowrap">R$ {Number((selectedPedido.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(selectedPedido.valorFrete || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="order-3 flex gap-2">
                                 <button
                                     onClick={() => handleEnviarWhatsapp(selectedPedido.id, 'pedido')}
                                     disabled={getWsStatus(selectedPedido.id) === 'enviando'}
@@ -2372,6 +2477,16 @@ const ListaPedidos = () => {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* Devolução aberta pelo botão "Devolver" (cartão ou detalhe) */}
+            {devolvendo && (
+                <ModalDevolucao
+                    peloPedido
+                    entrega={devolvendo}
+                    onClose={() => { setDevolvendo(null); setVersaoEleg(v => v + 1); }}
+                    onSalvo={aoDevolver}
+                />
             )}
 
             {/* Modal de boletos Asaas do pedido */}

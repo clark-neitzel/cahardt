@@ -118,6 +118,15 @@ function mapearStatus(statusAsaas) {
     return 'PENDENTE';
 }
 
+// Pedido devolvido por inteiro não tem mais o que cobrar
+const SELECT_DEVOLUCAO_TOTAL = { where: { status: 'ATIVA', escopo: 'TOTAL' }, select: { id: true } };
+function recusarDevolvidoPorInteiro(pedido) {
+    if (!pedido?.devolucoes?.length) return;
+    const err = new Error('Este pedido foi devolvido por inteiro — não há o que cobrar. Se foi engano, reverta a devolução antes.');
+    err.statusCode = 400;
+    throw err;
+}
+
 // ── Criar PIX do pedido: implementação (ver comentário em asaasService.criarPixPedido) ──
 const pixEmAndamento = new Map(); // pedidoId → Promise (camada 1 da trava de concorrência)
 
@@ -138,10 +147,12 @@ async function criarPixPedidoInterno({ pedidoId, valor, descricao, criadoPorId, 
         where: { id: pedidoId },
         include: {
             cliente: { select: { UUID: true, Nome: true } },
-            contaReceber: { include: { parcelas: { orderBy: { numeroParcela: 'asc' } } } }
+            contaReceber: { include: { parcelas: { orderBy: { numeroParcela: 'asc' } } } },
+            devolucoes: SELECT_DEVOLUCAO_TOTAL
         }
     });
     if (!pedido) throw new Error('Pedido não encontrado.');
+    recusarDevolvidoPorInteiro(pedido);
     if (pedido.bonificacao) {
         const err = new Error('Bonificação não gera cobrança.');
         err.statusCode = 400;
@@ -620,12 +631,13 @@ const asaasService = {
                 contaReceber: {
                     include: {
                         cliente: { select: { UUID: true, Nome: true } },
-                        pedido: { select: { id: true, numero: true, especial: true, idVendaContaAzul: true, dataVenda: true, situacaoCA: true, nfeChave: true } }
+                        pedido: { select: { id: true, numero: true, especial: true, idVendaContaAzul: true, dataVenda: true, situacaoCA: true, nfeChave: true, devolucoes: SELECT_DEVOLUCAO_TOTAL } }
                     }
                 }
             }
         });
         if (!parcela) throw new Error('Parcela não encontrada.');
+        recusarDevolvidoPorInteiro(parcela.contaReceber?.pedido);
         // Regra do dono: pedido especial (sem nota) não emite boleto Asaas
         if (parcela.contaReceber?.pedido?.especial) {
             const err = new Error('Pedido especial não emite boleto pelo Asaas.');

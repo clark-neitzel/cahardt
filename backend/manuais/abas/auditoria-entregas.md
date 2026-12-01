@@ -82,6 +82,10 @@ encerra a cobrança é o registro da devolução na conferência do Caixa Diári
 tinha sido registrada e também está errada, ela precisa ser **revertida** em Pedidos → aba
 Devoluções.
 
+> **Com devolução registrada o status não muda e a entrega não é estornada.** O app recusa e
+> pede para reverter a devolução antes. **Corrigir pagamento** (forma, valor, responsável)
+> continua liberado.
+
 ### Estornar uma entrega
 1. Clique no ícone de estorno (lixeira) na entrega
 2. Confirme o alerta — esta ação é irreversível via tela

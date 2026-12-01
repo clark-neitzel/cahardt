@@ -540,7 +540,7 @@ async function montarNotaDevolucaoBonificacao({ dev, pedido, cliente, notaBonif,
         }
         const rotuloNota = numeroOriginal ? `nº ${numeroOriginal}` : chaveOriginal;
         const usados = new Set(); // linhas da nota de origem já referenciadas nesta devolução
-        for (const item of itensValidos) {
+        for (const item of maioresPrimeiro(itensValidos)) {
             const detalhe = {};
             const achado = acharItemOrigem(item, origem.itens, rotuloNota, usados, detalhe);
             if (!achado) {
@@ -727,6 +727,13 @@ async function emitirVenda(pedidoId) {
         throw new Error('Pedido cancelado/excluído (faturamento antigo) — não é possível emitir NF-e.');
     }
     if (pedido.especial) throw new Error('Pedido especial não gera nota fiscal.');
+    // Devolvido por inteiro sem passar pela entrega do motorista (botão Devolver em
+    // Pedidos): não há venda para documentar. Devolução feita no Caixa (PARCIAL/DEVOLVIDO)
+    // não entra aqui — lá a nota de venda pode ser emitida para referenciar a de devolução.
+    if (pedido.devolucaoFinalizada && pedido.statusEntrega === 'PENDENTE') {
+        const total = await prisma.devolucao.count({ where: { pedidoOriginalId: pedido.id, status: 'ATIVA', escopo: 'TOTAL' } });
+        if (total > 0) throw new Error('Este pedido foi devolvido por inteiro — não há venda para emitir nota fiscal.');
+    }
     // Bonificação COM NOTA (09/2026): só emite a BN# que quem criou marcou "com nota"
     // E que já foi aprovada (a aprovação é o que baixa o estoque da bonificação).
     if (pedido.bonificacao) {
@@ -965,6 +972,7 @@ async function itensDaNotaOriginal({ notaVendaApp, chaveOriginal, permitirRede =
                 codigo: String(it?.codigo_produto ?? '').trim(),
                 descricao: String(it?.descricao ?? '').trim(),
                 quantidade: Number(it?.quantidade_comercial ?? it?.quantidade_tributavel ?? 0) || 0,
+                valorUnitario: Number(it?.valor_unitario_comercial ?? it?.valor_unitario_tributavel ?? 0) || 0,
             })),
         };
     }
@@ -978,6 +986,7 @@ async function itensDaNotaOriginal({ notaVendaApp, chaveOriginal, permitirRede =
             codigo: String(it?.codigoFornecedor ?? '').trim(),
             descricao: String(it?.descricao ?? '').trim(),
             quantidade: Number(it?.quantidade ?? 0) || 0,
+            valorUnitario: Number(it?.valorUnitario ?? 0) || 0,
         }));
     };
 
@@ -1025,8 +1034,10 @@ const _semZeros = (s) => String(s ?? '').trim().replace(/^0+/, '');
  * `usados` (Set de nItem, criado pelo chamador e compartilhado entre os itens da MESMA
  * devolução) marca a linha escolhida como CONSUMIDA: duas linhas devolvidas do mesmo
  * produto apontam linhas DIFERENTES da nota de origem, em vez de repetirem o mesmo nItem.
- * Entre as linhas ainda livres, fica com a primeira cuja quantidade comporte a devolvida;
- * se nenhuma comportar, a primeira livre. Se TODAS as linhas candidatas já foram
+ * Entre as linhas ainda livres, ficam primeiro as de MESMO VALOR UNITÁRIO do item devolvido
+ * (o mesmo produto pode ter sido vendido em duas linhas com preços diferentes); dentre elas,
+ * a primeira cuja quantidade comporte a devolvida; se nenhuma comportar, a primeira. O
+ * chamador processa as maiores quantidades antes (ver `maioresPrimeiro`). Se TODAS as linhas candidatas já foram
  * consumidas (a devolução tem mais linhas daquele produto do que a nota original),
  * devolve `null` — FALHA FECHADA: cai no mesmo caminho de erro do "não consta na NF-e",
  * a nota não sai e a devolução continua registrada. NÃO se reaproveita o nItem: não se
@@ -1040,10 +1051,12 @@ const _semZeros = (s) => String(s ?? '').trim().replace(/^0+/, '');
  * `saida` (opcional, objeto) recebe `motivo: 'linhas-esgotadas'` nesse caso, para o
  * chamador escrever uma mensagem específica em vez do genérico "não consta na nota".
  *
- * Nota: NÃO foi verificado em que situações a nota de origem repete o mesmo produto em
- * mais de uma linha — o caminho de criação da devolução hoje agrupa por `produtoId`
- * (`devolucaoService.js`), então o consumo é precaução, não correção de caso observado.
+ * A devolução grava UMA linha por linha do pedido (`devolucaoService.montarItensDevolvidos`),
+ * então produto repetido em duas linhas chega aqui como dois itens.
  */
+// A linha grande escolhe o item da nota antes que uma pequena ocupe o lugar dela
+const maioresPrimeiro = (itens) => [...itens].sort((a, b) => Number(b.quantidade) - Number(a.quantidade));
+
 function acharItemOrigem(itemDev, itensOrigem, rotuloNota, usados, saida) {
     if (!Array.isArray(itensOrigem) || !itensOrigem.length) return null;
     const jaUsados = usados instanceof Set ? usados : new Set();
@@ -1067,7 +1080,10 @@ function acharItemOrigem(itemDev, itensOrigem, rotuloNota, usados, saida) {
             if (saida && typeof saida === 'object') saida.motivo = 'linhas-esgotadas';
             return null;
         }
-        const alvo = (livres.length > 1 ? livres.find(c => Number(c.quantidade) >= qtdDev) : null) || livres[0];
+        const preco = Number(itemDev?.valorUnitario);
+        const mesmoPreco = livres.filter(c => Math.abs(Number(c.valorUnitario) - preco) < 0.005);
+        const pool = mesmoPreco.length ? mesmoPreco : livres;
+        const alvo = (pool.length > 1 ? pool.find(c => Number(c.quantidade) >= qtdDev) : null) || pool[0];
         if (cands.length > 1) {
             console.warn(`[NFDevolucao] produto ${cod || uuid} com ${cands.length} linhas na NF ${rotuloNota || '?'} — referenciado o item ${alvo.nItem}`);
         }
@@ -1278,7 +1294,7 @@ async function emitirDevolucao(devolucaoId) {
         }
         const rotuloNota = numeroOriginal ? `nº ${numeroOriginal}` : chaveOriginal;
         const usados = new Set(); // linhas da nota de origem já referenciadas nesta devolução
-        for (const item of itensValidos) {
+        for (const item of maioresPrimeiro(itensValidos)) {
             const detalhe = {};
             const achado = acharItemOrigem(item, origem.itens, rotuloNota, usados, detalhe);
             if (!achado) {

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const devolucaoService = require('../services/devolucaoService');
+const elegibilidade = require('../services/devolucaoElegibilidadeService');
 const contaAzulService = require('../services/contaAzulService');
 const prisma = require('../config/database');
 const uploadDevolucao = require('../middlewares/uploadDevolucaoMiddleware');
@@ -14,6 +15,16 @@ const { CA_SOMENTE_LEITURA } = require('../config/contaAzulModo');
  */
 const aplicarDevolucaoLocalApp = async (devolucao, pedido) => {
     const round2 = (v) => Math.round(Number(v) * 100) / 100;
+    // `snapshotParcelas` só é gravado quando o registro da devolução encontrou o título — e
+    // nesse caso as parcelas JÁ foram ajustadas ali. Aplicar o desconto de novo abateria a
+    // mesma devolução duas vezes (defeito que valia para pedido da era Conta Azul).
+    if (devolucao.snapshotParcelas) {
+        await prisma.devolucao.update({
+            where: { id: devolucao.id },
+            data: { processadoCA: true, wizardEtapa: 'concluido' }
+        });
+        return { ok: true, status: 'PROCESSADO', mensagem: 'A devolução já foi aplicada no título quando foi registrada.' };
+    }
     const conta = await prisma.contaReceber.findFirst({
         where: { pedidoId: pedido.id },
         include: { parcelas: { orderBy: { numeroParcela: 'asc' } } }
@@ -281,6 +292,33 @@ router.get('/', checkPermissao('Pode_Fazer_Devolucao'), async (req, res) => {
     }
 });
 
+// ── GET /elegibilidade/:pedidoId — "este pedido pode ser devolvido, e como?" ──
+// Alimenta o botão Devolver da tela de Pedidos. Só leitura; o registro (POSTs abaixo)
+// repete as mesmas checagens no serviço.
+router.get('/elegibilidade/:pedidoId', checkPermissao('Pode_Fazer_Devolucao'), async (req, res) => {
+    try {
+        const pedido = await elegibilidade.carregarPedido(req.params.pedidoId);
+        if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.' });
+        // Escopo de vendedor vale ANTES de responder: a resposta leva nome do cliente e valor
+        if (elegibilidade.ehCaminhoNovo(pedido) && !elegibilidade.alcancaPedido(req.user, pedido)) {
+            return res.status(403).json({ error: 'Este pedido é de outro vendedor. Você só pode devolver os seus pedidos.' });
+        }
+        const r = await elegibilidade.avaliarElegibilidade(pedido, req.user);
+        res.json({
+            pode: r.pode,
+            motivo: r.motivo,
+            somenteTotal: r.somenteTotal,
+            entregue: r.entregue,
+            geraNota: r.geraNota,
+            avisos: r.avisos,
+            pedido: r.pedido
+        });
+    } catch (error) {
+        console.error('Erro ao avaliar elegibilidade da devolução:', error);
+        res.status(500).json({ error: 'Erro ao verificar se o pedido pode ser devolvido.' });
+    }
+});
+
 // ── GET /:id — Detalhar devolução ──
 router.get('/:id', checkPermissao('Pode_Fazer_Devolucao'), async (req, res) => {
     try {
@@ -297,18 +335,19 @@ router.get('/:id', checkPermissao('Pode_Fazer_Devolucao'), async (req, res) => {
 router.post('/especial', checkPermissao('Pode_Fazer_Devolucao'), async (req, res) => {
     try {
         const { pedidoId, itens, motivo, observacao } = req.body;
-        if (!pedidoId || !itens?.length || !motivo) {
+        if (!pedidoId || !itens?.length || !String(motivo || '').trim()) {
             return res.status(400).json({ error: 'pedidoId, itens e motivo são obrigatórios.' });
         }
 
         const devolucao = await devolucaoService.criarEspecial({
             pedidoId, itens, motivo, observacao,
-            registradoPorId: req.user.id
+            registradoPorId: req.user.id,
+            usuario: req.user
         });
         res.status(201).json(devolucao);
     } catch (error) {
         console.error('Erro ao criar devolução especial:', error);
-        res.status(400).json({ error: error.message });
+        res.status(error.statusCode || 400).json({ error: error.message });
     }
 });
 
@@ -325,7 +364,7 @@ router.post('/conta-azul', checkPermissao('Pode_Fazer_Devolucao'), uploadDevoluc
 
         // notaDevolucaoCA ficou OPCIONAL (legado): desde 07/2026 a NF de devolução é emitida
         // pelo próprio app (Focus NFe) logo após o registro — ninguém mais digita número do CA.
-        if (!pedidoId || !itens?.length || !motivo) {
+        if (!pedidoId || !itens?.length || !String(motivo || '').trim()) {
             return res.status(400).json({ error: 'pedidoId, itens e motivo são obrigatórios.' });
         }
 
@@ -333,7 +372,8 @@ router.post('/conta-azul', checkPermissao('Pode_Fazer_Devolucao'), uploadDevoluc
 
         const devolucao = await devolucaoService.criarContaAzul({
             pedidoId, itens, motivo, observacao, notaDevolucaoCA, pdfDevolucaoUrl,
-            registradoPorId: req.user.id
+            registradoPorId: req.user.id,
+            usuario: req.user
         });
 
         // Auto-processar no CA se NÃO for boleto (boleto exige wizard manual com cancel + upload).
@@ -370,7 +410,7 @@ router.post('/conta-azul', checkPermissao('Pode_Fazer_Devolucao'), uploadDevoluc
         res.status(201).json({ ...devolucao, processadoCA: processadoAuto, avisoCA });
     } catch (error) {
         console.error('Erro ao criar devolução CA:', error);
-        res.status(400).json({ error: error.message });
+        res.status(error.statusCode || 400).json({ error: error.message });
     }
 });
 

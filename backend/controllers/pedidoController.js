@@ -909,11 +909,15 @@ const pedidoController = {
 
             const pedido = await prisma.pedido.findUnique({
                 where: { id },
-                select: { especial: true, statusEnvio: true, situacaoCA: true, statusEntrega: true },
+                select: { especial: true, statusEnvio: true, situacaoCA: true, statusEntrega: true, devolucaoFinalizada: true },
             });
             if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.' });
             if (!pedido.especial) return res.status(400).json({ error: 'Este pedido não é especial.' });
             if (pedido.statusEnvio !== 'RECEBIDO') return res.status(400).json({ error: 'Pedido não está aprovado/faturado.' });
+            // A devolução já voltou o estoque e acertou o título: reverter faria tudo de novo
+            if (pedido.devolucaoFinalizada) {
+                return res.status(400).json({ error: 'Não é possível reverter: este pedido tem devolução registrada. Se foi engano, reverta a devolução antes.' });
+            }
             // Mercadoria que JÁ SAIU não volta por reversão de aprovação: reverter cancela
             // as parcelas e devolve o estoque. Antes, a baixa automática da entrega deixava
             // a conta QUITADO e era isso que barrava — sem a baixa automática, a trava tem
@@ -1238,11 +1242,14 @@ const pedidoController = {
 
             const pedido = await prisma.pedido.findUnique({
                 where: { id },
-                select: { bonificacao: true, statusEnvio: true, embarqueId: true, nfBonificacao: true, numero: true },
+                select: { bonificacao: true, statusEnvio: true, embarqueId: true, nfBonificacao: true, numero: true, devolucaoFinalizada: true },
             });
             if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.' });
             if (!pedido.bonificacao) return res.status(400).json({ error: 'Este pedido não é uma bonificação.' });
             if (pedido.statusEnvio !== 'RECEBIDO') return res.status(400).json({ error: 'Bonificação não está aprovada/faturada.' });
+            if (pedido.devolucaoFinalizada) {
+                return res.status(400).json({ error: 'Não é possível reverter: esta bonificação tem devolução registrada. Se foi engano, reverta a devolução antes.' });
+            }
 
             // Bonificação COM NOTA já autorizada (09/2026): NÃO bloqueia — quem reverte
             // pode ter motivo (mercadoria não saiu). Mas o app não cancela NF-e, então a
@@ -2056,7 +2063,7 @@ const pedidoController = {
             return { chave_acesso: pedido.nfeChave, numero_nota: pedido.nfeNumero, status: 'EMITIDA', cache: true };
         }
         if (!pedido.idVendaContaAzul) {
-            const e = new Error('Pedido sem venda de faturamento antigo.');
+            const e = new Error(await pedidoController._motivoSemNota(pedido));
             e.statusCode = 400;
             throw e;
         }
@@ -2089,6 +2096,25 @@ const pedidoController = {
             data: { nfeChave: nota.chave_acesso, nfeNumero: nota.numero_nota, nfeConsultadoEm: new Date() }
         }).catch(() => { /* cache é melhor esforço */ });
         return nota;
+    },
+
+    // Texto leigo de "por que este pedido não tem DANFE" (quem lê é a equipe, na tela)
+    _motivoSemNota: async (pedido) => {
+        if (pedido.especial) return 'Pedido especial não tem nota fiscal.';
+        try {
+            const focusNfeSvc = require('../services/focusNfeService');
+            const ref = `nf-${focusNfeSvc.ambiente() === 'producao' ? 'p' : 'h'}-${pedido.id}`;
+            const nota = await prisma.notaFiscalApp.findUnique({ where: { ref }, select: { status: true, mensagemSefaz: true } });
+            if (nota?.status === 'PROCESSANDO') {
+                return 'A nota fiscal deste pedido está em processamento na SEFAZ. Tente de novo em alguns minutos.';
+            }
+            if (['ERRO', 'DENEGADO'].includes(nota?.status)) {
+                return `Nota fiscal rejeitada: ${nota.mensagemSefaz || 'motivo não informado'}`;
+            }
+        } catch (e) {
+            console.error('[DANFE] Falha ao ler o estado da nota (segue com a mensagem geral):', e.message);
+        }
+        return 'Este pedido ainda não tem nota fiscal emitida.';
     },
 
     // GET /:id/nota-fiscal — número/chave da NF-e emitida no CA

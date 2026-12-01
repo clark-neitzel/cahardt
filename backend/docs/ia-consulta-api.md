@@ -458,7 +458,7 @@ semântica.
 | `entregador` | nome do responsável pela carga | `null` |
 | `status` | `APROVADO` ‖ `CANCELADO` | `AGUARDANDO` ‖ `PENDENTE_CADASTRO` |
 | `statusEntrega` | campo antigo (`PENDENTE`/`ENTREGUE`/`ENTREGUE_PARCIAL`/`DEVOLVIDO`) | `"PENDENTE"` |
-| `emAberto` | não cancelado, `statusEntrega = PENDENTE` e `dataPrevista >= hoje` (São Paulo) | `true` |
+| `emAberto` | não cancelado, **sem devolução registrada**, `statusEntrega = PENDENTE` e `dataPrevista >= hoje` (São Paulo) | `true` |
 | `tipo` | campo antigo (`NORMAL`/`ESPECIAL`/`BONIFICACAO`) | `null` (o faturamento decide) |
 | `total` | campo antigo | total da fila |
 | `modo` | `null` | `entrega` ‖ `retirada` |
@@ -876,6 +876,7 @@ curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
 - **1.7.0** (2026-10-08) — O bot da Ana precisa saber se o produto vem pronto para aquecer ou cru. Campo novo `grupoDescricao` no objeto único de produto (catálogo, reconhecer-telefone, meu-catalogo, itens de pedido, produtos-comprados), no catálogo antigo e na ficha; `descricao` nova nos itens de `GET /congelados/grupos`. Tudo aditivo — nada removido/renomeado.
 - **1.8.0** (2026-11-26) — Campo novo `cadastroACorrigir` (`null` | `{ bloqueado:boolean, tipo:"CPF_NOME_UNICO"|"CNPJ_SEM_FANTASIA", mensagem }`) em `POST /cliente/reconhecer-telefone`, `POST /congelados/reconhecer-telefone`, cada item de `POST /cliente/buscar` e `POST /cliente/ficha`. Ver seção "Cadastro a corrigir (v1.8.0)". Os POSTs de pedido NÃO mudam. Tudo aditivo — nada removido/renomeado.
 - **(2026-11-19, sem mudança de versão)** Datas de promoção: quem cria a promoção na tela digita "AAAA-MM-DD" e agora ela vale da 0h do dia de início até 23:59:59 do dia final (Brasília). Nenhum campo mudou; só o VALOR de `validoDe`/`validoAte` (e `dataInicio`/`dataFim`) das promoções criadas a partir de agora passa a ser o dia digitado (antes saía um dia antes). `validoAte` continua `AAAA-MM-DD` em America/Sao_Paulo.
+- **(2026-11-30, sem mudança de versão)** Pedido devolvido pela tela de Pedidos ANTES da entrega (continua com `statusEntrega:"PENDENTE"`) passa a vir com `emAberto:false` e deixa de aparecer em `pedidosEmAberto[]`. Nenhum campo mudou de nome ou tipo — só o VALOR de `emAberto` nesse caso novo.
 
 ## Cadastro a corrigir (v1.8.0)
 

@@ -6,6 +6,7 @@ const router = express.Router();
 const prisma = require('../config/database');
 const focusNfe = require('../services/focusNfeService');
 const emissao = require('../services/focusNfeEmissaoService');
+const elegibilidade = require('../services/devolucaoElegibilidadeService');
 
 const getPerms = async (userId) => {
     const vendedor = await prisma.vendedor.findUnique({ where: { id: userId }, select: { permissoes: true } });
@@ -62,6 +63,18 @@ router.get('/fila', checkVer, async (req, res) => {
         const ambiente = focusNfe.ambiente();
         const prefixo = `nf-${ambiente === 'producao' ? 'p' : 'h'}-`;
 
+        // Devolvido por inteiro antes da entrega e sem documento emitido: não há venda para
+        // faturar — fora da fila. Com nota autorizada/processando/cancelada continua listado.
+        const semVendaParaFaturar = {
+            NOT: {
+                AND: [
+                    elegibilidade.whereDevolvidoAntesDaEntrega(),
+                    { nfeChave: null },
+                    { notasFiscaisApp: { none: { ref: { startsWith: prefixo }, status: { in: ['AUTORIZADO', 'PROCESSANDO', 'CANCELADO'] } } } },
+                ],
+            },
+        };
+
         // Backstop bem acima de qualquer mês real (~600 pedidos/mês) — um mês inteiro
         // precisa caber, senão as notas do começo do período somem da tela sem aviso.
         const LIMITE = 2000;
@@ -82,6 +95,7 @@ router.get('/fila', checkVer, async (req, res) => {
                     // A BN# "sem nota" NUNCA aparece aqui — não é o escritório que decide
                     // o que quem criou o pedido já decidiu.
                     { OR: [{ bonificacao: false }, { bonificacao: true, nfBonificacao: true }] },
+                    semVendaParaFaturar,
                 ],
                 ...(de || ate ? { dataVenda: { ...(de ? { gte: de } : {}), ...(ate ? { lte: ate } : {}) } } : {}),
             },
@@ -110,6 +124,7 @@ router.get('/fila', checkVer, async (req, res) => {
                 notasFiscaisApp: { none: { ref: { startsWith: prefixo } } },
                 AND: [
                     { OR: [{ situacaoCA: null }, { situacaoCA: { notIn: ['CANCELADO', 'EXCLUIDO'] } }] },
+                    semVendaParaFaturar,
                 ],
                 ...(idsDoPeriodo.size > 0 ? { id: { notIn: [...idsDoPeriodo] } } : {}),
             },

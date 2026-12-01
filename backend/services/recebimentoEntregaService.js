@@ -376,6 +376,17 @@ const ehResponsavelPelaCobranca = (p) => papelResponsavel(p) !== null;
 /** Recebimento de verdade = o que NÃO é responsável pela cobrança. */
 const ehRecebimentoProprio = (p) => !ehResponsavelPelaCobranca(p);
 
+// Formas de pagamento que representam valor a prestar/baixar no caixa.
+// (boleto/prazo não entram: não há baixa a fazer aqui)
+// PONTO ÚNICO — usado pelo Caixa (pendência de baixa) e pela devolução feita pelo pedido
+// (recebimento da entrega ainda sem baixa trava a devolução).
+const FORMAS_QUE_EXIGEM_BAIXA_CAIXA = ['dinheiro', 'pix', 'cartão', 'cartao'];
+const formaExigeBaixaNoCaixa = (p) => {
+    // aceita o pagamento CRU (formaPagamentoNome) e o formatado do /resumo (formaNome)
+    const n = (p?.formaPagamentoNome || p?.formaNome || '').toLowerCase();
+    return FORMAS_QUE_EXIGEM_BAIXA_CAIXA.some(f => n.includes(f));
+};
+
 /**
  * Este pedido tem BAIXA NASCIDA DA CONFERÊNCIA DO CAIXA ainda viva?
  *
@@ -520,6 +531,7 @@ module.exports = {
     rotuloResponsavel,
     ehResponsavelPelaCobranca,
     ehRecebimentoProprio,
+    formaExigeBaixaNoCaixa,
     baixaDeEntregaViva,
     MSG_TITULO_JA_BAIXADO,
     contasAguardandoConferencia,

@@ -11,6 +11,13 @@ const devolucaoService = {
         return response.data;
     },
 
+    // Botão "Devolver" de Pedidos: o servidor diz se pode, se é só o pedido inteiro,
+    // se gera nota e quais avisos mostrar.
+    elegibilidade: async (pedidoId) => {
+        const response = await api.get(`/devolucoes/elegibilidade/${pedidoId}`);
+        return response.data;
+    },
+
     criarEspecial: async (data) => {
         const response = await api.post('/devolucoes/especial', data);
         return response.data;

@@ -63,14 +63,16 @@ async function condicaoBloqueiaConversao(nomeCondicao, bloqueados = null) {
 const MSG_CONDICAO_BLOQUEADA = (nome) =>
     `Este pedido usa a condição "${nome}", que não permite pedido comum/nota fiscal. Ele não pode ser convertido.`;
 
+const MSG_DEVOLVIDO = 'Este pedido foi devolvido por inteiro e não pode virar pedido com nota fiscal.';
+
 // Log sem spam: no máximo uma linha por pedido a cada 6 horas (a varredura roda de tempos em tempos).
 const _logBloqueio = new Map();
-function _logarBloqueio(pedido) {
+function _logarBloqueio(pedido, motivo) {
     const agora = Date.now();
     const ultimo = _logBloqueio.get(pedido.id) || 0;
     if (agora - ultimo < 6 * 3600 * 1000) return;
     _logBloqueio.set(pedido.id, agora);
-    console.log(`[Conversão] pedido #${pedido.numero ?? '?'} não convertido: condição não permite pedido comum`);
+    console.log(`[Conversão] pedido #${pedido.numero ?? '?'} não convertido: ${motivo || 'condição não permite pedido comum'}`);
 }
 
 // Núcleo compartilhado: executa a conversão de um pedido especial já carregado.
@@ -80,6 +82,12 @@ async function executarConversao(pedido, { valorPago = null, criadoPorId = null,
     // TRAVA (vale para TODOS os caminhos, antes de qualquer mudança ou chamada de rede).
     if (await condicaoBloqueiaConversao(pedido.nomeCondicaoPagamento, bloqueados)) {
         return { bloqueado: true, motivo: MSG_CONDICAO_BLOQUEADA(pedido.nomeCondicaoPagamento) };
+    }
+    // Pedido devolvido por inteiro não pode ir para a fila de NF-e (vale para o botão e para
+    // todos os gatilhos). Devolução PARCIAL continua convertendo, com aviso.
+    if (pedido.devolucaoFinalizada) {
+        const total = await prisma.devolucao.count({ where: { pedidoOriginalId: pedido.id, status: 'ATIVA', escopo: 'TOTAL' } });
+        if (total > 0) return { bloqueado: true, motivo: MSG_DEVOLVIDO };
     }
     const { CA_SOMENTE_LEITURA } = require('../config/contaAzulModo');
     const numeroAntigo = pedido.numero;
@@ -258,7 +266,7 @@ const pedidoConversaoService = {
 
             const r = await executarConversao(pedido, { valorPago, criadoPorId, comoConverteu, bloqueados });
             if (r.jaConvertido) return { convertido: false };
-            if (r.bloqueado) { _logarBloqueio(pedido); return { convertido: false, bloqueado: true }; }
+            if (r.bloqueado) { _logarBloqueio(pedido, r.motivo); return { convertido: false, bloqueado: true }; }
             if (auditar) await _registrarAuditoriaConversao(pedido, r, { usuarioId: criadoPorId, usuarioNome: criadoPorNome, comoConverteu });
             return { convertido: true, numeroAntigo: r.numeroAntigo, numeroNovo: r.numeroNovo };
         } catch (e) {

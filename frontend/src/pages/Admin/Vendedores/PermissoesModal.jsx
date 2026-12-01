@@ -122,6 +122,7 @@ const DEFAULT_PERMISSIONS = {
     Pode_Configurar_NF: false,
     // Devoluções
     Pode_Fazer_Devolucao: false,
+    Pode_Devolver_Pelo_Pedido: false,
     Pode_Reverter_Devolucao: false,
     // Utilitários Admin
     Pode_Resetar_Dados: false,
@@ -353,6 +354,7 @@ const BOOL_INDEX = [
     { sec: 'financeiro', path: 'Pode_Ver_Pendencias', nome: 'Central de Pendências', desc: 'Tela /pendencias: painel agregado do que está esperando um clique (pedidos p/ aprovar, NF-e, caixas, notas recebidas, produção, tarefas). Quem já tem admin ou Fluxo de Caixa/DRE já enxerga sem precisar desta', kw: 'pendencias central painel resumo aprovar nota fiscal caixa tarefa producao' },
     { sec: 'financeiro', path: 'Pode_Vender_Inadimplente', nome: 'Vender p/ Cliente com Contas em Aberto', desc: 'Vira responsável; a observação é registrada no pedido', kw: 'inadimplente devendo aberto bloqueio vender', danger: true },
     { sec: 'financeiro', path: 'Pode_Fazer_Devolucao', nome: 'Fazer Devolução', desc: 'Registrar devoluções de pedidos entregues', kw: 'devolucao registrar mercadoria voltar' },
+    { sec: 'financeiro', path: 'Pode_Devolver_Pelo_Pedido', nome: 'Devolver pela Tela de Pedidos', desc: 'Botão "Devolver" em Pedidos, inclusive antes de a entrega acontecer (devolve o pedido inteiro, ajusta estoque, cobrança e nota). Só funciona junto com "Fazer Devolução". Quem enxerga só os próprios pedidos só devolve os próprios', kw: 'devolver devolucao botao pedidos antes da entrega escritorio gerencia', danger: true, noBulk: true },
     { sec: 'financeiro', path: 'Pode_Reverter_Devolucao', nome: 'Reverter Devolução', desc: 'Desfazer devoluções já registradas', kw: 'desfazer reverter devolucao', danger: true },
     { sec: 'financeiro', path: 'Pode_Gerenciar_Metas', nome: 'Gerenciar Metas de Vendas', desc: 'Criar, editar e excluir metas mensais', kw: 'meta mensal vendas criar' },
     // Caixa Diário
@@ -1367,6 +1369,10 @@ const PermissoesModal = ({ vendedor, onClose, onUpdated, onAbrirMatrizApi }) => 
             <div className="border-t mt-3 pt-3">
                 <Toggle checked={!!permissoes.Pode_Fazer_Devolucao} onChange={() => toggleBool('Pode_Fazer_Devolucao')}
                     label="Fazer Devolução" sublabel="Registrar devoluções de pedidos entregues" />
+                {permissoes.Pode_Fazer_Devolucao && (
+                    <Toggle checked={!!permissoes.Pode_Devolver_Pelo_Pedido} onChange={() => toggleBool('Pode_Devolver_Pelo_Pedido')}
+                        label="Devolver pela Tela de Pedidos" sublabel='Botão "Devolver" em Pedidos, inclusive antes da entrega (pedido inteiro). Quem enxerga só os próprios pedidos só devolve os próprios' danger />
+                )}
                 {permissoes.Pode_Fazer_Devolucao && (
                     <Toggle checked={!!permissoes.Pode_Reverter_Devolucao} onChange={() => toggleBool('Pode_Reverter_Devolucao')}
                         label="Reverter Devolução" sublabel="Desfazer devoluções já registradas" danger />

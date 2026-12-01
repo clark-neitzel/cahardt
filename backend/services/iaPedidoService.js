@@ -29,7 +29,7 @@ const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America
 const PEDIDO_SELECT = (comItens) => ({
     id: true, numero: true, dataVenda: true, dataEntrega: true, statusEntrega: true,
     especial: true, bonificacao: true, cancelado: true, canalOrigem: true, nfeNumero: true,
-    createdAt: true, observacoes: true,
+    createdAt: true, observacoes: true, devolucaoFinalizada: true,
     congeladosPedido: { select: { numero: true, origem: true, observacaoInterna: true } },
     embarque: { select: { responsavel: { select: { nome: true } } } },
     itens: {
@@ -188,7 +188,8 @@ function pedidoParaIA(fonte, reg, ctx) {
         entregador: reg.embarque?.responsavel?.nome || null,
         status: reg.cancelado ? 'CANCELADO' : 'APROVADO',
         statusEntrega: reg.statusEntrega,
-        emAberto: !reg.cancelado && reg.statusEntrega === 'PENDENTE' && !!dataVendaStr && dataVendaStr >= ctx.hoje,
+        // Devolvido antes da entrega continua PENDENTE, mas não há mais o que entregar
+        emAberto: !reg.cancelado && !reg.devolucaoFinalizada && reg.statusEntrega === 'PENDENTE' && !!dataVendaStr && dataVendaStr >= ctx.hoje,
         tipo: reg.bonificacao ? 'BONIFICACAO' : (reg.especial ? 'ESPECIAL' : 'NORMAL'),
         total,
         modo: null,
@@ -266,7 +267,7 @@ const iaPedidoService = {
         const [fila, pedidos] = await Promise.all([
             this.filaDoCliente(cliente),
             prisma.pedido.findMany({
-                where: { clienteId: cliente.UUID, cancelado: false, statusEntrega: 'PENDENTE', statusEnvio: { not: 'EXCLUIDO' }, dataVenda: { gte: hoje } },
+                where: { clienteId: cliente.UUID, cancelado: false, devolucaoFinalizada: false, statusEntrega: 'PENDENTE', statusEnvio: { not: 'EXCLUIDO' }, dataVenda: { gte: hoje } },
                 orderBy: { dataVenda: 'asc' },
                 take: 5,
                 select: PEDIDO_SELECT(true),

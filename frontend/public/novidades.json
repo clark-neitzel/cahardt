@@ -1,5 +1,11 @@
 [
   {
+    "slug": "devolver-pelo-pedido",
+    "titulo": "Devolver direto em Pedidos",
+    "resumo": "Escritório e gerência agora devolvem pelo próprio pedido, inclusive antes da entrega (pedido inteiro). Depois de entregue, dá para devolver só uma parte. Precisa de permissão nova, que o administrador liga.",
+    "data": "2026-12-01"
+  },
+  {
     "slug": "pedido-sem-duplicar",
     "titulo": "Pedido enviado de novo não duplica",
     "resumo": "Caiu o sinal na hora de gravar o pedido? Tente de novo no mesmo botão, sem alterar nada: se ele já tinha chegado, o app avisa e não grava outro. Para um segundo pedido igual de propósito, confirme o aviso \"Pedido duplicado\".",

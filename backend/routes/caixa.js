@@ -14,7 +14,8 @@ const { garantirContaFinanceira } = require('../services/contaFinanceiraGuardSer
 // PAGO só quando o recebido cobre o valor — ver services/recebimentoEntregaService.js
 const {
     aplicarRecebimentoEntrega, contaEspecieId, ehRecebimentoProprio, ehResponsavelPelaCobranca,
-    rotuloResponsavel, classificarBaixaPorForma, totalJaRegistradoPorFila
+    rotuloResponsavel, classificarBaixaPorForma, totalJaRegistradoPorFila,
+    formaExigeBaixaNoCaixa
 } = require('../services/recebimentoEntregaService');
 const { travarParcelas } = require('../services/tituloCobravelService');
 const {
@@ -41,15 +42,6 @@ const STATUS_CONTA_SEM_PENDENCIA_CAIXA = ['QUITADO', 'PARCIAL', 'DEVOLVIDO', 'CA
 // quita sozinho" resolvia antes) — ver recebimentoEntregaService.recalcularStatusConta.
 const contaSemPendenciaDeCaixa = (conta) => STATUS_CONTA_SEM_PENDENCIA_CAIXA.includes(conta?.status)
     || conta?.aguardandoConciliacao === true;
-
-// Formas de pagamento que representam valor a prestar/baixar no caixa.
-// (boleto/prazo não entram: não há baixa a fazer aqui)
-const FORMAS_QUE_EXIGEM_BAIXA_CAIXA = ['dinheiro', 'pix', 'cartão', 'cartao'];
-const formaExigeBaixaNoCaixa = (p) => {
-    // aceita o pagamento CRU (formaPagamentoNome) e o formatado do /resumo (formaNome)
-    const n = (p?.formaPagamentoNome || p?.formaNome || '').toLowerCase();
-    return FORMAS_QUE_EXIGEM_BAIXA_CAIXA.some(f => n.includes(f));
-};
 
 // ⚠️ FONTE ÚNICA DE VERDADE: "esta entrega ainda pende de baixa no caixa?"
 // Usada pelo contador do GET /resumo (o que a TELA mostra, via pendencias.podeFechar)
@@ -2841,6 +2833,10 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
                     if (reserva.count !== 1) throw new BaixaRotaInterrompida();
 
                     const parcela = await tx.parcela.findUnique({ where: { id: cobranca.parcelaId } });
+                    // Título cancelado (devolução, cancelamento) nunca volta a PAGO por aqui
+                    if (parcela.status === 'CANCELADO') {
+                        throw new BaixaRotaInterrompida('Este título foi cancelado (devolução ou cancelamento): a baixa não foi feita e nada foi gravado. Se o registro for de hoje, quem cobrou pode desfazê-lo na tela Rota → Entregas; senão, avise o administrador. O valor recebido precisa ser acertado com o cliente.');
+                    }
                     const saldo = Math.round((Number(parcela.valor) - Number(parcela.valorPago || 0) - Number(parcela.valorDescontoTotal || 0)) * 100) / 100;
                     if (recebido > saldo + 0.01) {
                         throw new BaixaRotaInterrompida(`Valor cobrado (R$ ${recebido.toFixed(2)}) maior que o saldo atual do título (R$ ${saldo.toFixed(2)}) — a parcela pode ter sido baixada no financeiro. Confira no Contas a Receber.`);

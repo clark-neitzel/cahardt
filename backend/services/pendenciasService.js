@@ -246,6 +246,8 @@ async function blocoNfeEmitir(limite) {
             // Bonificação sem aprovar ainda não pode emitir — não é "sem nota", é
             // "sem aprovar" (aparece no bloco pedidos_aprovar, não aqui).
             { OR: [{ bonificacao: false }, { bonificacao: true, nfBonificacao: true, statusEnvio: 'RECEBIDO' }] },
+            // Devolvido por inteiro antes da entrega: não há venda para faturar
+            { NOT: require('./devolucaoElegibilidadeService').whereDevolvidoAntesDaEntrega() },
         ],
         notasFiscaisApp: { none: { ref: { startsWith: prefixo } } },
     };
@@ -302,8 +304,18 @@ async function blocoNfeEmitir(limite) {
 // ── Bloco: nfe_rejeitada ─────────────────────────────────────────────────────────
 // Fonte: notas_fiscais_app com status ERRO/DENEGADO (backend/services/
 // focusNfeEmissaoService.js grava status: 'ERRO' junto de mensagemSefaz).
+// Pedido devolvido por inteiro antes da entrega não tem venda para faturar: a nota de
+// venda/bonificação rejeitada dele sai daqui. A NF de DEVOLUÇÃO rejeitada continua.
 async function blocoNfeRejeitada(limite) {
-    const where = { status: { in: ['ERRO', 'DENEGADO'] } };
+    const where = {
+        status: { in: ['ERRO', 'DENEGADO'] },
+        NOT: {
+            AND: [
+                { tipo: { not: 'DEVOLUCAO' } },
+                { pedido: { is: require('./devolucaoElegibilidadeService').whereDevolvidoAntesDaEntrega() } },
+            ],
+        },
+    };
     const [contador, notas] = await Promise.all([
         prisma.notaFiscalApp.count({ where }),
         prisma.notaFiscalApp.findMany({

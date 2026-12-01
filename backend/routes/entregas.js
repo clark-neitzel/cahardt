@@ -884,6 +884,14 @@ const preservarResponsaveis = (pagamentosNovos, pagamentosAntigos) => {
 };
 
 
+// Entrega com devolução ATIVA não volta a PENDENTE nem muda de status: a devolução (estoque,
+// cobrança e nota) foi calculada em cima do status atual.
+const MSG_ENTREGA_COM_DEVOLUCAO = 'Este pedido tem uma devolução registrada. '
+    + 'Reverta a devolução (Pedidos → Devoluções) antes de estornar a entrega ou mudar o status dela.';
+const temDevolucaoAtiva = async (db, pedidoId) =>
+    (await db.devolucao.count({ where: { pedidoOriginalId: pedidoId, status: 'ATIVA' } })) > 0;
+const erroDevolucaoAtiva = () => Object.assign(new Error(MSG_ENTREGA_COM_DEVOLUCAO), { statusCode: 409 });
+
 // ==========================================
 // 3b. ADMIN: EDITAR LANÇAMENTO DE ENTREGA
 // ==========================================
@@ -907,6 +915,12 @@ router.patch('/:id/editar', verificarAuth, checkAjustador, async (req, res) => {
 
         if (statusEntrega && !['ENTREGUE', 'ENTREGUE_PARCIAL', 'DEVOLVIDO'].includes(statusEntrega)) {
             return res.status(400).json({ error: 'Status de Entrega inválido.' });
+        }
+
+        // Só a MUDANÇA de status é recusada: corrigir pagamento, itens ou observação continua livre
+        const mudaStatus = !!statusEntrega && statusEntrega !== pedido.statusEntrega;
+        if (mudaStatus && await temDevolucaoAtiva(prisma, id)) {
+            return res.status(409).json({ error: MSG_ENTREGA_COM_DEVOLUCAO });
         }
 
         // Marcações atuais de responsável — lidas ANTES do delete/recreate para não se perderem
@@ -952,6 +966,8 @@ router.patch('/:id/editar', verificarAuth, checkAjustador, async (req, res) => {
             if (Object.keys(updateData).length > 0) {
                 await tx.pedido.update({ where: { id }, data: updateData });
             }
+            // Conferido de novo já com a linha do pedido travada pelo update acima
+            if (mudaStatus && await temDevolucaoAtiva(tx, id)) throw erroDevolucaoAtiva();
 
             // Se pagamentos foram enviados, reescreve todos
             if (pagamentos) {
@@ -1007,6 +1023,7 @@ router.patch('/:id/editar', verificarAuth, checkAjustador, async (req, res) => {
             ...(convertidoEdicao ? { convertido: convertidoEdicao } : {})
         });
     } catch (error) {
+        if (error.statusCode === 409) return res.status(409).json({ error: error.message });
         console.error('Erro ao editar lançamento de entrega:', error);
         res.status(500).json({ error: 'Erro ao atualizar lançamento.' });
     }
@@ -1157,6 +1174,9 @@ router.delete('/:id/estorno', verificarAuth, checkAjustador, async (req, res) =>
         if (baixaEstorno.temBaixa) {
             return res.status(409).json({ error: MSG_TITULO_JA_BAIXADO });
         }
+        if (await temDevolucaoAtiva(prisma, id)) {
+            return res.status(409).json({ error: MSG_ENTREGA_COM_DEVOLUCAO });
+        }
 
         // Transação de Desfazimento (Undo)
         await prisma.$transaction(async (tx) => {
@@ -1175,10 +1195,13 @@ router.delete('/:id/estorno', verificarAuth, checkAjustador, async (req, res) =>
                     dataEntrega: null
                 }
             });
+            // Conferido de novo já com a linha do pedido travada pelo update acima
+            if (await temDevolucaoAtiva(tx, id)) throw erroDevolucaoAtiva();
         }, { timeout: 20000, maxWait: 10000 });
 
         res.status(204).send();
     } catch (error) {
+        if (error.statusCode === 409) return res.status(409).json({ error: error.message });
         console.error('Erro ao estornar check-in logístico:', error);
         res.status(500).json({ error: 'Erro de estorno crítico.' });
     }
