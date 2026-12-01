@@ -7,7 +7,7 @@ import {
     Clock, Calendar, Tag, CheckCircle, ClipboardList, Star,
     Package, X, Navigation, Loader, Search, Truck, Edit3,
     DollarSign, Trash2, Save, ChevronDown, ChevronUp, Route, Bell,
-    ArrowLeftRight, Check, AlertCircle, QrCode, Info
+    ArrowLeftRight, Check, AlertCircle, QrCode, Info, HandCoins
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import leadService from '../../services/leadService';
@@ -25,6 +25,9 @@ import CheckoutEntregaModal from '../Motorista/Entregas/CheckoutEntregaModal';
 import EntregarAmostraModal from '../Motorista/Entregas/EntregarAmostraModal';
 import ConferirFolhaModal from '../Motorista/Entregas/ConferirFolhaModal';
 import CobrancasRotaAba from '../Motorista/Entregas/CobrancasRotaAba';
+import ReceberClienteModal from '../Motorista/Entregas/ReceberClienteModal';
+import cobrancasRotaService from '../../services/cobrancasRotaService';
+import { fmtMoeda as fmtMoedaCobranca } from '../../components/cobranca/formatos';
 import ClientePopup from './ClientePopup';
 import roteirizacaoService from '../../services/roteirizacaoService';
 import api from '../../services/api';
@@ -957,7 +960,7 @@ const ChipGpsEndereco = ({ resultado }) => {
     );
 };
 
-const CardEntregaPendente = ({ pedido, onCheckout, podeCheckout, onVerCliente, onTogglePrioridade, semRounded, gpsEndereco, selo = {} }) => {
+const CardEntregaPendente = ({ pedido, onCheckout, podeCheckout, onVerCliente, onTogglePrioridade, semRounded, gpsEndereco, selo = {}, devendo, onReceber, caixaFechado }) => {
     const totalValor = pedido.itens?.reduce((s, i) => s + (Number(i.valor) * Number(i.quantidade)), 0) || 0;
     const motoristaNome = pedido.embarque?.responsavel?.nome;
     const vendedorNome = pedido.vendedor?.nome;
@@ -1031,6 +1034,20 @@ const CardEntregaPendente = ({ pedido, onCheckout, podeCheckout, onVerCliente, o
                     )}
                 </div>
                 <ChipConferenciaMotorista conferencia={pedido.conferenciaMotorista} className="mt-1.5" />
+                {/* Cliente com nota VENCIDA que dá para receber agora (a nota desta entrega nunca entra: ela se paga no "Dar Baixa") */}
+                {onReceber && devendo?.vencidas > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => onReceber(pedido.cliente)}
+                        disabled={caixaFechado}
+                        className="w-full mt-2 min-h-[44px] px-3 bg-white border border-primary text-primary rounded-full text-[13px] font-bold flex items-center justify-center gap-1.5 active:bg-mint/40 disabled:border-gray-300 disabled:text-gray-500 disabled:bg-gray-50"
+                    >
+                        <HandCoins className="h-4 w-4 shrink-0" />
+                        <span className="min-w-0">
+                            {caixaFechado ? 'Caixa fechado' : `Receber · ${devendo.vencidas} ${devendo.vencidas === 1 ? 'vencida' : 'vencidas'} · ${fmtMoedaCobranca(devendo.totalVencido)}`}
+                        </span>
+                    </button>
+                )}
                 {podeCheckout && (
                     <button
                         onClick={() => onCheckout(pedido)}
@@ -2284,6 +2301,25 @@ const RotaLeads = () => {
         if (aba === 'entregues') carregarEntregas('concluidas');
     }, [aba, carregarEntregas]);
 
+    // "Receber" no cartão da entrega: quanto cada cliente da rota deve (só o que dá para receber agora)
+    const [devendo, setDevendo] = useState({});
+    const [caixaRotaFechado, setCaixaRotaFechado] = useState(false);
+    const [receberDe, setReceberDe] = useState(null);
+    const [versaoRecebimento, setVersaoRecebimento] = useState(0);
+    const verMinhaRota = !(rotaVendedorId && rotaVendedorId !== vendedorId);
+    const idsClientesDaRota = useMemo(() => Array.from(new Set(
+        entregasPendentes.filter(p => p._tipoEntrega !== 'amostra').map(p => p.cliente?.UUID).filter(Boolean)
+    )).slice(0, 100), [entregasPendentes]);
+    const chaveClientesDaRota = idsClientesDaRota.join(',');
+    useEffect(() => {
+        if (!podeCobrarRota || !verMinhaRota || aba !== 'entregas' || !chaveClientesDaRota) { setDevendo({}); return undefined; }
+        let vivo = true;
+        cobrancasRotaService.clientesDevendo(chaveClientesDaRota.split(','))
+            .then(r => { if (vivo) setDevendo(r || {}); })
+            .catch(() => { if (vivo) setDevendo({}); }); // sem o número, o botão só não aparece
+        return () => { vivo = false; };
+    }, [podeCobrarRota, verMinhaRota, aba, chaveClientesDaRota, versaoRecebimento]);
+
     const renderItem = (item) => {
         const mostrarAcoes = aba === 'atendimento' || aba === 'atendidos';
 
@@ -2589,6 +2625,8 @@ const RotaLeads = () => {
                                         embutido
                                         vendedorId={rotaVendedorId}
                                         somenteLeitura={!!rotaVendedorId && rotaVendedorId !== vendedorId}
+                                        onCaixa={c => setCaixaRotaFechado(!!c?.fechado)}
+                                        recarregar={versaoRecebimento}
                                     />
                                 )}
 
@@ -2637,6 +2675,9 @@ const RotaLeads = () => {
                                                             semRounded={!!rotaInfo}
                                                             gpsEndereco={gpsEnderecoMapa[p.cliente?.UUID]}
                                                             selo={seloWhats}
+                                                            devendo={devendo[p.cliente?.UUID]}
+                                                            caixaFechado={caixaRotaFechado}
+                                                            onReceber={podeCobrarRota && verMinhaRota ? (c) => setReceberDe({ clienteId: c?.UUID, nome: c?.NomeFantasia || c?.Nome || 'Cliente' }) : undefined}
                                                         />
                                                     )}
                                                 </div>
@@ -2751,6 +2792,15 @@ const RotaLeads = () => {
             {/* Conferência da folha impressa da carga (QR) */}
             {conferirFolhaAberto && (
                 <ConferirFolhaModal onClose={() => setConferirFolhaAberto(false)} />
+            )}
+
+            {/* "Receber" a partir do cartão da entrega: abre direto nas notas do cliente */}
+            {receberDe?.clienteId && (
+                <ReceberClienteModal
+                    clienteInicial={receberDe}
+                    onClose={() => setReceberDe(null)}
+                    onRegistrado={() => setVersaoRecebimento(v => v + 1)}
+                />
             )}
 
             {/* Modal Checkout Entrega (Motorista) */}

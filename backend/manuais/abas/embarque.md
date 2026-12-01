@@ -78,7 +78,7 @@ Serve para mandar um título em aberto junto com o motorista, para ele cobrar do
 3. A busca mostra as notas **agrupadas por cliente** (até 20 clientes por busca; se não achar, digite mais letras do nome), cada uma com **número do pedido** (#123, ou ZZ#123 no especial), parcela quando houver, **data da compra**, vencimento (com "Vencida há N dias") e o valor. A lista **não é limitada aos clientes da carga** — dá para mandar qualquer cobrança
 4. Marque uma ou várias (o rodapé mostra quantas e o total) e clique em **Adicionar** — elas aparecem na carga com a situação **"A cobrar"**
 5. Nota que **não pode** ser cobrada agora aparece em **cinza, com o motivo, e não dá para marcar** (ver "Quais notas aparecem para cobrar", logo abaixo)
-6. **Tirar da carga:** clique na lixeira da linha. Só sai enquanto estiver "A cobrar" — depois que o motorista registrou algo na rua (cobrou / não conseguiu cobrar) **ou o caixa já baixou a cobrança**, fica travado. **Tirar apaga o registro** (não existe cobrança "a cobrar" fora de carga): para recolocar, é só inserir de novo pelo mesmo botão
+6. **Tirar da carga:** clique na lixeira da linha. Só sai enquanto estiver "A cobrar" — depois que o motorista registrou algo na rua (cobrou / não conseguiu cobrar) **ou o caixa já baixou a cobrança**, fica travado. Se o motorista registrar o recebimento **no mesmo instante** em que você clica na lixeira, o recebimento vence: o app avisa que a cobrança já foi registrada e **nada é apagado**. **Tirar apaga o registro** (não existe cobrança "a cobrar" fora de carga): para recolocar, é só inserir de novo pelo mesmo botão
    - O **Mapa das entregas** também move cobrança de uma carga para outra (junto com o resto do cliente) e também **apaga** quando a opção escolhida é "Tirar da carga" — lá ele pede uma confirmação extra antes
 7. Inserir/tirar cobrança **não sobe a versão da carga** (não muda o romaneio impresso), mas fica registrado no Histórico da carga
 8. **Trocar o motorista** da carga leva as cobranças pendentes junto — o novo motorista passa a vê-las na aba Cobranças dele
@@ -90,7 +90,8 @@ O app confere a nota **na busca e de novo na hora de gravar** (se alguém pagou 
 
 - **Não aparecem na busca:** pedido cancelado ou excluído, bonificação, título já pago ou cancelado, saldo de até R$ 1, compra de funcionário, pedido especial ainda não entregue e nota com dinheiro/Pix/cartão apontado na entrega cobrindo o saldo, ainda esperando a conferência do Caixa
 - **Aparecem em cinza (travadas), com o motivo:** pagamento já informado no Caixa **aguardando o banco**; paga pelo Asaas aguardando a baixa no app; já cobrada na rua aguardando o Caixa; já pendurada numa carga
-- **Aparecem livres, com aviso:** **"Ainda não entregue"**; entrega marcada como **devolvida** (confira antes de cobrar); **parte já informada** (só dá para cobrar o restante); **boleto ativo** (confirme que o cliente não pagou por ele)
+- **Aparecem em cinza, com o motivo, para todo mundo (inclusive admin e o escritório ao pendurar na carga):** pedido **pendente de entrega em qualquer carga** ("Este pedido está na carga #N de <motorista> e ainda não foi entregue…"; para o próprio motorista: "Este pedido ainda vai ser entregue por você"). O pagamento entra na entrega; a nota libera quando a entrega for finalizada ou o pedido sair da carga. Entrega já finalizada com saldo em aberto fica livre
+- **Aparecem livres, com aviso:** **"Ainda não entregue"** (pedido que ainda não entrou em nenhuma carga); entrega marcada como **devolvida** (confira antes de cobrar); **parte já informada** (só dá para cobrar o restante); **boleto ativo** (confirme que o cliente não pagou por ele)
 
 ### Imprimir romaneio
 1. Abra o detalhe do embarque

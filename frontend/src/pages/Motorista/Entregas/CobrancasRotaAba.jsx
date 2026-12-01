@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Search, HandCoins, CheckCircle, Undo2, AlertCircle, AlertTriangle } from 'lucide-react';
+import { X, HandCoins, CheckCircle, Undo2, AlertCircle, AlertTriangle, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import cobrancasRotaService from '../../../services/cobrancasRotaService';
 import CampoNumero from '../../../components/CampoNumero';
-import ListaTitulosPorCliente from '../../../components/cobranca/ListaTitulosPorCliente';
-import useBuscaTitulos from '../../../components/cobranca/useBuscaTitulos';
+import ReceberClienteModal from './ReceberClienteModal';
 import {
-    fmtMoeda, fmtData, nomeDoTitulo, textoParcela, textoVencimento,
+    fmtMoeda, fmtData, nomeDoTitulo, numeroDoPedido, textoParcela, textoVencimento,
     seloVencimento, corDoAviso, corDoBloqueio
 } from '../../../components/cobranca/formatos';
 
@@ -281,18 +280,19 @@ const identificacao = (c) => [
 // Cobranças em rota. Dois usos:
 //  - `embutido` (padrão de uso real): seção dentro da aba Entregas da tela Rota
 //  - solto: aba própria no painel do motorista (/minhas-entregas)
-const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false }) => {
+const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false, onCaixa, recarregar = 0 }) => {
     const [dados, setDados] = useState({ pendentes: [], trabalhadasHoje: [], indisponiveis: [], souEu: true });
     const [loading, setLoading] = useState(true);
     const [alvoCobranca, setAlvoCobranca] = useState(null);
-    const [q, setQ] = useState('');
-    const [buscaAberta, setBuscaAberta] = useState(!embutido);
+    const [receberAberto, setReceberAberto] = useState(false);
 
-    const fetchMinhas = async () => {
+    // silencioso: atualiza por trás (a tela "Receber" está aberta por cima; a lista não pisca)
+    const fetchMinhas = async (silencioso = false) => {
         try {
-            setLoading(true);
+            if (silencioso !== true) setLoading(true);
             const data = await cobrancasRotaService.minhas(vendedorId);
             setDados(data);
+            onCaixa?.(data?.caixa || null);
         } catch {
             toast.error('Erro ao carregar cobranças. Verifique seu 4G.');
         } finally {
@@ -301,20 +301,25 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
     };
 
     useEffect(() => { fetchMinhas(); }, [vendedorId]);
+    // O pai (Rota) registrou um recebimento pelo cartão da entrega: atualiza por trás
+    useEffect(() => { if (recarregar > 0) fetchMinhas(true); }, [recarregar]);
 
     // Só quem está vendo a PRÓPRIA lista cobra (o escritório olhando a rota alheia não registra por ele)
     const podeRegistrar = !somenteLeitura && dados.souEu !== false;
     const indisponiveis = dados.indisponiveis || [];
-
-    // Busca livre por cliente (imprevisto: cliente quer pagar na hora)
-    const busca = useBuscaTitulos(buscaAberta && podeRegistrar ? q : '', 'cobrar');
+    // Caixa de hoje já fechado: o servidor recusa registrar; aqui só evita o toque em vão
+    const caixaFechado = !!dados.caixa?.fechado;
+    const msgCaixaFechado = dados.caixa?.mensagem || 'Seu caixa de hoje já foi fechado. Peça a reabertura para registrar.';
 
     const handleDesfazer = async (c) => {
-        if (!window.confirm(`Desfazer o registro de ${c.clienteNome}?`)) return;
+        const num = numeroDoPedido(c);
+        const msg = c.status === 'NAO_COBRADA'
+            ? `Desfazer o registro de "não cobrada"${num ? ` da nota ${num}` : ''} (${c.clienteNome})?`
+            : `Desfazer o recebimento de ${fmtMoeda(c.valorCobrado)}${num ? ` da nota ${num}` : ''} (${c.clienteNome})? As outras notas desse recebimento continuam registradas.`;
+        if (!window.confirm(msg)) return;
         try {
             await cobrancasRotaService.desfazer(c.id);
             toast.success('Registro desfeito.');
-            setQ('');
             fetchMinhas();
         } catch (error) {
             toast.error(error.response?.data?.error || 'Erro ao desfazer.');
@@ -328,16 +333,30 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
         saldo: c.saldoCobravel ?? c.saldoParcela
     });
 
-    // Achado na busca: com cobrancaId cobra a da carga; sem, registra avulsa
-    const abrirDaBusca = (p) => setAlvoCobranca({
-        ...p,
-        cobrancaId: p.cobrancaId || null,
-        saldo: p.saldoCobravel ?? p.saldo
-    });
-
     // Embutido na aba Entregas: o cabeçalho "Cobranças a fazer" aparece SEMPRE
     // (senão ninguém descobre a função); só a lista é que ocupa espaço quando existe.
     const vazio = !loading && dados.pendentes.length === 0 && dados.trabalhadasHoje.length === 0 && indisponiveis.length === 0;
+
+    // Botão grande: o caminho mais curto para "o cliente pagou aqui na rua"
+    const botaoReceber = podeRegistrar && (
+        <div className={embutido ? 'mb-3' : ''}>
+            <button
+                type="button"
+                onClick={() => setReceberAberto(true)}
+                disabled={caixaFechado}
+                className="w-full md:w-auto md:min-w-[320px] min-h-[60px] px-6 flex items-center justify-center gap-2 bg-primary hover:bg-primaryDark active:bg-primaryDark text-white text-base font-extrabold rounded-full shadow-sm disabled:bg-gray-200 disabled:text-gray-500 disabled:shadow-none disabled:cursor-not-allowed"
+            >
+                <HandCoins className="h-6 w-6 flex-shrink-0" aria-hidden="true" />
+                <span>Receber de um cliente</span>
+            </button>
+            {caixaFechado && (
+                <div role="status" className="mt-2 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-sm text-amber-800">
+                    <Lock className="h-4 w-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 break-words">{msgCaixaFechado}</span>
+                </div>
+            )}
+        </div>
+    );
 
     return (
         <div className={embutido ? 'mb-4' : 'px-4 space-y-4'}>
@@ -352,53 +371,13 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                             {podeRegistrar ? 'nenhum título pendurado na carga' : 'nenhuma cobrança deste motorista hoje'}
                         </span>
                     )}
-                    {podeRegistrar && (
-                        <button
-                            type="button"
-                            onClick={() => { setBuscaAberta(v => !v); setQ(''); }}
-                            className="ml-auto flex items-center gap-1 px-3 min-h-[44px] bg-white border border-primary text-primary hover:bg-mint/40 text-xs font-bold rounded-full"
-                        >
-                            <Search className="h-3.5 w-3.5" /> {buscaAberta ? 'Fechar busca' : 'Cobrar um título'}
-                        </button>
-                    )}
                     {!podeRegistrar && (
                         <span className="ml-auto text-xs text-gray-500">somente visualização</span>
                     )}
                 </div>
             )}
 
-            {/* Busca livre */}
-            {buscaAberta && podeRegistrar && (
-            <div className={`bg-white rounded-xl shadow-sm border border-gray-200 p-3 ${embutido ? 'mb-3' : ''}`}>
-                <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                    <input
-                        autoFocus={embutido}
-                        value={q}
-                        onChange={e => setQ(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Escape') setQ(''); }}
-                        placeholder="Buscar cliente para cobrar…"
-                        aria-label="Buscar cliente para cobrar"
-                        className="w-full border border-gray-300 rounded px-3 py-2.5 pl-9 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                    />
-                </div>
-                {busca.carregando && <p className="text-xs text-gray-500 mt-2">Buscando…</p>}
-                {busca.erro && (
-                    <div className="flex flex-wrap items-center gap-2 mt-2">
-                        <p className="text-xs font-semibold text-red-700">{busca.erro}</p>
-                        <button type="button" onClick={busca.recarregar} className="px-3 min-h-[44px] text-xs font-bold text-primary">Tentar novamente</button>
-                    </div>
-                )}
-                {busca.semResultado && (
-                    <p className="text-xs text-gray-500 mt-2">Nenhum título em aberto para essa busca. Pedido cancelado e título já quitado não aparecem.</p>
-                )}
-                {busca.titulos.length > 0 && (
-                    <div className="mt-3">
-                        <ListaTitulosPorCliente titulos={busca.titulos} onCobrar={abrirDaBusca} />
-                    </div>
-                )}
-            </div>
-            )}
+            {botaoReceber}
 
             {loading ? (
                 <div className={embutido ? 'text-[12px] text-gray-500 py-2' : 'text-center py-10 opacity-60'}>
@@ -416,7 +395,7 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                         <div className="text-center py-10 bg-white rounded-xl shadow-sm border border-gray-100">
                             <CheckCircle className="h-12 w-12 text-green-400 mx-auto mb-2" />
                             <p className="text-lg font-bold text-gray-800">Nenhuma cobrança na carga</p>
-                            <p className="text-sm text-gray-500 mt-1 px-6">Se um cliente quiser pagar um título, use a busca acima.</p>
+                            <p className="text-sm text-gray-500 mt-1 px-6">Se um cliente pagar na rua, toque em Receber de um cliente.</p>
                         </div>
                     )}
 
@@ -446,7 +425,8 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                                     <button
                                         type="button"
                                         onClick={() => abrirCobranca(c)}
-                                        className="w-full py-2.5 bg-primary active:bg-primaryDark text-white rounded-full text-sm font-bold shadow-sm min-h-[44px]"
+                                        disabled={caixaFechado}
+                                        className="w-full py-2.5 bg-primary active:bg-primaryDark text-white rounded-full text-sm font-bold shadow-sm min-h-[44px] disabled:bg-gray-200 disabled:text-gray-500 disabled:shadow-none"
                                     >
                                         <HandCoins className="inline h-4 w-4 mr-1 -mt-0.5" /> Cobrar
                                     </button>
@@ -525,8 +505,15 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                 <CobrarTituloModal
                     alvo={alvoCobranca}
                     onClose={() => setAlvoCobranca(null)}
-                    onSuccess={() => { setAlvoCobranca(null); setQ(''); fetchMinhas(); }}
-                    onDesatualizado={() => { setAlvoCobranca(null); busca.recarregar(); fetchMinhas(); }}
+                    onSuccess={() => { setAlvoCobranca(null); fetchMinhas(); }}
+                    onDesatualizado={() => { setAlvoCobranca(null); fetchMinhas(); }}
+                />
+            )}
+
+            {receberAberto && (
+                <ReceberClienteModal
+                    onClose={() => setReceberAberto(false)}
+                    onRegistrado={() => fetchMinhas(true)}
                 />
             )}
         </div>

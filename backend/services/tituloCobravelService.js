@@ -12,6 +12,7 @@
  *   OCULTO   não é para aparecer na busca (fechado, cancelado, sem saldo, em conferência...)
  *
  * Precedência (a primeira que casar) — ver docs/cobranca-rota/PLANO-ENTREGA-1.md.
+ * A regra 11 (ENTREGA_DA_MINHA_CARGA / ENTREGA_EM_CARGA: pedido em carga com entrega pendente trava para todos) veio com a Entrega 2.
  * Tudo aqui é LEITURA. Para escrever com segurança: `travarParcelas(tx)` →
  * `carregarTitulos(tx)` → `avaliarTitulo` → gravar, tudo na mesma transação.
  */
@@ -57,6 +58,7 @@ const FILTRO_PEDIDO_COBRAVEL = {
  *              cobrancasAsaas: [{ tipo, status, baixaAppOk }] },
  *   conta:   { status, parcelas: [...], pedido: { cancelado, statusEnvio, situacaoCA, bonificacao,
  *              especial, statusEntrega, dataEntrega, nomeCondicaoPagamento, pagamentosReais,
+ *              embarque (carga do pedido, regra 11): { numero, responsavelId, responsavel: { nome } } | null,
  *              cobrancasAsaas /* só as do pedido SEM parcela *\/ } | null },
  *   contexto: 'INSERIR' (padrão, o mais restritivo) | 'COBRAR',
  *   usuarioId, admin,            // quem vai cobrar (só importa no contexto COBRAR)
@@ -154,6 +156,23 @@ function avaliarTitulo({
             : `Este título já está na carga${numero ? ` #${numero}` : ''}.`);
     }
 
+    // 11. Pedido numa carga com a entrega AINDA NÃO finalizada: o pagamento entra no fechamento da
+    //     entrega — receber aqui contaria o dinheiro duas vezes (ou dois motoristas receberiam o
+    //     mesmo). Vale nos dois contextos e para admin. A nota libera quando a entrega é finalizada
+    //     (ENTREGUE/ENTREGUE_PARCIAL) ou quando o pedido sai da carga (embarqueId vazio).
+    if (pedido?.statusEntrega === 'PENDENTE' && pedido.embarque) {
+        const emb = pedido.embarque;
+        if (contexto === 'COBRAR' && usuarioId && emb.responsavelId === usuarioId) {
+            return travado('ENTREGA_DA_MINHA_CARGA',
+                'Este pedido ainda vai ser entregue por você: o pagamento entra no fechamento da entrega, não aqui.');
+        }
+        const nomeMotorista = emb.responsavel?.nome;
+        return travado('ENTREGA_EM_CARGA',
+            `Este pedido está na carga${emb.numero ? ` #${emb.numero}` : ''}${nomeMotorista ? ` de ${nomeMotorista}` : ''} `
+            + 'e ainda não foi entregue. O pagamento entra na entrega; a nota libera quando a entrega for finalizada '
+            + 'ou o pedido sair da carga.');
+    }
+
     // LIVRE — com os avisos que quem cobra precisa saber
     const avisos = [];
     if (pedido?.statusEntrega === 'PENDENTE') avisos.push({ codigo: 'NAO_ENTREGUE', texto: 'Ainda não entregue' });
@@ -202,6 +221,7 @@ const SELECT_CONTA = {
         select: {
             numero: true, especial: true, bonificacao: true, cancelado: true, statusEnvio: true,
             situacaoCA: true, statusEntrega: true, dataEntrega: true, dataVenda: true,
+            embarque: { select: { numero: true, responsavelId: true, responsavel: { select: { nome: true } } } },
             nomeCondicaoPagamento: true,
             pagamentosReais: {
                 select: {
@@ -268,7 +288,39 @@ async function travarParcelas(tx, parcelaIds) {
     await tx.$queryRaw(Prisma.sql`SELECT id FROM parcelas WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`);
 }
 
+// ── Alocação de um valor recebido entre várias notas (PURA, em centavos inteiros) ──────────
+const centavos = (v) => Math.round(Number(v || 0) * 100);
+const instante = (d) => (d ? new Date(d).getTime() : 0);
+
+/** Nota mais antiga primeiro: vencimento, data da compra, número da parcela, id. Devolve uma cópia. */
+function ordenarMaisAntigoPrimeiro(titulos) {
+    return [...titulos].sort((a, b) =>
+        (instante(a.parcela.dataVencimento) - instante(b.parcela.dataVencimento))
+        || (instante(a.conta.pedido?.dataVenda) - instante(b.conta.pedido?.dataVenda))
+        || (a.parcela.numeroParcela - b.parcela.numeroParcela)
+        || (a.parcela.id < b.parcela.id ? -1 : a.parcela.id > b.parcela.id ? 1 : 0));
+}
+
+/**
+ * Distribui `valorCent` (centavos inteiros) pelos saldos, NA ORDEM recebida: cada nota recebe
+ * no máximo o seu saldo; a próxima só recebe o que sobrou. Nunca passa do total.
+ * @param saldosCent  [inteiro] saldo cobrável de cada nota, já ordenadas
+ * @returns { aplicados: [inteiro], sobra: inteiro }  `sobra` > 0 = valor maior que a soma dos saldos
+ */
+function alocarEmCentavos(valorCent, saldosCent) {
+    let restante = valorCent;
+    const aplicados = saldosCent.map((saldo) => {
+        const aplicado = Math.max(0, Math.min(restante, saldo));
+        restante -= aplicado;
+        return aplicado;
+    });
+    return { aplicados, sobra: restante };
+}
+
 module.exports = {
+    centavos,
+    ordenarMaisAntigoPrimeiro,
+    alocarEmCentavos,
     STATUS_PARCELA_ABERTA,
     STATUS_CONTA_ABERTA,
     STATUS_COBRANCA_ATIVA,

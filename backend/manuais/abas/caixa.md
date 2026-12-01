@@ -192,7 +192,9 @@ Pedido **sem carga** marcado como Entregue no **Delivery** entra no caixa de **q
 - **Se mesmo assim o cliente pagar um pedido já quitado**, o dinheiro entra e um **aviso para o administrador** mostra pedido, cliente e valor até alguém dar ciência — é recebimento em dobro, para devolver ou virar crédito.
 
 ### Baixar as cobranças da rota (títulos cobrados na rua)
-O cartão **Cobranças da Rota** aparece quando o motorista/vendedor registrou alguma cobrança de título naquele dia (seção **"Cobranças a fazer"**, na tela **Rota → Entregas**). Cada linha mostra o cliente, a parcela, quanto foi cobrado, a forma de pagamento e a carga de origem.
+O cartão **Cobranças da Rota** aparece quando o motorista/vendedor registrou alguma cobrança de título naquele dia (seção **"Cobranças a fazer"**, na tela **Rota → Entregas**). Quando o motorista usa **"Receber de um cliente"** (várias notas do mesmo cliente de uma vez), o app já distribui o valor pela nota mais antiga primeiro e **cada nota vira uma linha própria** neste cartão, para você marcar e baixar — a baixa **continua só aqui**, o botão da rota não baixa nada.
+
+**Caixa fechado/conferido não recebe registro novo (desde 12/2026):** com o caixa do dia da pessoa **Fechado ou Conferido**, o motorista não consegue registrar nem desfazer uma cobrança de rota daquele dia ("Seu caixa de hoje já foi fechado. Peça a reabertura para registrar."). Vale **mesmo com a chave da conferência do dinheiro desligada**. Com o caixa ainda aberto mas o dinheiro já conferido, o registro em dinheiro é aceito e a conferência cai e precisa ser refeita (o "a prestar" mudou). Com "só dias úteis" ligado, sábado/domingo olham o caixa da segunda. A **baixa** aqui no cartão não foi alterada por essa regra. Cada linha mostra o cliente, a parcela, quanto foi cobrado, a forma de pagamento e a carga de origem.
 
 1. Cobrança registrada na rua chega com o badge azul **"Aberto"** — a parcela **ainda não foi baixada**. Isso é de propósito: a baixa oficial sai aqui, depois da conferência
 2. Marque o box de cada cobrança conferida (ou **Todas**) e clique em **Baixar selecionadas**:

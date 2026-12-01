@@ -1,5 +1,11 @@
 [
   {
+    "slug": "receber-na-rota",
+    "titulo": "Receber de um cliente na rua",
+    "resumo": "Motorista: botão grande \"Receber de um cliente\" na Rota. Escolha o cliente, marque várias notas, diga quanto e como recebeu (dinheiro, Pix, cartão). Recebeu menos que o total? Abate a nota mais antiga e o resto fica em aberto. Entra no seu caixa de hoje; a baixa continua só no Caixa. Pedido que você ainda vai entregar fica travado (paga no Dar Baixa). Caixa fechado: o botão avisa.",
+    "data": "2026-12-01"
+  },
+  {
     "slug": "lancar-pela-conciliacao",
     "titulo": "Lançar despesa pelo extrato",
     "resumo": "Na Conciliação Bancária, uma saída sem despesa agora vira despesa já paga e conciliada num clique só. O CNPJ do banco acha o fornecedor, o desfazer pergunta (manter ou estornar) e pede o motivo, o \"Vários títulos\" mostra os boletos vencidos e a lista cabe no iPad.",

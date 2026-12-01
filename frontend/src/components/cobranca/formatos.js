@@ -67,7 +67,10 @@ const COR_BLOQUEIO = {
     TITULO_CANCELADO: 'bg-red-100 text-red-700',
     PEDIDO_CANCELADO: 'bg-red-100 text-red-700',
     PEDIDO_EXCLUIDO: 'bg-red-100 text-red-700',
-    EM_CARGA: 'bg-gray-200 text-gray-700'
+    EM_CARGA: 'bg-gray-200 text-gray-700',
+    // o pagamento entra no fechamento da entrega (de quem for a carga), não aqui
+    ENTREGA_DA_MINHA_CARGA: 'bg-blue-100 text-blue-800',
+    ENTREGA_EM_CARGA: 'bg-blue-100 text-blue-800'
 };
 export const corDoBloqueio = (codigo) => COR_BLOQUEIO[codigo] || 'bg-gray-200 text-gray-700';
 

@@ -461,6 +461,37 @@ const bloqueioPorCaixaFechado = async (vendedorId, dataReferencia) => {
         + 'Peça a reabertura do caixa para lançar neste dia.';
 };
 
+/**
+ * "O caixa de quem cobra neste dia já foi fechado?" — usado pela Cobrança em Rota
+ * (registrar, receber de um cliente, desfazer). INDEPENDE da chave `caixa_conferencia`:
+ * dinheiro cobrado na rua não pode entrar num dia que já foi prestado/conferido,
+ * com a conferência de dinheiro ligada ou não (mesmo critério de `caixaDeHojeParaBaixa`
+ * em routes/contasReceber.js).
+ *
+ * Com `soDiasUteis`, sábado/domingo são prestados no caixa da segunda: olha a segunda.
+ * Sem linha de caixa = aberto. `dinheiroConferido` com status ABERTO = ainda aceita
+ * lançamento, mas o dono do caixa precisa saber que a conferência vai cair.
+ *
+ * @param db   `prisma` ou o `tx` da transação (a leitura entra na transação de quem grava)
+ * @param cfg  config do caixa já lida FORA da transação (`cfgConferencia.get()`)
+ * @returns { fechado, status, dinheiroConferido, dataCaixa }
+ */
+const situacaoDoCaixaParaLancar = async (vendedorId, dataISO, { db = prisma, cfg = null } = {}) => {
+    const conf = cfg || await cfgConferencia.get();
+    const dataCaixa = conf.soDiasUteis ? dataCaixaDe(dataISO) : dataISO;
+    const caixa = await db.caixaDiario.findUnique({
+        where: { vendedorId_dataReferencia: { vendedorId, dataReferencia: dataCaixa } },
+        select: { status: true, dinheiroConferido: true },
+    });
+    const status = caixa?.status || 'ABERTO';
+    return {
+        fechado: status !== 'ABERTO',
+        status,
+        dinheiroConferido: !!caixa?.dinheiroConferido,
+        dataCaixa,
+    };
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Filas da agenda
 // ─────────────────────────────────────────────────────────────────────────────
@@ -887,7 +918,7 @@ module.exports = {
     calcularValorAPrestar, conferenciaDesatualizada, estadoDoCaixa, somarContagem,
     temMovimentoNoDia, cobrancaRotaTemDinheiro, resumoDoDia,
     enviarParaConferencia, conferirDinheiro, desfazerConferencia,
-    sugerirTarefaDiferenca, bloqueioPorCaixaFechado,
+    sugerirTarefaDiferenca, bloqueioPorCaixaFechado, situacaoDoCaixaParaLancar,
     listarAConferir, listarAFechar, minhasConferencias,
     registrarContagem, listarContagensDoDia,
 };

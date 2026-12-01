@@ -49,6 +49,19 @@ const cobrancasRotaService = {
         return response.data;
     },
 
+    // "Receber de um cliente": várias notas do mesmo cliente de uma vez, em nome de quem está logado.
+    // { clienteId, parcelaIds, valor, formaPagamentoNome, observacao? }
+    receber: async (dados) => {
+        const response = await api.post('/cobrancas-rota/receber', dados);
+        return response.data;
+    },
+
+    // Quanto cada cliente deve (só o que dá para receber agora): { [clienteId]: {quantidade,total,vencidas,totalVencido} }
+    clientesDevendo: async (ids) => {
+        const response = await api.get('/cobrancas-rota/clientes-devendo', { params: { ids: (ids || []).join(',') } });
+        return response.data;
+    },
+
     // Não conseguiu cobrar: só registro (título continua em aberto)
     naoCobrada: async (id, dados) => {
         const response = await api.post(`/cobrancas-rota/${id}/nao-cobrada`, dados);

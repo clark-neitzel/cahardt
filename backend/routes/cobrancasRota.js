@@ -3,9 +3,11 @@ const router = express.Router();
 const prisma = require('../config/database'); // singleton compartilhado (pool único)
 const verificarAuth = require('../middlewares/authMiddleware');
 const cfgInad = require('../config/inadimplenciaConfig');
+const cfgConferencia = require('../config/caixaConferenciaConfig');
+const { situacaoDoCaixaParaLancar } = require('../services/caixaConferenciaService');
 const {
     STATUS_PARCELA_ABERTA, STATUS_CONTA_ABERTA, STATUS_COBRANCA_ATIVA, FILTRO_PEDIDO_COBRAVEL,
-    avaliarTitulo, carregarTitulos, travarParcelas
+    avaliarTitulo, carregarTitulos, travarParcelas, centavos, ordenarMaisAntigoPrimeiro, alocarEmCentavos
 } = require('../services/tituloCobravelService');
 const { fmtBRL } = require('../services/inadimplenciaService');
 
@@ -81,6 +83,17 @@ const numeroExibicao = (pedido) =>
 // Transação das escritas: banco compartilhado é lento no pico (padrão de 5s não serve)
 const OPCOES_TX = { timeout: 20000, maxWait: 10000 };
 const LIMITE_CLIENTES_BUSCA = 20;
+
+// Recusa tipada: a transação devolve isto e a rota responde { error, codigo } com o status
+const recusa = (status, codigo, erro) => ({ status, codigo, erro });
+const responderRecusa = (res, r) => res.status(r.status).json({ error: r.erro, codigo: r.codigo, ...(r.extra || {}) });
+
+// A cobrança saiu de PENDENTE (ou foi apagada) entre a leitura e a gravação
+const MUDOU_NO_MEIO = recusa(409, 'JA_REGISTRADA', 'Esta cobrança acabou de mudar. Atualize a lista e confira.');
+
+// Caixa do dia de quem cobra já fechado/conferido: dinheiro novo não entra num dia já prestado
+const MSG_CAIXA_FECHADO = 'Seu caixa de hoje já foi fechado. Peça a reabertura para registrar.';
+const dataBR = (iso) => String(iso || '').split('-').reverse().join('/');
 
 // Formata uma CobrancaRota (com includes) para o frontend
 const formatarCobranca = (c) => ({
@@ -373,19 +386,32 @@ router.post('/embarque/:embarqueId', checkEscritorio, async (req, res) => {
 });
 
 // ── DELETE /:id — tirar cobrança da carga (só se ainda não cobrada) ──
+// Transação com a parcela travada (a mesma trava do registro): se o motorista registrar a
+// cobrança entre a leitura e a gravação, o delete NÃO apaga um recebimento — count 0 = 409.
 router.delete('/:id', checkEscritorio, async (req, res) => {
     try {
-        const cobranca = await prisma.cobrancaRota.findUnique({
+        const referencia = await prisma.cobrancaRota.findUnique({
             where: { id: req.params.id },
-            include: INCLUDE_PADRAO
+            select: { parcelaId: true }
         });
-        if (!cobranca) return res.status(404).json({ error: 'Cobrança não encontrada.' });
-        if (cobranca.status !== 'PENDENTE') {
-            return res.status(400).json({ error: `Esta cobrança já foi trabalhada pelo motorista (${cobranca.status === 'BAIXADA' ? 'baixada no caixa' : cobranca.status === 'COBRADA' ? 'cobrada na rua' : 'marcada como não cobrada'}) e não pode ser removida.` });
-        }
+        if (!referencia) return res.status(404).json({ error: 'Cobrança não encontrada.', codigo: 'NAO_ENCONTRADA' });
 
-        await prisma.cobrancaRota.delete({ where: { id: req.params.id } });
+        const resultado = await prisma.$transaction(async (tx) => {
+            await travarParcelas(tx, [referencia.parcelaId]);
+            const cobranca = await tx.cobrancaRota.findUnique({
+                where: { id: req.params.id },
+                include: INCLUDE_PADRAO
+            });
+            if (!cobranca) return recusa(404, 'NAO_ENCONTRADA', 'Cobrança não encontrada.');
+            if (cobranca.status !== 'PENDENTE') {
+                return recusa(409, 'JA_REGISTRADA', `Esta cobrança já foi trabalhada pelo motorista (${cobranca.status === 'BAIXADA' ? 'baixada no caixa' : cobranca.status === 'COBRADA' ? 'cobrada na rua' : 'marcada como não cobrada'}) e não pode ser removida.`);
+            }
+            const { count } = await tx.cobrancaRota.deleteMany({ where: { id: cobranca.id, status: 'PENDENTE' } });
+            return count === 1 ? { cobranca } : MUDOU_NO_MEIO;
+        }, OPCOES_TX);
 
+        if (resultado.erro) return responderRecusa(res, resultado);
+        const { cobranca } = resultado;
         if (cobranca.embarqueId) {
             await registrarLogCarga(cobranca.embarqueId, 'COBRANCA_REMOVIDA', {
                 cobrancas: [{ cliente: nomeClienteConta(cobranca.parcela?.contaReceber), valor: cobranca.parcela ? saldoParcela(cobranca.parcela) : null }]
@@ -409,7 +435,7 @@ router.get('/minhas', checkCobrador, async (req, res) => {
         const podeVerDeOutro = perms.admin || perms.Pode_Ver_Todas_Entregas || perms.Pode_Editar_Caixa;
         const alvo = (podeVerDeOutro && req.query.vendedorId) ? req.query.vendedorId : req.user.id;
 
-        const [pendentes, trabalhadasHoje] = await Promise.all([
+        const [pendentes, trabalhadasHoje, sitCaixa] = await Promise.all([
             prisma.cobrancaRota.findMany({
                 where: { status: 'PENDENTE', embarque: { responsavelId: alvo } },
                 include: INCLUDE_PADRAO,
@@ -419,7 +445,9 @@ router.get('/minhas', checkCobrador, async (req, res) => {
                 where: { cobradoPorId: alvo, dataReferencia: hoje },
                 include: INCLUDE_PADRAO,
                 orderBy: { cobradoEm: 'desc' }
-            })
+            }),
+            // O caixa é de quem está LOGADO (quem registra), mesmo vendo a rota de outro motorista
+            cfgConferencia.get().then((cfgCaixa) => situacaoDoCaixaParaLancar(req.user.id, hoje, { cfg: cfgCaixa }))
         ]);
         // Pendente que deixou de ser cobrável (pago, informado, cancelado...) sai da lista
         // de trabalho e vai para `indisponiveis` com o motivo. Nada é gravado neste GET.
@@ -434,6 +462,7 @@ router.get('/minhas', checkCobrador, async (req, res) => {
         res.json({
             vendedorId: alvo,
             souEu: alvo === req.user.id,
+            caixa: { fechado: sitCaixa.fechado, status: sitCaixa.status, mensagem: sitCaixa.fechado ? MSG_CAIXA_FECHADO : null },
             pendentes: pendentes.filter(livre).map(comTitulo),
             trabalhadasHoje: trabalhadasHoje.map(comTitulo),
             indisponiveis: pendentes.filter(c => !livre(c)).map(c => ({
@@ -449,9 +478,7 @@ router.get('/minhas', checkCobrador, async (req, res) => {
 });
 
 // ── Registro da cobrança em campo ────────────────────────────────────────────
-// Padrão das duas rotas de cobrar: transação → trava a parcela → relê → reavalia → grava.
-const recusa = (status, codigo, erro) => ({ status, codigo, erro });
-const responderRecusa = (res, r) => res.status(r.status).json({ error: r.erro, codigo: r.codigo });
+// Padrão das rotas que gravam: transação → trava a parcela → relê → reavalia → grava.
 
 const validarEntrada = ({ valor, formaPagamentoNome }) => {
     if (!(round2(valor) > 0)) return recusa(400, 'VALOR_OBRIGATORIO', 'Informe o valor recebido.');
@@ -471,15 +498,23 @@ const validarTituloEValor = (a, valor) => {
     return null;
 };
 
-const dadosCobrada = ({ valor, formaPagamentoNome, observacao }, userId) => ({
+// `agora`/`dia` permitem que um lote inteiro ("Receber de um cliente") leve o MESMO instante e o mesmo dia
+const dadosCobrada = ({ valor, formaPagamentoNome, observacao }, userId, { agora = new Date(), dia = hojeSP() } = {}) => ({
     status: 'COBRADA',
     cobradoPorId: userId,
-    cobradoEm: new Date(),
-    dataReferencia: hojeSP(),
+    cobradoEm: agora,
+    dataReferencia: dia,
     valorCobrado: round2(valor),
     formaPagamentoNome,
     observacao: observacao || null
 });
+
+// Registrar dinheiro de rua exige o caixa de HOJE de quem cobra aberto (independe da chave
+// `caixa_conferencia`). Roda DENTRO da transação (`tx`); `cfgCaixa` foi lida fora dela.
+const recusaSeCaixaFechado = async (tx, userId, cfgCaixa, dia = hojeSP()) => {
+    const sit = await situacaoDoCaixaParaLancar(userId, dia, { db: tx, cfg: cfgCaixa });
+    return sit.fechado ? { recusa: recusa(409, 'CAIXA_FECHADO', MSG_CAIXA_FECHADO), situacao: sit } : { situacao: sit };
+};
 
 // Histórico no cliente (best-effort, FORA da transação: nunca derruba o registro)
 const registrarHistoricoCobranca = async (cobranca, userId) => {
@@ -504,8 +539,248 @@ const concluirCobranca = async (res, resultado, userId) => {
     return res.json({ message: 'Cobrança registrada! Ela entra no seu caixa de hoje para conferência.', cobranca: formatarCobranca(resultado.cobranca) });
 };
 
-// A cobrança saiu de PENDENTE (ou foi apagada) entre a leitura e a gravação
-const MUDOU_NO_MEIO = recusa(409, 'JA_REGISTRADA', 'Esta cobrança acabou de mudar. Atualize a lista e confira.');
+// ── POST /receber — "Receber de um cliente": várias notas de UM cliente numa só vez ──
+// O motorista recebeu um valor do cliente (dinheiro, Pix, cartão) e marca as notas que ele
+// quitou/abateu. O valor é distribuído em CENTAVOS pela nota mais antiga primeiro (vencimento,
+// data da compra, nº da parcela, id). Tudo ou nada: UMA transação, parcelas travadas, cada
+// título reavaliado pela regra única; uma nota indisponível = nada é gravado (409 + lista).
+// Como nas outras rotas: NÃO baixa — nasce COBRADA e entra no caixa de hoje de quem recebeu;
+// a baixa oficial continua só no Caixa. Nada de Asaas/WhatsApp aqui dentro.
+const FORMAS_RECEBER = ['Dinheiro', 'Pix', 'Cartão', 'Outro'];
+const MAX_NOTAS_RECEBER = 30;
+const itemDoLote = ({ cobranca, titulo, avaliacao }) => ({
+    cobrancaId: cobranca.id,
+    parcelaId: titulo.parcela.id,
+    numeroExibicao: numeroExibicao(titulo.conta.pedido),
+    numeroParcela: titulo.parcela.numeroParcela,
+    dataVencimento: titulo.parcela.dataVencimento,
+    valorAplicado: round2(Number(cobranca.valorCobrado)),
+    saldoRestante: round2(avaliacao.saldoCobravel - Number(cobranca.valorCobrado))
+});
+
+const rotuloNota = (titulo) => numeroExibicao(titulo.conta.pedido) || `parcela ${titulo.parcela.numeroParcela}`;
+
+router.post('/receber', checkCobrador, async (req, res) => {
+    try {
+        const { clienteId, parcelaIds, formaPagamentoNome } = req.body;
+        const observacao = typeof req.body.observacao === 'string' ? req.body.observacao.trim().slice(0, 500) : '';
+
+        if (!Array.isArray(parcelaIds) || parcelaIds.length < 1 || parcelaIds.length > MAX_NOTAS_RECEBER
+            || !parcelaIds.every(id => typeof id === 'string' && id) || new Set(parcelaIds).size !== parcelaIds.length) {
+            return res.status(400).json({ error: `Marque de 1 a ${MAX_NOTAS_RECEBER} notas, sem repetir.`, codigo: 'PARCELAS_INVALIDAS' });
+        }
+        if (!clienteId || typeof clienteId !== 'string') {
+            return res.status(400).json({ error: 'Informe o cliente.', codigo: 'CLIENTE_DIVERGENTE' });
+        }
+        if (!FORMAS_RECEBER.includes(formaPagamentoNome)) {
+            return res.status(400).json({ error: 'Escolha a forma de pagamento: Dinheiro, Pix, Cartão ou Outro.', codigo: 'FORMA_INVALIDA' });
+        }
+        const valorNum = typeof req.body.valor === 'string' ? Number(req.body.valor.replace(',', '.')) : Number(req.body.valor);
+        if (!Number.isFinite(valorNum) || centavos(valorNum) <= 0) {
+            return res.status(400).json({ error: 'Informe o valor recebido.', codigo: 'VALOR_INVALIDO' });
+        }
+        const valorCent = centavos(valorNum);
+
+        const cfg = await cfgInad.get(); // fora da transação
+        const cfgCaixa = await cfgConferencia.get();
+        const hoje = hojeSP();
+        const agora = new Date();
+        const admin = !!req._perms.admin;
+
+        const resultado = await prisma.$transaction(async (tx) => {
+            await travarParcelas(tx, parcelaIds);
+            const titulos = await carregarTitulos(tx, { parcelaIds });
+            const porParcela = new Map(titulos.map(t => [t.parcela.id, t]));
+
+            // Nota de outro cliente no lote = pedido malformado (400, nada gravado)
+            if (titulos.some(t => t.conta.clienteId !== clienteId)) {
+                return recusa(400, 'CLIENTE_DIVERGENTE', 'Há nota de outro cliente na seleção. Escolha o cliente de novo.');
+            }
+            const avaliar = (titulo) => avaliarTitulo({
+                ...titulo, contexto: 'COBRAR', usuarioId: req.user.id, admin, cfg, hojeSP: hoje
+            });
+
+            // Toque repetido: as notas já têm COBRADA — se é DESTE usuário, de hoje, mesma forma e
+            // a mesma soma, é o mesmo recebimento (200, nada gravado); qualquer outra coisa = 409.
+            const jaCobradas = await tx.cobrancaRota.findMany({
+                where: { parcelaId: { in: parcelaIds }, status: 'COBRADA' },
+                orderBy: { createdAt: 'asc' }
+            });
+            if (jaCobradas.length) {
+                const itens = jaCobradas.map(c => itemDoLote({ cobranca: c, titulo: porParcela.get(c.parcelaId), avaliacao: avaliar(porParcela.get(c.parcelaId)) }));
+                const mesmoRecebimento = jaCobradas.every(c => c.cobradoPorId === req.user.id
+                        && c.dataReferencia === hoje && c.formaPagamentoNome === formaPagamentoNome)
+                    && jaCobradas.reduce((s, c) => s + centavos(c.valorCobrado), 0) === valorCent;
+                if (mesmoRecebimento) {
+                    const cobradas = new Set(jaCobradas.map(c => c.parcelaId));
+                    return {
+                        repetido: true, itens, avisos: [],
+                        naoAplicadas: parcelaIds.filter(id => !cobradas.has(id))
+                            .map(id => ({ parcelaId: id, numeroExibicao: numeroExibicao(porParcela.get(id)?.conta.pedido) }))
+                    };
+                }
+                return {
+                    ...recusa(409, 'JA_REGISTRADO', 'Alguma dessas notas já tem um recebimento registrado. Atualize a lista e confira antes de registrar de novo.'),
+                    extra: { itens: itens.map(i => ({ parcelaId: i.parcelaId, numeroExibicao: i.numeroExibicao, numeroParcela: i.numeroParcela })) }
+                };
+            }
+
+            // Cada nota tem que continuar cobrável AGORA (relida com a parcela travada)
+            const indisponiveis = [];
+            const livres = [];
+            for (const parcelaId of parcelaIds) {
+                const titulo = porParcela.get(parcelaId);
+                if (!titulo) {
+                    indisponiveis.push({ parcelaId, numeroExibicao: null, numeroParcela: null, codigo: 'PARCELA_NAO_ENCONTRADA', motivo: 'Nota não encontrada.' });
+                    continue;
+                }
+                const avaliacao = avaliar(titulo);
+                if (avaliacao.situacao !== 'LIVRE') {
+                    indisponiveis.push({
+                        parcelaId, numeroExibicao: numeroExibicao(titulo.conta.pedido),
+                        numeroParcela: titulo.parcela.numeroParcela, codigo: avaliacao.codigo, motivo: avaliacao.motivo
+                    });
+                    continue;
+                }
+                livres.push({ titulo, avaliacao });
+            }
+            if (indisponiveis.length) {
+                return {
+                    ...recusa(409, 'TITULO_INDISPONIVEL', indisponiveis.length === 1
+                        ? 'Uma das notas não pode mais ser cobrada. Nada foi registrado.'
+                        : `${indisponiveis.length} notas não podem mais ser cobradas. Nada foi registrado.`),
+                    extra: { itens: indisponiveis }
+                };
+            }
+
+            // Alocação em centavos: nota mais antiga primeiro
+            const ordenadas = ordenarMaisAntigoPrimeiro(livres.map(l => l.titulo))
+                .map(t => livres.find(l => l.titulo === t));
+            const { aplicados, sobra } = alocarEmCentavos(valorCent, ordenadas.map(l => centavos(l.avaliacao.saldoCobravel)));
+            if (sobra > 0) {
+                const totalCent = valorCent - sobra;
+                return recusa(400, 'VALOR_INVALIDO', `O valor (R$ ${fmtBRL(valorCent / 100)}) é maior que o que falta cobrar nas notas marcadas (R$ ${fmtBRL(totalCent / 100)}).`);
+            }
+
+            const { recusa: caixaFechado, situacao: sitCaixa } = await recusaSeCaixaFechado(tx, req.user.id, cfgCaixa, hoje);
+            if (caixaFechado) return caixaFechado;
+
+            const itens = [];
+            const naoAplicadas = [];
+            const avisosBoleto = [];
+            for (const [i, { titulo, avaliacao }] of ordenadas.entries()) {
+                const aplicadoCent = aplicados[i];
+                if (aplicadoCent <= 0) {
+                    naoAplicadas.push({ parcelaId: titulo.parcela.id, numeroExibicao: numeroExibicao(titulo.conta.pedido) });
+                    continue;
+                }
+                const data = dadosCobrada(
+                    { valor: aplicadoCent / 100, formaPagamentoNome, observacao }, req.user.id, { agora, dia: hoje }
+                );
+                // Nota pendurada na carga (do usuário, ou de outro quando admin) usa a cobrança que já existe
+                const pendente = avaliacao.cobrancaAtiva?.status === 'PENDENTE' ? avaliacao.cobrancaAtiva : null;
+                const cobranca = pendente
+                    ? await tx.cobrancaRota.update({ where: { id: pendente.id, status: 'PENDENTE' }, data })
+                    : await tx.cobrancaRota.create({
+                        data: { parcelaId: titulo.parcela.id, destinadoParaId: req.user.id, criadoPorId: req.user.id, ...data }
+                    });
+                itens.push(itemDoLote({ cobranca, titulo, avaliacao }));
+                if (avaliacao.avisos.some(a => a.codigo === 'BOLETO_ATIVO')) avisosBoleto.push(rotuloNota(titulo));
+            }
+
+            const avisos = [];
+            if (avisosBoleto.length) {
+                avisos.push({
+                    codigo: 'BOLETO_ATIVO',
+                    texto: `${avisosBoleto.join(', ')}: há boleto ativo. Se a nota ficar quitada, o Caixa cancela o boleto na baixa; se ficar parcial, o boleto continua ativo.`
+                });
+            }
+            if (formaPagamentoNome === 'Dinheiro' && sitCaixa.dinheiroConferido) {
+                avisos.push({
+                    codigo: 'CAIXA_CONFERIDO',
+                    texto: 'O dinheiro do seu caixa de hoje já tinha sido conferido. Este valor muda o total a prestar, então a conferência será refeita.'
+                });
+            }
+            return {
+                repetido: false, itens, naoAplicadas, avisos,
+                pedidoUnico: itens.length === 1 ? ordenadas.find(l => l.titulo.parcela.id === itens[0].parcelaId).titulo.conta.pedidoId : null,
+                notas: itens.map(i => `${i.numeroExibicao || `parcela ${i.numeroParcela}`} (R$ ${fmtBRL(i.valorAplicado)})`)
+            };
+        }, OPCOES_TX);
+
+        if (resultado.erro) return responderRecusa(res, resultado);
+
+        // Histórico no cliente (best-effort, FORA da transação): um registro por recebimento
+        if (!resultado.repetido) {
+            try {
+                await prisma.atendimento.create({
+                    data: {
+                        tipo: 'FINANCEIRO',
+                        observacao: `Recebimento em rota: R$ ${fmtBRL(valorCent / 100)} (${formaPagamentoNome}) — ${resultado.notas.join(', ')} — aguardando baixa no caixa${observacao ? ` | ${observacao}` : ''}`,
+                        clienteId,
+                        idVendedor: req.user.id,
+                        pedidoId: resultado.pedidoUnico || null
+                    }
+                });
+            } catch (logErr) {
+                console.error('[CobrancaRota] Falha no histórico do recebimento (já registrado):', logErr.message);
+            }
+        }
+
+        res.json({
+            message: resultado.repetido
+                ? 'Este recebimento já estava registrado. Nada foi gravado de novo.'
+                : 'Recebimento registrado! Entrou no seu caixa de hoje.',
+            repetido: resultado.repetido,
+            total: valorCent / 100,
+            itens: resultado.itens,
+            naoAplicadas: resultado.naoAplicadas,
+            avisos: resultado.avisos
+        });
+    } catch (error) {
+        // Outra requisição mexeu na cobrança PENDENTE entre a leitura e a gravação (já travado, mas por garantia)
+        if (error.code === 'P2025') return res.status(409).json({ error: 'Uma das notas acabou de mudar. Atualize a lista e confira.', codigo: 'JA_REGISTRADO' });
+        console.error('[CobrancaRota] Erro ao receber de um cliente:', error);
+        res.status(500).json({ error: 'Erro ao registrar o recebimento.' });
+    }
+});
+
+// ── GET /clientes-devendo?ids=a,b,c — quanto cada cliente tem de nota cobrável (botão "Receber" no cartão da entrega) ──
+// Só títulos LIVRES no contexto COBRAR (o pedido da própria entrega pendente fica de fora pela
+// regra ENTREGA_DA_MINHA_CARGA / ENTREGA_EM_CARGA). Cliente sem nota cobrável não aparece no objeto. Só leitura.
+router.get('/clientes-devendo', checkCobrador, async (req, res) => {
+    try {
+        const ids = [...new Set(String(req.query.ids || '').split(',').map(s => s.trim()).filter(Boolean))];
+        if (ids.length > 100) {
+            return res.status(400).json({ error: 'Informe no máximo 100 clientes.', codigo: 'PARAMETRO_INVALIDO' });
+        }
+        if (!ids.length) return res.json({});
+
+        const cfg = await cfgInad.get();
+        const hoje = hojeSP();
+        const resposta = {};
+        for (let i = 0; i < ids.length; i += LIMITE_CLIENTES_BUSCA) {
+            const titulos = await carregarTitulos(prisma, { clienteIds: ids.slice(i, i + LIMITE_CLIENTES_BUSCA) });
+            for (const titulo of titulos) {
+                const a = avaliarTitulo({
+                    ...titulo, contexto: 'COBRAR', usuarioId: req.user.id, admin: !!req._perms.admin, cfg, hojeSP: hoje
+                });
+                if (a.situacao !== 'LIVRE') continue;
+                const r = resposta[titulo.conta.clienteId] || (resposta[titulo.conta.clienteId] = { quantidade: 0, total: 0, vencidas: 0, totalVencido: 0 });
+                r.quantidade++;
+                r.total = round2(r.total + a.saldoCobravel);
+                if (titulo.parcela.dataVencimento && new Date(titulo.parcela.dataVencimento).toISOString().slice(0, 10) < hoje) {
+                    r.vencidas++;
+                    r.totalVencido = round2(r.totalVencido + a.saldoCobravel);
+                }
+            }
+        }
+        res.json(resposta);
+    } catch (error) {
+        console.error('[CobrancaRota] Erro ao consultar clientes devendo:', error);
+        res.status(500).json({ error: 'Erro ao consultar os clientes.' });
+    }
+});
 
 // ── POST /avulsa/cobrar — busca livre: cobra um título na hora, sem carga ──
 // DEVE vir ANTES de '/:id/cobrar': o Express casa na ordem de registro e '/:id/cobrar'
@@ -520,18 +795,22 @@ router.post('/avulsa/cobrar', checkCobrador, async (req, res) => {
         if (entradaInvalida) return responderRecusa(res, entradaInvalida);
 
         const cfg = await cfgInad.get(); // fora da transação
+        const cfgCaixa = await cfgConferencia.get();
+        const hoje = hojeSP(); // o MESMO dia na avaliação, na checagem do caixa e na gravação
         const resultado = await prisma.$transaction(async (tx) => {
             await travarParcelas(tx, [parcelaId]);
             const [titulo] = await carregarTitulos(tx, { parcelaIds: [parcelaId] });
             if (!titulo) return recusa(404, 'PARCELA_NAO_ENCONTRADA', 'Parcela não encontrada.');
 
             const a = avaliarTitulo({
-                ...titulo, contexto: 'COBRAR', usuarioId: req.user.id, admin: !!req._perms.admin, cfg, hojeSP: hojeSP()
+                ...titulo, contexto: 'COBRAR', usuarioId: req.user.id, admin: !!req._perms.admin, cfg, hojeSP: hoje
             });
             const impedimento = validarTituloEValor(a, req.body.valor);
             if (impedimento) return impedimento;
+            const { recusa: caixaFechado } = await recusaSeCaixaFechado(tx, req.user.id, cfgCaixa, hoje);
+            if (caixaFechado) return caixaFechado;
 
-            const data = dadosCobrada(req.body, req.user.id);
+            const data = dadosCobrada(req.body, req.user.id, { dia: hoje });
             // Já pendurada numa carga que eu posso cobrar? Usa a cobrança existente.
             // Senão nasce direto COBRADA (nunca sobra cobrança PENDENTE órfã da busca livre).
             const cobranca = a.cobrancaAtiva
@@ -565,6 +844,8 @@ router.post('/:id/cobrar', checkCobrador, async (req, res) => {
         if (entradaInvalida) return responderRecusa(res, entradaInvalida);
 
         const cfg = await cfgInad.get(); // fora da transação
+        const cfgCaixa = await cfgConferencia.get();
+        const hoje = hojeSP(); // o MESMO dia na avaliação, na checagem do caixa e na gravação
         const resultado = await prisma.$transaction(async (tx) => {
             await travarParcelas(tx, [referencia.parcelaId]);
             const cobranca = await tx.cobrancaRota.findUnique({
@@ -581,15 +862,17 @@ router.post('/:id/cobrar', checkCobrador, async (req, res) => {
             const [titulo] = await carregarTitulos(tx, { parcelaIds: [referencia.parcelaId] });
             const a = avaliarTitulo({
                 ...titulo, contexto: 'COBRAR', usuarioId: req.user.id, admin: !!req._perms.admin,
-                ignorarCobrancaId: cobranca.id, cfg, hojeSP: hojeSP()
+                ignorarCobrancaId: cobranca.id, cfg, hojeSP: hoje
             });
             const impedimento = validarTituloEValor(a, req.body.valor);
             if (impedimento) return impedimento;
+            const { recusa: caixaFechado } = await recusaSeCaixaFechado(tx, req.user.id, cfgCaixa, hoje);
+            if (caixaFechado) return caixaFechado;
 
             return {
                 cobranca: await tx.cobrancaRota.update({
                     where: { id: cobranca.id, status: 'PENDENTE' },
-                    data: dadosCobrada(req.body, req.user.id),
+                    data: dadosCobrada(req.body, req.user.id, { dia: hoje }),
                     include: INCLUDE_PADRAO
                 })
             };
@@ -604,53 +887,66 @@ router.post('/:id/cobrar', checkCobrador, async (req, res) => {
 });
 
 // ── POST /:id/nao-cobrada — não conseguiu cobrar: SÓ REGISTRO (título segue em aberto) ──
+// Mesma trava do registro: só grava se a cobrança continua PENDENTE (um "cobrada" que chegou
+// no meio do caminho nunca é sobrescrito) — count 0 = 409.
 router.post('/:id/nao-cobrada', checkCobrador, async (req, res) => {
     try {
         const { responsavelTipo, observacao } = req.body;
         if (!['VENDEDOR', 'ESCRITORIO'].includes(responsavelTipo)) {
-            return res.status(400).json({ error: 'Informe quem fica responsável: VENDEDOR ou ESCRITORIO.' });
+            return res.status(400).json({ error: 'Informe quem fica responsável: VENDEDOR ou ESCRITORIO.', codigo: 'RESPONSAVEL_INVALIDO' });
         }
 
-        const cobranca = await prisma.cobrancaRota.findUnique({
+        const referencia = await prisma.cobrancaRota.findUnique({
             where: { id: req.params.id },
-            include: INCLUDE_PADRAO
+            select: { parcelaId: true }
         });
-        if (!cobranca) return res.status(404).json({ error: 'Cobrança não encontrada.' });
-        if (cobranca.status !== 'PENDENTE') {
-            return res.status(400).json({ error: 'Esta cobrança já foi registrada.' });
-        }
-        if (!req._perms.admin && cobranca.embarque && cobranca.embarque.responsavelId !== req.user.id) {
-            return res.status(403).json({ error: 'Esta cobrança está na carga de outro motorista.' });
-        }
+        if (!referencia) return res.status(404).json({ error: 'Cobrança não encontrada.', codigo: 'NAO_ENCONTRADA' });
 
-        // Vendedor responsável = vendedor da carteira do cliente (só para acompanhamento)
-        const responsavelVendedorId = responsavelTipo === 'VENDEDOR'
-            ? (cobranca.parcela?.contaReceber?.cliente?.idVendedor || null)
-            : null;
+        const resultado = await prisma.$transaction(async (tx) => {
+            await travarParcelas(tx, [referencia.parcelaId]);
+            const cobranca = await tx.cobrancaRota.findUnique({
+                where: { id: req.params.id },
+                include: INCLUDE_PADRAO
+            });
+            if (!cobranca) return recusa(404, 'NAO_ENCONTRADA', 'Cobrança não encontrada.');
+            if (cobranca.status !== 'PENDENTE') return recusa(409, 'JA_REGISTRADA', 'Esta cobrança já foi registrada.');
+            if (!req._perms.admin && cobranca.embarque && cobranca.embarque.responsavelId !== req.user.id) {
+                return recusa(403, 'OUTRO_MOTORISTA', 'Esta cobrança está na carga de outro motorista.');
+            }
 
-        const atualizada = await prisma.cobrancaRota.update({
-            where: { id: req.params.id },
-            data: {
-                status: 'NAO_COBRADA',
-                cobradoPorId: req.user.id,
-                cobradoEm: new Date(),
-                dataReferencia: hojeSP(),
-                responsavelTipo,
-                responsavelVendedorId,
-                observacao: observacao || null
-            },
-            include: INCLUDE_PADRAO
-        });
+            // Vendedor responsável = vendedor da carteira do cliente (só para acompanhamento)
+            const responsavelVendedorId = responsavelTipo === 'VENDEDOR'
+                ? (cobranca.parcela?.contaReceber?.cliente?.idVendedor || null)
+                : null;
 
-        // Histórico no cliente (best-effort)
+            const { count } = await tx.cobrancaRota.updateMany({
+                where: { id: cobranca.id, status: 'PENDENTE' },
+                data: {
+                    status: 'NAO_COBRADA',
+                    cobradoPorId: req.user.id,
+                    cobradoEm: new Date(),
+                    dataReferencia: hojeSP(),
+                    responsavelTipo,
+                    responsavelVendedorId,
+                    observacao: observacao || null
+                }
+            });
+            if (count !== 1) return MUDOU_NO_MEIO;
+            return { cobranca: await tx.cobrancaRota.findUnique({ where: { id: cobranca.id }, include: INCLUDE_PADRAO }) };
+        }, OPCOES_TX);
+
+        if (resultado.erro) return responderRecusa(res, resultado);
+        const atualizada = resultado.cobranca;
+
+        // Histórico no cliente (best-effort, FORA da transação)
         try {
             await prisma.atendimento.create({
                 data: {
                     tipo: 'FINANCEIRO',
-                    observacao: `Cobrança em rota NÃO realizada (parcela ${cobranca.parcela.numeroParcela}) — responsável: ${responsavelTipo === 'VENDEDOR' ? 'vendedor' : 'escritório'}${observacao ? ` | ${observacao}` : ''}`,
-                    clienteId: cobranca.parcela.contaReceber.clienteId,
+                    observacao: `Cobrança em rota NÃO realizada (parcela ${atualizada.parcela.numeroParcela}) — responsável: ${responsavelTipo === 'VENDEDOR' ? 'vendedor' : 'escritório'}${observacao ? ` | ${observacao}` : ''}`,
+                    clienteId: atualizada.parcela.contaReceber.clienteId,
                     idVendedor: req.user.id,
-                    pedidoId: cobranca.parcela.contaReceber.pedidoId || null
+                    pedidoId: atualizada.parcela.contaReceber.pedidoId || null
                 }
             });
         } catch (logErr) {
@@ -676,11 +972,12 @@ router.post('/:id/desfazer', checkEscritorioOuCobrador, async (req, res) => {
         });
         if (!referencia) return res.status(404).json({ error: 'Cobrança não encontrada.', codigo: 'NAO_ENCONTRADA' });
 
+        const cfgCaixa = await cfgConferencia.get(); // fora da transação
         const resultado = await prisma.$transaction(async (tx) => {
             await travarParcelas(tx, [referencia.parcelaId]);
             const cobranca = await tx.cobrancaRota.findUnique({
                 where: { id: req.params.id },
-                select: { id: true, status: true, embarqueId: true, cobradoPorId: true }
+                select: { id: true, status: true, embarqueId: true, cobradoPorId: true, dataReferencia: true }
             });
             if (!cobranca) return recusa(404, 'NAO_ENCONTRADA', 'Cobrança não encontrada.');
             if (cobranca.status === 'BAIXADA') {
@@ -693,6 +990,16 @@ router.post('/:id/desfazer', checkEscritorioOuCobrador, async (req, res) => {
             const souQuemCobrou = cobranca.cobradoPorId === req.user.id;
             if (!perms.admin && !perms.Pode_Editar_Caixa && !perms.Pode_Baixar_Caixa && !souQuemCobrou) {
                 return recusa(403, 'SEM_PERMISSAO', 'Sem permissão para desfazer este registro.');
+            }
+
+            // Desfazer COBRADA mexe no "a prestar" do dia em que foi registrada: caixa já
+            // fechado/conferido não se altera. (NAO_COBRADA não tem dinheiro — não checa.)
+            if (cobranca.status === 'COBRADA' && cobranca.cobradoPorId && cobranca.dataReferencia) {
+                const sit = await situacaoDoCaixaParaLancar(cobranca.cobradoPorId, cobranca.dataReferencia, { db: tx, cfg: cfgCaixa });
+                if (sit.fechado) {
+                    const dono = cobranca.cobradoPorId === req.user.id ? 'Seu caixa' : 'O caixa de quem registrou';
+                    return recusa(409, 'CAIXA_FECHADO', `${dono} de ${dataBR(cobranca.dataReferencia)} já foi fechado. Peça a reabertura para desfazer este registro.`);
+                }
             }
 
             const comoFoiLida = { id: cobranca.id, status: cobranca.status };

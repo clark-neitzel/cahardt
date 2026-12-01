@@ -23,7 +23,7 @@ Tela exclusiva do motorista, usada no celular. Mostra o roteiro de entrega do di
 - Dar baixa na entrega via modal de checkout (informar status físico e pagamento recebido)
 - **Entregar uma amostra** que está na carga (AM#) — tela própria, sem dinheiro: registra a localização e uma observação do que aconteceu na porta
 - **Conferir a folha impressa** (botão **Folha** no header): escaneia o QR do romaneio e o app diz se aquela impressão ainda é a versão atual da carga
-- **Cobrar títulos em rota** (sub-aba **Cobranças**, exige `Pode_Cobrar_Titulo_Rota`): cobrar na rua parcelas em aberto que o escritório pendurou na carga, ou buscar um cliente e cobrar um título na hora
+- **Cobrar títulos em rota** (sub-aba **Cobranças**, exige `Pode_Cobrar_Titulo_Rota`): cobrar na rua parcelas em aberto que o escritório pendurou na carga, ou **"Receber de um cliente"** (escolhe o cliente, marca as notas e registra o que ele pagou na hora)
   > Na prática a equipe cobra pela tela **Rota → Entregas** (seção "Cobranças a fazer"), que é onde o roteiro do dia é trabalhado. Aqui é a mesma função, para quem usa esta tela.
 
 ---
@@ -157,8 +157,13 @@ de pedido).
    - Forma de pagamento: **Dinheiro** (entra no seu caixa do dia, no valor a prestar), Pix, Cartão ou Outro
 4. Confirme — a cobrança fica registrada como **"aguarda caixa"**. **Nada é baixado na rua**: a baixa oficial da parcela sai no Caixa Diário, quando o escritório confere e marca o box
 5. **Não consegui cobrar**: toque em "😕 Não consegui cobrar" e marque quem fica responsável (**Escritório** ou **Vendedor** da carteira do cliente). É só registro — o título continua em aberto e nada entra no caixa. *(São só duas opções aqui, e é um registro à parte do bloco "Quem vai cobrar este valor?" da entrega — este é sobre uma cobrança que o escritório pendurou na carga, aquele é sobre o pagamento da entrega em si.)*
-6. **Busca livre** (imprevisto): se um cliente quiser pagar um título na hora, digite o nome dele em "Buscar cliente para cobrar…" (as notas vêm agrupadas por cliente), toque em **Cobrar** na nota e registre normal — não precisa estar na carga. Nota travada aparece em cinza com o motivo, sem botão
-7. Registro errado? Na lista "Registradas hoje", toque na seta de **desfazer** (só antes da baixa no caixa). Se o título já tem **outra cobrança aberta** (na carga ou já cobrada na rua), o app não devolve esta para a lista e explica o motivo — para não ficarem duas cobranças do mesmo título
+6. **Receber de um cliente** (imprevisto: o cliente paga na rua, sem a nota estar na carga): botão grande **"Receber de um cliente"** → escolha o cliente (mostra "N notas em aberto · X vencidas · total") → marque as notas (até 30; nota travada fica em cinza com o motivo) → informe **Total** ou **Outro valor** e a forma (Dinheiro, Pix, Cartão, Outro) → confirme. O valor é distribuído **da nota mais antiga para a mais nova** (a tela mostra quanto cai em cada uma e quanto sobra em aberto). Nasce um registro **por nota**, todos "aguarda caixa" e com o mesmo horário
+   - **Tudo ou nada:** se alguma nota não puder mais ser cobrada, nada é registrado e a tela mostra qual
+   - **Toque duplo / reenvio não duplica:** repetir o mesmo recebimento devolve "já estava registrado"
+   - **Pedido pendente de entrega em qualquer carga** (a sua ou a de outro motorista) fica travado — o pagamento entra no fechamento da entrega. A nota só libera quando a entrega é finalizada (e o cliente não pagou) ou o pedido sai da carga; vale também para admin
+   - **Caixa de hoje fechado/conferido:** o botão fica desligado com a explicação; peça a reabertura do caixa
+   - O botão só aparece na **sua** rota (não aparece quando o escritório vê a rota de outro motorista)
+7. Registro errado? Na lista "Registradas hoje", toque na seta de **desfazer** (só antes da baixa no caixa **e com o caixa do dia ainda aberto**; "não consegui cobrar" pode ser desfeito mesmo com o caixa fechado). Se o título já tem **outra cobrança aberta** (na carga ou já cobrada na rua), o app não devolve esta para a lista e explica o motivo — para não ficarem duas cobranças do mesmo título
 
 ### Ver entregas já concluídas
 1. Clique na sub-aba **Já Finalizadas**
@@ -197,10 +202,10 @@ Cada card mostra:
 
 ### Cobranças (exige `Pode_Cobrar_Titulo_Rota`)
 Títulos em aberto para cobrar na rua. Mostra:
-- Campo de **busca livre** por cliente (cobrar um título na hora, sem carga)
+- Botão **"Receber de um cliente"** (cobrar notas na hora, sem carga; com o caixa de hoje fechado o botão fica cinza e desabilitado, com a faixa "Seu caixa de hoje já foi fechado. Peça a reabertura para registrar.")
 - Cobranças **pendentes** penduradas nas cargas deste motorista (botão **Cobrar**) — só as que ainda podem ser cobradas
 - **Não precisa cobrar**: cobrança da carga que deixou de valer (paga, pedido cancelado, informada no Caixa esperando o banco, apontada esperando a conferência…), com o motivo
-- Avisos que **não impedem** cobrar: "Ainda não entregue", entrega marcada como devolvida, parte já informada (cobra só o resto) e boleto ativo
+- Avisos que **não impedem** cobrar: "Ainda não entregue" (só para pedido que ainda não entrou em nenhuma carga), entrega marcada como devolvida, parte já informada (cobra só o resto) e boleto ativo
 - Não aparecem na busca: pedido cancelado/excluído, bonificação, título pago ou cancelado, saldo de até R$ 1, compra de funcionário e especial não entregue
 - **Registradas hoje**: cobradas (aguardando o caixa ou já baixadas) e não-cobradas, com botão de desfazer
 
@@ -235,7 +240,7 @@ Títulos em aberto para cobrar na rua. Mostra:
 | `frontend/src/pages/Motorista/Entregas/CheckoutEntregaModal.jsx` | Modal de checkout em 4 etapas (status, devolução, caixa, GPS) |
 | `frontend/src/pages/Motorista/Entregas/PixAsaasModal.jsx` | Modal do QR Code PIX (Asaas) com confirmação automática |
 | `frontend/src/pages/Motorista/Entregas/CobrancasRotaAba.jsx` | Sub-aba Cobranças: títulos a cobrar em rota + busca livre + modal de cobrança |
-| `backend/routes/cobrancasRota.js` | API da Cobrança em Rota (inserir na carga, cobrar, não-cobrada, desfazer) |
+| `backend/routes/cobrancasRota.js` | API da Cobrança em Rota (inserir na carga, cobrar, receber de um cliente, não-cobrada, desfazer) |
 | `backend/services/tituloCobravelService.js` | Regra única "esta nota pode ser cobrada?" |
 | `frontend/src/services/entregasService.js` | Chamadas de API para entregas do motorista |
 | `frontend/src/services/asaasService.js` | Chamadas de API da integração Asaas (PIX) |

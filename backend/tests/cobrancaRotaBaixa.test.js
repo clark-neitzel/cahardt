@@ -81,6 +81,9 @@ function cliente({ naTransacao }) {
         vendedor: { findUnique: async () => ({ permissoes: { admin: true }, ativo: true, agente: false }) },
         contaFinanceira: { findFirst: async () => ({ id: 'caixinha' }), findUnique: async () => ({ id: 'caixinha' }) },
         atendimento: { create: async () => ({}) },
+        // Desfazer COBRADA consulta o caixa do dia de quem registrou (Entrega 2): aqui sempre aberto
+        appConfig: { findUnique: async () => null, upsert: async () => ({}) },
+        caixaDiario: { findUnique: async () => null },
         $queryRaw: async () => { grava('trava'); return []; },
         cobrancaRota: {
             findUnique: async ({ where }) => {
