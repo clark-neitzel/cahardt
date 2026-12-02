@@ -61,3 +61,57 @@ test('resumoKitFesta: retirada -> null; entrega compara; sem kit -> null', () =>
         { numero: 7, modo: 'entrega', enderecoEntrega: null, divergeCadastro: null }
     );
 });
+
+// ── Endereço digitado + link da localização (12/2026) ──
+const { validarLinkLocalizacao, validarTextoEndereco } = require('../utils/enderecoEntrega');
+const codigoDe = (fn) => { try { fn(); return null; } catch (e) { return `${e.status}:${e.codigo}`; } };
+
+test('validarLinkLocalizacao: aceita http/https e domínio sem esquema (ganha https://)', () => {
+    assert.equal(validarLinkLocalizacao('https://maps.app.goo.gl/abc123'), 'https://maps.app.goo.gl/abc123');
+    assert.equal(validarLinkLocalizacao('  http://www.waze.com/ul?ll=-26.3,-48.8  '), 'http://www.waze.com/ul?ll=-26.3,-48.8');
+    assert.equal(validarLinkLocalizacao('maps.app.goo.gl/abc123'), 'https://maps.app.goo.gl/abc123');
+    assert.equal(validarLinkLocalizacao('www.google.com/maps?q=-26.30,-48.84'), 'https://www.google.com/maps?q=-26.30,-48.84');
+    assert.equal(validarLinkLocalizacao('HTTPS://Maps.Google.com/?q=1'), 'HTTPS://Maps.Google.com/?q=1');
+});
+
+test('validarLinkLocalizacao: vazio/null limpa (devolve null)', () => {
+    assert.equal(validarLinkLocalizacao(null), null);
+    assert.equal(validarLinkLocalizacao(undefined), null);
+    assert.equal(validarLinkLocalizacao(''), null);
+    assert.equal(validarLinkLocalizacao('   '), null);
+});
+
+test('validarLinkLocalizacao: recusa esquema perigoso, espaço, quebra de linha, usuário:senha@, longo e lixo -> 400 LINK_INVALIDO', () => {
+    const ruins = [
+        'javascript:alert(1)', 'JaVaScRiPt://a.com/%0aalert(1)', 'data:text/html,<b>x</b>', 'file:///etc/passwd',
+        'ftp://a.com/x', 'vbscript:msgbox(1)', 'https://a b.com', 'https://a.com/x\ny', 'https://a.com/\u0000x',
+        'https://usuario:senha@a.com', 'https://usuario@a.com', 'https://a.com/' + 'x'.repeat(500),
+        'localhost:3000/x', 'http://localhost/x', 'foo', '//evil.com', 'https://semponto', 12345, { a: 1 },
+    ];
+    for (const v of ruins) assert.equal(codigoDe(() => validarLinkLocalizacao(v)), '400:LINK_INVALIDO', JSON.stringify(v));
+    // limite exato de 500 passa
+    assert.equal(validarLinkLocalizacao('https://a.com/' + 'x'.repeat(486)).length, 500);
+});
+
+test('validarTextoEndereco: apara, limita 500, recusa \\u0000 e tipo errado; vazio limpa (ou 400 se obrigatório)', () => {
+    assert.equal(validarTextoEndereco('  Rua X, 1  '), 'Rua X, 1');
+    assert.equal(validarTextoEndereco(''), null);
+    assert.equal(validarTextoEndereco(null), null);
+    assert.equal(validarTextoEndereco('x'.repeat(500)).length, 500);
+    assert.equal(codigoDe(() => validarTextoEndereco('x'.repeat(501))), '400:ENDERECO_LONGO');
+    assert.equal(codigoDe(() => validarTextoEndereco('', { obrigatorio: true })), '400:ENDERECO_VAZIO');
+    assert.equal(codigoDe(() => validarTextoEndereco('   ', { obrigatorio: true })), '400:ENDERECO_VAZIO');
+    assert.equal(codigoDe(() => validarTextoEndereco(null, { obrigatorio: true })), '400:ENDERECO_VAZIO');
+    assert.equal(codigoDe(() => validarTextoEndereco('a\u0000b')), '400:ENDERECO_INVALIDO');
+    assert.equal(codigoDe(() => validarTextoEndereco(123)), '400:ENDERECO_INVALIDO');
+});
+
+test('resumoKitFesta: linkLocalizacao só entra quando preenchido (sem link = formato de sempre, sem a chave)', () => {
+    const kf = { numero: 8, modo: 'entrega', enderecoEntrega: 'Rua das Flores, 12' };
+    assert.deepEqual(resumoKitFesta({ ...kf, linkLocalizacao: null }, cli), { numero: 8, modo: 'entrega', enderecoEntrega: 'Rua das Flores, 12', divergeCadastro: false });
+    assert.deepEqual(resumoKitFesta({ ...kf, linkLocalizacao: '  ' }, cli), { numero: 8, modo: 'entrega', enderecoEntrega: 'Rua das Flores, 12', divergeCadastro: false });
+    assert.deepEqual(
+        resumoKitFesta({ ...kf, linkLocalizacao: 'https://maps.app.goo.gl/x' }, cli),
+        { numero: 8, modo: 'entrega', enderecoEntrega: 'Rua das Flores, 12', divergeCadastro: false, linkLocalizacao: 'https://maps.app.goo.gl/x' }
+    );
+});

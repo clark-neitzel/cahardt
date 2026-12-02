@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { tipoSugerido, textoSugestao, selosSugestao } from '../../utils/sugestaoTipoPedido';
-import { Search, Loader2, Check, X, AlertTriangle, UserPlus, Package, Calendar, Clock, MapPin, Truck, ExternalLink, Trash2, Phone, RefreshCw, Megaphone, Printer } from 'lucide-react';
+import { Search, Loader2, Check, X, AlertTriangle, UserPlus, Package, Calendar, Clock, MapPin, Truck, ExternalLink, Trash2, Phone, RefreshCw, Megaphone, Printer, Pencil, Map as MapaIcon, Link2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { kitFestaService } from '../../services/kitFestaService';
 import clienteService from '../../services/clienteService';
 import vendedorService from '../../services/vendedorService';
 import { useAuth } from '../../contexts/AuthContext';
 import SelectBusca from '../../components/SelectBusca';
+import { ModalEnderecoEntrega, linkHttpSeguro } from '../../components/CamposEnderecoEntrega';
 import { normalizarDoc } from '../../utils/documento'; // inclui CNPJ ALFANUMÉRICO
 import { LINK_KIT_FESTA, precarregarFontesEtiqueta } from './etiquetasCaixas';
 import PainelEtiquetas from './PainelEtiquetas';
@@ -135,13 +136,24 @@ export default function AbaPedidos() {
         })}
       </ListaLinhasPedidos>
 
-      {aberto && <ModalPedido pedido={aberto} isAdmin={isAdmin} onClose={() => setAberto(null)} onChanged={() => { setAberto(null); carregar(); }} />}
+      {aberto && <ModalPedido pedido={aberto} isAdmin={isAdmin} onClose={() => setAberto(null)} onChanged={() => { setAberto(null); carregar(); }}
+        onEnderecoSalvo={(resp) => {
+          // Mantém o modal aberto com o endereço novo e atualiza a lista por baixo
+          setAberto(a => (a ? {
+            ...a,
+            enderecoEntrega: resp && resp.enderecoEntrega !== undefined ? resp.enderecoEntrega : a.enderecoEntrega,
+            linkLocalizacao: resp && resp.linkLocalizacao !== undefined ? resp.linkLocalizacao : a.linkLocalizacao,
+          } : a));
+          carregar(true);
+        }} />}
     </div>
   );
 }
 
 // ── Modal de detalhe + aprovação/conversão ──
-function ModalPedido({ pedido, isAdmin, onClose, onChanged }) {
+function ModalPedido({ pedido, isAdmin, onClose, onChanged, onEnderecoSalvo }) {
+  const { hasPermission } = useAuth();
+  const [editandoEndereco, setEditandoEndereco] = useState(false);
   const [vendedores, setVendedores] = useState([]);
   const [tipo, setTipo] = useState(tipoSugerido(pedido));
   const [vendedorId, setVendedorId] = useState('');
@@ -230,10 +242,17 @@ function ModalPedido({ pedido, isAdmin, onClose, onChanged }) {
   };
 
   const finalizado = ['CONVERTIDO', 'RECUSADO', 'CANCELADO'].includes(pedido.status);
+  // Espelha o servidor: rota exige admin ou Kit Festa; Kit recusado/cancelado não edita (pedido entregue o servidor barra com aviso)
+  const podeEditarEndereco = hasPermission('kitFesta') && !['RECUSADO', 'CANCELADO'].includes(pedido.status);
 
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={onClose}>
       <ModalCadastroACorrigir dados={cadastroBloqueio} onFechar={() => setCadastroBloqueio(null)} textoExtra="O pedido continua aguardando na fila. Depois de corrigir o nome, aprove de novo." />
+      <ModalEnderecoEntrega
+        aberto={editandoEndereco} onFechar={() => setEditandoEndereco(false)}
+        modo="kit" kitId={pedido.id} inicial={{ texto: pedido.enderecoEntrega || '', link: pedido.linkLocalizacao || '' }}
+        subtitulo={`Pedido #${pedido.numero}`} onSalvo={onEnderecoSalvo}
+      />
       <div className="bg-white rounded-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between p-4 border-b border-gray-100 sticky top-0 bg-white">
           <div>
@@ -283,8 +302,36 @@ function ModalPedido({ pedido, isAdmin, onClose, onChanged }) {
             <div className="flex items-center gap-2 text-gray-600">{pedido.modo === 'entrega' ? <Truck className="h-4 w-4" /> : <Package className="h-4 w-4" />}
               {pedido.modo === 'entrega' ? 'Entrega' : 'Retirada na loja'}</div>
             <div className="flex items-center gap-2 text-gray-600"><Calendar className="h-4 w-4" />{String(pedido.data).slice(0, 10).split('-').reverse().join('/')} às {pedido.horario}</div>
+            {pedido.modo === 'entrega' ? (
+              <div className="pl-6 pt-0.5 pb-0.5">
+                {String(pedido.enderecoEntrega || '').trim() ? (
+                  <div className="text-[13px] font-medium text-gray-800 leading-snug break-words">{pedido.enderecoEntrega}</div>
+                ) : (
+                  <div className="text-xs text-gray-500">Endereço de entrega não informado</div>
+                )}
+                {linkHttpSeguro(pedido.linkLocalizacao) && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <a href={pedido.linkLocalizacao.trim()} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 min-h-[44px] md:min-h-[32px] px-3 text-[11px] font-bold text-primary border border-primary rounded-full bg-white hover:bg-mint/40">
+                      <MapaIcon className="h-3.5 w-3.5" /> Abrir no mapa
+                    </a>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-800">
+                      <Link2 className="h-3 w-3" /> link informado
+                    </span>
+                  </div>
+                )}
+                {podeEditarEndereco && (
+                  <button type="button" onClick={() => setEditandoEndereco(true)}
+                    className="mt-1.5 inline-flex items-center gap-1 min-h-[44px] md:min-h-[32px] px-3 text-[11px] font-bold text-primary border border-primary rounded-full bg-white hover:bg-mint/40">
+                    <Pencil className="h-3.5 w-3.5" />
+                    {String(pedido.enderecoEntrega || '').trim() || linkHttpSeguro(pedido.linkLocalizacao) ? 'Editar endereço' : 'Informar endereço/link de entrega'}
+                  </button>
+                )}
+              </div>
+            ) : (
+              pedido.enderecoEntrega && <div className="text-xs text-gray-500 pl-6">{pedido.enderecoEntrega}</div>
+            )}
             {pedido.bairro && <div className="flex items-center gap-2 text-gray-600"><MapPin className="h-4 w-4" />{pedido.bairro.nome} · taxa {money(pedido.taxaEntrega)}</div>}
-            {pedido.enderecoEntrega && <div className="text-xs text-gray-500 pl-6">{pedido.enderecoEntrega}</div>}
             {pedido.modo === 'entrega' && !pedido.bairro && <div className="flex items-center gap-2 text-amber-600 text-xs"><MapPin className="h-4 w-4" />Taxa de entrega a combinar (conforme endereço)</div>}
           </div>
 

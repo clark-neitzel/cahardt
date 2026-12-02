@@ -388,7 +388,7 @@ const pedidoService = {
                 include: {
                     ...includePedido,
                     cliente: { select: { ...includePedido.cliente.select, End_Logradouro: true, End_Numero: true } },
-                    kitFestaPedido: { select: { numero: true, modo: true, enderecoEntrega: true } }
+                    kitFestaPedido: { select: { numero: true, modo: true, enderecoEntrega: true, linkLocalizacao: true } }
                 },
                 orderBy: { createdAt: 'desc' }
             }),
@@ -397,6 +397,8 @@ const pedidoService = {
 
         anexarNotaApp(items);
         anexarKitFesta(items);
+        // Endereço/link digitado em pedido COMUM (12/2026): só ADIÇÃO e só onde há algo digitado; falha segue sem o campo.
+        try { await require('./localEntregaService').anexarEnderecoDigitado(items); } catch (e) { console.error('[Pedido] enderecoEntregaPedido na lista:', e.message); }
 
         // Contagem dos chips só na 1ª página (não recalcula a cada "Carregar mais")
         let contagens = null;
@@ -1045,10 +1047,12 @@ const pedidoService = {
                     orderBy: { criadoEm: 'asc' }
                 },
                 // Kit Festa: só o resumo p/ a tela (selo + endereço de entrega + aviso de divergência)
-                kitFestaPedido: { select: { numero: true, modo: true, enderecoEntrega: true } }
+                kitFestaPedido: { select: { numero: true, modo: true, enderecoEntrega: true, linkLocalizacao: true } }
             }
         });
         if (pedido) pedido.kitFestaPedido = resumoKitFesta(pedido.kitFestaPedido, pedido.cliente); // cliente vem inteiro (include: true)
+        // Endereço/link digitado em pedido COMUM (12/2026): só quando há algo digitado; falha segue sem o campo.
+        if (pedido) { try { await require('./localEntregaService').anexarEnderecoDigitado(pedido); } catch (e) { console.error('[Pedido] enderecoEntregaPedido no detalhe:', e.message); } }
         if (pedido && Array.isArray(pedido.itens)) pedido.itens = ordenarItensPorNome(pedido.itens);
         // Decisão fiscal do SERVIDOR (mesma do histórico). Só ADIÇÃO de campo; falha segue sem.
         if (pedido) {

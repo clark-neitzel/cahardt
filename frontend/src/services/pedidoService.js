@@ -27,6 +27,18 @@ const pedidoService = {
 
 
 
+    // Endereço de entrega digitado + link da localização (Kit Festa ou pedido comum).
+    // GET devolve { origem, texto, link, retirada, podeEditar, motivoBloqueio }
+    obterEnderecoEntrega: async (id) => {
+        const response = await api.get(`/pedidos/${id}/endereco-entrega`);
+        return response.data;
+    },
+    // As duas chaves SEMPRE vão no body (string ou null)
+    salvarEnderecoEntrega: async (id, { enderecoEntrega, linkLocalizacao }) => {
+        const response = await api.put(`/pedidos/${id}/endereco-entrega`, { enderecoEntrega, linkLocalizacao });
+        return response.data;
+    },
+
     // Resumo de pendências (contagens por tipo e status)
     resumoPendencias: async (filtros = {}) => {
         const response = await api.get('/pedidos/resumo-pendencias', { params: filtros });

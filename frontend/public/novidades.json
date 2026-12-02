@@ -1,5 +1,11 @@
 [
   {
+    "slug": "endereco-entrega",
+    "titulo": "Endereço e link de entrega no pedido",
+    "resumo": "Agora dá para informar o endereço de entrega e o link da localização logo abaixo do horário, no Kit Festa e no pedido comum. A equipe digita e corrige depois (Pedidos, Delivery e aba do Kit Festa) e o botão \"Abrir no mapa\" abre o link quando existe. Atenção: por enquanto isso aparece só para o escritório/Delivery. O motorista e o mapa continuam usando o endereço do cadastro. A Ana também anota o endereço/link quando o cliente manda no WhatsApp.",
+    "data": "2026-12-02"
+  },
+  {
     "slug": "receber-na-rota",
     "titulo": "Receber de um cliente na rua",
     "resumo": "Motorista: botão grande \"Receber de um cliente\" na Rota. Escolha o cliente, marque várias notas, diga quanto e como recebeu (dinheiro, Pix, cartão). Recebeu menos que o total? Abate a nota mais antiga e o resto fica em aberto. Entra no seu caixa de hoje; a baixa continua só no Caixa. Pedido que você ainda vai entregar fica travado (paga no Dar Baixa). Caixa fechado: o botão avisa.",

@@ -147,6 +147,7 @@ const CLASSIFICACAO = Object.freeze({
     // /api/pedidos
     'PUT /api/pedidos/:p/local-entrega': f('editar'),
     'DELETE /api/pedidos/:p/local-entrega': f('excluir'),
+    'PUT /api/pedidos/:p/endereco-entrega': f('editar'),
     'POST /api/pedidos/avisos-convertidos/:p/ciente': f('editar'),
     'POST /api/pedidos/avisos-pagamento-apos-quitacao/:p/ciente': f('editar', { soAdmin: true }),
     'POST /api/pedidos': f('criar', { aviso: AV.WHATSAPP }),

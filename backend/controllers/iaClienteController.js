@@ -46,6 +46,19 @@ module.exports = {
         try { res.json(await svc.adicionarWhatsapp(req.body.documento, req.body.whatsapp, req.body.origem)); }
         catch (e) { erro(res, e, 'adicionarWhatsapp'); }
     },
+    // POST /cliente/pedido/endereco-entrega (v1.9.0) — grava endereço/link de UM pedido. Erros com `code` fechado
+    // (TELEFONE_OBRIGATORIO, LINK_INVALIDO, RETIRADA, PEDIDO_EM_CARGA...) no formato simples { error, code }.
+    gravarEnderecoPedido: async (req, res) => {
+        try { res.json(await require('../services/iaEnderecoPedidoService').gravarEnderecoPedido(req.body)); }
+        catch (e) {
+            if (!e.status) {
+                console.error('[IaCliente] gravarEnderecoPedido:', e);
+                return res.status(500).json({ error: 'Erro interno ao gravar o endereço do pedido.' });
+            }
+            console.error(`[IaCliente] gravarEnderecoPedido (${e.codigo || e.status}):`, e.message);
+            res.status(e.status).json({ error: e.message, ...(e.codigo ? { code: e.codigo } : {}) });
+        }
+    },
     // GET /cliente/pedido/:numero?telefone=...&fonte=PEDIDO|FILA — exige o telefone (mesma regra).
     pedidoPorNumero: async (req, res) => {
         try {

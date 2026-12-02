@@ -26,6 +26,16 @@ const JWT_SECRET = require('../config/jwtSecret');
 
 // ───────── Helpers ─────────
 const soDigitos = (s) => String(s || '').replace(/\D/g, '');
+// Endereço de entrega digitado (12/2026): as colunas novas `linkLocalizacao` e `enderecoEditadoEquipeEm` só aparecem
+// no JSON quando têm valor — Kit sem link digitado sai com o MESMO formato de antes. `publico` nunca mostra o carimbo
+// interno da equipe (é controle de bastidor, não do cliente do site).
+function semCamposNovosNulos(row, { publico = false } = {}) {
+    if (!row || typeof row !== 'object') return row;
+    if (row.linkLocalizacao == null) delete row.linkLocalizacao;
+    if (publico || row.enderecoEditadoEquipeEm == null) delete row.enderecoEditadoEquipeEm;
+    return row;
+}
+
 const dec = (v) => (v == null ? 0 : Number(v));
 
 // Aceita CPF ou CNPJ (inclusive CNPJ ALFANUMÉRICO); retorna o documento normalizado
@@ -626,6 +636,7 @@ const kitFestaService = {
             },
             include: { itens: true, bairro: true },
         });
+        semCamposNovosNulos(pedido, { publico: true });
 
         // Efeitos do desconto aplicado
         if (origemDesconto === 'INDICACAO' && indicadorId) {
@@ -776,11 +787,12 @@ const kitFestaService = {
     },
 
     async meusPedidos(clienteId) {
-        return prisma.kitFestaPedido.findMany({
+        const lista = await prisma.kitFestaPedido.findMany({
             where: { kitFestaClienteId: clienteId },
             orderBy: { createdAt: 'desc' },
             include: { itens: true },
         });
+        return lista.map(p => semCamposNovosNulos(p, { publico: true }));
     },
 
     // ============================================================
@@ -1084,6 +1096,7 @@ const kitFestaService = {
         } catch (e) {
             console.error('[KitFesta] Falha ao anexar sugestão de tipo na fila (segue sem):', e.message);
         }
+        lista.forEach(p => semCamposNovosNulos(p));
         return lista;
     },
 
@@ -1246,6 +1259,7 @@ const kitFestaService = {
             extra: dados.extra,
         });
         let endereco = kp.enderecoEntrega;
+        let enderecoMantido = false;
         if (dados.logradouro || dados.cidade) {
             const partes = [
                 dados.logradouro,
@@ -1255,13 +1269,26 @@ const kitFestaService = {
                 (dados.cidade && dados.uf) ? `${dados.cidade}/${dados.uf}` : (dados.cidade || dados.uf || null),
                 dados.cep ? `CEP ${String(dados.cep).replace(/\D/g, '')}` : null,
             ].filter(Boolean);
-            if (partes.length) endereco = partes.join(', ');
+            if (partes.length) {
+                // Endereço de entrega corrigido pela equipe na tela (12/2026): a Ana não reescreve por cima. O bloco
+                // [CADASTRO] das observações segue mesclado (a equipe vê o que a Ana colheu). Para mudar de verdade,
+                // a Ana usa POST /cliente/pedido/endereco-entrega, que sobrescreve e limpa o carimbo.
+                if (kp.enderecoEditadoEquipeEm) enderecoMantido = true;
+                else endereco = partes.join(', ');
+            }
         }
         const atualizado = await prisma.kitFestaPedido.update({
             where: { id },
-            data: { observacoes: obs, enderecoEntrega: endereco || kp.enderecoEntrega },
+            // Endereço mantido (carimbo da equipe): NÃO envia a chave — assim uma gravação da equipe no meio
+            // da leitura e do update não é sobrescrita com o texto velho lido antes.
+            data: enderecoMantido
+                ? { observacoes: obs }
+                : { observacoes: obs, enderecoEntrega: endereco || kp.enderecoEntrega },
         });
-        return { ok: true, id: atualizado.id, numero: atualizado.numero, observacoes: atualizado.observacoes, enderecoEntrega: atualizado.enderecoEntrega };
+        return {
+            ok: true, id: atualizado.id, numero: atualizado.numero, observacoes: atualizado.observacoes, enderecoEntrega: atualizado.enderecoEntrega,
+            ...(enderecoMantido ? { enderecoMantido: true } : {}),
+        };
     },
 
     // Botão da fila: cria o Cliente no CA-Hardt com o que já está no pedido

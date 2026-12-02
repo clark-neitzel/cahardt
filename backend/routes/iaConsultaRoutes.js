@@ -79,6 +79,10 @@ v1.post('/cliente/criar-lead', iaClienteCtrl.criarLead);
 // número, SÓ do cliente do telefone — Pedido.numero não é único no banco).
 v1.post('/cliente/produtos-comprados', iaClienteCtrl.produtosComprados);
 v1.get('/cliente/pedido/:numero', iaClienteCtrl.pedidoPorNumero); // exige ?telefone=
+// v1.9.0 — a Ana grava o ENDERECO DE ENTREGA e o LINK DA LOCALIZACAO de UM pedido (Kit Festa ou pedido comum). PODE ser
+// tool da IA: e acao transacional provocada pelo cliente na conversa. Identifica por telefone + numero do pedido (nunca
+// CPF/CNPJ). Nao grava no cadastro do cliente nem envia WhatsApp; o endereco so aparece para o escritorio/Delivery.
+v1.post('/cliente/pedido/endereco-entrega', iaClienteCtrl.gravarEnderecoPedido);
 
 // Cliente — busca/ficha para o PAINEL da equipe do bot (v1.5.0). NÃO entram nas tools da IA:
 // quem chama é o backend do bot a partir da tela logada da equipe, para vincular a conversa ao

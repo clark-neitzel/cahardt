@@ -197,3 +197,35 @@ test('divergeCadastro: false só quando bate; null quando não dá para comparar
     assert.equal(r.origem, 'LOCAL_CLIENTE');
     assert.equal(r.divergeCadastro, null);
 });
+
+// ── Endereço digitado (texto livre) + link da localização (12/2026) ──
+test('12/2026 · AVULSO só com enderecoTexto vale como PEDIDO (texto livre, sem ponto) e leva o link', () => {
+    const r = resolverLocalEntrega({
+        cliente, clienteLocal: local,
+        pedidoLocal: { modo: 'AVULSO', enderecoTexto: 'Rua das Flores, 130, Centro', linkLocalizacao: 'https://maps.app.goo.gl/x' },
+    });
+    assert.equal(r.origem, 'PEDIDO');
+    assert.equal(r.texto, 'Rua das Flores, 130, Centro');
+    assert.equal(r.ponto, null);              // texto livre nunca herda o ponto do cadastro
+    assert.equal(r.linkLocalizacao, 'https://maps.app.goo.gl/x');
+    assert.equal(r.endereco.logradouro, null);
+    // sem texto nem estruturado nem ponto, só o link: a linha NÃO tem conteúdo de endereço (cai no local do cliente)
+    assert.equal(resolverLocalEntrega({ cliente, clienteLocal: local, pedidoLocal: { modo: 'AVULSO', linkLocalizacao: 'https://a.com/x' } }).origem, 'LOCAL_CLIENTE');
+});
+
+test('12/2026 · estruturado vale mais que enderecoTexto; sem link, o retorno NÃO ganha a chave (formato de sempre)', () => {
+    const r = resolverLocalEntrega({
+        cliente, pedidoLocal: { modo: 'AVULSO', logradouro: 'Rua Y', numero: '9', enderecoTexto: 'outro texto' },
+    });
+    assert.equal(r.origem, 'PEDIDO');
+    assert.equal(r.texto, 'Rua Y, 9');
+    assert.equal('linkLocalizacao' in r, false);
+});
+
+test('12/2026 · Kit Festa com link: o retorno leva linkLocalizacao; sem link não tem a chave', () => {
+    const comLink = resolverLocalEntrega({ cliente, kitFesta: { modo: 'entrega', enderecoEntrega: 'Rua Z, 1', linkLocalizacao: 'https://maps.app.goo.gl/k' } });
+    assert.equal(comLink.origem, 'PEDIDO');
+    assert.equal(comLink.linkLocalizacao, 'https://maps.app.goo.gl/k');
+    const semLink = resolverLocalEntrega({ cliente, kitFesta: { modo: 'entrega', enderecoEntrega: 'Rua Z, 1', linkLocalizacao: null } });
+    assert.equal('linkLocalizacao' in semLink, false);
+});

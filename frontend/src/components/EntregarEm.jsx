@@ -1,5 +1,5 @@
 import React from 'react';
-import { MapPin, Store, AlertTriangle, Map as MapaIcon } from 'lucide-react';
+import { MapPin, Store, AlertTriangle, Map as MapaIcon, Pencil, Link2 } from 'lucide-react';
 
 /**
  * EntregarEm — bloco "Entregar em" (Delivery e Pedidos).
@@ -17,6 +17,10 @@ import { MapPin, Store, AlertTriangle, Map as MapaIcon } from 'lucide-react';
  *   divergeCadastro  true | false | null (só true mostra o aviso)
  *   enderecoCadastro texto do cadastro do cliente (ver enderecoDoCadastro)
  *   compacto         variante menor (lista de Pedidos)
+ *   linkLocalizacao  (opcional) link da localização digitado no pedido. Com link http(s),
+ *                    "Abrir no mapa" abre o link (selo "link informado"); sem link, pesquisa o texto.
+ *   onEditar         (opcional) função: mostra o botão "Editar endereço" (só a equipe que pode editar).
+ *  Sem as duas props novas o bloco sai exatamente como antes.
  */
 
 const limpar = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -43,7 +47,7 @@ const linkMapa = (endereco) => {
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(consulta)}`;
 };
 
-export default function EntregarEm({ modo, enderecoPedido, divergeCadastro, enderecoCadastro, compacto = false }) {
+export default function EntregarEm({ modo, enderecoPedido, divergeCadastro, enderecoCadastro, compacto = false, linkLocalizacao = null, onEditar = null }) {
     const doPedido = limpar(enderecoPedido);
     const doCadastro = limpar(enderecoCadastro);
     const retirada = modo === 'retirada';
@@ -52,6 +56,9 @@ export default function EntregarEm({ modo, enderecoPedido, divergeCadastro, ende
     const endereco = retirada ? '' : (doPedido || doCadastro);
     const origemPedido = !retirada && !!doPedido;
     const divergente = origemPedido && divergeCadastro === true;
+    // Link digitado: só vira href se for http(s) de verdade (nunca javascript:/data:)
+    const linkInformado = !retirada && typeof linkLocalizacao === 'string' && /^https?:\/\//i.test(linkLocalizacao.trim()) ? linkLocalizacao.trim() : '';
+    const classeBotao = 'inline-flex items-center gap-1 min-h-[44px] md:min-h-[32px] px-3 text-[11px] font-bold text-primary border border-primary rounded-full bg-white hover:bg-mint/40';
 
     const pad = compacto ? 'px-2 py-1.5' : 'px-3 py-2';
     const txtEndereco = compacto ? 'text-xs' : 'text-[13px]';
@@ -79,23 +86,54 @@ export default function EntregarEm({ modo, enderecoPedido, divergeCadastro, ende
                         </span>
                     )}
                 </div>
-                {endereco ? (
+                {endereco || linkInformado ? (
                     <>
-                        <p className={`${txtEndereco} font-bold text-gray-900 leading-snug mt-1 break-words ${compacto ? 'line-clamp-2' : ''}`}>
-                            {endereco}
-                        </p>
-                        <a
-                            href={linkMapa(endereco)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="mt-1.5 inline-flex items-center gap-1 min-h-[44px] md:min-h-[32px] px-3 text-[11px] font-bold text-primary border border-primary rounded-full bg-white hover:bg-mint/40"
-                        >
-                            <MapaIcon className="h-3.5 w-3.5" /> Abrir no mapa
-                        </a>
+                        {endereco ? (
+                            <p className={`${txtEndereco} font-bold text-gray-900 leading-snug mt-1 break-words ${compacto ? 'line-clamp-2' : ''}`}>
+                                {endereco}
+                            </p>
+                        ) : (
+                            <p className={`${txtEndereco} font-semibold text-gray-600 mt-1`}>Endereço não informado</p>
+                        )}
+                        <div className={onEditar || linkInformado ? 'mt-1.5 flex flex-wrap items-center gap-2' : ''}>
+                            <a
+                                href={linkInformado || linkMapa(endereco)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className={`${onEditar || linkInformado ? '' : 'mt-1.5 '}${classeBotao}`}
+                            >
+                                <MapaIcon className="h-3.5 w-3.5" /> Abrir no mapa
+                            </a>
+                            {linkInformado && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-800">
+                                    <Link2 className="h-3 w-3" /> link informado
+                                </span>
+                            )}
+                            {onEditar && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); onEditar(); }}
+                                    className={classeBotao}
+                                >
+                                    <Pencil className="h-3.5 w-3.5" /> Editar endereço
+                                </button>
+                            )}
+                        </div>
                     </>
                 ) : (
-                    <p className={`${txtEndereco} font-semibold text-gray-600 mt-1`}>Endereço não informado</p>
+                    <>
+                        <p className={`${txtEndereco} font-semibold text-gray-600 mt-1`}>Endereço não informado</p>
+                        {onEditar && (
+                            <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); onEditar(); }}
+                                className={`mt-1.5 ${classeBotao}`}
+                            >
+                                <Pencil className="h-3.5 w-3.5" /> Editar endereço
+                            </button>
+                        )}
+                    </>
                 )}
             </div>
             {divergente && (

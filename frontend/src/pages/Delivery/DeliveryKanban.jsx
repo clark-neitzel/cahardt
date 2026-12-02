@@ -6,6 +6,7 @@ import { MessageCircle, Settings, RefreshCw, Send, MessageSquareOff, MessageSqua
 import CampoHorarioEntrega, { horaValida } from '../../components/CampoHorarioEntrega';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
+import { ModalEnderecoEntrega } from '../../components/CamposEnderecoEntrega';
 import deliveryService from '../../services/deliveryService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
@@ -140,6 +141,19 @@ function useBarraGrudada() {
 
     return [setEspaco, estado];
 }
+
+// Onde entregar, pelo que a EQUIPE digitou: endereço do pedido comum (enderecoEntregaPedido) ou do Kit Festa.
+// Sem nada digitado, tudo volta null e o EntregarEm mostra o cadastro como sempre.
+const entregarEmDoCard = (card) => {
+    const ep = card.enderecoEntregaPedido;
+    const kf = card.kitFesta;
+    return {
+        modo: kf?.modo ?? null,
+        enderecoPedido: (ep ? ep.texto : kf?.enderecoEntrega) ?? null,
+        divergeCadastro: (ep ? ep.divergeCadastro : kf?.divergeCadastro) ?? null,
+        linkLocalizacao: (ep ? ep.link : kf?.linkLocalizacao) ?? null,
+    };
+};
 
 export default function DeliveryKanban() {
     const { user } = useAuth();
@@ -516,6 +530,7 @@ export default function DeliveryKanban() {
                     onMover={() => abrirMover(cardDetalhe)}
                     onLancar={() => { setDetalheId(null); setReceber({ pedidoId: cardDetalhe.id, modo: 'ACERTO' }); }}
                     onDesfazer={() => { setDetalheId(null); setDesfazerId(cardDetalhe.id); }}
+                    onEnderecoSalvo={carregar}
                 />
             )}
             {cardMover && (
@@ -737,9 +752,7 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
             </div>
 
             <EntregarEm
-                modo={card.kitFesta?.modo ?? null}
-                enderecoPedido={card.kitFesta?.enderecoEntrega ?? null}
-                divergeCadastro={card.kitFesta?.divergeCadastro ?? null}
+                {...entregarEmDoCard(card)}
                 enderecoCadastro={enderecoDoCadastro(card.cliente)}
             />
 
@@ -887,7 +900,8 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
     );
 }
 
-function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer }) {
+function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onEnderecoSalvo }) {
+    const [editandoEndereco, setEditandoEndereco] = useState(false);
     const cliente = card.cliente || {};
     const tel = cliente.Telefone_Celular || cliente.Telefone;
     const wa = whatsappLink(tel);
@@ -927,10 +941,18 @@ function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer }) {
                 <div className="px-4 md:px-5 py-4 overflow-y-auto flex-1 space-y-3 text-sm">
                     {/* "Entregar em" é o PRIMEIRO bloco */}
                     <EntregarEm
-                        modo={card.kitFesta?.modo ?? null}
-                        enderecoPedido={card.kitFesta?.enderecoEntrega ?? null}
-                        divergeCadastro={card.kitFesta?.divergeCadastro ?? null}
+                        {...entregarEmDoCard(card)}
                         enderecoCadastro={enderecoDoCadastro(cliente)}
+                        // Só enquanto a entrega não foi feita; o servidor confere permissão/carga e explica o motivo
+                        onEditar={card.etapa !== 'ENTREGUE' && card.kitFesta?.modo !== 'retirada' ? () => setEditandoEndereco(true) : null}
+                    />
+                    <ModalEnderecoEntrega
+                        aberto={editandoEndereco}
+                        onFechar={() => setEditandoEndereco(false)}
+                        modo="pedido"
+                        pedidoId={card.id}
+                        subtitulo={`Pedido #${card.numero || '—'} · ${cliente.NomeFantasia || cliente.Nome || ''}`}
+                        onSalvo={onEnderecoSalvo}
                     />
 
                     <SituacaoNoCaixa entrega={card.entrega} className="text-xs" />

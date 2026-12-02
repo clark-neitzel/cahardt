@@ -53,12 +53,78 @@ function divergeDoCadastro(enderecoEntrega, cliente) {
 function resumoKitFesta(kf, cliente) {
     if (!kf) return null;
     const retirada = String(kf.modo || '').toLowerCase() === 'retirada';
-    return {
+    const resumo = {
         numero: kf.numero,
         modo: kf.modo,
         enderecoEntrega: kf.enderecoEntrega == null ? null : kf.enderecoEntrega,
         divergeCadastro: retirada ? null : divergeDoCadastro(kf.enderecoEntrega, cliente),
     };
+    // Link da localização (12/2026): SÓ quando preenchido — pedido sem link sai com o mesmo formato de sempre.
+    if (typeof kf.linkLocalizacao === 'string' && kf.linkLocalizacao.trim()) resumo.linkLocalizacao = kf.linkLocalizacao;
+    return resumo;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Validação do endereço de entrega digitado (texto livre) e do link da localização (12/2026).
+// A MESMA regra vale na tela da equipe, no pedido comum, no Kit e na API da Ana.
+// Erros: Error com { status: 400, codigo } — quem chama devolve `codigo` ao cliente.
+
+const MAX_ENDERECO_TEXTO = 500;
+const MAX_LINK = 500;
+
+const erroValidacao = (mensagem, codigo) => Object.assign(new Error(mensagem), { status: 400, codigo });
+
+/**
+ * Texto do endereço de entrega: aparado, até 500 caracteres, sem caractere nulo.
+ * Vazio/null: devolve null (limpa) — a menos que `obrigatorio` (aí 400 ENDERECO_VAZIO).
+ */
+function validarTextoEndereco(valor, { obrigatorio = false } = {}) {
+    if (valor === undefined || valor === null) {
+        if (obrigatorio) throw erroValidacao('Informe o endereço de entrega.', 'ENDERECO_VAZIO');
+        return null;
+    }
+    if (typeof valor !== 'string') throw erroValidacao('Endereço de entrega inválido (envie um texto).', 'ENDERECO_INVALIDO');
+    if (valor.includes('\u0000')) throw erroValidacao('O endereço contém caractere inválido.', 'ENDERECO_INVALIDO');
+    const t = valor.trim();
+    if (!t) {
+        if (obrigatorio) throw erroValidacao('Informe o endereço de entrega.', 'ENDERECO_VAZIO');
+        return null;
+    }
+    if (t.length > MAX_ENDERECO_TEXTO) throw erroValidacao(`Endereço muito longo (máx. ${MAX_ENDERECO_TEXTO} caracteres).`, 'ENDERECO_LONGO');
+    return t;
+}
+
+/**
+ * Link da localização: aparado, até 500 caracteres, sem espaço/quebra de linha/caractere de controle.
+ * Só http/https (javascript:, data:, file: etc. → 400 LINK_INVALIDO); sem usuario:senha@.
+ * Sem esquema mas parecendo domínio (www.x.com, maps.app.goo.gl/abc) ganha https://.
+ * Não fixa lista de hosts (Google Maps, Waze, encurtadores...). Vazio/null: devolve null (limpa).
+ * Devolve o texto como foi digitado (só com o https:// acrescentado quando faltava).
+ */
+function validarLinkLocalizacao(valor) {
+    if (valor === undefined || valor === null) return null;
+    if (typeof valor !== 'string') throw erroValidacao('Link da localização inválido.', 'LINK_INVALIDO');
+    const t = valor.trim();
+    if (!t) return null;
+    if (t.length > MAX_LINK) throw erroValidacao(`Link muito longo (máx. ${MAX_LINK} caracteres).`, 'LINK_INVALIDO');
+    if (/[\s\u0000-\u001f\u007f]/.test(t)) throw erroValidacao('O link não pode ter espaços nem quebras de linha.', 'LINK_INVALIDO');
+
+    let candidato = t;
+    if (!/^https?:\/\//i.test(t)) {
+        // "localhost:8080/x" / "meusite.com:443/x" têm ':' mas são host:porta, não um esquema
+        const temEsquema = /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^[^/?#:]+:\d+(?:[/?#]|$)/.test(t);
+        if (temEsquema) throw erroValidacao('O link precisa começar com http:// ou https://.', 'LINK_INVALIDO');
+        if (!/^(?:www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:[/?#]|$))/i.test(t)) {
+            throw erroValidacao('Link da localização inválido. Cole o endereço do mapa (ex.: https://maps.app.goo.gl/...).', 'LINK_INVALIDO');
+        }
+        candidato = `https://${t}`;
+    }
+    let url;
+    try { url = new URL(candidato); } catch { throw erroValidacao('Link da localização inválido.', 'LINK_INVALIDO'); }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw erroValidacao('O link precisa começar com http:// ou https://.', 'LINK_INVALIDO');
+    if (url.username || url.password) throw erroValidacao('O link não pode ter usuário e senha.', 'LINK_INVALIDO');
+    if (!url.hostname || !url.hostname.includes('.')) throw erroValidacao('Link da localização inválido.', 'LINK_INVALIDO');
+    return candidato;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -71,7 +137,7 @@ function resumoKitFesta(kf, cliente) {
 //
 // Ordem de decisão:
 //   1. Kit Festa modo=retirada                  → RETIRADA
-//   2. pedidoLocal.modo = 'AVULSO' (com conteúdo) → PEDIDO (texto + ponto do avulso, se houver)
+//   2. pedidoLocal.modo = 'AVULSO' (com conteúdo) → PEDIDO (texto estruturado OU enderecoTexto livre + ponto do avulso, se houver)
 //   3. pedidoLocal.modo = 'CADASTRO'            → CADASTRO à força
 //   4. kitFesta.enderecoEntrega preenchido      → PEDIDO (texto livre, sem ponto)
 //   5. clienteLocal.ativo (com conteúdo)        → LOCAL_CLIENTE
@@ -138,7 +204,13 @@ function enderecoDoCadastro(cliente) {
 }
 
 // Uma linha lateral "tem conteúdo" se traz algum texto de endereço ou ponto válido
-const temConteudo = (linha) => !!(linha && (montarTexto(enderecoDe(linha)) || pontoValido(linha.pontoGps)));
+const temConteudo = (linha) => !!(linha && (montarTexto(enderecoDe(linha)) || limpo(linha.enderecoTexto) || pontoValido(linha.pontoGps)));
+
+// `linkLocalizacao` (12/2026): só entra no retorno quando há link — origem sem link mantém o formato de sempre.
+const comLink = (linha) => {
+    const l = limpo(linha && linha.linkLocalizacao);
+    return l ? { linkLocalizacao: l } : {};
+};
 
 function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta } = {}) {
     // 1. Retirada (Kit Festa): ninguém entrega
@@ -151,12 +223,14 @@ function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta } =
     // 2. Endereço avulso do pedido (sem conteúdo = como se não existisse)
     if (modo === 'AVULSO' && temConteudo(pedidoLocal)) {
         const endereco = enderecoDe(pedidoLocal);
-        const texto = montarTexto(endereco);
+        // Estruturado vale mais que o texto livre (`enderecoTexto`, digitado pela equipe/Ana — mesmo desenho do caso 4)
+        const texto = montarTexto(endereco) || limpo(pedidoLocal.enderecoTexto);
         return {
             origem: 'PEDIDO', texto, endereco,
             ponto: pontoValido(pedidoLocal.pontoGps), // avulso sem ponto = null (NUNCA o do cadastro)
             cidade: endereco.cidade,
             divergeCadastro: divergeDoCadastro(texto, cliente),
+            ...comLink(pedidoLocal),
         };
     }
 
@@ -180,6 +254,7 @@ function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta } =
             origem: 'PEDIDO', texto: textoKit, endereco: enderecoDe({}),
             ponto: null, cidade: null,
             divergeCadastro: divergeDoCadastro(textoKit, cliente),
+            ...comLink(kitFesta),
         };
     }
 
@@ -202,4 +277,5 @@ function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta } =
 module.exports = {
     divergeDoCadastro, resumoKitFesta, normalizar,
     resolverLocalEntrega, pontoValido, montarTexto, enderecoDe,
+    validarLinkLocalizacao, validarTextoEndereco, MAX_ENDERECO_TEXTO, MAX_LINK,
 };

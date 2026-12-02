@@ -5,6 +5,14 @@ const { resumoKitFesta } = require('../utils/enderecoEntrega');
 const { INCLUDE_ENTREGA_DIRETA, entregaDiretaDe } = require('../utils/entregasDoCaixa');
 const ETAPAS = ['PEDIDO', 'PRODUCAO', 'SAINDO', 'ENTREGUE'];
 
+// Kit Festa no card: dados do site + enderecoEntrega/divergeCadastro. `linkLocalizacao` (12/2026) só quando preenchido —
+// a coluna vem null na maioria dos Kits e uma chave nova com null mudaria o JSON de todos os cards.
+function kitFestaDoCard(kitFestaPedido, cliente) {
+    const kf = { ...kitFestaPedido, ...resumoKitFesta(kitFestaPedido, cliente) };
+    if (!kf.linkLocalizacao) delete kf.linkLocalizacao;
+    return kf;
+}
+
 const deliveryService = {
     ETAPAS,
 
@@ -233,7 +241,7 @@ const deliveryService = {
                 // Pedido que nasceu no site do Kit Festa: horário e caixas para as etiquetas
                 kitFestaPedido: {
                     select: {
-                        numero: true, modo: true, data: true, horario: true, nomeCliente: true, enderecoEntrega: true,
+                        numero: true, modo: true, data: true, horario: true, nomeCliente: true, enderecoEntrega: true, linkLocalizacao: true,
                         itens: { select: { nomeProduto: true, opcao: true, quantidade: true, unidadesPorCaixa: true } }
                     }
                 }
@@ -241,6 +249,8 @@ const deliveryService = {
         });
 
         const statusMap = new Map(statusTodos.map(s => [s.pedidoId, s]));
+        // Endereço/link digitado em pedido COMUM (12/2026): só ADIÇÃO e só onde há algo digitado; falha segue sem o campo.
+        try { await require('./localEntregaService').anexarEnderecoDigitado(pedidos); } catch (e) { console.error('[Delivery] enderecoEntregaPedido nos cards:', e.message); }
 
         const cards = pedidos.map(p => {
             const st = statusMap.get(p.id);
@@ -288,8 +298,10 @@ const deliveryService = {
                 }),
                 // Kit Festa: dados do site + enderecoEntrega e divergeCadastro (só acréscimo; null p/ pedido comum)
                 kitFesta: p.kitFestaPedido
-                    ? { ...p.kitFestaPedido, ...resumoKitFesta(p.kitFestaPedido, p.cliente) }
-                    : null
+                    ? kitFestaDoCard(p.kitFestaPedido, p.cliente)
+                    : null,
+                // Pedido comum com endereço/link digitado (só quando há; ausente = igual a hoje)
+                ...(p.enderecoEntregaPedido ? { enderecoEntregaPedido: p.enderecoEntregaPedido } : {})
             };
         });
 

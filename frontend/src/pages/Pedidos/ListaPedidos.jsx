@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Ban, Tag, Undo2, Wallet } from 'lucide-react';
 import pedidoService from '../../services/pedidoService';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
+import { ModalEnderecoEntrega } from '../../components/CamposEnderecoEntrega';
 import api, { API_URL } from '../../services/api';
 import amostraService from '../../services/amostraService';
 import { dataLocalHoje } from '../../utils/dataLocal';
@@ -304,6 +305,7 @@ const ListaPedidos = () => {
     const [gerandoDanfe, setGerandoDanfe] = useState(null); // pedidoId com DANFE em geração
     const [convertendo, setConvertendo] = useState(null); // pedidoId em conversão especial→pedido
     const [detalheExtra, setDetalheExtra] = useState(null); // detalhe completo do pedido do modal (parcelas, cobranças, NFs)
+    const [editandoEndereco, setEditandoEndereco] = useState(null); // { pedidoId, rotulo } — janela "Endereço de entrega"
 
     // DANFE (PDF da NF-e emitida no CA) — o backend baixa o XML autorizado e gera o PDF
     const handleDanfe = async (pedido) => {
@@ -586,6 +588,31 @@ const ListaPedidos = () => {
                 focarDepoisDeGravar('[data-secao-entrega]');
             })
             .catch(() => toast.error('Gravado, mas não deu para atualizar a tela. Feche o pedido e abra de novo.'));
+    };
+
+    // Depois de gravar o endereço de entrega/link: traz o pedido de novo e troca só os campos de endereço
+    // (o servidor omite o campo quando não há dado — por isso aplicamos o valor mesmo undefined)
+    const aoSalvarEnderecoEntrega = () => {
+        const id = editandoEndereco?.pedidoId;
+        if (!id) return;
+        pedidoService.detalhar(id)
+            .then(d => {
+                if (d?.id !== id) return;
+                const aplicar = (p) => {
+                    if (!p || p.id !== id) return p;
+                    return {
+                        ...p,
+                        enderecoEntregaPedido: d.enderecoEntregaPedido,
+                        kitFestaPedido: p.kitFestaPedido
+                            ? { ...p.kitFestaPedido, enderecoEntrega: d.kitFestaPedido?.enderecoEntrega, linkLocalizacao: d.kitFestaPedido?.linkLocalizacao, divergeCadastro: d.kitFestaPedido?.divergeCadastro }
+                            : p.kitFestaPedido
+                    };
+                };
+                setPedidos(prev => prev.map(aplicar));
+                setSelectedPedido(prev => aplicar(prev));
+                setDetalheExtra(atual => (atual?.id === id ? d : atual));
+            })
+            .catch(() => toast.error('Endereço gravado, mas não deu para atualizar a tela. Feche o pedido e abra de novo.'));
     };
 
     const carregarMais = () => {
@@ -1743,12 +1770,13 @@ const ListaPedidos = () => {
                                         <div className="uppercase text-gray-500">
                                             {pedido.cliente?.End_Cidade || ''}{pedido.cliente?.End_Bairro ? ` - ${pedido.cliente.End_Bairro}` : ''}
                                         </div>
-                                        {pedido.kitFestaPedido && (
+                                        {(pedido.kitFestaPedido || pedido.enderecoEntregaPedido) && (
                                             <EntregarEm
                                                 compacto
-                                                modo={pedido.kitFestaPedido.modo ?? null}
-                                                enderecoPedido={pedido.kitFestaPedido.enderecoEntrega ?? null}
-                                                divergeCadastro={pedido.kitFestaPedido.divergeCadastro ?? null}
+                                                modo={pedido.kitFestaPedido?.modo ?? null}
+                                                enderecoPedido={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.texto : pedido.kitFestaPedido?.enderecoEntrega) ?? null}
+                                                divergeCadastro={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.divergeCadastro : pedido.kitFestaPedido?.divergeCadastro) ?? null}
+                                                linkLocalizacao={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.link : pedido.kitFestaPedido?.linkLocalizacao) ?? null}
                                                 enderecoCadastro={enderecoDoCadastro(pedido.cliente)}
                                             />
                                         )}
@@ -2287,16 +2315,39 @@ const ListaPedidos = () => {
                                 <div className="col-span-2"><p className="text-[10px] uppercase font-bold text-gray-500">Pagamento</p><p className="font-medium">{selectedPedido.nomeCondicaoPagamento || 'N/D'}</p></div>
                             </div>
 
-                            {/* Pedido do Kit Festa: onde entregar (endereço do pedido) */}
-                            {(detalheExtra?.kitFestaPedido ?? selectedPedido.kitFestaPedido) && (() => {
+                            {/* Onde entregar: Kit Festa (endereço do pedido) ou endereço digitado pela equipe/Ana */}
+                            {(() => {
                                 const kf = detalheExtra?.kitFestaPedido ?? selectedPedido.kitFestaPedido;
+                                const ep = detalheExtra ? detalheExtra.enderecoEntregaPedido : selectedPedido.enderecoEntregaPedido;
+                                // Só dá para editar enquanto a entrega não saiu (o servidor confere de novo e explica o motivo)
+                                const entregaPendente = !selectedPedido.statusEntrega || selectedPedido.statusEntrega === 'PENDENTE';
+                                const editavel = entregaPendente && !selectedPedido.cancelado && !selectedPedido.devolucaoFinalizada
+                                    && selectedPedido.statusEnvio !== 'EXCLUIDO' && kf?.modo !== 'retirada';
+                                const abrirEdicao = () => setEditandoEndereco({
+                                    pedidoId: selectedPedido.id,
+                                    rotulo: `Pedido ${fmtNumero(selectedPedido)}${selectedPedido.cliente?.NomeFantasia || selectedPedido.cliente?.Nome ? ` · ${selectedPedido.cliente?.NomeFantasia || selectedPedido.cliente?.Nome}` : ''}`
+                                });
+                                if (kf || ep) {
+                                    return (
+                                        <EntregarEm
+                                            modo={kf?.modo ?? null}
+                                            enderecoPedido={(ep ? ep.texto : kf?.enderecoEntrega) ?? null}
+                                            divergeCadastro={(ep ? ep.divergeCadastro : kf?.divergeCadastro) ?? null}
+                                            linkLocalizacao={(ep ? ep.link : kf?.linkLocalizacao) ?? null}
+                                            enderecoCadastro={enderecoDoCadastro(detalheExtra?.cliente || selectedPedido.cliente)}
+                                            onEditar={editavel ? abrirEdicao : null}
+                                        />
+                                    );
+                                }
+                                // Pedido comum sem endereço digitado: só um botão discreto (a tela fica como era)
+                                if (!editavel) return null;
                                 return (
-                                    <EntregarEm
-                                        modo={kf.modo ?? null}
-                                        enderecoPedido={kf.enderecoEntrega ?? null}
-                                        divergeCadastro={kf.divergeCadastro ?? null}
-                                        enderecoCadastro={enderecoDoCadastro(detalheExtra?.cliente || selectedPedido.cliente)}
-                                    />
+                                    <div>
+                                        <button type="button" onClick={abrirEdicao}
+                                            className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-[32px] px-3 text-xs font-semibold text-primary border border-primary/40 rounded-full bg-white hover:bg-mint/40">
+                                            <MapPin className="h-3.5 w-3.5" /> Informar endereço/link de entrega
+                                        </button>
+                                    </div>
                                 );
                             })()}
 
@@ -2706,6 +2757,14 @@ const ListaPedidos = () => {
                     onClose={() => setEtiquetaPedido(null)}
                 />
             )}
+            <ModalEnderecoEntrega
+                aberto={!!editandoEndereco}
+                onFechar={() => setEditandoEndereco(null)}
+                modo="pedido"
+                pedidoId={editandoEndereco?.pedidoId}
+                subtitulo={editandoEndereco?.rotulo || ''}
+                onSalvo={aoSalvarEnderecoEntrega}
+            />
             {loteModal && (
                 <ImprimirLoteModal
                     pedidoIds={loteModal.pedidoIds || []}

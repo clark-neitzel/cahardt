@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Endereço e link de entrega — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem og:image: o cartão sai compacto) -->
+<meta property="og:title" content="📍 Novidade no Hardt App: endereço e link de entrega no pedido">
+<meta property="og:description" content="Informe o endereço e o link da localização logo abaixo do horário, no Kit Festa e no pedido comum. Veja onde fica, quem edita e o que o motorista ainda NÃO vê.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  /* mock flutuando sobre o hero */
+  .mock {
+    max-width: 420px;
+    margin: -68px auto 22px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28);
+    overflow: hidden;
+    text-align: left;
+  }
+  .mock-top {
+    background: var(--house);
+    color: #fff;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mock-top small {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    color: rgba(255,255,255,.55);
+  }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+
+  /* aviso em destaque */
+  .alerta {
+    max-width: 560px;
+    margin: 0 auto 8px;
+    background: #fff7e0;
+    border: 2px solid var(--gold);
+    border-radius: 16px;
+    padding: 14px 16px;
+    font-size: 14px;
+    color: #4a3a12;
+  }
+  .alerta strong { display: block; font-size: 15px; margin-bottom: 4px; color: #2b230f; }
+  .alerta p { margin: 0; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #8b958f; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-input.vazio { color: #8b958f; }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-btn.pequeno { font-size: 11px; padding: 6px 12px; }
+  .app-btn.cinza { background: #fff; border: 1.5px solid #d8d5cc; color: #4b5651; }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-aviso {
+    display: flex; gap: 8px; align-items: flex-start;
+    background: #fffbeb;
+    border: 1px solid #fcd9a1;
+    color: #7c4a03;
+    border-radius: 9px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    margin-bottom: 8px;
+  }
+  .app-aviso.leve { background: transparent; border: none; color: #5f6b66; padding: 0; }
+  .entregar {
+    border: 2px solid var(--primary);
+    background: #ecf7f2;
+    border-radius: 12px;
+    padding: 9px 12px;
+  }
+  .entregar .t {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: var(--primary-dark);
+  }
+  .entregar .t .tag { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 10px; background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 999px; }
+  .entregar .e { font-size: 13px; font-weight: 700; color: #111; margin: 4px 0 0; }
+  .entregar .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .selo { font-size: 10px; font-weight: 800; background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 999px; }
+  .linha-info { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #4b5651; margin-bottom: 6px; }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Endereço e link de entrega<br>direto no pedido</h1>
+    <p>No Kit Festa e no pedido comum, agora dá para informar onde entregar e colar o link da localização, logo abaixo do horário. A equipe corrige depois, se precisar.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- mock "Entregar em" -->
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">📍</span>
+      <div>
+        <small>Delivery · Pedido #1234</small>
+        <strong>Entregar em</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="entregar">
+        <div class="t">📍 Entregar em <span class="tag">Endereço do pedido</span></div>
+        <p class="e">Rua das Flores, 120, Centro, Joinville — portão azul</p>
+        <div class="acoes">
+          <span class="app-btn claro pequeno">🗺️ Abrir no mapa</span>
+          <span class="selo">🔗 link informado</span>
+          <span class="app-btn claro pequeno">✏️ Editar endereço</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="alerta">
+    <strong>⚠️ Importante: o motorista ainda NÃO vê isso</strong>
+    <p>O endereço e o link aparecem para a <b>equipe do escritório e do Delivery</b>. O <b>motorista e o mapa da entrega continuam usando o endereço do cadastro do cliente</b>. Se o endereço do pedido for diferente do cadastro, avise o motorista pelo jeito de sempre.</p>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📝</span>
+      <strong>Onde preencher: logo abaixo do horário</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>No <b>Novo Pedido</b>, depois de escolher a data e o horário, aparecem dois campos: <b>Endereço de entrega</b> e <b>Link da localização</b>. Os dois são opcionais.</li>
+        <li>No <b>Kit Festa</b> (aba Pedidos Online), o endereço aparece logo abaixo de "data às horário" e tem o botão de lápis para corrigir.</li>
+        <li>Pode colar o link do <b>Google Maps</b> ou da localização que o cliente mandou no <b>WhatsApp</b>. Se vier sem o "https://", o app completa sozinho.</li>
+        <li>Link que não é de internet (ou que tem espaço no meio) o app não aceita e avisa na hora.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🗺️</span>
+      <strong>"Abrir no mapa" agora abre o link</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>No quadro <b>"Entregar em"</b> (Delivery e Pedidos), se o pedido tem link da localização, o botão <b>Abrir no mapa</b> abre o <b>link</b>, e aparece o selo <b>"link informado"</b>.</li>
+        <li>Sem link, o botão continua pesquisando o endereço no mapa, como sempre.</li>
+        <li>Se o pedido tem só o link (sem endereço digitado), o quadro mostra o endereço do cadastro e o botão do link.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">✏️</span>
+      <strong>Quem corrige, e até quando</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>O botão <b>"Editar endereço"</b> fica no quadro "Entregar em" (detalhe do pedido em <b>Pedidos</b> e do <b>Delivery</b>) e na aba <b>Pedidos Online</b> do Kit Festa.</li>
+        <li>Pedido sem endereço digitado ganha só um botão discreto: <b>"Informar endereço/link de entrega"</b>. Nada mais muda na tela dele.</li>
+        <li>Pode editar enquanto o pedido <b>ainda não saiu para entrega</b>. Pedido entregue, cancelado ou com devolução não aceita mudança. O app explica o motivo na hora.</li>
+        <li>O <b>vendedor que lançou o pedido</b> corrige até o pedido entrar numa <b>carga</b>. O <b>administrador</b> e quem trabalha no <b>Delivery</b> corrigem enquanto a entrega ainda está pendente, mesmo com o pedido já na carga. Depois que o pedido é entregue ou cancelado, ninguém mais altera.</li>
+        <li>No Kit Festa, o endereço de um pedido de entrega <b>não pode ficar vazio</b> (só o link pode ser apagado). Kit recusado ou cancelado não edita.</li>
+        <li>No pedido comum, para tirar o endereço digitado, deixe os dois campos vazios e salve. O endereço do cadastro continua valendo.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🤖</span>
+      <strong>A Ana (WhatsApp) também anota</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Quando o cliente manda o endereço (ou o link da localização) pelo WhatsApp, a <b>Ana anota no pedido</b>, e aparece do mesmo jeito para vocês.</li>
+        <li>Se a equipe já tinha corrigido o endereço de um Kit Festa, a Ana <b>não passa por cima</b> do que vocês acertaram, a menos que o cliente peça para mudar de verdade.</li>
+        <li>A Ana avisa o cliente que "a equipe confere". Ela <b>não promete</b> que o motorista já recebeu.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🚚</span>
+      <strong>E o motorista? Ainda usa o cadastro</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Nesta primeira etapa, o <b>motorista, o mapa da expedição, o romaneio, a etiqueta e a nota fiscal</b> continuam usando o <b>endereço do cadastro</b> do cliente.</li>
+        <li>O Kit Festa já era assim: o motorista nunca viu o endereço digitado do pedido.</li>
+        <li>Por isso a janela de edição mostra um aviso fixo lembrando disso. Levar o endereço do pedido até o motorista é um passo futuro.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1: Novo pedido -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Novo Pedido — campos abaixo do horário</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">📅 Entrega</div>
+        <div class="app-card-body">
+          <div class="linha-info"><b>Data:</b> 05/12/2026 &nbsp; <b>Horário:</b></div>
+          <div class="app-pills" style="margin-bottom:6px;">
+            <span class="app-pill">08:00</span><span class="app-pill on">10:00</span><span class="app-pill">14:00</span><span class="app-pill">16:00</span>
+          </div>
+          <div style="font-size:11px;color:#6b756f;margin-bottom:10px;">Sem horário, a entrega vale o dia todo.</div>
+          <div class="app-input"><small>Endereço de entrega (opcional)</small>Rua das Flores, 120, Centro, Joinville — portão azul<span class="pin">1</span></div>
+          <div class="app-input ok"><small>Link da localização (opcional)</small>https://maps.app.goo.gl/abc123 <span style="color:var(--primary-dark);font-weight:700;">✓ Link aceito · Testar</span><span class="pin">2</span></div>
+          <div class="app-aviso leve">ℹ️ <span>Esta informação aparece para a equipe do escritório/Delivery. O motorista e o mapa ainda usam o endereço do cadastro.<span class="pin">3</span></span></div>
+        </div>
+      </div>
+      <div style="text-align:right;"><span class="app-btn">Salvar<span class="pin">4</span></span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Endereço de entrega:</b> escreva rua, número, bairro, cidade e uma referência (até 500 letras). Pode deixar em branco.</span></div>
+      <div><span class="pin">2</span><span><b>Link da localização:</b> cole o link do Google Maps ou do WhatsApp. O app confere na hora e mostra "Link aceito"; o <b>Testar</b> abre o link para você ver se está certo.</span></div>
+      <div><span class="pin">3</span><span><b>Lembrete fixo:</b> isto é para o escritório/Delivery. O motorista ainda usa o cadastro.</span></div>
+      <div><span class="pin">4</span><span>Ao <b>salvar</b>, o pedido é gravado primeiro. Se por algum motivo o endereço não gravar, o app avisa e o pedido não se perde: é só abrir o pedido e informar de novo.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2: Kit Festa -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Kit Festa — aba Pedidos Online</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">🎉 Pedido #56 · Aguardando</div>
+        <div class="app-card-body" style="background:#f9fafb;">
+          <div class="linha-info">🚚 Entrega</div>
+          <div class="linha-info">📅 03/12/2026 às 14:00</div>
+          <div style="padding-left:24px;">
+            <div style="font-size:13px;font-weight:600;color:#1f2937;">Rua das Flores, 120, Centro, Joinville<span class="pin">1</span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;">
+              <span class="app-btn claro pequeno">🗺️ Abrir no mapa</span>
+              <span class="selo">🔗 link informado</span><span class="pin" style="margin-left:0;">2</span>
+              <span class="app-btn claro pequeno">✏️ Editar endereço</span><span class="pin" style="margin-left:0;">3</span>
+            </div>
+          </div>
+          <div class="linha-info" style="margin-top:8px;">📍 Centro · taxa R$ 8,00<span class="pin">4</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O endereço agora fica <b>logo abaixo de data e horário</b>, em letra maior e escura (antes era uma linha cinza no fim do quadro).</span></div>
+      <div><span class="pin">2</span><span>Com link, <b>Abrir no mapa</b> abre o link da localização que o cliente mandou.</span></div>
+      <div><span class="pin">3</span><span><b>Editar endereço</b> abre a janela da Tela 3. Só aparece em pedido de <b>entrega</b>, e some se o Kit foi recusado ou cancelado.</span></div>
+      <div><span class="pin">4</span><span>Bairro e taxa continuam logo depois, como antes. Pedido de <b>retirada</b> não mostra nada de endereço.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3: janela de edição -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Janela "Endereço de entrega"</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">📍 Endereço de entrega · Pedido #1234 · Padaria Exemplo</div>
+        <div class="app-card-body">
+          <div class="app-input"><small>Endereço de entrega (opcional)</small>Rua das Flores, 120, Centro, Joinville<span class="pin">1</span></div>
+          <div class="app-input"><small>Link da localização (opcional)</small>maps.app.goo.gl/abc123<span class="pin">2</span></div>
+          <div class="app-aviso">ℹ️ <span>Esta informação aparece para a equipe do escritório/Delivery. O motorista e o mapa ainda usam o endereço do cadastro.<span class="pin">3</span></span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <span class="app-btn cinza">Cancelar</span>
+            <span class="app-btn">✓ Salvar endereço<span class="pin">4</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Corrija o texto à vontade. No <b>pedido comum</b> pode esvaziar os dois campos para remover; no <b>Kit Festa de entrega</b> o endereço é obrigatório.</span></div>
+      <div><span class="pin">2</span><span>Mesmo sem o "https://" o app aceita e completa. Link estranho (com espaço, ou que não é de internet) é recusado com aviso em vermelho.</span></div>
+      <div><span class="pin">3</span><span><b>Aviso fixo:</b> o motorista e o mapa ainda usam o cadastro.</span></div>
+      <div><span class="pin">4</span><span>Se o pedido não puder mais ser alterado (já saiu, foi entregue, foi cancelado ou, para o vendedor, já está numa carga...), a janela mostra o <b>motivo</b> num quadro amarelo e só deixa fechar. No celular ela sobe de baixo e funciona com o teclado aberto.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 4: Delivery / Pedidos -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 4 · Delivery e Pedidos — quadro "Entregar em"</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">🚚 Delivery · Pedido #1234</div>
+        <div class="app-card-body">
+          <div class="entregar">
+            <div class="t">📍 Entregar em <span class="tag">Endereço do pedido</span></div>
+            <p class="e">Rua das Flores, 120, Centro, Joinville</p>
+            <div class="acoes">
+              <span class="app-btn claro pequeno">🗺️ Abrir no mapa</span><span class="pin" style="margin-left:0;">1</span>
+              <span class="selo">🔗 link informado</span>
+              <span class="app-btn claro pequeno">✏️ Editar endereço</span><span class="pin" style="margin-left:0;">2</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="app-card">
+        <div class="app-card-head">📋 Pedidos · Pedido #1301 (sem endereço digitado)</div>
+        <div class="app-card-body">
+          <span class="app-btn claro pequeno" style="border-color:rgba(0,117,74,.4);">📍 Informar endereço/link de entrega</span><span class="pin">3</span>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Com link: <b>Abrir no mapa</b> abre o link e aparece o selo <b>"link informado"</b>. Sem link: pesquisa o endereço, como sempre.</span></div>
+      <div><span class="pin">2</span><span><b>Editar endereço</b> no detalhe do card (Delivery) e no detalhe do pedido (Pedidos). No card pequeno da lista, só leitura.</span></div>
+      <div><span class="pin">3</span><span>Pedido que ninguém digitou endereço fica <b>igual a antes</b>, só com este botão discreto no detalhe para quem quiser informar.</span></div>
+    </div>
+  </div>
+
+  <!-- ══════════ COMO USAR ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app:</b> toque no ícone de atualizar ↻ (ou feche e abra o app).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div>Ao lançar um pedido, depois do horário, preencha o <b>endereço</b> e cole o <b>link da localização</b>, se tiver.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>Pedido já lançado? Abra o detalhe e toque em <b>"Editar endereço"</b> (ou <b>"Informar endereço/link de entrega"</b>).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div>Lembre: <b>o motorista ainda usa o endereço do cadastro</b>. Se for diferente, avise por fora.</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app: ele já conhece as telas novas.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

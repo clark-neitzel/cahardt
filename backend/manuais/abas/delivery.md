@@ -94,7 +94,10 @@ Cada card e o detalhe do pedido têm o bloco **"Entregar em"**:
 - **Cinza "Retirada na loja":** Kit Festa de retirada (não há entrega)
 - **Etiqueta "Endereço do cadastro":** pedido comum (que não veio do Kit Festa) ou Kit Festa sem endereço próprio — usa o endereço cadastrado do cliente, sem aviso
 - **Sem endereço nenhum:** mostra "Endereço não informado"
-- **Abrir no mapa:** botão que abre o Google Maps (fora do app) já nesse endereço
+- **Abrir no mapa:** botão que abre o Google Maps (fora do app) já nesse endereço. **(12/2026)** Se o pedido tem **link da localização** (digitado pela equipe ou pela Ana), o botão abre o **link** (com o selo "link informado"); sem link, pesquisa o texto do endereço como sempre
+- **Pedido comum com endereço digitado (12/2026):** além do Kit Festa, o pedido comum que recebeu um **Endereço de entrega** (no Novo pedido, em Pedidos ou pela Ana) também mostra o bloco "Entregar em" com esse endereço (etiqueta "Endereço do pedido")
+- **Editar endereço (12/2026):** no **detalhe** do pedido (não no card), o bloco "Entregar em" tem o botão **"Editar endereço"** (quem vê o quadro pode editar; o vendedor dono do pedido só até ele entrar numa carga, e admin/Delivery enquanto a entrega estiver pendente, mesmo já em carga): abre a janela com **Endereço de entrega** e **Link da localização**. Só edita enquanto a entrega está pendente (pedido cancelado/entregue/devolvido não aceita). O endereço do Kit Festa e o do pedido são o mesmo dado: corrigir aqui corrige na aba Pedidos do Kit Festa, e vice-versa; no Kit o texto não pode ficar vazio. Mudar o endereço de um pedido do Kit Festa **atualiza a descrição do evento na agenda Google**.
+- **Atenção:** esse endereço e esse link aparecem **só para o escritório/Delivery**. O **motorista, o mapa de entregas, a roteirização, o romaneio, a etiqueta e a nota fiscal continuam usando o endereço do CADASTRO do cliente** — quem digita aqui não está mudando a rota do motorista.
 No **detalhe do pedido** (toque no card) o "Entregar em" é o **primeiro bloco** e o botão de avançar fica num **rodapé fixo** (o corpo rola, o botão fica à vista).
 
 ### Silenciar WhatsApp de um pedido

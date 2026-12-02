@@ -721,6 +721,10 @@ model PedidoLocalEntrega {
   referencia  String? @db.Text
   pontoGps    String? @map("ponto_gps") // "lat,lng" opcional (avulso sem ponto = sem localização no mapa, nunca cai no cadastro)
 
+  // Endereço em TEXTO LIVRE digitado pela equipe/Ana (nunca em logradouro) + link da localização. Estruturado vale mais que o texto.
+  enderecoTexto   String? @map("endereco_texto") @db.Text
+  linkLocalizacao String? @map("link_localizacao") @db.Text
+
   // Carimbo do lugar onde a entrega foi feita (gravado no /concluir — Fatia F2)
   destinoConcluido String?   @map("destino_concluido") // 'PEDIDO' | 'LOCAL_CLIENTE' | 'CADASTRO'
   concluidoEm      DateTime? @map("concluido_em")
@@ -3835,6 +3839,10 @@ model KitFestaPedido {
   bairro          KitFestaBairro? @relation(fields: [bairroId], references: [id])
   taxaEntrega     Decimal         @default(0) @map("taxa_entrega") @db.Decimal(12, 2)
   enderecoEntrega String?         @map("endereco_entrega") @db.Text
+  // Link da localização (Google Maps etc.) digitado pela equipe ou pela Ana. Só para o escritório/Delivery — o motorista e o mapa usam o cadastro.
+  linkLocalizacao String?         @map("link_localizacao") @db.Text
+  // Carimbo: a equipe corrigiu o endereço na tela. Enquanto existir, dados-cadastro da Ana NÃO reescreve enderecoEntrega (a Ana zera ao gravar pelo endpoint dela).
+  enderecoEditadoEquipeEm DateTime? @map("endereco_editado_equipe_em")
 
   // Valores
   subtotal       Decimal @db.Decimal(12, 2)

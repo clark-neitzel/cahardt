@@ -19,6 +19,7 @@
 const prisma = require('../config/database');
 const {
     resolverLocalEntrega, pontoValido, montarTexto, enderecoDe,
+    validarTextoEndereco, validarLinkLocalizacao, divergeDoCadastro,
 } = require('../utils/enderecoEntrega');
 
 const CONFIG_KEY = 'local_entrega_config';
@@ -351,10 +352,13 @@ function prepararGravacaoPedido(modo, endereco) {
         dados.pontoGps = null;
         for (const c of CAMPOS_ENDERECO) dados[c] = null;
     }
+    // Texto livre (digitado pela equipe/Ana) some quando o pedido volta a ter endereço estruturado ou cadastro forçado.
+    // O link da localização NÃO é tocado aqui (é outro campo, gravado por gravarEnderecoDoPedido).
+    dados.enderecoTexto = null;
     return dados;
 }
 
-const iguaisPedido = (linha, dados) => !!linha && ['modo', ...CAMPOS_ENDERECO, 'pontoGps'].every((c) => (linha[c] == null ? null : linha[c]) === (dados[c] == null ? null : dados[c]));
+const iguaisPedido = (linha, dados) => !!linha && ['modo', ...CAMPOS_ENDERECO, 'pontoGps', 'enderecoTexto'].every((c) => (linha[c] == null ? null : linha[c]) === (dados[c] == null ? null : dados[c]));
 
 /**
  * Define o local de entrega do pedido.
@@ -395,8 +399,8 @@ async function limparDoPedido({ pedidoId, autor }) {
     await exigirPedidoEditavel(pedidoId);
     const existente = await obterDoPedido(pedidoId);
     if (!existente) return { limpo: false };
-    if (existente.destinoConcluido) {
-        // já tem carimbo de entrega: preserva a linha, só zera o "onde entregar"
+    if (existente.destinoConcluido || existente.enderecoTexto || existente.linkLocalizacao) {
+        // já tem carimbo de entrega (ou endereço/link digitado, que é de outra tela): preserva a linha, só zera o "onde entregar"
         const nulos = { modo: null, pontoGps: null };
         for (const c of CAMPOS_ENDERECO) nulos[c] = null;
         const a = autorDe(autor);
@@ -407,6 +411,200 @@ async function limparDoPedido({ pedidoId, autor }) {
         return { limpo: r.count > 0 };
     }
     return { limpo: true };
+}
+
+// ── Endereço de entrega DIGITADO + link da localização (12/2026) ─────────────
+//
+// O que a equipe (telas) e a Ana (API) digitam para UM pedido. Só aparece para o escritório/Delivery:
+// motorista, mapa, roteirização, romaneio, etiqueta e NF-e continuam no cadastro do cliente.
+//   • Kit Festa (convertido ou não) → kitfesta_pedidos.endereco_entrega + link_localizacao
+//   • Pedido comum                  → pedidos_local_entrega.endereco_texto + link_localizacao (modo AVULSO)
+// `undefined` = não mexer; `null`/'' = limpar (no Kit o texto nunca pode ficar vazio). Reenvio idêntico = gravado:false.
+// AuditLog e agenda Google ficam FORA da gravação, em try/catch próprio. Sem $transaction.
+
+const ORIGENS_ENDERECO = ['EQUIPE', 'ANA'];
+const NOME_ANA = 'Ana (WhatsApp)';
+
+const nz = (v) => (v == null ? null : v);
+
+async function auditarEndereco({ entidade, entidadeId, antes, depois, autor, origem, extra }) {
+    try {
+        const a = autorDe(autor);
+        await prisma.auditLog.create({
+            data: {
+                acao: 'ENDERECO_ENTREGA_EDITADO',
+                entidade,
+                entidadeId,
+                usuarioId: a.id || (origem === 'ANA' ? 'ANA' : 'SISTEMA'),
+                usuarioNome: a.nome || (origem === 'ANA' ? NOME_ANA : 'Sistema'),
+                detalhes: JSON.stringify({ origem, antes, depois, ...(extra || {}) }),
+            },
+        });
+    } catch (e) {
+        console.error('[EnderecoEntrega] falha no log (gravação já efetivada):', e.message);
+    }
+}
+
+/**
+ * Pedido COMUM (sem Kit Festa). → { gravado, texto, link }
+ *  - texto novo: modo AVULSO, enderecoTexto, e zera o endereço estruturado + pontoGps da linha (texto livre nunca vai em logradouro);
+ *  - só o link (texto undefined ou igual ao já gravado): não mexe no resto da linha;
+ *  - texto e link vazios e linha sem mais nada de útil: apaga a linha.
+ */
+async function gravarEnderecoDoPedido({ pedidoId, texto, link, autor, origem = 'EQUIPE', extra }) {
+    const novoTexto = texto === undefined ? undefined : validarTextoEndereco(texto);
+    const novoLink = link === undefined ? undefined : validarLinkLocalizacao(link);
+    await exigirPedidoEditavel(pedidoId);
+    const a = origem === 'ANA' ? { id: autorDe(autor).id, nome: NOME_ANA } : autorDe(autor);
+    const auditoria = { atualizadoPorId: a.id, atualizadoPorNome: a.nome };
+
+    for (let tentativa = 0; tentativa < 5; tentativa++) {
+        const existente = await obterDoPedido(pedidoId);
+        const textoAtual = existente ? nz(existente.enderecoTexto) : null;
+        const linkAtual = existente ? nz(existente.linkLocalizacao) : null;
+        const textoFinal = novoTexto === undefined ? textoAtual : novoTexto;
+        const linkFinal = novoLink === undefined ? linkAtual : novoLink;
+
+        if (textoFinal === textoAtual && linkFinal === linkAtual) {
+            return { gravado: false, texto: textoAtual, link: linkAtual };
+        }
+
+        const dados = { enderecoTexto: textoFinal, linkLocalizacao: linkFinal, ...auditoria };
+        if (textoFinal !== textoAtual && textoFinal) {
+            // texto livre novo: este é o endereço do pedido (modo AVULSO) e o estruturado antigo deixa de valer
+            dados.modo = 'AVULSO';
+            dados.pontoGps = null;
+            for (const c of CAMPOS_ENDERECO) dados[c] = null;
+        } else if (textoFinal !== textoAtual && !textoFinal && existente && String(existente.modo || '').toUpperCase() === 'AVULSO'
+            && !montarTexto(enderecoDe(existente)) && !pontoValido(existente.pontoGps)) {
+            dados.modo = null; // o AVULSO só tinha o texto digitado — sem ele não sobra nada para valer
+        }
+
+        // nada mais de útil na linha (sem texto, sem link, sem estruturado/ponto/modo/carimbo): apaga a linha
+        if (!textoFinal && !linkFinal && existente && !existente.destinoConcluido) {
+            const resta = (dados.modo !== undefined ? dados.modo : existente.modo)
+                || montarTexto(enderecoDe(existente)) || pontoValido(existente.pontoGps);
+            if (!resta) {
+                const r = await prisma.pedidoLocalEntrega.deleteMany({ where: { pedidoId, updatedAt: existente.updatedAt } });
+                if (r.count === 0) continue;
+                await auditarEndereco({
+                    entidade: 'Pedido', entidadeId: pedidoId, autor: a, origem, extra,
+                    antes: { texto: textoAtual, link: linkAtual }, depois: { texto: null, link: null },
+                });
+                return { gravado: true, texto: null, link: null };
+            }
+        }
+
+        if (!existente) {
+            try {
+                await prisma.pedidoLocalEntrega.create({ data: { pedidoId, ...dados } });
+            } catch (e) {
+                if (violouUnico(e)) continue;
+                throw e;
+            }
+        } else {
+            const r = await prisma.pedidoLocalEntrega.updateMany({ where: { pedidoId, updatedAt: existente.updatedAt }, data: dados });
+            if (r.count === 0) continue;
+        }
+        await auditarEndereco({
+            entidade: 'Pedido', entidadeId: pedidoId, autor: a, origem, extra,
+            antes: { texto: textoAtual, link: linkAtual }, depois: { texto: textoFinal, link: linkFinal },
+        });
+        return { gravado: true, texto: textoFinal, link: linkFinal };
+    }
+    throw erro(409, 'O endereço do pedido foi alterado ao mesmo tempo. Tente de novo.', 'CONFLITO');
+}
+
+/**
+ * Pedido do KIT FESTA (convertido ou não). → { gravado, texto, link, kit }
+ *  - exige Kit de ENTREGA ainda vivo (RECUSADO/CANCELADO = 409 KIT_ENCERRADO; retirada = 409 RETIRADA);
+ *  - se já virou pedido, o pedido tem que estar PENDENTE e não cancelado/excluído/devolvido (exigirPedidoEditavel);
+ *  - o texto NUNCA fica vazio (`null`/'' = 400 ENDERECO_VAZIO); só o link pode ser limpo;
+ *  - origem EQUIPE carimba `enderecoEditadoEquipeEm` SÓ quando o texto muda (o dados-cadastro da Ana deixa de reescrever o endereço);
+ *    origem ANA zera o carimbo quando ela muda o texto (a palavra mais recente do cliente vale).
+ */
+async function gravarEnderecoDoKit(args) {
+    // Outros processos (agenda Google, quitação) também atualizam o Kit: se a guarda otimista perder, relê e tenta de novo.
+    for (let tentativa = 0; ; tentativa++) {
+        try { return await _gravarEnderecoDoKitUmaVez(args); }
+        catch (e) { if (!(e && e.codigo === 'CONFLITO' && tentativa < 2)) throw e; }
+    }
+}
+
+async function _gravarEnderecoDoKitUmaVez({ kitId, texto, link, autor, origem = 'EQUIPE', extra }) {
+    const novoTexto = texto === undefined ? undefined : validarTextoEndereco(texto, { obrigatorio: true });
+    const novoLink = link === undefined ? undefined : validarLinkLocalizacao(link);
+    const kit = await prisma.kitFestaPedido.findUnique({
+        where: { id: String(kitId || '') },
+        select: {
+            id: true, numero: true, status: true, modo: true, pedidoId: true, updatedAt: true,
+            enderecoEntrega: true, linkLocalizacao: true, enderecoEditadoEquipeEm: true,
+        },
+    });
+    if (!kit) throw erro(404, 'Pedido do Kit Festa não encontrado.');
+    if (['RECUSADO', 'CANCELADO'].includes(kit.status)) throw erro(409, 'Este pedido do Kit Festa já foi encerrado e não aceita mais alteração de endereço.', 'KIT_ENCERRADO');
+    if (String(kit.modo || '').toLowerCase() !== 'entrega') throw erro(409, 'Este Kit Festa é retirada na loja — não tem endereço de entrega.', 'RETIRADA');
+    if (kit.pedidoId) await exigirPedidoEditavel(kit.pedidoId);
+
+    const textoAtual = nz(kit.enderecoEntrega);
+    const linkAtual = nz(kit.linkLocalizacao);
+    const textoFinal = novoTexto === undefined ? textoAtual : novoTexto;
+    const linkFinal = novoLink === undefined ? linkAtual : novoLink;
+    if (textoFinal === textoAtual && linkFinal === linkAtual) {
+        return { gravado: false, texto: textoAtual, link: linkAtual, kit };
+    }
+    const textoMudou = textoFinal !== textoAtual;
+    const data = { enderecoEntrega: textoFinal, linkLocalizacao: linkFinal };
+    // Só o TEXTO mexe no carimbo: alterar apenas o link não carimba (EQUIPE) e não apaga carimbo existente.
+    if (textoMudou) data.enderecoEditadoEquipeEm = origem === 'EQUIPE' ? new Date() : null;
+
+    // otimista: se outra pessoa mexeu no Kit entre a leitura e a gravação, quem perde recebe CONFLITO (o bot/tela repete)
+    const r = await prisma.kitFestaPedido.updateMany({ where: { id: kit.id, updatedAt: kit.updatedAt }, data });
+    if (r.count === 0) throw erro(409, 'O pedido do Kit Festa foi alterado ao mesmo tempo. Tente de novo.', 'CONFLITO');
+
+    await auditarEndereco({
+        entidade: 'KitFestaPedido', entidadeId: kit.id, autor: origem === 'ANA' ? { id: null, nome: NOME_ANA } : autor, origem,
+        antes: { texto: textoAtual, link: linkAtual }, depois: { texto: textoFinal, link: linkFinal },
+        extra: { kitNumero: kit.numero, ...(extra || {}) },
+    });
+    // Agenda Produção: a descrição do evento leva o endereço (só quando o TEXTO mudou). Best-effort, nunca falha a gravação.
+    if (textoMudou) {
+        try {
+            const gcal = require('./googleCalendarService');
+            gcal.disparar(gcal.sincronizarKitFesta, kit.id);
+        } catch (gErr) { console.error('[EnderecoEntrega] agenda Produção:', gErr.message); }
+    }
+    return { gravado: true, texto: textoFinal, link: linkFinal, kit };
+}
+
+/**
+ * Anexa `enderecoEntregaPedido = { texto, link, divergeCadastro }` aos pedidos COMUNS (sem Kit) que têm algo digitado.
+ * MUTA e devolve o mesmo array. 1 query só em pedidos_local_entrega. Pedido sem texto nem link digitado sai IDÊNTICO
+ * a hoje (campo ausente). Pedido de Kit não entra: o endereço dele vai em `kitFestaPedido` (enderecoEntrega + linkLocalizacao).
+ * Precisa de `p.cliente.End_Logradouro/End_Numero` para o aviso de divergência (sem eles, divergeCadastro = null).
+ */
+async function anexarEnderecoDigitado(pedidos) {
+    const lista = (Array.isArray(pedidos) ? pedidos : [pedidos]).filter((p) => p && p.id && !p.kitFestaPedido);
+    if (!lista.length) return pedidos;
+    const ids = lista.map((p) => p.id);
+    const linhas = await prisma.pedidoLocalEntrega.findMany({
+        where: { pedidoId: { in: ids }, OR: [{ enderecoTexto: { not: null } }, { linkLocalizacao: { not: null } }] },
+        select: { pedidoId: true, enderecoTexto: true, linkLocalizacao: true },
+    });
+    const porPedido = new Map(linhas.map((l) => [l.pedidoId, l]));
+    for (const p of lista) {
+        const l = porPedido.get(p.id);
+        if (!l) continue;
+        const texto = l.enderecoTexto && l.enderecoTexto.trim() ? l.enderecoTexto : null;
+        const link = l.linkLocalizacao && l.linkLocalizacao.trim() ? l.linkLocalizacao : null;
+        if (!texto && !link) continue;
+        const cli = p.cliente;
+        p.enderecoEntregaPedido = {
+            texto, link,
+            divergeCadastro: texto && cli && cli.End_Logradouro !== undefined ? divergeDoCadastro(texto, cli) : null,
+        };
+    }
+    return pedidos;
 }
 
 // ── Carregador em lote ───────────────────────────────────────────────────────
@@ -445,7 +643,7 @@ async function anexarLocalEntrega(pedidos) {
             where: { UUID: { in: precisaCliente } },
             select: { UUID: true, End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true, Ponto_GPS: true },
         }) : [],
-        semKit.length ? prisma.kitFestaPedido.findMany({ where: { pedidoId: { in: semKit } }, select: { pedidoId: true, modo: true, enderecoEntrega: true } }) : [],
+        semKit.length ? prisma.kitFestaPedido.findMany({ where: { pedidoId: { in: semKit } }, select: { pedidoId: true, modo: true, enderecoEntrega: true, linkLocalizacao: true } }) : [],
     ]);
 
     const pedLocalPorId = new Map(pedLocais.map((l) => [l.pedidoId, l]));
@@ -474,7 +672,9 @@ module.exports = {
     // cliente
     obterDoCliente, historicoDoCliente, gravarDoCliente, desativar, gravarPontoDoCliente,
     // pedido
-    obterDoPedido, gravarDoPedido, limparDoPedido,
+    obterDoPedido, gravarDoPedido, limparDoPedido, exigirPedidoEditavel,
+    // endereço digitado + link da localização (12/2026)
+    gravarEnderecoDoPedido, gravarEnderecoDoKit, anexarEnderecoDigitado, ORIGENS_ENDERECO,
     // lote
     anexarLocalEntrega,
     // utilitários / funções puras (testadas sem banco)

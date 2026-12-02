@@ -25,7 +25,7 @@ const uploadLogo = multer({
 function requerKitFesta(req, res, next) {
     const p = req.user?.permissoes || {};
     if (p.admin || p.kitFesta) return next();
-    return res.status(403).json({ error: 'Sem permissão para o módulo Kit Festa.' });
+    return res.status(403).json({ error: 'Sem permissão para o módulo Kit Festa.', codigo: 'SEM_PERMISSAO' });
 }
 router.use(requerKitFesta);
 
@@ -81,5 +81,21 @@ router.post('/pedidos/:id/vincular', ctrl.adminVincularCliente);
 router.post('/pedidos/:id/criar-cadastro', ctrl.adminCriarCadastroDoPedido);
 router.post('/pedidos/:id/pago', ctrl.adminMarcarPago);
 router.delete('/pedidos/:id', ctrl.adminExcluirPedido);
+// Endereço de entrega + link da localização (12/2026). :id = id do KitFestaPedido. Só aparece para o escritório/Delivery.
+// Regras (retirada, kit encerrado, pedido já em rota...) em services/localEntregaService.gravarEnderecoDoKit.
+router.put('/pedidos/:id/endereco-entrega', async (req, res) => {
+    try {
+        const localEntrega = require('./localEntrega');
+        const b = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+        if (b.enderecoEntrega === undefined || b.linkLocalizacao === undefined) {
+            return res.status(400).json({ error: 'Envie enderecoEntrega e linkLocalizacao (use null para limpar o link).', codigo: 'CORPO_INVALIDO' });
+        }
+        const r = await require('../services/localEntregaService').gravarEnderecoDoKit({
+            kitId: req.params.id, texto: b.enderecoEntrega, link: b.linkLocalizacao,
+            autor: await localEntrega.autorDe(req), origem: 'EQUIPE',
+        });
+        res.json({ ok: true, gravado: r.gravado, enderecoEntrega: r.texto, linkLocalizacao: r.link });
+    } catch (e) { require('./localEntrega').trata(res, e, 'kitfesta-endereco-put'); }
+});
 
 module.exports = router;

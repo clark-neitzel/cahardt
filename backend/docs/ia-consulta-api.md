@@ -71,6 +71,7 @@ mencionada na mensagem. Assim a mudança nunca pega o app de surpresa.
 | POST | `/cliente/historico-pedidos` | `{ telefone, limite?, comItens? }` (limite padrão 10, máx 30) | Se o telefone bater: `{ reconhecido:true, cliente:{nome}, pedidos:[{numero,data,dataEntrega,statusEntrega,tipo,total}] }`. **(v1.4)** com `comItens:true`, cada pedido também traz `itens:[{produtoId,nome,quantidade,unidade,precoUnit}]`. **(v1.6)** cada pedido é o [objeto único de pedido](#objeto-único-de-pedido-v16) (`fonte`, `numeroFila`, `dataPrevista`, `entregueEm`, `entregador`, `status`, `emAberto`, `origem`, `nfeNumero`…), os itens ganham `id`, `precoTotal`, `promocaoId`, `produto`, e **pedidos ainda na fila de aprovação entram no topo** (`fonte:"FILA"`, fora do `limite`). Senão: `{ reconhecido:false }` |
 | POST | `/cliente/produtos-comprados` | `{ telefone, meses? }` (padrão 12, máx 24) | **(v1.6)** Agregado do que o cliente compra: `{ reconhecido, janelaMeses, resumo:{totalPedidos,primeiroPedido,ultimoPedido,intervaloMedioDias}, produtos:[{ produtoId, id, nome, unidade, ultimaCompra, primeiraCompra, vezes, qtdMedia, qtdTotal, ultimoPreco, semanasDesdeUltima, noSite, produto }] }`, ordenado por `ultimaCompra` desc |
 | GET | `/cliente/pedido/:numero` | `?telefone=…&fonte=PEDIDO\|FILA` (**`telefone` obrigatório**) | **(v1.6)** "Meu pedido chegou?": `{ reconhecido, cliente:{nome}, encontrado, pedido }` — só pedido DO cliente do telefone (número de outro cliente → `encontrado:false`). Sem `fonte` tenta o Pedido real e depois a fila |
+| POST | `/cliente/pedido/endereco-entrega` | `{ telefone, numero, fonte:"PEDIDO"\|"KITFESTA", enderecoEntrega?, linkLocalizacao? }` | **(v1.9.0)** A Ana grava o endereço de entrega e/ou o link da localização de UM pedido. Identifica por telefone + número do pedido (nunca CPF/CNPJ). `{ encontrado, gravado, jaGravado, fonte, numero, enderecoEntrega, linkLocalizacao, visivelParaMotorista:false }`; telefone/pedido que não batem: `{ encontrado:false }`. Ver seção "Endereço de entrega e link da localização (v1.9.0)". |
 | POST | `/cliente/situacao` | `{ telefone }` | **(v1.6, 🔒 só painel da equipe — NUNCA tool da IA)** `{ reconhecido, inadimplente, titulosVencidos, valorVencido, vencidoDesde, diasAtraso, titulosAbertos, valorAberto }` |
 | POST | `/cliente/criar-lead` | `{ nomeEstabelecimento, whatsapp, contato?, cidade?, observacoes? }` | Cria um prospect no CRM interno (mesma tabela que os vendedores veem). Retorna `{ id, numero, etapa }`. `origemLead` é sempre fixado como `"WHATSAPP_IA"`. **(v1.5.1)** a `cidade` é gravada com a grafia oficial (`"JOINVILLE"`/`"joinvile"` → `"Joinville"`, `"ITAPOA"` → `"Itapoá"`) — mande como o cliente escreveu, sem tratar. **(09/2026, cadastro oficial de cidades)** cidade que não existe na lista do CA-Hardt **continua sendo aceita** (modo tolerante): o lead é criado normalmente e a cidade vira uma pendência interna para o escritório cadastrar ou corrigir. Nunca devolve erro por causa da cidade; a resposta não mudou |
 | POST | `/cliente/buscar` | `{ busca, limite? }` (mín. 3 caracteres; padrão 10, máx 20) | **(v1.5, só painel da equipe)** Busca parcial por Razão Social, Nome Fantasia ou CPF/CNPJ (11+ dígitos = documento) em **clientes e fornecedores**. Retorna `{ clientes:[{tipo,documento,nome,nomeFantasia,cidade,vendedor,ativo,telefones,whatsapps}] }` — `tipo` é `"CLIENTE"` ou `"FORNECEDOR"` (v1.6.2). Ver seção "Busca e ficha para o painel". **(v1.8)** cada item ganha `cadastroACorrigir` (`null` para fornecedor). |
@@ -736,6 +737,14 @@ curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
 # v1.8.0 — aviso de cadastro a corrigir (null | {bloqueado,tipo,mensagem})
 curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
   -d '{"telefone":"5547999998888"}' https://<dominio>/api/ia-consulta/v1/cliente/reconhecer-telefone | jq '.dados.cadastroACorrigir'
+# v1.9.0 — a Ana grava o endereço e o link da localização de um pedido (comum ou Kit Festa)
+curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
+  -d '{"telefone":"5547999998888","numero":1234,"fonte":"PEDIDO","enderecoEntrega":"Rua das Flores, 120, Centro, Joinville","linkLocalizacao":"https://maps.app.goo.gl/abc123"}' \
+  https://<dominio>/api/ia-consulta/v1/cliente/pedido/endereco-entrega
+# só corrigir o link de um Kit Festa (o endereço não é mexido)
+curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
+  -d '{"telefone":"5547999998888","numero":56,"fonte":"KITFESTA","linkLocalizacao":"https://www.google.com/maps?q=-26.30,-48.84"}' \
+  https://<dominio>/api/ia-consulta/v1/cliente/pedido/endereco-entrega
 ```
 
 ## Histórico de versões
@@ -879,6 +888,56 @@ curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
 - **(2026-11-19, sem mudança de versão)** Datas de promoção: quem cria a promoção na tela digita "AAAA-MM-DD" e agora ela vale da 0h do dia de início até 23:59:59 do dia final (Brasília). Nenhum campo mudou; só o VALOR de `validoDe`/`validoAte` (e `dataInicio`/`dataFim`) das promoções criadas a partir de agora passa a ser o dia digitado (antes saía um dia antes). `validoAte` continua `AAAA-MM-DD` em America/Sao_Paulo.
 - **(2026-11-30, sem mudança de versão)** Pedido devolvido pela tela de Pedidos ANTES da entrega (continua com `statusEntrega:"PENDENTE"`) passa a vir com `emAberto:false` e deixa de aparecer em `pedidosEmAberto[]`. Nenhum campo mudou de nome ou tipo — só o VALOR de `emAberto` nesse caso novo.
 - **(2026-12-01, sem mudança de versão)** Pedido entregue pelo quadro Delivery ou no balcão (sem carga) passa a ser gravado como entregue: vem com `statusEntrega:"ENTREGUE"`, `entregueEm`/`dataEntrega` preenchidos, `entregador:null` e `emAberto:false` (antes continuava `PENDENTE`). Nenhum campo mudou de nome ou tipo — só os VALORES nesse caso.
+
+- **1.9.0** (2026-12-02) — Endereço de entrega e link da localização do PEDIDO, gravados pela Ana. Endpoint novo `POST /cliente/pedido/endereco-entrega` (seção "Endereço de entrega e link da localização (v1.9.0)"). Em `POST /kitfesta/pedido/:id/dados-cadastro` a resposta ganha o campo novo `enderecoMantido:true` (só quando a equipe já tinha corrigido o endereço na tela: o `enderecoEntrega` devolvido é o da equipe, não o enviado). Tudo aditivo — nenhum campo existente mudou de nome/tipo; aviso informativo em `meta.avisos` (desde 2026-12-02).
+
+## Endereço de entrega e link da localização (v1.9.0)
+
+`POST /cliente/pedido/endereco-entrega` — a Ana anota, **para a equipe do escritório/Delivery**, o endereço e/ou o link da localização que o cliente passou para UM pedido (pedido comum ou Kit Festa). PODE ser tool da IA: é ação transacional provocada pelo cliente na conversa (não é só painel). Não grava no cadastro do cliente, não cria "local de entrega do cliente" e **não envia mensagem de WhatsApp**.
+
+> **O motorista e o mapa ainda usam o endereço do CADASTRO.** O endereço anotado aparece só para o escritório/Delivery (aba Pedidos do Kit Festa, Delivery, lista/detalhe de Pedidos e a descrição do evento do Kit Festa na agenda). Por isso a resposta traz `visivelParaMotorista:false`: a Ana diz "anotei no pedido, a equipe confere" — nunca "o motorista já recebeu". Não usar para promoção nem para puxar conversa.
+
+**Body (JSON):**
+
+| Campo | Tipo | Regra |
+|---|---|---|
+| `telefone` | string | **Obrigatório.** Telefone de quem manda a mensagem (casa estrito com Telefone/Celular/Comercial/WhatsApps do cliente, igual a `GET /cliente/pedido/:numero`). CPF/CNPJ no body é **ignorado**. |
+| `numero` | inteiro de 1 a 2147483647 | **Obrigatório.** Acima de 2147483647 (limite do INT4 do banco) responde `400 NUMERO_INVALIDO`. Com `fonte:"PEDIDO"` = número do Pedido (procurado só entre os pedidos do cliente do telefone — `Pedido.numero` não é único). Com `fonte:"KITFESTA"` = número do Kit (`numero` devolvido por `POST /kitfesta/pedido`). |
+| `fonte` | `"PEDIDO"` \| `"KITFESTA"` | **Obrigatório.** Para um Kit Festa **já convertido em pedido**, o caminho mais seguro é `fonte:"PEDIDO"` com o número do **PEDIDO**: com `fonte:"KITFESTA"`, um Kit convertido cujo registro não guarda telefone próprio responde `{ "encontrado": false }`. |
+| `enderecoEntrega` | string | Opcional. Até 500 caracteres. Vazio/`null` é **recusado** (`ENDERECO_VAZIO`) — a Ana corrige, não apaga. |
+| `linkLocalizacao` | string \| null | Opcional. Só `http`/`https` (sem esquema, `maps.app.goo.gl/x` vira `https://…`); até 500 caracteres, sem espaço/quebra de linha, sem `usuario:senha@`. `null` ou `""` **apaga só o link**. |
+
+Semântica **parcial**: chave ausente = não mexe; precisa de pelo menos uma das duas (`NADA_PARA_GRAVAR`). **Idempotente**: repetir o mesmo conteúdo devolve `gravado:false, jaGravado:true` (retry do bot é seguro; não precisa de `idempotencyKey`).
+
+**Sucesso (200, dentro do envelope `{ meta, dados }`):**
+
+```json
+{ "encontrado": true, "gravado": true, "jaGravado": false,
+  "fonte": "PEDIDO", "numero": 1234,
+  "enderecoEntrega": "Rua das Flores, 120, Centro, Joinville",
+  "linkLocalizacao": "https://maps.app.goo.gl/abc123",
+  "visivelParaMotorista": false }
+```
+
+`enderecoEntrega` / `linkLocalizacao` vêm com o valor **gravado** (após a chamada), ou `null` se não há. Telefone que não bate, número inexistente, de outro cliente ou **pedido excluído** (com `fonte:"PEDIDO"` a busca já ignora pedido excluído): `200 { "encontrado": false }` (mesma resposta em todos os casos — não vaza existência).
+
+**Erros** (formato simples `{ "error": "...", "code": "..." }`, sem envelope):
+
+| HTTP | `code` | Quando |
+|---|---|---|
+| 400 | `TELEFONE_OBRIGATORIO`, `NUMERO_INVALIDO`, `FONTE_INVALIDA` | entrada ruim (`NUMERO_INVALIDO` = não é inteiro, é ≤ 0 ou passa de 2147483647) |
+| 400 | `NADA_PARA_GRAVAR` | nem `enderecoEntrega` nem `linkLocalizacao` no body |
+| 400 | `ENDERECO_VAZIO`, `ENDERECO_LONGO`, `ENDERECO_INVALIDO` | texto vazio/null, passou de 500, ou caractere inválido/tipo errado |
+| 400 | `LINK_INVALIDO` | não é http/https, tem espaço, `usuario:senha@` ou passa de 500 |
+| 409 | `RETIRADA` | Kit é retirada na loja (não tem endereço de entrega) |
+| 409 | `KIT_ENCERRADO`, `PEDIDO_CANCELADO`, `PEDIDO_DEVOLVIDO` | Kit/pedido encerrado |
+| 409 | `PEDIDO_EXCLUIDO` | só no caminho `fonte:"KITFESTA"` (Kit já convertido em pedido que depois foi excluído). Com `fonte:"PEDIDO"` o pedido excluído nem é encontrado: responde `{ "encontrado": false }`, não 409 |
+| 409 | `ENTREGA_NAO_PENDENTE` | já saiu para entrega ou foi entregue |
+| 409 | `PEDIDO_EM_CARGA` | pedido comum já está numa carga (a Ana avisa que a equipe confere) |
+| 409 | `CONFLITO` | edição simultânea; o bot pode repetir |
+| 401 / 429 / 503 | (sem `code`) | chave inválida / limite 60 por minuto / chave não configurada |
+
+**Relação com `POST /kitfesta/pedido/:id/dados-cadastro`:** esse endpoint reescrevia `enderecoEntrega` a partir de `logradouro/cidade` toda vez. Agora, se a **equipe já corrigiu** o endereço na tela, ele **não reescreve**: o campo `enderecoEntrega` da resposta devolve o endereço da equipe, a resposta ganha `enderecoMantido:true` e o bloco `[CADASTRO]` das observações segue sendo atualizado. Se o cliente quiser mudar de verdade depois disso, a Ana usa `POST /cliente/pedido/endereco-entrega` (que sobrescreve e libera o endereço para novos `dados-cadastro`). Sem correção da equipe, nada muda no `dados-cadastro`.
 
 ## Cadastro a corrigir (v1.8.0)
 

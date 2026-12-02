@@ -54,6 +54,9 @@ export const kitFestaService = {
     criarCadastroDoPedido: (id) => api.post(`/kitfesta/pedidos/${id}/criar-cadastro`).then(r => r.data),
     marcarPago: (id, pago) => api.post(`/kitfesta/pedidos/${id}/pago`, { pago }).then(r => r.data),
     excluirPedido: (id) => api.delete(`/kitfesta/pedidos/${id}`).then(r => r.data),
+    // Endereço de entrega + link da localização (só equipe; o motorista não vê)
+    salvarEnderecoEntrega: (id, { enderecoEntrega, linkLocalizacao }) =>
+        api.put(`/kitfesta/pedidos/${id}/endereco-entrega`, { enderecoEntrega, linkLocalizacao }).then(r => r.data),
 };
 
 export default kitFestaService;

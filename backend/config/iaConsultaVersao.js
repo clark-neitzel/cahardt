@@ -107,9 +107,26 @@
 // da equipe (linha entre colchetes "[Fulano se responsabiliza pela venda — cliente com R$ X em atraso]")
 // — a Ana atende o cliente e poderia repassá-la. Mesmo campo, mesmo tipo (string | null; null quando
 // não sobra texto, como já era para pedido sem observação). Só o CONTEÚDO muda — sem quebra, sem aviso.
-const VERSAO_API = '1.8.1';
+// · 1.9.0 (2026-12-02) endereço de entrega e link da localização DO PEDIDO, gravados pela Ana: novo POST
+// cliente/pedido/endereco-entrega (identifica por telefone + número do pedido + fonte PEDIDO|KITFESTA — nunca CPF/CNPJ
+// sozinho; grava enderecoEntrega e/ou linkLocalizacao de UM pedido, parcial e idempotente; NÃO grava no cadastro do
+// cliente e NÃO envia WhatsApp; o endereço aparece só para o escritório/Delivery — visivelParaMotorista:false). Em
+// kitfesta/pedido/:id/dados-cadastro a resposta ganha o campo novo `enderecoMantido:true` (só quando a equipe já tinha
+// corrigido o endereço na tela e o `enderecoEntrega` devolvido é o da equipe, não o enviado). Tudo aditivo — nenhum
+// campo existente mudou de nome/tipo; aviso informativo registrado em AVISOS.
+const VERSAO_API = '1.9.0';
 
 const AVISOS = [
+    // AVISO INFORMATIVO (v1.9.0, não é quebra de contrato): nenhum campo removido/renomeado. O VALOR de `enderecoEntrega`
+    // devolvido por dados-cadastro pode vir diferente do enviado quando a equipe já corrigiu o endereço do pedido.
+    {
+        desde: '2026-12-02',
+        mensagem: "POST /kitfesta/pedido/:id/dados-cadastro: se a equipe do escritório já corrigiu o endereço de entrega "
+            + "do pedido na tela, o campo 'enderecoEntrega' da resposta devolve o endereço da EQUIPE (não o que a Ana enviou) "
+            + "e a resposta ganha 'enderecoMantido: true'; o bloco [CADASTRO] das observações continua sendo atualizado. "
+            + "Para mudar o endereço de verdade depois disso, use o novo POST /cliente/pedido/endereco-entrega (v1.9.0), "
+            + "que grava o endereço e/ou o link da localização de UM pedido. Nenhum campo foi removido ou renomeado."
+    },
     // AVISO INFORMATIVO (v1.6.4, não é quebra de contrato): nenhum campo removido/renomeado —
     // só a FONTE/VALOR de `preparo` e `preparoTipo` muda (etiqueta passa a mandar, categoria vira
     // reserva). Quem tinha decorado os rótulos antigos por categoria vai ver texto diferente para

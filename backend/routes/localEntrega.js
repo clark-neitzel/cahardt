@@ -4,6 +4,7 @@
 //   /api/clientes/:uuid/local-entrega          GET | PUT | DELETE
 //   /api/clientes/:uuid/local-entrega/ponto    PUT
 //   /api/pedidos/:id/local-entrega             GET | PUT | DELETE
+//   /api/pedidos/:id/endereco-entrega          GET | PUT   (endereço digitado + link da localização, 12/2026)
 //   /api/local-entrega/config                  GET (autenticado) | POST (só admin)
 //
 // authMiddleware vai POR ROTA (não no mount): requisições que não casam aqui seguem para os routers antigos
@@ -180,6 +181,85 @@ pedidos.delete('/:id/local-entrega', auth, async (req, res) => {
     } catch (e) { trata(res, e, 'pedido-delete'); }
 });
 
+// ── Endereço de entrega DIGITADO + link da localização (12/2026) ─────────────
+// Pedido comum ou pedido do Kit Festa (convertido). Só aparece para o escritório/Delivery — o motorista e o mapa
+// continuam no cadastro. Sem flag: o dado é do próprio pedido, digitado de propósito.
+// Regras de gravação/validação: services/localEntregaService.js (gravarEnderecoDoPedido / gravarEnderecoDoKit).
+
+const temChave = (b, k) => Object.prototype.hasOwnProperty.call(b, k) && b[k] !== undefined;
+const podeKit = (perms) => !!(perms.admin || perms.kitFesta); // objeto de permissão: mesma régua do requerKitFesta
+
+// Pedido (com o Kit, se houver) para as duas rotas
+const carregarPedidoEndereco = (id) => prisma.pedido.findUnique({
+    where: { id: String(id || '') },
+    select: {
+        id: true,
+        kitFestaPedido: { select: { id: true, numero: true, modo: true, status: true, enderecoEntrega: true, linkLocalizacao: true } },
+    },
+});
+
+pedidos.get('/:id/endereco-entrega', auth, async (req, res) => {
+    try {
+        const p = await carregarPedidoEndereco(req.params.id);
+        if (!p) return res.status(404).json({ error: 'Pedido não encontrado.' });
+        const kit = p.kitFestaPedido;
+        const perms = permsDe(req);
+
+        let origem, texto, link, retirada = false;
+        if (kit) {
+            origem = 'KIT';
+            texto = kit.enderecoEntrega == null ? null : kit.enderecoEntrega;
+            link = kit.linkLocalizacao == null ? null : kit.linkLocalizacao;
+            retirada = String(kit.modo || '').toLowerCase() !== 'entrega';
+        } else {
+            origem = 'PEDIDO';
+            const linha = await svc.obterDoPedido(p.id);
+            texto = (linha && linha.enderecoTexto) || null;
+            link = (linha && linha.linkLocalizacao) || null;
+        }
+
+        // podeEditar/motivoBloqueio: o front só espelha o que o back responde (mesmas regras do PUT)
+        let motivoBloqueio = null;
+        try {
+            const autorizado = (kit && podeKit(perms)) || (await podeMexerNoPedido(req, p.id));
+            if (!autorizado) motivoBloqueio = 'Sem permissão para alterar o endereço de entrega deste pedido.';
+        } catch (e) {
+            if (!e.status) throw e;
+            motivoBloqueio = e.message;
+        }
+        if (!motivoBloqueio && kit) {
+            if (['RECUSADO', 'CANCELADO'].includes(kit.status)) motivoBloqueio = 'Este pedido do Kit Festa já foi encerrado.';
+            else if (retirada) motivoBloqueio = 'Este Kit Festa é retirada na loja — não tem endereço de entrega.';
+        }
+        if (!motivoBloqueio) {
+            try { await svc.exigirPedidoEditavel(p.id); } catch (e) {
+                if (!e.status) throw e;
+                motivoBloqueio = e.message;
+            }
+        }
+        res.json({ origem, texto, link, retirada, podeEditar: !motivoBloqueio, motivoBloqueio });
+    } catch (e) { trata(res, e, 'endereco-get'); }
+});
+
+pedidos.put('/:id/endereco-entrega', auth, async (req, res) => {
+    try {
+        const b = corpo(req);
+        if (!temChave(b, 'enderecoEntrega') || !temChave(b, 'linkLocalizacao')) {
+            return res.status(400).json({ error: 'Envie enderecoEntrega e linkLocalizacao (use null para limpar o link).', codigo: 'CORPO_INVALIDO' });
+        }
+        const p = await carregarPedidoEndereco(req.params.id);
+        if (!p) return res.status(404).json({ error: 'Pedido não encontrado.' });
+        const kit = p.kitFestaPedido;
+        const autorizado = (kit && podeKit(permsDe(req))) || (await podeMexerNoPedido(req, p.id));
+        if (!autorizado) return nega(res, 'Sem permissão para alterar o endereço de entrega deste pedido.');
+        const autor = await autorDe(req);
+        const r = kit
+            ? await svc.gravarEnderecoDoKit({ kitId: kit.id, texto: b.enderecoEntrega, link: b.linkLocalizacao, autor, origem: 'EQUIPE' })
+            : await svc.gravarEnderecoDoPedido({ pedidoId: p.id, texto: b.enderecoEntrega, link: b.linkLocalizacao, autor, origem: 'EQUIPE' });
+        res.json({ ok: true, gravado: r.gravado, enderecoEntrega: r.texto, linkLocalizacao: r.link });
+    } catch (e) { trata(res, e, 'endereco-put'); }
+});
+
 // ── Config (flags) ───────────────────────────────────────────────────────────
 
 config.get('/config', auth, async (req, res) => {
@@ -194,4 +274,4 @@ config.post('/config', auth, async (req, res) => {
     } catch (e) { trata(res, e, 'config-post'); }
 });
 
-module.exports = { clientes, pedidos, config };
+module.exports = { clientes, pedidos, config, autorDe, trata };

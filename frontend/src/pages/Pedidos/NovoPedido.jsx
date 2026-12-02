@@ -32,6 +32,7 @@ import { chaveBusca } from '../../utils/cidade'; // busca sem acento/caixa ("pao
 import { fmtNumero } from '../../utils/numeroPedido';
 import { temTecladoFisico } from '../../utils/dispositivo';
 import CampoHorarioEntrega, { horaValida } from '../../components/CampoHorarioEntrega';
+import CamposEnderecoEntrega, { validarLinkLocalizacao } from '../../components/CamposEnderecoEntrega'; // endereço de entrega + link (abaixo do horário)
 import CampoNumero from '../../components/CampoNumero'; // só devolve foco à busca em dispositivo com mouse/teclado (toque abre teclado virtual e rola a tela)
 
 const DIA_SEMANA_MAP = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'];
@@ -238,6 +239,10 @@ const NovoPedido = () => {
     const [condicaoPagamentoId, setCondicaoPagamentoId] = useState('');
     const [dataEntrega, setDataEntrega] = useState('');
     const [horaEntrega, setHoraEntrega] = useState(''); // 'HH:MM' opcional
+    // Endereço de entrega digitado + link da localização (opcionais; só a equipe vê — o motorista usa o cadastro)
+    const [enderecoEntrega, setEnderecoEntrega] = useState('');
+    const [linkLocalizacao, setLinkLocalizacao] = useState('');
+    const enderecoOriginalRef = useRef({ texto: '', link: '' }); // edição: só regrava se mudou
     const [valorFrete, setValorFrete] = useState('');
     const [dataSugerida, setDataSugerida] = useState('');
     const [isEncaixe, setIsEncaixe] = useState(false);
@@ -400,6 +405,15 @@ const NovoPedido = () => {
                             dataEntregaOriginalRef.current = pd.dataVenda.split('T')[0];
                         }
                         if (pd.horaEntrega) setHoraEntrega(pd.horaEntrega);
+                        // Endereço digitado: vem do pedido comum (enderecoEntregaPedido) ou do Kit Festa (kitFestaPedido)
+                        {
+                            const ed = pd.enderecoEntregaPedido;
+                            const kf = pd.kitFestaPedido;
+                            const tx = String((ed ? ed.texto : kf?.enderecoEntrega) || '');
+                            const lk = String((ed ? ed.link : kf?.linkLocalizacao) || '');
+                            setEnderecoEntrega(tx); setLinkLocalizacao(lk);
+                            enderecoOriginalRef.current = { texto: tx.trim(), link: lk.trim() };
+                        }
                         if (pd.valorFrete != null) setValorFrete(String(pd.valorFrete));
                         if (pd.canalOrigem) setCanalOrigem(pd.canalOrigem);
                         // Reencontrar a condição pelo NOME gravado (tipo+opção não são únicos:
@@ -455,6 +469,8 @@ const NovoPedido = () => {
                         // Horário e frete também voltam: sem eles o reenvio sairia diferente e gravaria em dobro
                         // (o horário era daquela data: se ela foi descartada, ele não volta)
                         if (pd.horaEntrega && mesmoCLiente && !dataDescartada) setHoraEntrega(pd.horaEntrega);
+                        if (pd.enderecoEntrega && mesmoCLiente) setEnderecoEntrega(String(pd.enderecoEntrega));
+                        if (pd.linkLocalizacao && mesmoCLiente) setLinkLocalizacao(String(pd.linkLocalizacao));
                         if (pd.valorFrete && mesmoCLiente) setValorFrete(String(pd.valorFrete));
                         if (pd.canalOrigem && mesmoCLiente) setCanalOrigem(pd.canalOrigem);
                         if (pd.tipoPedido && mesmoCLiente) {
@@ -502,6 +518,8 @@ const NovoPedido = () => {
                 clienteSearchText,
                 dataEntrega,
                 horaEntrega,
+                enderecoEntrega,
+                linkLocalizacao,
                 valorFrete,
                 condicaoPagamentoId,
                 isEncaixe,
@@ -515,7 +533,7 @@ const NovoPedido = () => {
                 localStorage.setItem('@CAHardt:NovoPedido_Draft', JSON.stringify(dataToSave));
             } catch (e) { }
         }
-    }, [clienteId, clienteSearchText, dataEntrega, horaEntrega, valorFrete, condicaoPagamentoId, isEncaixe, observacoes, canalOrigem, tipoPedido, nfBonificacao, itensMap, loading, editId]);
+    }, [clienteId, clienteSearchText, dataEntrega, horaEntrega, enderecoEntrega, linkLocalizacao, valorFrete, condicaoPagamentoId, isEncaixe, observacoes, canalOrigem, tipoPedido, nfBonificacao, itensMap, loading, editId]);
 
     // Auto-recolher formulário quando todas as etapas estão preenchidas (edição / draft restaurado)
     useEffect(() => {
@@ -1387,6 +1405,8 @@ const NovoPedido = () => {
 
         const erroHorario = validarDataEntrega(dataEntrega);
         if (erroHorario) { toast.error(erroHorario, { duration: 6000, style: { maxWidth: "600px" } }); return; }
+        const erroLinkEndereco = validarLinkLocalizacao(linkLocalizacao);
+        if (!erroLinkEndereco.ok) { toast.error(`Link da localização: ${erroLinkEndereco.erro}`, { duration: 6000, style: { maxWidth: "600px" } }); return; }
         if (statusEnvio === 'ENVIAR' && !canalOrigem) { toast.error("Informe o Tipo de Atendimento que resultou nesta venda.", { duration: 6000, style: { maxWidth: "600px" } }); return; }
 
         // Bloqueio de valor mínimo
@@ -1481,6 +1501,23 @@ const NovoPedido = () => {
             else pedidoResult = await pedidoService.criar(payload);
             esquecerPendente();
 
+            // 2º passo: endereço de entrega + link. O pedido JÁ está salvo; se isto falhar, só avisa.
+            try {
+                const tx = enderecoEntrega.trim();
+                const lk = validarLinkLocalizacao(linkLocalizacao).valor;
+                const orig = enderecoOriginalRef.current;
+                const idGravado = pedidoResult?.id || (editId ? String(editId) : null);
+                const mudou = editId ? (tx !== orig.texto || lk !== orig.link) : !!(tx || lk);
+                if (mudou && idGravado) {
+                    try {
+                        await pedidoService.salvarEnderecoEntrega(idGravado, { enderecoEntrega: tx || null, linkLocalizacao: lk || null });
+                    } catch (errEnd) {
+                        const motivo = errEnd.response?.data?.error;
+                        toast.error(`Pedido salvo, mas o endereço não foi gravado${motivo ? ` (${motivo})` : ''}. Abra o pedido e informe de novo.`, { duration: 10000, style: { maxWidth: "600px" } });
+                    }
+                }
+            } catch { /* nunca derruba o fluxo do pedido já salvo */ }
+
             // Reenvio: o servidor reconheceu que este pedido já tinha chegado e devolveu o existente
             if (!editId && pedidoResult?.jaExistia) {
                 const feito = pedidoResult.statusEnvio === 'ABERTO' ? 'salvo' : 'enviado';
@@ -1490,7 +1527,7 @@ const NovoPedido = () => {
 
             // Falha do armazenamento aqui não pode virar "não recebemos a confirmação" de um pedido gravado
             try { localStorage.removeItem('@CAHardt:NovoPedido_Draft'); } catch { /* rascunho fica */ }
-            const highlightId = pedidoResult?.id || (editId ? Number(editId) : null);
+            const highlightId = pedidoResult?.id || (editId ? String(editId) : null);
             navigate('/pedidos', {
                 state: {
                     highlightId,
@@ -2444,6 +2481,13 @@ const NovoPedido = () => {
 </div>
 </div>
 <p className="text-xs text-gray-500 mt-1">Sem horário, a entrega vale o dia todo.</p>
+                                        <CamposEnderecoEntrega
+                                            compacto
+                                            idBase="novo-pedido-endereco"
+                                            texto={enderecoEntrega} link={linkLocalizacao}
+                                            onTexto={setEnderecoEntrega} onLink={setLinkLocalizacao}
+                                            className="mt-3"
+                                        />
                                         {dataEntrega && validarDataEntrega(dataEntrega) && (
                                             <p className="text-xs text-red-600 font-semibold mt-1 bg-red-50 rounded px-2 py-1 border border-red-200">
                                                 {validarDataEntrega(dataEntrega)}
@@ -3263,6 +3307,9 @@ const NovoPedido = () => {
                                             // foi recusado e o campo ficou vazio). Só aqui: edição e rascunho não passam por este clique
                                             setHoraEntrega('');
                                             setValorFrete('');
+                                            // Endereço digitado e link da localização também são daquele cliente
+                                            setEnderecoEntrega('');
+                                            setLinkLocalizacao('');
                                         }
                                         if (clienteId && clienteId !== c.UUID) {
                                             setAvisoSemConfirmacao('');
