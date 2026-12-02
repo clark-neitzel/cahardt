@@ -3,11 +3,13 @@
 // (config/agentePoliticaPadrao.js), e este router ainda recusa req.user.agente).
 // O token em claro aparece UMA vez, na resposta de POST /:id/tokens; GET nunca devolve token nem hash.
 const express = require('express');
+const fs = require('fs');
 const prisma = require('../config/database');
 const authMiddleware = require('../middlewares/authMiddleware');
 const svc = require('../services/agenteTokenService');
 const politica = require('../services/agentePoliticaService');
 const solicitacoes = require('../services/agenteSolicitacaoService');
+const uploadsAgente = require('../services/agenteUploadSolicitacaoService');
 const matriz = require('../services/agenteMatrizService');
 const kit = require('../services/agenteKitService');
 
@@ -58,6 +60,38 @@ router.get('/solicitacoes', async (req, res) => {
 router.get('/solicitacoes/contagem', async (req, res) => {
     try { res.json(await solicitacoes.contagem()); }
     catch (e) { tratarSolicitacao(res, e, 'Erro ao contar as solicitações do agente.'); }
+});
+
+// "Ver anexo": o arquivo da quarentena de uma solicitação com anexo, SÓ para admin humano (router.use acima) e só enquanto o pedido
+// está em análise (depois da decisão o arquivo é apagado -> 410). Nunca é servido por /uploads. O frontend baixa com o Bearer
+// (fetch -> blob), porque <img>/<iframe> não mandam Authorization. Cabeçalhos: nada de cache, sem sniff e CSP fechada.
+router.get('/solicitacoes/:id/arquivo', async (req, res) => {
+    try {
+        const s = await solicitacoes.obter(req.params.id);
+        const f = await uploadsAgente.abrirParaAdmin(s);
+        res.set({
+            'Content-Type': f.mime,
+            'Content-Length': String(f.tamanho),
+            'Content-Disposition': `inline; filename="${String(f.nome || 'anexo').replace(/[^A-Za-z0-9._ -]/g, '_').slice(0, 80)}"`,
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+        });
+        // auditoria SEM conteúdo; fora do caminho crítico (log lento/falho nunca atrasa nem derruba a leitura)
+        solicitacoes.auditar('AGENTE_SOLICITACAO_ANEXO_VISTO', s, { id: req.user.id, nome: req.user.nome || 'admin' }, { nomeAnexo: String(f.nome || '').slice(0, 100), tamanho: f.tamanho });
+        // se o cliente fecha a aba no meio, o ReadStream é destruído (não vaza descritor); erro antes do 1º byte vira 410 JSON
+        // (pipeline() não serve aqui: ele destrói o `res` no erro e o 410 nem chegaria ao cliente)
+        const leitura = fs.createReadStream(f.abs);
+        res.on('close', () => leitura.destroy());
+        leitura.on('error', () => {
+            leitura.destroy();
+            if (!res.headersSent) {
+                for (const h of ['Content-Type', 'Content-Length', 'Content-Disposition', 'Content-Security-Policy']) res.removeHeader(h); // o 410 é JSON, não herda os do PDF
+                res.status(410).json({ error: 'O anexo foi descartado ou se perdeu.', codigo: 'ANEXO_INDISPONIVEL' });
+            } else res.destroy();
+        });
+        leitura.pipe(res);
+    } catch (e) { tratarSolicitacao(res, e, 'Erro ao abrir o anexo da solicitação.'); }
 });
 
 router.get('/solicitacoes/:id', async (req, res) => {

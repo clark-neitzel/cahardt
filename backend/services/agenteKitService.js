@@ -146,15 +146,25 @@ async function gerarOpenApi(app, vendedorId, { baseUrl } = {}) {
 
         if (it.metodo !== 'GET') {
             const ct = ex ? ex.contentType : 'application/json';
-            op.requestBody = {
-                required: false,
-                content: {
-                    [ct]: {
-                        schema: ct === 'application/xml' ? { type: 'string' } : { type: 'object' },
-                        ...(ex ? { example: ex.corpo } : {}),
+            if (ex && ex.schema) { // função com ARQUIVO (multipart/form-data): schema próprio; a chamada só guarda o pedido (202)
+                op.requestBody = {
+                    required: true,
+                    content: { [ct]: { schema: ex.schema, ...(ex.encoding ? { encoding: ex.encoding } : {}) } },
+                };
+                op.description = [op.description, `${ex.resumo}. Envie multipart/form-data com o campo \`arquivo\` (até 15 MB). A chamada NÃO executa: guarda o pedido e responde 202; acompanhe em /api/agente/v1/solicitacoes/{id}. Acima de 16 MB o servidor fecha a conexão sem ler o corpo: sem \`Expect: 100-continue\` o cliente pode ver \`Broken pipe\`/\`ECONNRESET\` em vez do 422 (erro de conexão no envio pode ser arquivo grande demais).`].filter(Boolean).join(' · ');
+                responses['422'] = { description: 'Arquivo ausente, grande demais ou de tipo inválido, ou campo inválido (AGENTE_SOLICITACAO_INVALIDA; veja `campos` na resposta). Nada é guardado.' };
+                responses['429'] = { description: 'Limite de requisições por minuto atingido (header Retry-After) ou teto de pedidos/anexos em espera (AGENTE_SOLICITACOES_EXCESSO).' };
+            } else {
+                op.requestBody = {
+                    required: false,
+                    content: {
+                        [ct]: {
+                            schema: ct === 'application/xml' ? { type: 'string' } : { type: 'object' },
+                            ...(ex ? { example: ex.corpo } : {}),
+                        },
                     },
-                },
-            };
+                };
+            }
         }
 
         paths[pathOpenApi][method] = op;

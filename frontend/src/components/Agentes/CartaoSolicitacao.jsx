@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Bot, ExternalLink, Check, X, ChevronDown, ChevronRight, AlertTriangle, RotateCcw, CheckCircle2, XCircle, HelpCircle, Clock, Hourglass } from 'lucide-react';
 import { ModalBase, BtnPrimario, BtnSecundario, BtnPerigo, BtnPerigoContorno } from '../../pages/Admin/Agentes/ModalBase';
+import { AnexoSolicitacao } from './AnexoSolicitacao';
 import { fmtDataHora, haQuanto, expiraEmTexto, jsonLegivel, resumoLimpo } from '../../pages/Admin/Agentes/util';
 
 // Cartão de solicitação do agente de IA (Luke), COMPARTILHADO por:
@@ -169,10 +170,10 @@ const motivoLimpo = (m) => {
 };
 
 // Linhas, total, itens, alerta e "por que pede autorização" — o que a pessoa precisa saber para decidir.
-export function DescricaoSolicitacao({ item, compacto = false }) {
+export function DescricaoSolicitacao({ item, compacto = false, ocultarAnexo = false }) {
     const d = item?.descricao && typeof item.descricao === 'object' ? item.descricao : null;
     const txt = (v) => (v == null ? '' : String(v));
-    const linhas = Array.isArray(d?.linhas) ? d.linhas.filter((l) => l && txt(l.rotulo) && txt(l.valor)) : [];
+    const linhas = Array.isArray(d?.linhas) ? d.linhas.filter((l) => l && txt(l.rotulo) && txt(l.valor) && !(ocultarAnexo && txt(l.rotulo).trim().toLowerCase() === 'anexo')) : [];
     const total = d?.total && typeof d.total === 'object' && txt(d.total.valor) ? d.total : null;
     const itens = Array.isArray(d?.itens) ? d.itens.map((i) => (typeof i === 'string' ? i : typeof i?.texto === 'string' ? i.texto : '')).filter(Boolean) : [];
     const restantes = Number(d?.itensRestantes) > 0 ? Number(d.itensRestantes) : 0;
@@ -325,7 +326,9 @@ export function CartaoSolicitacao({ item, agora, liberaEm, onAbrirTela, onAutori
                 {subtitulo && <p className="text-sm text-gray-700 mt-0.5 break-words" data-testid="resumo">{subtitulo}</p>}
             </div>
 
-            <DescricaoSolicitacao item={item} compacto={compacto} />
+            {/* com anexo, o bloco "Anexo" abaixo substitui a linha "Anexo" do resumo (evita repetir) */}
+            <DescricaoSolicitacao item={item} compacto={compacto} ocultarAnexo={!!item.anexo} />
+            <AnexoSolicitacao item={item} />
 
             {item.query && (
                 <Aviso testid="aviso-query">Este pedido usa uma opção extra: <span className="font-mono font-bold" data-testid="query">?{item.query}</span>. Veja em "detalhes técnicos".</Aviso>

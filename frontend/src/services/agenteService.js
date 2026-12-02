@@ -18,6 +18,8 @@ const agenteService = {
     solicitacao: (id) => api.get(`/agentes/solicitacoes/${id}`).then(d),
     autorizar: (id, corpo) => api.post(`/agentes/solicitacoes/${id}/autorizar`, corpo || {}).then(d),
     recusar: (id, observacao) => api.post(`/agentes/solicitacoes/${id}/recusar`, { observacao: observacao || '' }).then(d),
+    // "Ver anexo": o arquivo vem como Blob (o Bearer vai no cabeçalho; <img>/<iframe> não mandam). Admin humano; 410 = anexo descartado.
+    arquivoSolicitacao: (id) => api.get(`/agentes/solicitacoes/${id}/arquivo`, { responseType: 'blob' }).then(d),
     // `corpo` leva { confirmarRepeticao: true } depois que o dono marcou "Entendi"; sem isso o servidor devolve 409 CONFIRMAR_REPETICAO.
     repetir: (id, corpo) => api.post(`/agentes/solicitacoes/${id}/repetir`, corpo || {}).then(d),
 

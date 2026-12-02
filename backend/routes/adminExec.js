@@ -57,6 +57,45 @@ router.post('/como-fazer-seed', async (req, res) => {
     }
 });
 
+// GET /api/admin-exec/agente-solicitacao-arquivo?id=<solicitacaoId>
+// DIAGNÓSTICO SOMENTE LEITURA do anexo de uma solicitação do agente (exame/atestado): o arquivo ainda está na quarentena e confere o
+// SHA-256? E o arquivo que a rota real gravou em uploads/funcionarios/<id>/ (depois de autorizada) existe? Serve para provar, em
+// produção, o ciclo gravar -> publicar -> ler. Não grava nada; não devolve conteúdo, caminho absoluto nem hash completo.
+router.get('/agente-solicitacao-arquivo', async (req, res) => {
+    try {
+        const fs = require('fs');
+        const path = require('path');
+        const up = require('../services/agenteUploadSolicitacaoService');
+        const id = String(req.query.id || '');
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return res.status(400).json({ ok: false, error: 'Informe ?id=<uuid da solicitação>.' });
+        const s = await prisma.agenteSolicitacao.findUnique({ where: { id }, select: { id: true, status: true, chave: true, arquivoGuardado: true, resultado: true, updatedAt: true } });
+        if (!s) return res.status(404).json({ ok: false, error: 'Solicitação não encontrada.' });
+        const a = s.arquivoGuardado && typeof s.arquivoGuardado === 'object' ? s.arquivoGuardado : null;
+        const quarentena = { existe: false, tamanho: null, sha256Confere: null, descartadoEm: a && a.apagadoEm ? a.apagadoEm : null };
+        if (a && a.caminho) {
+            const v = await up.verificarParaExecucao(s);
+            const c = up.caminhoAbsoluto(a.caminho);
+            let st = null;
+            try { st = c ? fs.statSync(c.abs) : null; } catch (_) { st = null; }
+            quarentena.existe = !!st;
+            quarentena.tamanho = st ? st.size : null;
+            quarentena.sha256Confere = st ? v.ok === true : null;
+        }
+        // destino: o que a rota real gravou (campo `arquivo` da resposta guardada em `resultado`)
+        const rel = s.resultado && typeof s.resultado === 'object' && typeof s.resultado.arquivo === 'string' ? s.resultado.arquivo : null;
+        const destino = { existe: false, tamanho: null, caminhoRelativo: rel };
+        if (rel && /^funcionarios\/[0-9a-f-]{36}\/[A-Za-z0-9._-]+$/i.test(rel)) {
+            try { const st = fs.statSync(path.join(__dirname, '../uploads', rel)); destino.existe = st.isFile(); destino.tamanho = st.size; } catch (_) { /* não existe */ }
+        }
+        let arquivosNaQuarentena = 0;
+        try { arquivosNaQuarentena = fs.readdirSync(up.pastaQuarentena()).length; } catch (_) { arquivosNaQuarentena = 0; }
+        res.json({ ok: true, solicitacao: { id: s.id, status: s.status, chave: s.chave, temAnexo: !!a }, quarentena, destino, arquivosNaQuarentena });
+    } catch (err) {
+        console.error('[admin-exec] agente-solicitacao-arquivo:', err);
+        res.status(500).json({ ok: false, error: err.message });
+    }
+});
+
 // GET /api/admin-exec/ping
 // Verifica se o servidor está respondendo e com as variáveis corretas
 router.get('/ping', (req, res) => {
@@ -64,7 +103,7 @@ router.get('/ping', (req, res) => {
         ok: true,
         // Marcador de deploy: bumpar a cada mudança de backend que precise de confirmação
         // em produção (não há outro jeito de saber de fora qual versão está no ar).
-        deployMarker: 'endereco-entrega-pedido-2026-12-02',
+        deployMarker: 'agente-anexos-2026-12-02',
         uptimeSegundos: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
         openaiConfigurada: !!process.env.OPENAI_API_KEY,

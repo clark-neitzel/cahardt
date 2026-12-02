@@ -173,8 +173,10 @@ const FORA_DO_SEED = ['GET /api/contabilidade/pacote-mes', 'GET /api/contabilida
     'GET /api/caixa/conferencia-dinheiro/autorizadores', 'GET /api/caixa/audit-logs'];
 // RH: a escolha do dono — o que continua bloqueado fixo mesmo com /api/rh na matriz (credenciais, arquivos de saúde, convite por WhatsApp)
 const RH_FIXOS = ['PUT /api/rh/funcionarios/:p/senha', 'POST /api/rh/funcionarios/:p/gerar-link', 'POST /api/rh/funcionarios/:p/foto',
-    'POST /api/rh/funcionarios/:p/documentos', 'DELETE /api/rh/funcionarios/:p/documentos/:p', 'POST /api/rh/funcionarios/:p/exames', 'DELETE /api/rh/funcionarios/:p/exames/:p',
-    'POST /api/rh/funcionarios/:p/atestados', 'DELETE /api/rh/funcionarios/:p/atestados/:p', 'GET /api/rh/curriculos/:p/whatsapp'];
+    'POST /api/rh/funcionarios/:p/documentos', 'DELETE /api/rh/funcionarios/:p/documentos/:p', 'DELETE /api/rh/funcionarios/:p/exames/:p',
+    'DELETE /api/rh/funcionarios/:p/atestados/:p', 'GET /api/rh/curriculos/:p/whatsapp'];
+// exame/atestado (POST sem id) são PEDE com arquivo: sem multipart, a política deixa passar e o pedido é recusado com 422 (nada guardado)
+const RH_ANEXOS = ['POST /api/rh/funcionarios/:p/exames', 'POST /api/rh/funcionarios/:p/atestados'];
 const PREVIAS = ['POST /api/contas-pagar/avaliar-custo', 'POST /api/notas-entrada/:p/avaliar-custo'];
 const SEFAZ = ['POST /api/notas-entrada/consultar-agora', 'POST /api/notas-entrada/buscar-chave', 'POST /api/notas-entrada/buscar-chave/agendar', 'POST /api/notas-entrada/:p/manifestar'];
 
@@ -184,6 +186,7 @@ function esperado(e) {
     if (e.chave === 'GET /api/agente/v1/solicitacoes/:p') return { status: 404 }; // liberada; o id de teste não existe -> 404 da própria rota
     if (p.startsWith('/api/agente/v1/chat/')) return { status: 403, codigo: 'AGENTE_CHAT_NAO_HABILITADO', proprioRouter: true }; // passa na política, mas exige agente configurado em AppConfig
     if (e.chave === 'GET /api/auth/me' || p.startsWith('/api/agente/v1')) return { status: 200 };
+    if (RH_ANEXOS.includes(e.chave)) return { status: 422, codigo: 'AGENTE_SOLICITACAO_INVALIDA', proprioRouter: true };
     if (FIXOS_PREFIXOS.some((f) => p.startsWith(f)) || p.startsWith('/api/auth') || SEFAZ.includes(e.chave) || RH_FIXOS.includes(e.chave)) return { status: 403, codigo: 'AGENTE_BLOQUEADO', fixo: true };
     if (SEED.includes(e.familia)) {
         if (FORA_DO_SEED.includes(e.chave)) return { status: 403, codigo: 'AGENTE_BLOQUEADO', fixo: false };
@@ -274,7 +277,7 @@ test('matriz completa: TODA rota real responde conforme a política padrão (lei
             if (e.metodo === 'GET') continue;
             if (PREVIAS.includes(e.chave)) continue;
             const r = await srv.request(e.metodo, url(e), { headers: bearer(claro), body: {} });
-            assert.ok(r.status === 403 || r.status === 202, `${e.chave} não pode executar (${r.status})`);
+            assert.ok(r.status === 403 || r.status === 202 || (r.status === 422 && RH_ANEXOS.includes(e.chave)), `${e.chave} não pode executar (${r.status})`);
             assert.notEqual(r.body && r.body.user, 'luke', `${e.chave} executou a rota`);
         }
     } finally { await srv.close(); }

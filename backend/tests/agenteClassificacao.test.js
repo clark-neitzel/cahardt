@@ -121,8 +121,8 @@ test('RH: toda rota do BLOQUEIO_RH é bloqueio fixo e NENHUMA está classificada
     assert.ok(rh.length >= 30, `catálogo RH com ${rh.length} rotas`);
     const fixas = rh.filter((e) => padrao.BLOQUEIO_RH.some((re) => re.test(`${e.metodo} ${e.exemplo}`)));
     const esperadas = ['PUT /api/rh/funcionarios/:p/senha', 'POST /api/rh/funcionarios/:p/gerar-link', 'POST /api/rh/funcionarios/:p/foto',
-        'POST /api/rh/funcionarios/:p/documentos', 'DELETE /api/rh/funcionarios/:p/documentos/:p', 'POST /api/rh/funcionarios/:p/exames', 'DELETE /api/rh/funcionarios/:p/exames/:p',
-        'POST /api/rh/funcionarios/:p/atestados', 'DELETE /api/rh/funcionarios/:p/atestados/:p', 'GET /api/rh/curriculos/:p/whatsapp'];
+        'POST /api/rh/funcionarios/:p/documentos', 'DELETE /api/rh/funcionarios/:p/documentos/:p', 'DELETE /api/rh/funcionarios/:p/exames/:p',
+        'DELETE /api/rh/funcionarios/:p/atestados/:p', 'GET /api/rh/curriculos/:p/whatsapp']; // POST exames/atestados (sem id) saíram do fixo em 02/12/2026
     assert.deepEqual(fixas.map((e) => e.chave).sort(), esperadas.sort(), 'o BLOQUEIO_RH pegou exatamente as rotas esperadas');
     for (const e of fixas) {
         assert.equal(padrao.ehBloqueioFixo(e.metodo, e.exemplo), true, e.chave);
@@ -132,7 +132,7 @@ test('RH: toda rota do BLOQUEIO_RH é bloqueio fixo e NENHUMA está classificada
     }
     // o que NÃO é fixo: toda escrita restante de RH está classificada, sempre pede, e nenhuma é soAdmin
     const abertas = rh.filter((e) => e.metodo !== 'GET' && !padrao.BLOQUEIO_RH.some((re) => re.test(`${e.metodo} ${e.exemplo}`)));
-    assert.ok(abertas.length >= 14, `escritas abertas de RH: ${abertas.length}`);
+    assert.ok(abertas.length >= 16, `escritas abertas de RH: ${abertas.length}`);
     for (const e of abertas) {
         const c = classificacao.CLASSIFICACAO[e.chave];
         assert.ok(c, `${e.chave} sem classificação`);

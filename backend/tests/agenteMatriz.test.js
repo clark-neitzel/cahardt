@@ -862,3 +862,21 @@ test('item 10: o motivo da guarda não corta a descrição do pedido, mesmo com 
         assert.equal(db.solicitacoes[0].motivoPede, r.body.motivoPede);
     } finally { await srv.close(); }
 });
+
+test('função que recebe ARQUIVO (exame/atestado) não pode ser liberada direto: o PUT de exceção recusa (422) e uma linha LIBERADO antiga continua virando PEDE', async () => {
+    const { db, srv, c, politicaSvc } = await comMatriz();
+    try {
+        for (const chave of ['POST /api/rh/funcionarios/:id/exames', 'POST /api/rh/funcionarios/:id/atestados']) {
+            const put = await srv.request('PUT', '/api/agentes/luke/politicas', { headers: c.admin, body: { escopo: 'FUNCAO', chave, nivel: 'LIBERADO' } });
+            assert.equal(put.status, 422, JSON.stringify(put.body)); assert.match(put.body.error, /arquivo/);
+        }
+        // linha gravada por fora (versão antiga/edição direta no banco): a política não a obedece
+        db.addPolitica({ vendedorId: 'luke', escopo: 'FUNCAO', chave: 'POST /api/rh/funcionarios/:p/exames', nivel: 'LIBERADO' });
+        db.addPolitica({ vendedorId: 'luke', escopo: 'MODULO', chave: 'rh_funcionarios.criar', nivel: 'LIBERADO' });
+        politicaSvc.invalidar('luke');
+        const r = await srv.request('POST', `/api/rh/funcionarios/${UUID}/exames`, { headers: c.luke, body: {} });
+        assert.equal(r.status, 422, r.texto); // chegou na fila (PEDE) e foi recusado por não ser multipart — não executou direto
+        assert.equal(r.body.codigo, 'AGENTE_SOLICITACAO_INVALIDA');
+        assert.equal(db.execucoes['POST /api/rh/funcionarios/:p/exames'] || 0, 0);
+    } finally { await srv.close(); }
+});

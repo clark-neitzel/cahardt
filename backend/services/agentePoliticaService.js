@@ -15,6 +15,7 @@ const padrao = require('../config/agentePoliticaPadrao');
 const { rotuloDe } = require('../config/agenteRotulos');
 const modulos = require('../config/agenteModulos');
 const classificacao = require('../config/agenteClassificacao');
+const { uploadDe } = require('../config/agenteUploads');
 const catalogo = require('./agenteCatalogoRotas');
 
 const TTL_MS = 15 * 1000;
@@ -91,7 +92,8 @@ function resolverPelaMatriz(entrada, ov) {
     // exceção por FUNÇÃO (do dono) vence a célula. LIBERADO só para leitura ou função de escrita CLASSIFICADA
     // (escrita não classificada nunca ganha autonomia: cai na regra abaixo).
     const nf = ov.funcao.get(entrada.chave);
-    if (nf && padrao.NIVEIS.includes(nf) && (nf !== 'LIBERADO' || ehGet || cls)) {
+    // (função que recebe ARQUIVO — config/agenteUploads.js — nunca é liberada direto: o anexo só entra pela fila de autorização)
+    if (nf && padrao.NIVEIS.includes(nf) && (nf !== 'LIBERADO' || ehGet || (cls && !uploadDe(entrada.chave)))) {
         return { ...base, nivel: nf, origem: 'override', acao: acao || 'editar', classificada: !!(cls || ehGet) };
     }
     // GET que grava / chama serviço externo / é pesado: segue fora (só exceção FUNCAO explícita libera)
@@ -274,6 +276,7 @@ function validarOverride(app, { escopo, chave, nivel }, { matrizAtiva = false } 
             if (niv === 'BLOQUEADO') return { escopo: esc, chave: k, nivel: niv, semEfeito: true };
             throw erro(422, 'Bloqueio fixo (efeito externo): não pode ser alterado.');
         }
+        if (niv === 'LIBERADO' && uploadDe(k)) throw erro(422, 'Esta função recebe arquivo (exame/atestado): sempre pede autorização e não pode ser liberada direto.');
         if (niv === 'LIBERADO' && !padrao.ehLeitura(entrada)) {
             // Com a MATRIZ ativa, o dono pode liberar por exceção uma escrita CLASSIFICADA (as guardas e a
             // Idempotency-Key continuam valendo). Sem a matriz, ou função não classificada / só-admin: como antes.

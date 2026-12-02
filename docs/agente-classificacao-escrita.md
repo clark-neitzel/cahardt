@@ -338,7 +338,7 @@ Outras guardas que **já existem** e ajudam: trava de custo fora da curva (409 s
 
 ## Adendo 12/2026 — RH (`rh_funcionarios` e `rh_curriculos`)
 
-Escritas de RH entraram na matriz. **Todas `semprePede`** (mesmo com a célula em SIM, viram pedido de autorização). Fora desta tabela ficam as rotas de **bloqueio fixo** (`BLOQUEIO_RH`): senha, gerar-link, foto, documentos/exames/atestados (POST e DELETE) e `GET /curriculos/:id/whatsapp`.
+Escritas de RH entraram na matriz. **Todas `semprePede`** (mesmo com a célula em SIM, viram pedido de autorização). Fora desta tabela ficam as rotas de **bloqueio fixo** (`BLOQUEIO_RH`): senha, gerar-link, foto, documentos (POST e DELETE), exame/atestado **com id** (DELETE) e `GET /curriculos/:id/whatsapp`. **02/12/2026:** `POST /funcionarios/:id/exames` e `POST /funcionarios/:id/atestados` (sem id) saíram do bloqueio fixo — ação `criar`, `semprePede`, **com arquivo em multipart** (ver `config/agenteUploads.js`); nunca liberadas direto.
 
 | Função | Ação | Nível | Observação |
 |---|---|---|---|

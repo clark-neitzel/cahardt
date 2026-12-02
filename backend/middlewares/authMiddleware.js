@@ -7,6 +7,8 @@ const agenteTokens = require('../services/agenteTokenService');
 const politica = require('../services/agentePoliticaService');
 const auditoriaAgente = require('../services/agenteAuditoriaService');
 const solicitacoes = require('../services/agenteSolicitacaoService');
+const uploadsAgente = require('../services/agenteUploadSolicitacaoService');
+const { uploadDe } = require('../config/agenteUploads');
 const guardasAgente = require('../config/agenteGuardas');
 const idempotenciaAgente = require('../services/agenteIdempotenciaService');
 const { avisoDe } = require('../config/agenteClassificacao');
@@ -88,20 +90,35 @@ function instalarAvisos(res, aviso) {
 
 // PEDE: o sistema NÃO executa a rota. Guarda o pedido na fila de solicitações e responde 202 (o dono decide na aba
 // Solicitações). Pedido com arquivo/corpo grande -> 422; teto de pendentes por agente -> 429. Nunca chama `next`.
+// Arquivo (multipart) só entra nas funções de config/agenteUploads.js (exame/atestado de funcionário): o corpo é lido AQUI,
+// depois da autenticação, do limite de requisições e da política (requisição sem autorização nunca grava em disco).
 async function pedirAutorizacao(req, res, r, decisao) {
-    const pedido = solicitacoes.lerPedido(req);
+    const aceitaArquivo = !!uploadDe(decisao.chave);
+    const pedido = aceitaArquivo
+        ? await uploadsAgente.lerPedidoMultipart(req, res, { decisao, vendedor: r.vendedor })
+        : solicitacoes.lerPedido(req);
     if (!pedido.ok) {
+        if (pedido.fecharConexao) setHeaderSeguro(res, 'Connection', 'close'); // não vamos ler o corpo gigante: encerra a conexão após responder
+        if (pedido.status === 429) return res.status(429).json({ error: pedido.motivo, codigo: pedido.codigo });
         return res.status(422).json({
             error: pedido.motivo, codigo: 'AGENTE_SOLICITACAO_INVALIDA', nivel: 'PEDE', chave: decisao.chave,
+            ...(pedido.campos ? { campos: pedido.campos } : {}),
             orientacao: 'Este pedido não pôde entrar na fila de autorização e NADA foi executado.',
         });
     }
     let criada;
+    let manterArquivo = false;
     try {
-        criada = await solicitacoes.criarOuReaproveitar({ pedido, decisao, vendedor: r.vendedor, tokenPrefixo: r.token.prefixo });
-    } catch (e) {
-        if (e && e.codigo === 'AGENTE_SOLICITACOES_EXCESSO') return res.status(429).json({ error: e.message, codigo: e.codigo });
-        throw e;
+        try {
+            criada = await solicitacoes.criarOuReaproveitar({ pedido, decisao, vendedor: r.vendedor, tokenPrefixo: r.token.prefixo });
+            manterArquivo = criada.duplicada !== true; // duplicada: a linha que já existia tem o próprio arquivo; esta cópia nova não serve
+        } catch (e) {
+            if (e && e.codigo === 'AGENTE_SOLICITACOES_EXCESSO') return res.status(429).json({ error: e.message, codigo: e.codigo });
+            throw e;
+        }
+    } finally {
+        // falha, duplicata ou 429: o arquivo recém-gravado na quarentena não pertence a nenhuma linha -> apaga (fora de transação)
+        if (pedido.arquivo && !manterArquivo) await uploadsAgente.apagarArquivo(pedido.arquivo);
     }
     if (!criada.duplicada) {
         // fora do caminho crítico: falha de log nunca derruba nem atrasa a resposta

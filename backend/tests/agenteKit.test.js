@@ -125,3 +125,41 @@ test('POST /api/agentes com copiarPermissoesBase=true nasce com permissões de b
         await srv.close();
     }
 });
+
+test('OpenAPI: exame e atestado (multipart) aparecem como PEDE com requestBody multipart; as demais rotas de RH bloqueadas NÃO aparecem', async () => {
+    const { db, srv } = await subir();
+    try {
+        const { admin: H_ADMIN, luke: H_AGENTE } = cenario(db);
+        const confere = (oas, quando) => {
+            const paths = oas.paths || {};
+            for (const [rota, extras] of [['/api/rh/funcionarios/{id}/exames', ['tipo', 'data', 'validade', 'resultado', 'obs']], ['/api/rh/funcionarios/{id}/atestados', ['dataInicio', 'dias', 'cid', 'obs']]]) {
+                const op = paths[rota] && paths[rota].post;
+                assert.ok(op, `${quando}: ${rota} sumiu do openapi`);
+                assert.equal(op['x-nivel-agente'], 'PEDE', `${quando}: ${rota}`);
+                const mp = op.requestBody && op.requestBody.content && op.requestBody.content['multipart/form-data'];
+                assert.ok(mp, `${quando}: ${rota} sem requestBody multipart`);
+                assert.equal(op.requestBody.content['application/json'], undefined);
+                assert.deepEqual(mp.schema.required, ['arquivo']);
+                assert.equal(mp.schema.properties.arquivo.format, 'binary');
+                for (const c of extras) assert.ok(mp.schema.properties[c], `${rota}: campo ${c}`);
+                assert.match(mp.encoding.arquivo.contentType, /application\/pdf.*image\/webp/);
+                assert.ok(op.responses['202'] && op.responses['422'] && op.responses['429'], `${rota}: respostas 202/422/429`);
+                assert.match(op.description, /NÃO executa.*202.*solicitacoes/);
+                assert.equal(op.parameters.some((p) => p.name === 'Idempotency-Key'), false, 'PEDE não exige Idempotency-Key');
+            }
+            // continuam FORA (bloqueio fixo): excluir exame/atestado, documentos, foto, senha, link do ponto, WhatsApp do currículo
+            assert.equal(paths['/api/rh/funcionarios/{id}/exames/{id2}'], undefined, `${quando}: DELETE de exame voltou`);
+            assert.equal(paths['/api/rh/funcionarios/{id}/atestados/{id2}'], undefined, `${quando}: DELETE de atestado voltou`);
+            for (const fora of ['/api/rh/funcionarios/{id}/documentos', '/api/rh/funcionarios/{id}/documentos/{id2}', '/api/rh/funcionarios/{id}/foto', '/api/rh/funcionarios/{id}/senha',
+                '/api/rh/funcionarios/{id}/gerar-link', '/api/rh/curriculos/{id}/whatsapp']) assert.equal(paths[fora], undefined, `${quando}: ${fora} não pode aparecer`);
+            assert.equal(/cah_ag_/i.test(JSON.stringify(oas)), false);
+        };
+        // sem matriz (política antiga) e com a matriz ativa (rh_funcionarios.criar = SIM continua PEDE: semprePede)
+        let r = await srv.request('GET', '/api/agente/v1/openapi.json', { headers: H_AGENTE });
+        assert.equal(r.status, 200); confere(r.body, 'sem matriz');
+        const put = await srv.request('PUT', '/api/agentes/luke/matriz', { headers: H_ADMIN, body: { ativar: true, celulas: [{ modulo: 'rh_funcionarios', acao: 'ver', nivel: 'SIM' }, { modulo: 'rh_funcionarios', acao: 'criar', nivel: 'SIM' }] } });
+        assert.equal(put.status, 200, put.texto);
+        r = await srv.request('GET', '/api/agente/v1/openapi.json', { headers: H_AGENTE });
+        assert.equal(r.status, 200); confere(r.body, 'matriz ativa');
+    } finally { await srv.close(); }
+});

@@ -228,9 +228,11 @@ const CLASSIFICACAO = Object.freeze({
     'POST /api/dashboards/geral/carteira/silencio': f('criar'),
     'DELETE /api/dashboards/geral/carteira/silencio/:p': f('excluir'),
     // /api/rh/funcionarios e /api/rh/ponto — dado pessoal e folha: toda escrita pede autorização, mesmo com a célula em SIM.
-    // (Fora daqui, por serem bloqueio FIXO: senha, link do ponto, foto e arquivos de documentos/exames/atestados — BLOQUEIO_RH.)
+    // (Fora daqui, por serem bloqueio FIXO: senha, link do ponto, foto, documentos pessoais e exclusão de exame/atestado — BLOQUEIO_RH.)
     'POST /api/rh/funcionarios': f('criar', { semprePede: 'cadastra uma pessoa na folha e no ponto' }),
     'POST /api/rh/funcionarios/:p/avaliacoes': f('criar', { semprePede: 'avaliação de funcionário é registro de RH' }),
+    'POST /api/rh/funcionarios/:p/exames': f('criar', { semprePede: 'exame/ASO e documento de saúde do funcionário (dado sensível)' }),
+    'POST /api/rh/funcionarios/:p/atestados': f('criar', { semprePede: 'atestado e dado de saúde do funcionário' }),
     'POST /api/rh/ponto/registros': f('criar', { semprePede: 'batida de ponto manual muda horas e folha' }),
     'POST /api/rh/ponto/importar': f('criar', { semprePede: 'importa várias batidas de ponto de uma vez' }),
     'PUT /api/rh/funcionarios/:p': f('editar', { semprePede: 'muda cadastro, salário e regras da folha da pessoa' }),

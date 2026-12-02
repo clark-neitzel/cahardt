@@ -10,7 +10,9 @@
 //  - o ticket (cah_ag_exec_...) só existe em memória e no header da chamada local; no banco fica o SHA-256;
 //  - nada de token/ticket/hash em log, AuditLog ou resposta; corpo e resultado só aparecem REDIGIDOS;
 //  - NUNCA reexecuta sozinho: timeout/queda no meio = ERRO_INDETERMINADO e o dono decide (repetir);
-//  - tudo durável no banco (multi-instância): a varredura do scheduler só olha o banco.
+//  - tudo durável no banco (multi-instância): a varredura do scheduler só olha o banco;
+//  - pedido com ANEXO (exame/atestado de funcionário): o arquivo fica na quarentena (uploads/agente-solicitacoes), NUNCA dentro de
+//    `$transaction`, e é apagado quando o pedido sai do ar (ver services/agenteUploadSolicitacaoService.js).
 const crypto = require('crypto');
 const http = require('http');
 const { Prisma } = require('@prisma/client');
@@ -24,6 +26,7 @@ const chatStatus = require('./chatLukeStatusService');
 const { desfechoDe } = require('../config/agenteDesfecho');
 const { lerAntes, temAntes } = require('../config/agenteAntes');
 const { telaDestino } = require('../config/agenteTelas');
+const uploadSvc = require('./agenteUploadSolicitacaoService');
 
 const PREFIXO_TICKET = 'cah_ag_exec_';
 const STATUS = ['PENDENTE', 'EXECUTANDO', 'AUTORIZADA', 'RECUSADA', 'ERRO', 'ERRO_INDETERMINADO', 'EXPIRADA'];
@@ -184,6 +187,7 @@ async function prepararDescricao(pedido, decisao, vendedor) {
         descricao = await descricaoSvc.montar({ chave: decisao.chave, caminho: pedido.caminho, body: pedido.body, db: prisma, lerBanco });
     }
     catch (e) { console.error('[AgenteSolicitacao] falha ao montar a descrição (segue com o resumo simples):', e.message); }
+    if (pedido.arquivo && descricao && Array.isArray(descricao.linhas) && descricao.linhas.length < 8) descricao.linhas.push({ rotulo: 'Anexo', valor: uploadSvc.resumoAnexo(pedido.arquivo) });
     const titulo = rotuloOuPadrao(decisao.chave);
     let resumo;
     try { resumo = descricao ? resumoParaLista(titulo, descricao, pedido.query) : resumoDe(decisao.chave, pedido.metodo, pedido.caminho, pedido.body, pedido.query); }
@@ -214,6 +218,21 @@ function extrairIds(res) {
 }
 
 // ───────────────────────── validação do pedido (no authMiddleware) ─────────────────────────
+/** Caminho (sem query) e query crua de `req.originalUrl`. */
+function partesDaUrl(req) {
+    const bruto = String(req.originalUrl || '');
+    const i = bruto.indexOf('?');
+    return { caminho: (i === -1 ? bruto : bruto.slice(0, i)).split('#')[0], query: i === -1 ? '' : bruto.slice(i + 1).split('#')[0] };
+}
+
+/** `X-Origem-Conversa`/`X-Origem-Mensagem` (UUIDs) -> { conversaId, mensagemId } ou null. */
+function origemDoRequest(req) {
+    const reUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const hConv = String(req.headers['x-origem-conversa'] || '').trim();
+    const hMsg = String(req.headers['x-origem-mensagem'] || '').trim();
+    return reUuid.test(hConv) ? { conversaId: hConv, mensagemId: reUuid.test(hMsg) ? hMsg : null } : null;
+}
+
 /** Lê a requisição do agente e devolve { ok:true, ... } ou { ok:false, motivo }. NUNCA lança. */
 function lerPedido(req) {
     const metodo = String(req.method || '').toUpperCase();
@@ -222,10 +241,7 @@ function lerPedido(req) {
     if (tipo.startsWith('multipart/')) return { ok: false, motivo: 'Pedidos com arquivo/anexo (multipart) não entram na fila de autorização. Envie sem o arquivo ou peça ao dono para anexar na tela.' };
     const tamanho = Number(req.headers['content-length'] || 0);
     if (tamanho > MAX_BODY_BYTES) return { ok: false, motivo: 'Corpo maior que 100 KB não entra na fila de autorização.' };
-    const bruto = String(req.originalUrl || '');
-    const i = bruto.indexOf('?');
-    const caminho = (i === -1 ? bruto : bruto.slice(0, i)).split('#')[0];
-    const query = i === -1 ? '' : bruto.slice(i + 1).split('#')[0];
+    const { caminho, query } = partesDaUrl(req);
     if (query.length > MAX_QUERY) return { ok: false, motivo: 'Parâmetros de URL grandes demais para a fila de autorização.' };
     let body = req.body;
     const temCorpo = tamanho > 0 || (req.headers['transfer-encoding'] || '') !== '';
@@ -240,15 +256,18 @@ function lerPedido(req) {
     if (Buffer.byteLength(serial) > MAX_BODY_BYTES) return { ok: false, motivo: 'Corpo maior que 100 KB não entra na fila de autorização.' };
     if (body !== null && excedeLimitesDeExibicao(body)) return { ok: false, motivo: 'Corpo grande demais para o dono revisar (limites: 500 itens por lista, 500 campos por objeto, 2000 caracteres por texto, 8 níveis). Divida em pedidos menores.' };
     if (/cah_ag_/i.test(serial) || /cah_ag_/i.test(query)) return { ok: false, motivo: 'O pedido contém um token de agente no corpo ou nos parâmetros; remova-o.' };
-    const reUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const hConv = String(req.headers['x-origem-conversa'] || '').trim();
-    const hMsg = String(req.headers['x-origem-mensagem'] || '').trim();
-    const origem = reUuid.test(hConv) ? { conversaId: hConv, mensagemId: reUuid.test(hMsg) ? hMsg : null } : null;
-    return { ok: true, metodo, caminho, query, body, corpoHash: sha256(estavel(body)), origem };
+    return { ok: true, metodo, caminho, query, body, corpoHash: sha256(estavel(body)), origem: origemDoRequest(req) };
 }
 
 // ───────────────────────── criação ─────────────────────────
 const ORIENTACAO = 'O sistema NÃO executou esta ação: ela foi guardada e aguarda a autorização do dono. Consulte o andamento em `consulta`; ao ser AUTORIZADA, `resultado` e `idsResultado` trazem o que a rota devolveu. Não repita o pedido enquanto estiver PENDENTE.';
+
+/** { nome, tamanho, mime } do anexo (sem caminho/hash) ou null — o que o AGENTE pode ver do próprio anexo. */
+function anexoVisivel(s) {
+    const a = s && s.arquivoGuardado;
+    if (!a || typeof a !== 'object') return null;
+    return { nome: a.nomeOriginal || null, tamanho: a.tamanho == null ? null : a.tamanho, mime: a.mime || null };
+}
 
 function resposta202(s, duplicada) {
     const v = descricaoSvc.visaoLegivel(s);
@@ -257,6 +276,7 @@ function resposta202(s, duplicada) {
         rotulo: v.rotulo, motivoPede: v.motivoPede, descricao: v.descricao,
         consulta: `/api/agente/v1/solicitacoes/${s.id}`, expiraEm: s.expiraEm, duplicada: duplicada === true,
         orientacao: ORIENTACAO,
+        ...(anexoVisivel(s) ? { anexo: anexoVisivel(s) } : {}),
     };
 }
 
@@ -290,7 +310,7 @@ async function criarOuReaproveitar({ pedido, decisao, vendedor, tokenPrefixo }) 
         catch (e) { console.error('[AgenteSolicitacao] falha ao ler o "antes" (segue sem ele):', e.message); }
     }
     const textos = await prepararDescricao(pedido, decisao, vendedor); // leituras ANTES de abrir a transação
-    const id = crypto.randomUUID();
+    const id = pedido.solicitacaoId || crypto.randomUUID(); // com anexo, o id já nomeia o arquivo da quarentena
     // Só banco aqui dentro. O lock (por agente, até o fim da transação) serializa pedidos simultâneos do mesmo agente:
     // dois pedidos idênticos em paralelo viram UMA solicitação e o teto de pendentes não estoura por corrida.
     const res = await prisma.$transaction(async (tx) => {
@@ -309,6 +329,7 @@ async function criarOuReaproveitar({ pedido, decisao, vendedor, tokenPrefixo }) 
                 // o motivo de pedir (guarda da matriz / função sempre PEDE) é campo próprio, não vai mais colado no resumo
                 resumo: textos.resumo, descricao: textos.descricao === null ? undefined : textos.descricao, motivoPede: textos.motivoPede,
                 antes: antes === null ? undefined : antes,
+                arquivoGuardado: pedido.arquivo || undefined,
                 status: 'PENDENTE', expiraEm: new Date(Date.now() + VALIDADE_MS), idempotencyKey: `sol-${id}`,
             },
         });
@@ -382,6 +403,10 @@ function paraItem(s, { agora } = {}) {
         repetirLiberaEm: s.status === 'ERRO_INDETERMINADO' && s.execComecouEm ? new Date(new Date(s.execComecouEm).getTime() + REPETIR_APOS_MS).toISOString() : null,
         repetidoPorNome: s.repetidoPorNome || null, repetidoEm: s.repetidoEm || null,
     };
+    const a = s.arquivoGuardado && typeof s.arquivoGuardado === 'object' ? s.arquivoGuardado : null;
+    if (a) { // anexo (campo aditivo): sem caminho em disco; `disponivel` = ainda está na quarentena
+        item.anexo = { nome: a.nomeOriginal || null, mime: a.mime || null, tamanho: a.tamanho == null ? null : a.tamanho, sha256Curto: a.sha256 ? String(a.sha256).slice(0, 12) : null, disponivel: !!a.caminho };
+    }
     if (ERRO_FINAL.includes(s.status)) {
         const r = item.resultado;
         item.mensagemErro = (r && typeof r === 'object' && (r.error || r.erro || r.mensagem || r.message)) ? String(r.error || r.erro || r.mensagem || r.message).slice(0, 500) : null;
@@ -457,7 +482,11 @@ async function marcarIndeterminadas() {
 async function varredura() {
     const expiradas = await expirarVencidas();
     const indeterminadas = await marcarIndeterminadas();
-    return { expiradas, indeterminadas };
+    // quarentena dos anexos (fora de qualquer transação). Cobre também as recusas em massa (`recusarPendentesDoAgente`) e as
+    // expiradas acima, que fazem updateMany e NÃO passam por `recusar()`: o arquivo delas sai aqui, em até 5 min.
+    const arquivosApagados = await uploadSvc.limparArquivos();
+    if (arquivosApagados) console.log(`[AgenteUpload] quarentena: ${arquivosApagados} arquivo(s) apagado(s)`);
+    return { expiradas, indeterminadas, arquivosApagados };
 }
 
 function paginar({ page, limit }) {
@@ -511,6 +540,7 @@ function paraAgente(s) {
         id: s.id, status: s.status, resumo: v.resumo, rotulo: v.rotulo, motivoPede: v.motivoPede, descricao: v.descricao, resultadoStatus: s.resultadoStatus == null ? null : s.resultadoStatus,
         resultado: redigir(s.resultado === undefined ? null : s.resultado), idsResultado: s.idsResultado === undefined ? null : s.idsResultado, desfecho: desfechoLido(s),
         decididoPorNome: s.decididoPorNome || null, observacaoDecisao: s.observacaoDecisao || null, createdAt: s.createdAt, expiraEm: s.expiraEm,
+        ...(anexoVisivel(s) ? { anexo: anexoVisivel(s) } : {}),
     };
 }
 
@@ -548,17 +578,26 @@ function novoTicket() {
 function urlDe(s) { return s.caminho + (s.query ? `?${s.query}` : ''); }
 
 /** Faz a chamada local. Devolve { status, texto } ou { falha: 'recusada'|'indeterminada', detalhe }. NUNCA lança. */
-function chamarLoopback(s, ticket, porta) {
+async function chamarLoopback(s, ticket, porta) {
+    // Pedido com anexo: reconfere o arquivo (existe + SHA-256) e reemite o multipart lendo da quarentena. A rota real roda inteira.
+    let multipart = null;
+    if (s.arquivoGuardado) {
+        const v = await uploadSvc.verificarParaExecucao(s);
+        if (!v.ok) return { falha: 'recusada', detalhe: v.motivo };
+        try { multipart = uploadSvc.montarMultipartLoopback(s); }
+        catch (e) { return { falha: 'recusada', detalhe: 'não foi possível montar o envio do anexo' }; }
+    }
     return new Promise((resolve) => {
         let fim = false;
         const terminar = (v) => { if (!fim) { fim = true; resolve(v); } };
         try {
-            const corpo = s.body != null && s.metodo !== 'GET' ? JSON.stringify(s.body) : null;
+            const corpo = !multipart && s.body != null && s.metodo !== 'GET' ? JSON.stringify(s.body) : null;
             const headers = {
                 Authorization: `Bearer ${ticket}`, Accept: 'application/json', 'User-Agent': 'cah-agente-solicitacao',
                 'Idempotency-Key': s.idempotencyKey || `sol-${s.id}`, 'X-Agente-Solicitacao': s.id,
             };
             if (corpo !== null) { headers['Content-Type'] = 'application/json'; headers['Content-Length'] = Buffer.byteLength(corpo); }
+            if (multipart) { headers['Content-Type'] = multipart.contentType; headers['Content-Length'] = multipart.length; }
             const rq = http.request({ host: '127.0.0.1', port: porta, method: s.metodo, path: urlDe(s), headers }, (res) => {
                 const partes = []; let tam = 0;
                 res.on('data', (c) => { if (tam < MAX_RESPOSTA_BYTES) { partes.push(c); tam += c.length; } });
@@ -572,8 +611,11 @@ function chamarLoopback(s, ticket, porta) {
                 if (e && (e.code === 'ECONNREFUSED' || e.code === 'ENOTFOUND' || e.code === 'EADDRNOTAVAIL')) terminar({ falha: 'recusada', detalhe: 'não foi possível alcançar o servidor para executar' });
                 else terminar({ falha: 'indeterminada', detalhe: 'a conexão caiu no meio da execução' });
             });
-            if (corpo !== null) rq.write(corpo);
-            rq.end();
+            if (multipart) multipart.enviar(rq);
+            else {
+                if (corpo !== null) rq.write(corpo);
+                rq.end();
+            }
         } catch (e) {
             terminar({ falha: 'recusada', detalhe: 'não foi possível montar a chamada de execução' });
         }
@@ -650,7 +692,11 @@ async function reivindicarEExecutar(s, donoDoStatus, ator, porta) {
     await auditar('AGENTE_SOLICITACAO_DECIDIDA', atual, ator, { decisao: donoDoStatus === 'PENDENTE' ? 'AUTORIZAR' : 'REPETIR', ...(donoDoStatus !== 'PENDENTE' ? { mensagemAnterior } : {}), repetidoPor: donoDoStatus === 'PENDENTE' ? undefined : String(ator.nome || 'admin'), decididoPor: String(ator.nome || 'admin') });
     await avisarChat(atual, { limiteMs: ESPERA_AVISO_MS }); // "autorizou e está executando" — antes da chamada, para a mensagem vir antes do desfecho
     const resp = await chamarLoopback(atual, ticket, porta);
-    const final = await finalizar(atual, resp);
+    let final = await finalizar(atual, resp);
+    // o anexo da quarentena só serve até a execução: apaga (fora de transação). ERRO_INDETERMINADO guarda 7 dias — o "Repetir" precisa dele.
+    if (final && final.arquivoGuardado && (final.status === 'AUTORIZADA' || final.status === 'ERRO')) {
+        if (await uploadSvc.descartarDaSolicitacao(final)) final = await prisma.agenteSolicitacao.findUnique({ where: { id: s.id } });
+    }
     await avisarChat(final, { limiteMs: ESPERA_AVISO_FINAL_MS });
     await auditar('AGENTE_SOLICITACAO_EXECUTADA', final, ator, { statusFinal: final.status, resultadoStatus: final.resultadoStatus == null ? null : final.resultadoStatus, decididoPor: String(ator.nome || 'admin') });
     return final;
@@ -665,6 +711,13 @@ async function recalcularPolitica(app, s) {
     return politica.avaliar(app, s.agenteId, s.metodo, urlDe(s));
 }
 
+/** Pedido com anexo: o arquivo da quarentena existe e confere (SHA-256) ANTES de reivindicar. Senão 409 e nada muda de estado. */
+async function exigirAnexoIntegro(s) {
+    if (!s.arquivoGuardado) return;
+    const v = await uploadSvc.verificarParaExecucao(s);
+    if (!v.ok) throw erro(409, `${v.motivo} Nada foi executado: recuse este pedido e peça ao agente para enviar o arquivo de novo.`, 'ANEXO_INDISPONIVEL');
+}
+
 /** AUTORIZAR (admin humano). `opts`: { app, porta, confirmarMudanca }. Devolve o ITEM final (já executado). */
 async function autorizar(id, ator, opts = {}) {
     let s = await obter(id);
@@ -676,6 +729,7 @@ async function autorizar(id, ator, opts = {}) {
             data: { status: 'RECUSADA', decididoPorId: 'sistema', decididoPorNome: 'Sistema (política mudou)', decididoEm: new Date(), observacaoDecisao: 'A função passou a ser BLOQUEADA para o agente depois do pedido; nada foi executado.' },
         });
         if (r.count === 1) {
+            await uploadSvc.descartarDaSolicitacao(s);
             await auditar('AGENTE_SOLICITACAO_DECIDIDA', s, ator, { decisao: 'RECUSADA_AUTOMATICA', motivo: 'politica_bloqueada', decididoPor: String(ator?.nome || 'admin') });
             await avisarChat({ ...s, status: 'RECUSADA', decididoPorId: 'sistema', decididoPorNome: 'Sistema (política mudou)', observacaoDecisao: 'A função passou a ser bloqueada para o agente depois do pedido; nada foi executado.' });
         }
@@ -685,6 +739,7 @@ async function autorizar(id, ator, opts = {}) {
     if (cmp && cmp.mudou && opts.confirmarMudanca !== true) {
         throw erro(409, 'O item mudou desde o pedido do agente. Confira o antes e o depois e confirme para executar mesmo assim.', 'MUDOU_DESDE_O_PEDIDO', { mudouDesdePedido: true, antes: s.antes, depois: cmp.valor });
     }
+    await exigirAnexoIntegro(s); // 409 ANEXO_INDISPONIVEL e a solicitação continua PENDENTE (o dono ainda pode recusar)
     const final = await reivindicarEExecutar(s, 'PENDENTE', ator, portaLoopback(opts.porta));
     return comAntes(final);
 }
@@ -703,7 +758,10 @@ async function recusar(id, ator, observacao) {
         const atual = await prisma.agenteSolicitacao.findUnique({ where: { id: s.id }, select: { status: true } });
         throw erro(409, `Esta solicitação já está ${atual ? atual.status : 'decidida'}.`, 'SOLICITACAO_JA_DECIDIDA', { status: atual ? atual.status : null });
     }
-    const final = await prisma.agenteSolicitacao.findUnique({ where: { id: s.id } });
+    let final = await prisma.agenteSolicitacao.findUnique({ where: { id: s.id } });
+    if (final && final.arquivoGuardado && await uploadSvc.descartarDaSolicitacao(final)) { // recusou: o anexo sai da quarentena na hora
+        final = await prisma.agenteSolicitacao.findUnique({ where: { id: s.id } });
+    }
     await auditar('AGENTE_SOLICITACAO_DECIDIDA', final, ator, { decisao: 'RECUSAR', decididoPor: String(ator.nome || 'admin') });
     await avisarChat(final, { limiteMs: ESPERA_AVISO_FINAL_MS });
     return completarItem(paraItem(final), final);
@@ -726,11 +784,13 @@ async function repetir(id, ator, opts = {}) {
     }
     const d = await recalcularPolitica(opts.app, s);
     if (d.nivel === 'BLOQUEADO') throw erro(409, 'Esta função está bloqueada para o agente agora; não repetida.', 'AGENTE_POLITICA_BLOQUEADA');
+    await exigirAnexoIntegro(s);
     const final = await reivindicarEExecutar(s, 'ERRO_INDETERMINADO', ator, portaLoopback(opts.porta));
     return comAntes(final);
 }
 
-/** Token do agente revogado/rotacionado: recusa na hora TODAS as PENDENTES DO AGENTE (não só as feitas com aquele token;
+/** (O anexo das recusadas aqui NÃO é apagado na hora: um pedido que o dono acabou de autorizar pode estar executando — a varredura apaga só o que já está em estado final.)
+ *  Token do agente revogado/rotacionado: recusa na hora TODAS as PENDENTES DO AGENTE (não só as feitas com aquele token;
  *  EXECUTANDO em andamento NÃO é tocado). Nunca lança. */
 async function recusarPendentesDoAgente(agenteId, motivo, ator) {
     try {
@@ -803,7 +863,7 @@ async function consumirTicket(req, ticket) {
 
 module.exports = {
     PREFIXO_TICKET, STATUS, TETO_PENDENTES, VALIDADE_MS, TICKET_VALIDADE_MS, INDETERMINADO_MS, REPETIR_APOS_MS, EXEC_TIMEOUT_MS, MAX_BODY_BYTES, ROTA_TELA_SOLICITACOES,
-    redigir, redigirQuery, excedeLimitesDeExibicao, estavel, extrairIds, resumoDe, lerPedido, resposta202, criarOuReaproveitar,
+    redigir, redigirQuery, excedeLimitesDeExibicao, estavel, extrairIds, resumoDe, lerPedido, partesDaUrl, origemDoRequest, MAX_QUERY, resposta202, criarOuReaproveitar,
     listar, contagem, item, obter, listarDoAgente, doAgente, pendentesDoAgente,
     autorizar, recusar, repetir, recusarPendentesDoAgente, varredura, expirarVencidas, marcarIndeterminadas,
     ehTicket, ehLoopback, consumirTicket, paraItem, auditar, sha256,

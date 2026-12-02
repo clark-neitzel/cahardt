@@ -22,7 +22,8 @@ const CACHE = ['middlewares/authMiddleware.js', 'services/agenteTokenService.js'
     'config/agentePoliticaPadrao.js', 'utils/agenteContexto.js', 'services/agenteSolicitacaoService.js', 'config/agenteAntes.js', 'config/agenteTelas.js',
     'config/agenteModulos.js', 'config/agenteClassificacao.js', 'config/agenteGuardas.js', 'services/agenteMatrizService.js',
     'services/agenteMatrizSeedService.js', 'services/agenteIdempotenciaService.js', 'services/agenteCriarService.js',
-    'services/agenteKitService.js', 'config/agenteExemplos.js', 'routes/agenteChatV1Routes.js', 'services/chatLukeService.js'];
+    'services/agenteKitService.js', 'config/agenteExemplos.js', 'routes/agenteChatV1Routes.js', 'services/chatLukeService.js',
+    'services/agenteUploadSolicitacaoService.js', 'config/agenteUploads.js'];
 const JWT_SECRET = process.env.JWT_SECRET;
 const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const UUID = '3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d';

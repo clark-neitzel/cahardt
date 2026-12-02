@@ -436,6 +436,8 @@ test('ids por posição do caminho: cada resolvedor consulta o id certo (teste-t
         ['PUT /api/rh/funcionarios/:p/jornada', '/api/rh/funcionarios/ID1/jornada', {}, 'funcionario:ID1'],
         ['PUT /api/rh/funcionarios/:p/folha', '/api/rh/funcionarios/ID1/folha', { de: '2026-12-01', ate: '2026-12-31' }, 'funcionario:ID1'],
         ['POST /api/rh/funcionarios/:p/avaliacoes', '/api/rh/funcionarios/ID1/avaliacoes', {}, 'funcionario:ID1'],
+        ['POST /api/rh/funcionarios/:p/exames', '/api/rh/funcionarios/ID1/exames', { tipo: 'PERIODICO', data: '2026-12-02' }, 'funcionario:ID1'],
+        ['POST /api/rh/funcionarios/:p/atestados', '/api/rh/funcionarios/ID1/atestados', { dataInicio: '2026-12-02', dias: 2 }, 'funcionario:ID1'],
         ['POST /api/rh/ponto/marcar-dia', '/api/rh/ponto/marcar-dia', { funcionarioId: 'FU1' }, 'funcionario:FU1'],
         ['POST /api/rh/ponto/marcar-dias', '/api/rh/ponto/marcar-dias', { funcionarioId: 'FU1', datas: ['2026-12-01'] }, 'funcionario:FU1'],
         ['POST /api/rh/ponto/registros', '/api/rh/ponto/registros', { funcionarioId: 'FU1' }, 'funcionario:FU1'],

@@ -59,6 +59,7 @@ const ARQUIVOS = [
     'curriculos/minha.jpg', 'curriculos/alheia.jpg',
     'xml-nfe/nota.xml', 'backfill-cidades/s.json', 'produtos/p1/img.jpg',
     'certificado/c.pfx', 'notas-xml/n.xml', 'cache-fiscal/d.pdf', 'anexos/a.pdf', 'contas-pagar/c.pdf',
+    'agente-solicitacoes/3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d.pdf', // quarentena dos anexos do agente (exame/atestado em análise)
 ];
 
 let raiz; let server; let porta; let rotasRH;
@@ -224,6 +225,7 @@ test('pastas que nunca abrem por URL, nem com login — inclusive por caminho "t
     const alvos = {
         'xml-nfe': 'nota.xml', 'backfill-cidades': 's.json', certificado: 'c.pfx', 'notas-xml': 'n.xml',
         'cache-fiscal': 'd.pdf', anexos: 'a.pdf', 'contas-pagar': 'c.pdf',
+        'agente-solicitacoes': '3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d.pdf',
     };
     for (const [pasta, arq] of Object.entries(alvos)) {
         const codificada = `%${pasta.charCodeAt(0).toString(16)}${pasta.slice(1)}`;
@@ -234,6 +236,20 @@ test('pastas que nunca abrem por URL, nem com login — inclusive por caminho "t
             await nega(url, login('adminComChave'));
         }
     }
+});
+
+test('quarentena dos anexos do agente: 403 sempre — sem login, com admin, com Ponto, com agente (Bearer e ?mt=) — e documento definitivo segue 403 para o agente', async () => {
+    const Q = '/uploads/agente-solicitacoes/3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d.pdf';
+    await nega(Q);
+    for (const quem of ['admin', 'adminComChave', 'verPonto', 'editPonto', 'verRH', 'agente', 'comum']) {
+        await nega(Q + midia(quem)); await nega(Q, login(quem));
+    }
+    for (const url of ['/uploads//agente-solicitacoes/x.pdf', '/uploads/AGENTE-SOLICITACOES/x.pdf', '/uploads/agente%2Dsolicitacoes/x.pdf', '/uploads/./agente-solicitacoes/x.pdf', '/uploads/produtos/../agente-solicitacoes/x.pdf']) {
+        await nega(url); await nega(url, login('admin'));
+    }
+    // o arquivo que a rota real grava (funcionarios/<id>/<arq>) continua fechado para o usuário-agente
+    await nega('/uploads/funcionarios/f1/documento.pdf', login('agente'));
+    await nega('/uploads/funcionarios/f1/documento.pdf' + midia('agente'));
 });
 
 test('truques de caminho não furam a trava dos documentos', async () => {
@@ -264,6 +280,8 @@ test('backend/index.js monta a trava ANTES do express.static de /uploads (app re
         { nome: 'documento com Ponto', caminho: DOC, uid: 'comPonto' },
         { nome: 'foto de rosto sem login', caminho: '/uploads/funcionarios/f1/foto-1.jpg' },
         { nome: 'produto sem login', caminho: '/uploads/produtos/p1/img.jpg' },
+        { nome: 'quarentena do agente sem login', caminho: '/uploads/agente-solicitacoes/3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d.pdf' },
+        { nome: 'quarentena do agente com Ponto', caminho: '/uploads/agente-solicitacoes/3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d.pdf', uid: 'comPonto' },
     ];
     const r = spawnSync(process.execPath, [path.join(__dirname, 'helpers/appRealUploads.js')], {
         env: {
@@ -281,6 +299,8 @@ test('backend/index.js monta a trava ANTES do express.static de /uploads (app re
         'documento com Ponto': '200 + arquivo',
         'foto de rosto sem login': '200 + arquivo', // prova que o estático está servindo a pasta do teste
         'produto sem login': '200 + arquivo',
+        'quarentena do agente sem login': '403',
+        'quarentena do agente com Ponto': '403',
     }, 'A trava não está valendo no app real. Confira em backend/index.js: a linha '
         + 'app.use(\'/uploads\', require(\'./middlewares/uploadsProtegidos\')) existe e vem ANTES do express.static? '
         + '(se existe e está na ordem, o problema é a regra de permissão da trava)');

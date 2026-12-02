@@ -1190,6 +1190,7 @@ model AgenteSolicitacao {
   execHash          String?   @unique @map("exec_hash")
   execComecouEm     DateTime? @map("exec_comecou_em")
   idempotencyKey    String?   @map("idempotency_key")
+  arquivoGuardado   Json?     @map("arquivo_guardado") // anexo (PDF/imagem) do pedido multipart: { campo, nomeOriginal, mime, tamanho, sha256, caminho } — o arquivo fica em uploads/agente-solicitacoes/ (quarentena, apagado após a decisão; depois fica só o resumo SEM `caminho` + apagadoEm). null = pedido sem anexo
   repetidoPorId     String?   @map("repetido_por_id") // quem mandou REPETIR (ERRO_INDETERMINADO): a decisão original em decididoPor* não é sobrescrita
   repetidoPorNome   String?   @map("repetido_por_nome")
   repetidoEm        DateTime? @map("repetido_em")

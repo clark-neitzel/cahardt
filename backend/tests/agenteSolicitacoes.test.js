@@ -4,6 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -19,11 +21,15 @@ const DATABASE_MODULE = path.join(RAIZ, 'config/database.js');
 const CACHE = ['middlewares/authMiddleware.js', 'services/agenteTokenService.js', 'routes/agenteRoutes.js', 'routes/agenteApiV1Routes.js',
     'config/agenteAcesso.js', 'services/agentePoliticaService.js', 'services/agenteAuditoriaService.js', 'services/agenteCatalogoRotas.js',
     'config/agentePoliticaPadrao.js', 'utils/agenteContexto.js', 'services/agenteSolicitacaoService.js', 'config/agenteAntes.js', 'config/agenteTelas.js',
-    'services/agenteDescricaoService.js', 'services/chatLukeStatusService.js', 'config/agenteRotulos.js'];
+    'services/agenteDescricaoService.js', 'services/chatLukeStatusService.js', 'config/agenteRotulos.js',
+    'services/agenteUploadSolicitacaoService.js', 'config/agenteUploads.js',
+    // rota REAL do RH (só quando `subir({ rhReal: true })`): precisa pegar o Prisma de mentira
+    'routes/rh.js', 'controllers/funcionarioController.js', 'controllers/curriculoController.js'];
 const JWT_SECRET = process.env.JWT_SECRET;
 const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const UUID = '3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d';
 const UUID2 = '4a2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0e';
+const FUNC = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f'; // funcionário que existe no banco de mentira (anexos)
 
 function memoria() {
     const vendedores = new Map(); const tokens = new Map(); const audits = []; const politicas = []; const contas = new Map();
@@ -35,6 +41,7 @@ function memoria() {
     const pick = (obj, sel) => { if (!sel) return { ...obj }; const o = {}; for (const k of Object.keys(sel)) if (sel[k] === true) o[k] = obj[k]; return o; };
     const solModelo = modeloSolicitacoes(db);
     // chat do Luke em memória (aviso de andamento): vínculos solicitação→conversa, mensagens, conversa e o contador de eventos do webhook (deve ficar 0)
+    db.funcionarios = new Set([FUNC]); db.exames = []; db.atestados = [];
     db.vinculos = []; db.mensagens = []; db.conversas = [{ id: 'conv-1', usuarioId: 'u1', ultimaMensagemEm: null }]; db.eventosWebhook = 0; db.falharMensagem = false;
     const msgModelo = {
         findFirst: async ({ where }) => db.mensagens.find((m) => m.conversaId === where.conversaId && m.chaveIdempotencia === where.chaveIdempotencia) || null,
@@ -73,6 +80,9 @@ function memoria() {
         chatLukeMensagem: msgModelo,
         chatLukeConversa: convModelo,
         lukeWebhookEvento: { createMany: async () => { db.eventosWebhook += 1; return { count: 1 }; } },
+        funcionario: { findUnique: async ({ where }) => (db.funcionarios.has(where.id) ? { id: where.id, nome: 'Maria da Silva', cargo: 'Auxiliar' } : null) },
+        funcionarioExame: { create: async ({ data }) => { const l = { id: `ex-${db.exames.length + 1}`, ...data }; db.exames.push(l); return l; } },
+        funcionarioAtestado: { create: async ({ data }) => { const l = { id: `at-${db.atestados.length + 1}`, ...data }; db.atestados.push(l); return l; } },
         contaPagar: { findUnique: async ({ where, select }) => { const c = contas.get(where.id); return c ? pick(c, select) : null; } },
         parcelaPagar: { findUnique: async () => null },
     });
@@ -80,7 +90,7 @@ function memoria() {
 }
 
 // ───────── app: authMiddleware + routers REAIS da fila; rotas de negócio = stubs com contador ─────────
-async function subir() {
+async function subir({ rhReal = false } = {}) {
     const { db, prisma } = memoria();
     const restaurar = stubModule(DATABASE_MODULE, prisma);
     limparCacheContendo(...CACHE);
@@ -90,9 +100,13 @@ async function subir() {
     const politicaSvc = require('../services/agentePoliticaService');
     const solSvc = require('../services/agenteSolicitacaoService');
     const { assertNaoAgente } = require('../utils/agenteContexto');
+    const upl = require('../services/agenteUploadSolicitacaoService');
+    const rhRotas = rhReal ? require('../routes/rh') : null;
     restaurar();
+    const dirQ = fs.mkdtempSync(path.join(os.tmpdir(), 'quarentena-agente-'));
+    upl._usarPasta(dirQ); // a quarentena do teste é uma pasta temporária (em produção vale ../uploads/agente-solicitacoes)
 
-    const espia = { execucoes: 0, chamadas: [], tickets: [], snaps: [], falhaProxima: false, segurar: null };
+    const espia = { execucoes: 0, chamadas: [], tickets: [], snaps: [], falhaProxima: false, segurar: null, multipart: [] };
     const app = express();
     app.use(express.json({ limit: '1mb' }));
     const cp = express.Router();
@@ -148,11 +162,33 @@ async function subir() {
     const vend = express.Router();
     vend.post('/', authMiddleware, (req, res) => { espia.execucoes += 1; res.json({ id: 'v' }); });
     app.use('/api/vendedores', vend);
+    // RH: stubs com multer (memória) que registram o multipart recebido — ou a rota REAL (routes/rh.js, multer e controller de verdade)
+    if (rhReal) app.use('/api/rh', authMiddleware, rhRotas);
+    else {
+        const multer = require('multer');
+        const rh = express.Router();
+        const memUp = multer({ storage: multer.memoryStorage() });
+        const lidoRH = (nome) => (req, res) => {
+            espia.execucoes += 1;
+            const f = req.file;
+            espia.multipart.push({
+                rota: nome, id: req.params.id, campos: { ...req.body }, ct: req.headers['content-type'], cl: Number(req.headers['content-length']), user: req.user.id, sol: req.user.agenteSolicitacaoId || null,
+                arquivo: f ? { campo: f.fieldname, nome: f.originalname, mime: f.mimetype, tamanho: f.size, sha: crypto.createHash('sha256').update(f.buffer).digest('hex'), inicio: f.buffer.slice(0, 5).toString('latin1') } : null,
+            });
+            res.status(201).json({ id: 'reg-1', funcionarioId: req.params.id, arquivo: `funcionarios/${req.params.id}/stub.pdf` });
+        };
+        rh.post('/funcionarios/:id/exames', authMiddleware, memUp.single('arquivo'), lidoRH('exames'));
+        rh.post('/funcionarios/:id/atestados', authMiddleware, memUp.single('arquivo'), lidoRH('atestados'));
+        rh.delete('/funcionarios/:id/exames/:exameId', authMiddleware, (req, res) => { espia.execucoes += 1; res.json({ ok: true }); });
+        app.use('/api/rh', rh);
+    }
     app.use('/api/agentes', agenteRoutes);
     app.use('/api/agente/v1', authMiddleware, agenteApi);
     app.use((err, req, res, _n) => { console.error('erro-teste', err && err.message); res.status(500).json({ error: 'erro' }); });
     const srv = await startTestServer(app);
-    return { db, srv, espia, politicaSvc, solSvc, app };
+    const fechar = srv.close;
+    srv.close = async () => { await fechar(); fs.rmSync(dirQ, { recursive: true, force: true }); };
+    return { db, srv, espia, politicaSvc, solSvc, app, upl, dirQ };
 }
 
 const jwtDe = (id, nome = 'x') => jwt.sign({ id, nome }, JWT_SECRET, { expiresIn: '1h' });
@@ -985,5 +1021,546 @@ test('CHAT: lote que responde 2xx mas fez só PARTE vira "Feito em parte — N d
         const rr = await srv.request('POST', `/api/agentes/solicitacoes/${ok.body.solicitacaoId}/autorizar`, { headers: A, body: {} });
         assert.equal(rr.body.desfecho.tipo, 'TOTAL');
         assert.match(msgsStatus(db)[1].texto, /^✔️ Feito: /);
+    } finally { await srv.close(); }
+});
+
+// ═════════════════════════ ANEXOS (exame/atestado com arquivo): multipart na fila ═════════════════════════
+// 02/12/2026: POST /api/rh/funcionarios/:id/exames e /atestados deixaram de ser bloqueio fixo: o agente manda multipart (campo
+// `arquivo` + campos de texto), a fila guarda o arquivo na QUARENTENA e o dono autoriza; a execução reemite o multipart por loopback.
+const PDF = (n = 2000) => Buffer.concat([Buffer.from('%PDF-1.4\n'), crypto.randomBytes(n)]);
+const PNG = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), crypto.randomBytes(500)]);
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const URL_EXAME = `/api/rh/funcionarios/${FUNC}/exames`;
+const URL_ATESTADO = `/api/rh/funcionarios/${FUNC}/atestados`;
+const PERMS_RH = { Pode_Editar_Ponto: true };
+
+/** Envia multipart de verdade (FormData do Node). `arquivo` = Buffer ou null (sem arquivo). */
+async function enviarMultipart(srv, headers, caminho, { arquivo, campos = {}, campo = 'arquivo', nome = 'exame.pdf', tipo = 'application/pdf', segundo = null } = {}) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(campos)) fd.append(k, v);
+    if (arquivo) fd.append(campo, new Blob([arquivo], { type: tipo }), nome);
+    if (segundo) fd.append('outro', new Blob([segundo], { type: 'application/pdf' }), 'outro.pdf');
+    const r = await fetch(srv.baseUrl + caminho, { method: 'POST', headers, body: fd, signal: AbortSignal.timeout(8000) });
+    const texto = await r.text();
+    let body = null; try { body = texto ? JSON.parse(texto) : null; } catch (_) { /* não-JSON */ }
+    return { status: r.status, body, texto };
+}
+const naQuarentena = (dir) => fs.readdirSync(dir);
+const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+test('ANEXO: multipart de exame → 202, arquivo na quarentena (nome = id da solicitação), linha com arquivoGuardado, a rota NÃO executa; campo vazio assume o padrão da rota humana', async () => {
+    const { db, srv, espia, dirQ } = await subir();
+    try {
+        const { H } = cenario(db, { permissoes: PERMS_RH });
+        const pdf = PDF();
+        const r = await enviarMultipart(srv, H, URL_EXAME, { arquivo: pdf, nome: 'ASO Maria.pdf', campos: { tipo: '', data: '', validade: '', resultado: 'apto', obs: 'sem restrições' } });
+        assert.equal(r.status, 202, r.texto);
+        assert.equal(r.body.codigo, 'AGENTE_PEDE_AUTORIZACAO'); assert.equal(r.body.status, 'PENDENTE'); assert.equal(r.body.duplicada, false);
+        assert.equal(espia.execucoes, 0, 'a rota executou');
+        assert.deepEqual(r.body.anexo, { nome: 'ASO Maria.pdf', tamanho: pdf.length, mime: 'application/pdf' });
+        assert.ok(!JSON.stringify(r.body).includes('agente-solicitacoes'), 'o caminho em disco não vai ao agente');
+        assert.equal(db.solicitacoes.length, 1);
+        const s = db.solicitacoes[0];
+        assert.equal(s.chave, 'POST /api/rh/funcionarios/:p/exames'); assert.equal(s.status, 'PENDENTE');
+        // normalizado ANTES de guardar: o dono vê o valor real que será gravado
+        assert.deepEqual(s.body, { tipo: 'PERIODICO', data: hojeSP(), resultado: 'APTO', obs: 'sem restrições' });
+        assert.deepEqual(Object.keys(s.arquivoGuardado).sort(), ['caminho', 'campo', 'mime', 'nomeOriginal', 'sha256', 'tamanho']);
+        assert.equal(s.arquivoGuardado.sha256, sha(pdf)); assert.equal(s.arquivoGuardado.tamanho, pdf.length); assert.equal(s.arquivoGuardado.mime, 'application/pdf');
+        assert.equal(s.arquivoGuardado.caminho, `agente-solicitacoes/${s.id}.pdf`);
+        assert.deepEqual(naQuarentena(dirQ), [`${s.id}.pdf`]);
+        assert.ok(fs.readFileSync(path.join(dirQ, `${s.id}.pdf`)).equals(pdf));
+        // descrição: linha "Anexo" e SEM resultado/obs/cid (dado de saúde) na lista
+        const linhas = s.descricao.linhas.map((l) => `${l.rotulo}: ${l.valor}`).join(' | ');
+        assert.match(linhas, /Anexo: PDF · /); assert.ok(!/resultado|observa|cid|restri/i.test(linhas), linhas);
+        // o ticket/loopback ainda não foi usado
+        assert.equal(s.execHash, null);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: atestado — data vira dataInicio, dias vazio = 1, cid/obs ficam no corpo mas NUNCA na descrição; imagem PNG aceita', async () => {
+    const { db, srv, dirQ } = await subir();
+    try {
+        const { H } = cenario(db, { permissoes: PERMS_RH });
+        const png = PNG();
+        const r = await enviarMultipart(srv, H, URL_ATESTADO, { arquivo: png, nome: 'foto.png', tipo: 'image/png', campos: { data: '2026-11-30', dias: '', cid: 'J11', obs: 'gripe forte' } });
+        assert.equal(r.status, 202, r.texto);
+        const s = db.solicitacoes[0];
+        assert.deepEqual(s.body, { dataInicio: '2026-11-30', dias: 1, cid: 'J11', obs: 'gripe forte' });
+        assert.equal(s.arquivoGuardado.mime, 'image/png'); assert.equal(s.arquivoGuardado.caminho, `agente-solicitacoes/${s.id}.png`);
+        const texto = JSON.stringify(s.descricao) + s.resumo + JSON.stringify(r.body);
+        assert.ok(!/J11|gripe/i.test(texto), 'cid/obs não podem aparecer na descrição, no resumo nem na resposta ao agente');
+        assert.deepEqual(naQuarentena(dirQ), [`${s.id}.png`]);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: AUTORIZAR reemite o multipart por loopback lendo da quarentena (campos + arquivo íntegros, nome neutro) → 201; quarentena esvazia', async () => {
+    const { db, srv, espia, dirQ } = await subir();
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const pdf = PDF(5000);
+        const p = await enviarMultipart(srv, H, URL_EXAME, { arquivo: pdf, nome: '../../etc/ASO.pdf', campos: { tipo: 'admissional', data: '2026-12-01', validade: '2027-12-01', resultado: 'APTO' } });
+        assert.equal(p.status, 202, p.texto);
+        const id = p.body.solicitacaoId;
+        const r = await srv.request('POST', `/api/agentes/solicitacoes/${id}/autorizar`, { headers: A, body: {} });
+        assert.equal(r.status, 200, r.texto);
+        assert.equal(r.body.status, 'AUTORIZADA'); assert.equal(r.body.resultadoStatus, 201);
+        assert.equal(espia.execucoes, 1); assert.equal(espia.multipart.length, 1);
+        const m = espia.multipart[0];
+        assert.match(m.ct, /^multipart\/form-data; boundary=\S{20,}$/);
+        assert.equal(m.id, FUNC); assert.equal(m.user, 'luke'); assert.equal(m.sol, id);
+        assert.deepEqual(m.campos, { tipo: 'ADMISSIONAL', data: '2026-12-01', validade: '2027-12-01', resultado: 'APTO' });
+        assert.deepEqual(m.arquivo, { campo: 'arquivo', nome: 'anexo.pdf', mime: 'application/pdf', tamanho: pdf.length, sha: sha(pdf), inicio: '%PDF-' });
+        assert.ok(m.cl > pdf.length && m.cl < pdf.length + 2000, 'Content-Length = corpo multipart completo');
+        // quarentena apagada e linha só com o resumo do arquivo (sem caminho)
+        assert.deepEqual(naQuarentena(dirQ), []);
+        const s = db.solicitacoes[0];
+        assert.equal(s.arquivoGuardado.caminho, undefined); assert.ok(s.arquivoGuardado.apagadoEm); assert.equal(s.arquivoGuardado.sha256, sha(pdf));
+        assert.equal(r.body.anexo.disponivel, false);
+        // o agente vê o desfecho (sem caminho/hash)
+        const ag = await srv.request('GET', `/api/agente/v1/solicitacoes/${id}`, { headers: H });
+        assert.equal(ag.body.status, 'AUTORIZADA'); assert.ok(!JSON.stringify(ag.body).includes(sha(pdf)));
+        // duplo clique: segunda tentativa não executa de novo
+        assert.equal((await srv.request('POST', `/api/agentes/solicitacoes/${id}/autorizar`, { headers: A, body: {} })).status, 409);
+        assert.equal(espia.execucoes, 1);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: atestado autorizado chega à rota com dataInicio e dias', async () => {
+    const { db, srv, espia } = await subir();
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const p = await enviarMultipart(srv, H, URL_ATESTADO, { arquivo: PDF(), nome: 'atestado.pdf', campos: { dataInicio: '2026-12-02', dias: '3' } });
+        const r = await srv.request('POST', `/api/agentes/solicitacoes/${p.body.solicitacaoId}/autorizar`, { headers: A, body: {} });
+        assert.equal(r.status, 200, r.texto); assert.equal(r.body.status, 'AUTORIZADA');
+        assert.deepEqual(espia.multipart[0].campos, { dataInicio: '2026-12-02', dias: '3' });
+        assert.equal(espia.multipart[0].rota, 'atestados');
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: pedido idêntico (mesmo arquivo) é duplicado — a cópia nova some; arquivo DIFERENTE é outro pedido', async () => {
+    const { db, srv, dirQ } = await subir();
+    try {
+        const { H } = cenario(db, { permissoes: PERMS_RH });
+        const pdf = PDF();
+        const a = await enviarMultipart(srv, H, URL_EXAME, { arquivo: pdf, campos: { tipo: 'PERIODICO', data: '2026-12-01' } });
+        const b = await enviarMultipart(srv, H, URL_EXAME, { arquivo: pdf, campos: { data: '2026-12-01' } }); // tipo vazio = PERIODICO: mesmo pedido normalizado
+        assert.equal(b.status, 202); assert.equal(b.body.duplicada, true); assert.equal(b.body.solicitacaoId, a.body.solicitacaoId);
+        assert.equal(db.solicitacoes.length, 1);
+        assert.deepEqual(naQuarentena(dirQ), [`${a.body.solicitacaoId}.pdf`], 'a cópia da duplicata tem que sumir');
+        const c = await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { tipo: 'PERIODICO', data: '2026-12-01' } });
+        assert.equal(c.body.duplicada, false); assert.notEqual(c.body.solicitacaoId, a.body.solicitacaoId);
+        assert.equal(db.solicitacoes.length, 2); assert.equal(naQuarentena(dirQ).length, 2);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: RECUSAR apaga o arquivo na hora; EXPIRADA e recusa em massa (token revogado) são apagadas pela varredura', async () => {
+    const { db, srv, dirQ, solSvc } = await subir();
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const pedir1 = async (campos) => (await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos })).body.solicitacaoId;
+        const idRecusa = await pedir1({ data: '2026-12-01' });
+        const idExpira = await pedir1({ data: '2026-12-02' });
+        const idMassa = await pedir1({ data: '2026-12-03' });
+        const idViva = await pedir1({ data: '2026-12-04' });
+        assert.equal(naQuarentena(dirQ).length, 4);
+        const rec = await srv.request('POST', `/api/agentes/solicitacoes/${idRecusa}/recusar`, { headers: A, body: {} });
+        assert.equal(rec.status, 200); assert.equal(rec.body.anexo.disponivel, false);
+        assert.ok(!naQuarentena(dirQ).includes(`${idRecusa}.pdf`));
+        // expira (72 h) e recusa em massa: fazem updateMany; a varredura limpa
+        db.solicitacoes.find((s) => s.id === idExpira).expiraEm = new Date(Date.now() - 1000);
+        await solSvc.recusarPendentesDoAgente('luke', 'teste', { id: 'adm', nome: 'Dono' }); // recusa idExpira? não: já expirou depois — recusa as PENDENTES
+        const v = await solSvc.varredura();
+        assert.ok(v.arquivosApagados >= 3, JSON.stringify(v));
+        assert.deepEqual(naQuarentena(dirQ), [], 'nada pode sobrar: todas saíram do ar');
+        assert.equal(db.solicitacoes.find((s) => s.id === idViva).status, 'RECUSADA');
+        assert.equal(db.solicitacoes.find((s) => s.id === idMassa).arquivoGuardado.caminho, undefined);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: ERRO_INDETERMINADO guarda o arquivo por 7 dias (o Repetir precisa dele); depois a varredura apaga; pedido PENDENTE nunca é tocado', async () => {
+    const { db, srv, dirQ, solSvc, espia } = await subir();
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const pdf = PDF();
+        const pend = (await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { data: '2026-12-05' } })).body.solicitacaoId;
+        const ind = (await enviarMultipart(srv, H, URL_EXAME, { arquivo: pdf, campos: { data: '2026-12-06' } })).body.solicitacaoId;
+        const row = db.solicitacoes.find((s) => s.id === ind);
+        Object.assign(row, { status: 'ERRO_INDETERMINADO', execComecouEm: new Date(Date.now() - 10 * 60 * 1000), updatedAt: new Date(Date.now() - 6 * 24 * 3600 * 1000) });
+        await solSvc.varredura();
+        assert.equal(naQuarentena(dirQ).length, 2, 'indeterminado de 6 dias e pendente continuam');
+        // o REPETIR usa o arquivo guardado
+        const rep = await srv.request('POST', `/api/agentes/solicitacoes/${ind}/repetir`, { headers: A, body: { confirmarRepeticao: true } });
+        assert.equal(rep.status, 200, rep.texto); assert.equal(rep.body.status, 'AUTORIZADA');
+        assert.equal(espia.multipart[0].arquivo.sha, sha(pdf));
+        assert.deepEqual(naQuarentena(dirQ), [`${pend}.pdf`], 'repetido e concluído: o arquivo sai; o pendente fica');
+        // 8 dias de ERRO_INDETERMINADO -> apaga
+        const ind2 = (await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { data: '2026-12-07' } })).body.solicitacaoId;
+        Object.assign(db.solicitacoes.find((s) => s.id === ind2), { status: 'ERRO_INDETERMINADO', updatedAt: new Date(Date.now() - 8 * 24 * 3600 * 1000) });
+        await solSvc.varredura();
+        assert.deepEqual(naQuarentena(dirQ), [`${pend}.pdf`]);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: órfão (arquivo sem linha) só é apagado depois de 2 h; .part de upload interrompido idem', async () => {
+    const { srv, dirQ, solSvc } = await subir();
+    try {
+        const novo = path.join(dirQ, `${crypto.randomUUID()}.pdf`); const velho = path.join(dirQ, `${crypto.randomUUID()}.pdf`); const parte = path.join(dirQ, `${crypto.randomUUID()}.part`);
+        for (const f of [novo, velho, parte]) fs.writeFileSync(f, PDF(50));
+        const tresHoras = new Date(Date.now() - 3 * 3600 * 1000);
+        fs.utimesSync(velho, tresHoras, tresHoras); fs.utimesSync(parte, tresHoras, tresHoras);
+        fs.writeFileSync(path.join(dirQ, 'lixo.txt'), 'x'); // nome fora do padrão: a varredura nunca mexe
+        await solSvc.varredura();
+        assert.deepEqual(naQuarentena(dirQ).sort(), [path.basename(novo), 'lixo.txt'].sort());
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: arquivo sumiu ou foi ALTERADO antes de autorizar → 409 ANEXO_INDISPONIVEL, NADA executa e continua PENDENTE (o dono ainda pode recusar)', async () => {
+    const { db, srv, espia, dirQ } = await subir();
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const id1 = (await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { data: '2026-12-01' } })).body.solicitacaoId;
+        const id2 = (await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { data: '2026-12-02' } })).body.solicitacaoId;
+        fs.unlinkSync(path.join(dirQ, `${id1}.pdf`)); // sumiu
+        const f2 = path.join(dirQ, `${id2}.pdf`); const orig = fs.readFileSync(f2);
+        fs.writeFileSync(f2, Buffer.concat([orig.slice(0, orig.length - 1), Buffer.from('X')])); // mesmo tamanho, byte trocado
+        for (const id of [id1, id2]) {
+            const r = await srv.request('POST', `/api/agentes/solicitacoes/${id}/autorizar`, { headers: A, body: {} });
+            assert.equal(r.status, 409, r.texto); assert.equal(r.body.codigo, 'ANEXO_INDISPONIVEL');
+            assert.equal(db.solicitacoes.find((s) => s.id === id).status, 'PENDENTE');
+        }
+        assert.equal(espia.execucoes, 0);
+        const rec = await srv.request('POST', `/api/agentes/solicitacoes/${id1}/recusar`, { headers: A, body: {} });
+        assert.equal(rec.status, 200); assert.equal(rec.body.status, 'RECUSADA');
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: 422 em todos os casos de erro — nada gravado (nem linha, nem arquivo) e a rota nunca executa', async () => {
+    const { db, srv, espia, dirQ } = await subir();
+    try {
+        const { H } = cenario(db, { permissoes: PERMS_RH });
+        const pdf = PDF();
+        const casos = [
+            ['sem arquivo', { campos: { data: '2026-12-01' } }, /Falta o arquivo/],
+            ['tipo MIME inválido', { arquivo: Buffer.from('texto'), nome: 'a.txt', tipo: 'text/plain' }, /PDF e imagens/],
+            ['conteúdo não é PDF (mime mentiu)', { arquivo: Buffer.from('isto não é um pdf de verdade, é texto'), nome: 'a.pdf' }, /conteúdo/],
+            ['mime diz imagem mas o conteúdo é PDF', { arquivo: pdf, nome: 'a.png', tipo: 'image/png' }, /não confere/],
+            ['arquivo vazio/curto', { arquivo: Buffer.from('%PDF'), nome: 'a.pdf' }, /conteúdo|vazio/],
+            ['arquivo maior que 15 MB', { arquivo: Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(15 * 1024 * 1024)]), nome: 'grande.pdf' }, /15 MB/],
+            ['campo do arquivo com outro nome', { arquivo: pdf, campo: 'documento' }, /campo "arquivo"/],
+            ['dois arquivos', { arquivo: pdf, segundo: PDF() }, /campo "arquivo"/],
+            ['data fora do formato', { arquivo: pdf, campos: { data: '02/12/2026' } }, /Há campos inválidos/],
+            ['data inexistente', { arquivo: pdf, campos: { data: '2026-02-31' } }, /Há campos inválidos/],
+            ['tipo fora da lista', { arquivo: pdf, campos: { tipo: 'XYZ' } }, /Há campos inválidos/],
+            ['resultado fora de APTO/INAPTO', { arquivo: pdf, campos: { resultado: 'talvez' } }, /Há campos inválidos/],
+            ['validade anterior à data', { arquivo: pdf, campos: { data: '2026-12-10', validade: '2026-12-01' } }, /Há campos inválidos/],
+            ['obs > 500', { arquivo: pdf, campos: { obs: 'x'.repeat(501) } }, /Há campos inválidos/],
+            ['campo desconhecido', { arquivo: pdf, campos: { salario: '1000' } }, /não aceitam|não aceita/],
+        ];
+        for (const [nome, opts, motivo] of casos) {
+            const r = await enviarMultipart(srv, H, URL_EXAME, opts);
+            assert.equal(r.status, 422, `${nome}: ${r.status} ${r.texto.slice(0, 200)}`);
+            assert.equal(r.body.codigo, 'AGENTE_SOLICITACAO_INVALIDA', nome);
+            assert.match(r.body.error, motivo, nome);
+        }
+        // atestado: dias inválidos (NaN derrubaria o Prisma na rota humana)
+        for (const dias of ['abc', '0', '-1', '1.5', '366', '1e3']) {
+            const r = await enviarMultipart(srv, H, URL_ATESTADO, { arquivo: pdf, campos: { dias } });
+            assert.equal(r.status, 422, `dias=${dias}: ${r.texto.slice(0, 200)}`);
+            assert.ok(r.body.campos.some((c) => c.campo === 'dias'), dias);
+        }
+        const dv = await enviarMultipart(srv, H, URL_ATESTADO, { arquivo: pdf, campos: { dataInicio: '2026-12-01', data: '2026-12-02' } });
+        assert.equal(dv.status, 422); assert.ok(dv.body.campos.some((c) => c.campo === 'data'));
+        // funcionário que não existe / id malformado
+        const fx = await enviarMultipart(srv, H, `/api/rh/funcionarios/${UUID2}/exames`, { arquivo: pdf });
+        assert.equal(fx.status, 422); assert.match(fx.body.error, /Funcionário não encontrado/);
+        const fm = await enviarMultipart(srv, H, '/api/rh/funcionarios/abc/exames', { arquivo: pdf });
+        assert.equal(fm.status, 422); assert.match(fm.body.error, /inválido/);
+        // JSON (sem multipart) nas duas rotas
+        const js = await srv.request('POST', URL_EXAME, { headers: H, body: { tipo: 'PERIODICO' } });
+        assert.equal(js.status, 422); assert.match(js.body.error, /multipart\/form-data/); assert.equal(js.body.codigo, 'AGENTE_SOLICITACAO_INVALIDA');
+        assert.equal((await srv.request('POST', URL_ATESTADO, { headers: H, body: { dias: 1 } })).status, 422);
+        // nada ficou para trás
+        assert.equal(db.solicitacoes.length, 0); assert.deepEqual(naQuarentena(dirQ), []); assert.equal(espia.execucoes, 0);
+        assert.equal(db.exames.length, 0);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: Content-Length acima de 16 MB é recusado ANTES de ler o corpo (422 + conexão encerrada); só as duas funções aceitam multipart', async () => {
+    const { db, srv, upl, dirQ } = await subir();
+    try {
+        const { H } = cenario(db, { permissoes: PERMS_RH });
+        const dec = { chave: 'POST /api/rh/funcionarios/:p/exames' };
+        const fake = (cl) => ({ headers: { 'content-type': 'multipart/form-data; boundary=xx', 'content-length': String(cl) }, originalUrl: URL_EXAME });
+        const gigante = await upl.lerPedidoMultipart(fake(17 * 1024 * 1024), {}, { decisao: dec, vendedor: { id: 'luke' } });
+        assert.equal(gigante.ok, false); assert.equal(gigante.status, 422); assert.equal(gigante.fecharConexao, true);
+        // função fora do mapa (default-deny): nenhum multipart
+        const fora = await upl.lerPedidoMultipart(fake(100), {}, { decisao: { chave: 'POST /api/contas-pagar' }, vendedor: { id: 'luke' } });
+        assert.equal(fora.ok, false);
+        // contas-pagar com multipart continua 422 pelo caminho antigo
+        const mp = await srv.request('POST', '/api/contas-pagar', { headers: { ...H, 'Content-Type': 'multipart/form-data; boundary=x' }, body: undefined });
+        assert.equal(mp.status, 422); assert.match(mp.body.error, /multipart/);
+        assert.deepEqual(naQuarentena(dirQ), []);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: teto de 20 pedidos com arquivo em espera por agente → 429 AGENTE_SOLICITACOES_EXCESSO, sem gravar o arquivo novo', async () => {
+    const { db, srv, dirQ } = await subir();
+    try {
+        const { H } = cenario(db, { permissoes: PERMS_RH });
+        for (let i = 0; i < 20; i++) {
+            db.solicitacoes.push({ id: crypto.randomUUID(), agenteId: 'luke', status: 'PENDENTE', expiraEm: new Date(Date.now() + 3600000), chave: 'POST /api/rh/funcionarios/:p/exames', caminho: URL_EXAME, query: '', corpoHash: `h${i}`, createdAt: new Date(),
+                arquivoGuardado: { campo: 'arquivo', caminho: `agente-solicitacoes/${crypto.randomUUID()}.pdf`, tamanho: 1000, mime: 'application/pdf', sha256: 'x', nomeOriginal: 'a.pdf' } });
+        }
+        const r = await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { data: '2026-12-09' } });
+        assert.equal(r.status, 429, r.texto); assert.equal(r.body.codigo, 'AGENTE_SOLICITACOES_EXCESSO');
+        assert.deepEqual(naQuarentena(dirQ), []); assert.equal(db.solicitacoes.length, 20);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: sem token válido NADA é gravado em disco (autenticação e política vêm antes do multer)', async () => {
+    const { db, srv, dirQ } = await subir();
+    try {
+        cenario(db, { permissoes: PERMS_RH });
+        const ruim = await enviarMultipart(srv, { authorization: 'Bearer cah_ag_tokeninvalido' }, URL_EXAME, { arquivo: PDF() });
+        assert.equal(ruim.status, 401);
+        const sem = await enviarMultipart(srv, {}, URL_EXAME, { arquivo: PDF() });
+        assert.equal(sem.status, 401);
+        assert.deepEqual(naQuarentena(dirQ), []); assert.equal(db.solicitacoes.length, 0);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: "Ver anexo" — só admin humano; headers seguros; auditoria sem conteúdo; depois da decisão 410; agente e vendedor comum = 403', async () => {
+    const { db, srv } = await subir();
+    try {
+        const { H, A, V } = cenario(db, { permissoes: PERMS_RH });
+        const pdf = PDF();
+        const id = (await enviarMultipart(srv, H, URL_EXAME, { arquivo: pdf, nome: 'ASO ç Maria.pdf', campos: { data: '2026-12-01' } })).body.solicitacaoId;
+        const r = await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${id}/arquivo`, { headers: A });
+        assert.equal(r.status, 200);
+        assert.equal(r.headers.get('content-type'), 'application/pdf'); assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(r.headers.get('cache-control'), 'no-store'); assert.match(r.headers.get('content-security-policy'), /default-src 'none'; sandbox/);
+        assert.match(r.headers.get('content-disposition'), /^inline; filename="ASO _ Maria\.pdf"$/);
+        assert.ok(Buffer.from(await r.arrayBuffer()).equals(pdf));
+        await new Promise((x) => setTimeout(x, 30));
+        const aud = db.audits.find((a) => a.acao === 'AGENTE_SOLICITACAO_ANEXO_VISTO');
+        assert.ok(aud, 'auditoria do "Ver anexo"'); assert.ok(!aud.detalhes.includes(sha(pdf)) && !aud.detalhes.includes('%PDF'));
+        assert.equal((await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${id}/arquivo`, { headers: H })).status, 403, 'o próprio agente não abre');
+        assert.equal((await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${id}/arquivo`, { headers: V })).status, 403);
+        assert.equal((await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${id}/arquivo`)).status, 401);
+        assert.equal((await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${UUID2}/arquivo`, { headers: A })).status, 404);
+        // o item da fila avisa que há anexo
+        const item = await srv.request('GET', `/api/agentes/solicitacoes/${id}`, { headers: A });
+        assert.equal(item.body.anexo.nome, 'ASO ç Maria.pdf'); assert.equal(item.body.anexo.disponivel, true); assert.equal(item.body.anexo.sha256Curto, sha(pdf).slice(0, 12)); assert.equal(item.body.anexo.mime, 'application/pdf');
+        // decidido: arquivo some -> 410
+        await srv.request('POST', `/api/agentes/solicitacoes/${id}/recusar`, { headers: A, body: {} });
+        const apos = await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${id}/arquivo`, { headers: A });
+        assert.equal(apos.status, 410); assert.equal((await apos.json()).codigo, 'ANEXO_INDISPONIVEL');
+        // pedido sem anexo: 404
+        const sem = await pedir(srv, H);
+        assert.equal((await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${sem.body.solicitacaoId}/arquivo`, { headers: A })).status, 404);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: pedidos JSON (sem anexo) seguem iguais — 202 sem campo `anexo`, execução por JSON, e DELETE de exame continua bloqueio fixo', async () => {
+    const { db, srv, espia } = await subir();
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const p = await pedir(srv, H);
+        assert.equal(p.status, 202); assert.equal(p.body.anexo, undefined);
+        const r = await srv.request('POST', `/api/agentes/solicitacoes/${p.body.solicitacaoId}/autorizar`, { headers: A, body: {} });
+        assert.equal(r.status, 200); assert.equal(r.body.status, 'AUTORIZADA'); assert.equal(r.body.anexo, undefined);
+        assert.deepEqual(espia.chamadas[0].body, { descricao: 'Conta do Luke', valor: 10 });
+        const del = await srv.request('DELETE', `/api/rh/funcionarios/${FUNC}/exames/ex1`, { headers: H });
+        assert.equal(del.status, 403); assert.equal(del.body.codigo, 'AGENTE_BLOQUEADO'); assert.equal(del.body.fixo, true);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: a quarentena fica no VOLUME (backend/uploads/agente-solicitacoes) — um `../` a mais sumiria no deploy', () => {
+    // módulo fresco, sem o gancho de teste: o caminho padrão é o de produção
+    for (const k of Object.keys(require.cache)) if (k.includes('agenteUploadSolicitacaoService')) delete require.cache[k];
+    const up = require('../services/agenteUploadSolicitacaoService');
+    assert.equal(up.pastaQuarentena(), path.join(RAIZ, 'uploads', 'agente-solicitacoes'));
+    assert.ok(path.relative(path.join(RAIZ, 'uploads'), up.pastaQuarentena()) === 'agente-solicitacoes');
+});
+
+// ───────── rota REAL do RH (routes/rh.js + multer + controller de verdade): execução autorizada e usuário humano ─────────
+test('ANEXO (rota real): execução autorizada passa pelo authMiddleware por ticket, checkEditPonto e o multer REAL → exame gravado com `funcionarios/<id>/<arquivo>` e o arquivo existe', async () => {
+    const { db, srv, dirQ } = await subir({ rhReal: true });
+    const destino = path.join(RAIZ, 'uploads', 'funcionarios', FUNC);
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const pdf = PDF(3000);
+        const p = await enviarMultipart(srv, H, URL_EXAME, { arquivo: pdf, nome: 'aso.pdf', campos: { tipo: 'periodico', data: '2026-12-01', validade: '2027-12-01', resultado: 'APTO', obs: 'ok' } });
+        assert.equal(p.status, 202, p.texto);
+        assert.equal(db.exames.length, 0, 'nada gravado antes de autorizar');
+        const r = await srv.request('POST', `/api/agentes/solicitacoes/${p.body.solicitacaoId}/autorizar`, { headers: A, body: {} });
+        assert.equal(r.status, 200, r.texto); assert.equal(r.body.status, 'AUTORIZADA'); assert.equal(r.body.resultadoStatus, 201);
+        assert.equal(db.exames.length, 1);
+        const ex = db.exames[0];
+        assert.equal(ex.funcionarioId, FUNC); assert.equal(ex.tipo, 'PERIODICO'); assert.equal(ex.resultado, 'APTO'); assert.equal(ex.obs, 'ok');
+        assert.equal(ex.data.toISOString().slice(0, 10), '2026-12-01'); assert.equal(ex.validade.toISOString().slice(0, 10), '2027-12-01');
+        assert.match(ex.arquivo, new RegExp(`^funcionarios/${FUNC}/\\d+-\\d+\\.pdf$`));
+        const gravado = path.join(RAIZ, 'uploads', ex.arquivo);
+        assert.ok(fs.existsSync(gravado), 'o arquivo tem que existir no destino definitivo');
+        assert.ok(fs.readFileSync(gravado).equals(pdf), 'conteúdo idêntico ao enviado');
+        assert.deepEqual(naQuarentena(dirQ), []);
+    } finally { fs.rmSync(destino, { recursive: true, force: true }); await srv.close(); }
+});
+
+test('ANEXO (rota real): atestado autorizado grava dataInicio/dias/arquivo; agente SEM Pode_Editar_Ponto → a rota recusa (403), solicitação ERRO e o arquivo é apagado', async () => {
+    const { db, srv, dirQ } = await subir({ rhReal: true });
+    const destino = path.join(RAIZ, 'uploads', 'funcionarios', FUNC);
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const p = await enviarMultipart(srv, H, URL_ATESTADO, { arquivo: PNG(), nome: 'a.png', tipo: 'image/png', campos: { data: '2026-11-28', dias: '2', cid: 'J11' } });
+        const r = await srv.request('POST', `/api/agentes/solicitacoes/${p.body.solicitacaoId}/autorizar`, { headers: A, body: {} });
+        assert.equal(r.body.status, 'AUTORIZADA', r.texto);
+        const at = db.atestados[0];
+        assert.equal(at.dias, 2); assert.equal(at.cid, 'J11'); assert.equal(at.dataInicio.toISOString().slice(0, 10), '2026-11-28');
+        assert.match(at.arquivo, new RegExp(`^funcionarios/${FUNC}/\\d+-\\d+\\.png$`));
+        assert.ok(fs.existsSync(path.join(RAIZ, 'uploads', at.arquivo)));
+        // agora um agente sem a permissão: o pedido entra na fila, mas a execução é negada pela rota real
+        db.vendedores.get('luke').permissoes = {};
+        const p2 = await enviarMultipart(srv, H, URL_ATESTADO, { arquivo: PNG(), nome: 'b.png', tipo: 'image/png', campos: { dias: '1' } });
+        const r2 = await srv.request('POST', `/api/agentes/solicitacoes/${p2.body.solicitacaoId}/autorizar`, { headers: A, body: {} });
+        assert.equal(r2.body.status, 'ERRO'); assert.equal(r2.body.resultadoStatus, 403);
+        assert.equal(db.atestados.length, 1); assert.deepEqual(naQuarentena(dirQ), []);
+    } finally { fs.rmSync(destino, { recursive: true, force: true }); await srv.close(); }
+});
+
+test('ANEXO (rota real): usuário HUMANO com Pode_Editar_Ponto continua lançando DIRETO (201), sem fila; sem a permissão leva 403', async () => {
+    const { db, srv } = await subir({ rhReal: true });
+    const destino = path.join(RAIZ, 'uploads', 'funcionarios', FUNC);
+    try {
+        const { V } = cenario(db, { permissoes: PERMS_RH });
+        db.addVendedor({ id: 'rh1', nome: 'Maria RH', permissoes: { Pode_Editar_Ponto: true } });
+        const HUM = bearer(jwtDe('rh1', 'Maria RH'));
+        const pdf = PDF();
+        const r = await enviarMultipart(srv, HUM, URL_EXAME, { arquivo: pdf, nome: 'aso.pdf', campos: { tipo: 'RETORNO', data: '2026-12-01' } });
+        assert.equal(r.status, 201, r.texto);
+        assert.equal(db.solicitacoes.length, 0, 'humano não passa pela fila');
+        assert.equal(db.exames.length, 1); assert.equal(db.exames[0].tipo, 'RETORNO');
+        assert.ok(fs.readFileSync(path.join(RAIZ, 'uploads', db.exames[0].arquivo)).equals(pdf));
+        const sem = await enviarMultipart(srv, V, URL_EXAME, { arquivo: PDF() });
+        assert.equal(sem.status, 403);
+        assert.equal(db.exames.length, 1);
+    } finally { fs.rmSync(destino, { recursive: true, force: true }); await srv.close(); }
+});
+
+// ───────── revisão: aborto de upload no meio, dado de saúde fora da descrição (caminho com `ver` = SIM), vazamento de descritor ─────────
+const net = require('net');
+const fdsAbertos = () => { try { return fs.readdirSync(process.platform === 'linux' ? '/proc/self/fd' : '/dev/fd').length; } catch (_) { return null; } };
+
+/** Abre um socket cru, manda o cabeçalho + começo do arquivo (corpo prometido de 500 KB) e DERRUBA a conexão no meio. */
+function abortarUpload(porta, autorizacao, caminho, { parcial = 30000, esperaMs = 120 } = {}) {
+    return new Promise((resolve) => {
+        const sock = net.connect(porta, '127.0.0.1', () => {
+            const cab = `POST ${caminho} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: ${autorizacao}\r\nContent-Type: multipart/form-data; boundary=BB\r\nContent-Length: 500000\r\n\r\n`;
+            const ini = '--BB\r\nContent-Disposition: form-data; name="data"\r\n\r\n2026-12-01\r\n--BB\r\nContent-Disposition: form-data; name="arquivo"; filename="a.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\n';
+            sock.write(cab + ini);
+            if (parcial) sock.write(Buffer.alloc(parcial, 65));
+            setTimeout(() => { sock.destroy(); resolve(); }, esperaMs);
+        });
+        sock.on('error', () => { /* o servidor pode fechar antes */ });
+    });
+}
+
+test('ANEXO: cliente derruba a conexão NO MEIO do upload → nenhum .part/arquivo na quarentena, nenhuma linha, nenhum descritor vazado', async () => {
+    const { db, srv, dirQ, espia } = await subir();
+    try {
+        const { H } = cenario(db, { permissoes: PERMS_RH });
+        const porta = new URL(srv.baseUrl).port;
+        // aquecimento (abre sockets/pools uma vez) e linha de base de descritores
+        await abortarUpload(porta, H.authorization, URL_EXAME);
+        await new Promise((x) => setTimeout(x, 300));
+        const antes = fdsAbertos();
+        for (let i = 0; i < 5; i++) await abortarUpload(porta, H.authorization, URL_EXAME, { esperaMs: 80 + i * 20 });
+        await abortarUpload(porta, H.authorization, URL_EXAME, { parcial: 0, esperaMs: 0 }); // cai logo depois do cabeçalho (antes do multer ler o arquivo)
+        await new Promise((x) => setTimeout(x, 600));
+        assert.deepEqual(naQuarentena(dirQ), [], 'sobrou arquivo/.part de upload abortado');
+        assert.equal(db.solicitacoes.length, 0); assert.equal(espia.execucoes, 0);
+        const depois = fdsAbertos();
+        if (antes !== null) assert.ok(depois <= antes, `descritores abertos: antes ${antes}, depois ${depois} (vazou o ReadStream/WriteStream do arquivo parcial)`);
+        // o servidor continua atendendo normalmente
+        const ok = await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { data: '2026-12-01' } });
+        assert.equal(ok.status, 202, ok.texto);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO (saúde): com a matriz ativa e `ver` = SIM (descrição ESPECÍFICA) cid/obs/resultado NÃO aparecem em linhas, resumo, 202 nem resposta ao agente — o admin vê o corpo completo', async () => {
+    const { db, srv, politicaSvc } = await subir();
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        for (const [escopo, chave, nivel] of [['MATRIZ', 'ativa', 'LIBERADO'], ['MODULO', 'rh_funcionarios.ver', 'LIBERADO'], ['MODULO', 'rh_funcionarios.criar', 'PEDE']]) {
+            db.politicas.push({ id: `pol-${db.politicas.length + 1}`, vendedorId: 'luke', escopo, chave, nivel, atualizadoPorId: 'adm', atualizadoPorNome: 'Dono', atualizadoEm: new Date() });
+        }
+        politicaSvc.invalidar('luke');
+        const SEGREDOS = /J11|gripe forte|diabetes|inapto|apto/i;
+        const ex = await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { tipo: 'periodico', data: '2026-12-01', validade: '2027-11-20', resultado: 'inapto', obs: 'diabetes controlada' } });
+        const at = await enviarMultipart(srv, H, URL_ATESTADO, { arquivo: PDF(), campos: { dataInicio: '2026-12-02', dias: '2', cid: 'J11', obs: 'gripe forte' } });
+        for (const r of [ex, at]) {
+            assert.equal(r.status, 202, r.texto);
+            assert.equal(r.body.descricao.origem, 'especifica', 'o teste precisa exercitar o resolvedor específico (com `ver` = SIM)');
+            assert.match(JSON.stringify(r.body.descricao.linhas), /Maria da Silva/);
+            assert.ok(!SEGREDOS.test(r.texto), `dado de saúde vazou no 202: ${r.texto}`);
+        }
+        assert.match(ex.body.resumo, /Maria da Silva/);
+        const linhasEx = ex.body.descricao.linhas.map((l) => l.rotulo);
+        assert.ok(!linhasEx.includes('Resultado') && !linhasEx.includes('Observação'), JSON.stringify(linhasEx));
+        for (const s of db.solicitacoes) assert.ok(!SEGREDOS.test(JSON.stringify(s.descricao) + s.resumo), `vazou na descrição guardada: ${s.resumo}`);
+        // o próprio agente relendo o pedido: sem dado de saúde
+        const ag = await srv.request('GET', `/api/agente/v1/solicitacoes/${ex.body.solicitacaoId}`, { headers: H });
+        assert.ok(!SEGREDOS.test(ag.texto), ag.texto);
+        // o admin vê o pedido COMPLETO (corpo e detalhes técnicos); a descrição dele segue sem os campos de saúde nas linhas
+        const itemEx = await srv.request('GET', `/api/agentes/solicitacoes/${ex.body.solicitacaoId}`, { headers: A });
+        assert.equal(itemEx.body.body.resultado, 'INAPTO'); assert.equal(itemEx.body.body.obs, 'diabetes controlada'); assert.equal(itemEx.body.body.validade, '2027-11-20');
+        const itemAt = await srv.request('GET', `/api/agentes/solicitacoes/${at.body.solicitacaoId}`, { headers: A });
+        assert.equal(itemAt.body.body.cid, 'J11'); assert.equal(itemAt.body.body.obs, 'gripe forte');
+        assert.ok(!SEGREDOS.test(JSON.stringify(itemEx.body.descricao.linhas) + itemEx.body.resumo), 'a lista do admin também não mostra o dado clínico');
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: descrição genérica formata a validade como a data (dd/mm/aaaa) e não mostra cid/obs/resultado', async () => {
+    const { db, srv } = await subir();
+    try {
+        const { H } = cenario(db, { permissoes: PERMS_RH });
+        const r = await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { data: '2026-12-01', validade: '2027-11-20', resultado: 'apto', obs: 'tudo certo' } });
+        assert.equal(r.status, 202, r.texto);
+        assert.match(r.body.resumo, /validade: 20\/11\/2027/); assert.ok(!/2027-11-20|apto|tudo certo/i.test(r.texto), r.texto);
+    } finally { await srv.close(); }
+});
+
+test('ANEXO: nome do arquivo sem caracteres de controle de direção do texto (bidi) e sem caminho', () => {
+    const { nomeSeguro } = require('../services/agenteUploadSolicitacaoService');
+    assert.equal(nomeSeguro('ASO‮fdp.exe'), 'ASOfdp.exe');
+    assert.equal(nomeSeguro('a⁦b⁩c‎d‏.pdf'), 'abcd.pdf');
+    assert.equal(nomeSeguro('../../etc/passwd'), 'passwd');
+});
+
+test('ANEXO: "Ver anexo" — erro de leitura antes do 1º byte vira 410 JSON sem herdar Content-Type/Length do PDF; fechar no meio não vaza descritor', async () => {
+    const { db, srv, dirQ } = await subir();
+    try {
+        const { H, A } = cenario(db, { permissoes: PERMS_RH });
+        const id = (await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(), campos: { data: '2026-12-01' } })).body.solicitacaoId;
+        // abrirParaAdmin enxerga o arquivo (stat ok), mas ele é trocado por uma PASTA antes do stream abrir -> EISDIR na leitura
+        const real = path.join(dirQ, `${id}.pdf`);
+        const orig = fs.readFileSync(real);
+        const fsPromises = fs.promises; const statOriginal = fsPromises.stat;
+        fsPromises.stat = async (p) => (p === real ? { isFile: () => true, size: orig.length } : statOriginal(p));
+        fs.rmSync(real); fs.mkdirSync(real);
+        try {
+            const r = await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${id}/arquivo`, { headers: A });
+            assert.equal(r.status, 410); assert.match(r.headers.get('content-type'), /application\/json/);
+            assert.notEqual(r.headers.get('content-length'), String(orig.length)); assert.equal((await r.json()).codigo, 'ANEXO_INDISPONIVEL');
+        } finally { fsPromises.stat = statOriginal; fs.rmSync(real, { recursive: true, force: true }); fs.writeFileSync(real, orig); }
+        // abre e fecha no meio 10x: nenhum descritor a mais
+        const antes = fdsAbertos();
+        const grande = (await enviarMultipart(srv, H, URL_EXAME, { arquivo: PDF(8 * 1024 * 1024), campos: { data: '2026-12-02' } })).body.solicitacaoId;
+        for (let i = 0; i < 10; i++) {
+            const r = await fetch(`${srv.baseUrl}/api/agentes/solicitacoes/${grande}/arquivo`, { headers: A });
+            const leitor = r.body.getReader(); await leitor.read(); await leitor.cancel();
+        }
+        await new Promise((x) => setTimeout(x, 400));
+        if (antes !== null) assert.ok(fdsAbertos() <= antes + 1, `descritores: antes ${antes}, depois ${fdsAbertos()}`);
     } finally { await srv.close(); }
 });

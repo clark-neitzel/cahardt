@@ -21,7 +21,7 @@ const PADRAO_DESCONHECIDO = 'BLOQUEADO';
 //    numa etapa futura (decisão 5 do plano). Não afrouxar aqui.
 //    (RH saiu daqui: `/api/rh/*` virou os módulos `rh_funcionarios` e `rh_curriculos` da matriz — leitura liberada,
 //    escrita PEDE. Continuam fora: `/api/ponto-publico` (link público do funcionário), `/api/curriculos` (envio público
-//    do candidato) e `/api/funcionarios`; as rotas sensíveis do próprio RH estão em BLOQUEIO_RH, abaixo.)
+//    do candidato) e `/api/funcionarios`; as rotas sensíveis do próprio RH estão em BLOQUEIO_RH, abaixo; só `POST exames`/`POST atestados` saíram dele.)
 const FIXO_DURO_PREFIXOS = ['agentes', 'admin', 'vendedores', 'migrations', 'config', 'notas-fiscais', 'asaas', 'whatsapp-clientes', 'mensagens-agendadas', 'cobranca'];
 const FORA_DE_ESCOPO_PREFIXOS = ['cobrancas-rota', 'impressao', 'copiloto', 'ponto-publico', 'curriculos', 'funcionarios', 'comissoes', 'ia-uso', 'ia-logs', 'visitors', 'diarios', 'gps-clientes', 'chat-luke'];
 const BLOQUEIO_PREFIXOS = new RegExp(`^\\/api\\/(${[...FIXO_DURO_PREFIXOS, ...FORA_DE_ESCOPO_PREFIXOS].join('|')})`);
@@ -37,11 +37,15 @@ const BLOQUEIO_SEFAZ = [
     /^POST \/api\/notas-entrada\/[^/]+\/manifestar\/?$/,
 ];
 
-// RH: o que continua BLOQUEADO FIXO mesmo com `/api/rh` na matriz (nem pedindo): upload de arquivo (multipart), credenciais
-// e arquivos de saúde. Formato igual ao BLOQUEIO_SEFAZ: testado contra "MÉTODO caminho" minúsculo.
+// RH: o que continua BLOQUEADO FIXO mesmo com `/api/rh` na matriz (nem pedindo): credenciais, upload de foto, documentos
+// pessoais e QUALQUER exclusão/alteração de exame/atestado. Formato igual ao BLOQUEIO_SEFAZ: testado contra "MÉTODO caminho" minúsculo.
+// EXCEÇÃO (02/12/2026, pedido do dono): `POST /funcionarios/:id/exames` e `POST /funcionarios/:id/atestados` (SEM id no fim)
+// saíram do bloqueio fixo e viram PEDE (sempre pedem autorização; o arquivo vai junto, em multipart — config/agenteUploads.js).
 const BLOQUEIO_RH = [
     /^(post|put) \/api\/rh\/funcionarios\/[^/]+\/(senha|gerar-link|foto)\/?$/i,        // credenciais do ponto e upload de foto
-    /^(post|delete) \/api\/rh\/funcionarios\/[^/]+\/(documentos|exames|atestados)(\/[^/]+)?\/?$/i, // arquivos de documentos/saúde
+    /^(post|delete) \/api\/rh\/funcionarios\/[^/]+\/documentos(\/[^/]+)?\/?$/i,       // documentos pessoais (POST e DELETE)
+    /^(post|put|patch|delete) \/api\/rh\/funcionarios\/[^/]+\/(exames|atestados)\/[^/]+\/?$/i, // exame/atestado COM id (DELETE e qualquer outro): fixo
+    /^(put|patch|delete) \/api\/rh\/funcionarios\/[^/]+\/(exames|atestados)\/?$/i,    // exame/atestado sem id, mas não-POST: fixo
     /^get \/api\/rh\/curriculos\/[^/]+\/whatsapp\/?$/i,                                  // o GET grava status/histórico e tenta WhatsApp
 ];
 

@@ -556,6 +556,22 @@ R['POST /api/rh/funcionarios/:p/avaliacoes'] = async ({ body, caminho, l }) => {
     const f = await l.funcionario(segs(caminho)[3]);
     return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), linha('Período', body.periodo), body.nota != null && linha('Nota', String(body.nota)), body.obs && linha('Observação', body.obs)]), resumoCurto: f ? nomeFunc(f) : '' };
 };
+// Exame/ASO e atestado (com anexo): só o que o dono precisa para decidir. NUNCA `cid`, `obs`, `resultado` (apto/inapto) nem texto clínico nas linhas
+// (o conteúdo do documento o dono vê no próprio anexo). A linha "Anexo" é acrescentada por quem monta o pedido.
+const TIPOS_EXAME_TXT = { ADMISSIONAL: 'Admissional', PERIODICO: 'Periódico', DEMISSIONAL: 'Demissional', RETORNO: 'Retorno ao trabalho', MUDANCA_FUNCAO: 'Mudança de função' };
+const tipoExame = (t) => (t ? (TIPOS_EXAME_TXT[String(t).toUpperCase()] || txt(String(t), 30)) : null);
+R['POST /api/rh/funcionarios/:p/exames'] = async ({ body, caminho, l }) => {
+    const f = await l.funcionario(segs(caminho)[3]);
+    const t = tipoExame(body.tipo);
+    return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), linha('Tipo', t), linha('Data do exame', dataBR(body.data)), linha('Validade', dataBR(body.validade))]),
+        resumoCurto: [f && nomeFunc(f), t, dataBR(body.data)].filter(Boolean).join(', '), alerta: 'Anexa um exame (ASO) ao cadastro do funcionário. É dado de saúde: confira o anexo antes de autorizar.' };
+};
+R['POST /api/rh/funcionarios/:p/atestados'] = async ({ body, caminho, l }) => {
+    const f = await l.funcionario(segs(caminho)[3]);
+    const d = num(body.dias);
+    return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), linha('Início', dataBR(body.dataInicio)), d !== null && linha('Dias de afastamento', String(d))]),
+        resumoCurto: [f && nomeFunc(f), dataBR(body.dataInicio), d !== null ? plural(d, 'dia', 'dias') : null].filter(Boolean).join(', '), alerta: 'Anexa um atestado ao cadastro do funcionário. É dado de saúde: confira o anexo antes de autorizar.' };
+};
 R['POST /api/rh/ponto/marcar-dia'] = async ({ body, l }) => {
     const f = await l.funcionario(body.funcionarioId);
     const t = tipoMarcacao(body.tipo);
@@ -626,7 +642,7 @@ const NOMES_CAMPOS = {
     juros: 'Juros', multa: 'Multa', desconto: 'Desconto', ean: 'Código de barras', codigoBarras: 'Código de barras', senhaConfirmacao: null,
 };
 const CAMPO_DINHEIRO = /^(valor|total|preco|custo|juros|multa|desconto|adiantamento|saldo)/i;
-const CAMPO_DATA = /(^data|data$|vencimento|competencia|emissao)/i;
+const CAMPO_DATA = /(^data|data$|vencimento|competencia|emissao|^validade$)/i;
 const CAMPO_ID = /(^id$|Id$|Ids$|^uuid$|^UUID$|hash|^_)/;
 const CAMPO_DOC = /(cnpj|cpf|documento)/i;
 
@@ -654,7 +670,7 @@ function valorCampo(k, v) {
 }
 
 /** Até `max` campos do corpo, humanizados (ids e segredos de fora). Devolve { linhas, resumoCurto }. */
-function genericas(body, max = MAX_GENERICAS) {
+function genericas(body, max = MAX_GENERICAS, ignorar = null) {
     const b = objeto(body);
     const conhecidos = Object.keys(NOMES_CAMPOS).filter((k) => k in b);
     const outros = Object.keys(b).slice(0, MAX_CHAVES_CORPO).filter((k) => !(k in NOMES_CAMPOS)); // só as primeiras chaves do corpo
@@ -662,7 +678,7 @@ function genericas(body, max = MAX_GENERICAS) {
     const usados = new Set();
     for (const k of [...conhecidos, ...outros]) {
         if (linhas.length >= max) break;
-        if (SENSIVEL.test(k) || CAMPO_ID.test(k)) continue;
+        if (SENSIVEL.test(k) || CAMPO_ID.test(k) || (ignorar && ignorar.has(k))) continue;
         const rot = rotuloCampo(k);
         if (!rot || usados.has(rot)) continue;
         const v = valorCampo(k, b[k]);
@@ -672,6 +688,12 @@ function genericas(body, max = MAX_GENERICAS) {
     }
     return { linhas, resumoCurto: linhas.slice(0, 3).map((x) => `${x.rotulo.toLowerCase()}: ${x.valor}`).join(' · ') };
 }
+
+// Campos que a descrição GENÉRICA nunca mostra, por função: dado de saúde fica fora da lista reduzida (o dono lê no anexo).
+const IGNORAR_NA_GENERICA = {
+    'POST /api/rh/funcionarios/:p/exames': new Set(['cid', 'obs', 'resultado']),
+    'POST /api/rh/funcionarios/:p/atestados': new Set(['cid', 'obs', 'resultado']),
+};
 
 // ───────────────────────── entrada ─────────────────────────
 function normalizar(titulo, p, origem) {
@@ -705,7 +727,7 @@ async function montar({ chave, caminho, body, db, agora, lerBanco = true }) {
         }
     }
     try {
-        const g = genericas(corpo);
+        const g = genericas(corpo, MAX_GENERICAS, IGNORAR_NA_GENERICA[chave] || null);
         return normalizar(titulo, g, 'generica');
     } catch (_) {
         return normalizar(titulo, {}, 'generica');
@@ -742,7 +764,7 @@ function reduzida(titulo) { return { versao: VERSAO, titulo, origem: 'reduzida' 
 
 /** Pedido antigo (sem `descricao` gravada): monta na leitura só com o rótulo e o corpo (sem consultar o banco). */
 function descricaoAntiga(chave, body) {
-    try { return normalizar(rotuloOuPadrao(chave), genericas(objeto(body)), 'antiga'); }
+    try { return normalizar(rotuloOuPadrao(chave), genericas(objeto(body), MAX_GENERICAS, IGNORAR_NA_GENERICA[chave] || null), 'antiga'); }
     catch (_) { return normalizar(rotuloOuPadrao(chave), {}, 'antiga'); }
 }
 

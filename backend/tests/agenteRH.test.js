@@ -12,6 +12,7 @@ const RAIZ = path.join(__dirname, '..');
 const DATABASE_MODULE = path.join(RAIZ, 'config/database.js');
 const padrao = require('../config/agentePoliticaPadrao');
 const modulos = require('../config/agenteModulos');
+const classificacaoReal = require('../config/agenteClassificacao');
 
 // ───────────────────────── política: LIBERADO / PEDE / BLOQUEADO por rota do RH ─────────────────────────
 function politica() {
@@ -24,8 +25,10 @@ function politica() {
 const rh = () => catalogoReal().filter((e) => e.exemplo.startsWith('/api/rh/'));
 const porChave = (k) => { const e = catalogoReal().find((x) => x.chave === k); assert.ok(e, `rota inexistente no catálogo: ${k}`); return e; };
 const FIXAS = ['PUT /api/rh/funcionarios/:p/senha', 'POST /api/rh/funcionarios/:p/gerar-link', 'POST /api/rh/funcionarios/:p/foto', 'POST /api/rh/funcionarios/:p/documentos',
-    'DELETE /api/rh/funcionarios/:p/documentos/:p', 'POST /api/rh/funcionarios/:p/exames', 'DELETE /api/rh/funcionarios/:p/exames/:p', 'POST /api/rh/funcionarios/:p/atestados',
+    'DELETE /api/rh/funcionarios/:p/documentos/:p', 'DELETE /api/rh/funcionarios/:p/exames/:p',
     'DELETE /api/rh/funcionarios/:p/atestados/:p', 'GET /api/rh/curriculos/:p/whatsapp'];
+// 02/12/2026: SAÍRAM do bloqueio fixo (viram PEDE, com arquivo em multipart): só o POST SEM id de exames e atestados
+const ANEXOS = ['POST /api/rh/funcionarios/:p/exames', 'POST /api/rh/funcionarios/:p/atestados'];
 const mapas = (celulas, ativa = true) => ({ funcao: new Map(), familia: new Map(), modulo: new Map(Object.entries(celulas)), matrizAtiva: ativa });
 const SEED_RH = { 'rh_funcionarios.ver': 'LIBERADO', 'rh_funcionarios.criar': 'PEDE', 'rh_funcionarios.editar': 'PEDE', 'rh_funcionarios.excluir': 'PEDE',
     'rh_curriculos.ver': 'LIBERADO', 'rh_curriculos.editar': 'PEDE', 'rh_curriculos.excluir': 'PEDE' };
@@ -187,4 +190,41 @@ test('GET /rh/curriculos/:id como HUMANO: comportamento de sempre (registra aces
     await ctrl.detalhe({ params: { id: '7' }, user: { id: 'u1', permissoes: { Pode_Ver_RH: true } } }, hu);
     assert.equal(hu.body.status, 'Em Análise');
     assert.deepEqual(gravou, [['curriculoAcesso.create', { curriculoId: 7, vendedorId: 'u1' }], ['curriculo.update', { status: 'Em Análise' }]]);
+});
+
+// ───────────────────────── 02/12/2026: exame e atestado com ARQUIVO saíram do bloqueio fixo (viram PEDE) ─────────────────────────
+test('ANEXOS: POST exames/atestados (sem id) são PEDE — sem matriz, com a matriz seed, com tudo em SIM e com override FUNCAO LIBERADO (semprePede); nunca bloqueio fixo', () => {
+    const { resolverEntrada } = politica();
+    for (const k of ANEXOS) {
+        const e = porChave(k);
+        assert.equal(padrao.ehBloqueioFixo('POST', e.exemplo), false, k);
+        assert.equal(resolverEntrada(e, null).nivel, 'PEDE', `${k} sem matriz`);
+        assert.equal(resolverEntrada(e, mapas(SEED_RH)).nivel, 'PEDE', `${k} matriz seed`);
+        const tudoSim = mapas(Object.fromEntries(Object.keys(SEED_RH).map((c) => [c, 'LIBERADO'])));
+        const r = resolverEntrada(e, tudoSim);
+        assert.equal(r.nivel, 'PEDE', `${k} em SIM deve continuar pedindo`); assert.ok(r.motivoGuarda, `${k}: sem motivo da guarda`);
+        tudoSim.funcao.set(k, 'LIBERADO');
+        assert.equal(resolverEntrada(e, tudoSim).nivel, 'PEDE', `${k}: override LIBERADO (linha torta/antiga) não pode liberar o envio de arquivo de saúde`);
+        // célula `criar` em NÃO continua negando
+        assert.equal(resolverEntrada(e, mapas({ ...SEED_RH, 'rh_funcionarios.criar': 'BLOQUEADO' })).nivel, 'BLOQUEADO', `${k} com criar em NÃO`);
+        assert.ok(classificacaoReal.CLASSIFICACAO[k].semprePede, `${k} deveria sempre pedir`); assert.equal(classificacaoReal.CLASSIFICACAO[k].acao, 'criar');
+    }
+});
+
+test('ANEXOS: o que NÃO mudou segue fixo — DELETE exame/atestado, qualquer método com id, documentos (POST/DELETE), foto, senha, gerar-link, WhatsApp do currículo', () => {
+    for (const [m, u] of [
+        ['DELETE', '/api/rh/funcionarios/abc/exames/x1'], ['DELETE', '/api/rh/funcionarios/abc/atestados/x1'], ['DELETE', '/api/rh/funcionarios/:p/exames/:p'],
+        ['POST', '/api/rh/funcionarios/abc/exames/x1'], ['PUT', '/api/rh/funcionarios/abc/atestados/x1'], ['PATCH', '/api/rh/funcionarios/abc/exames/x1'],
+        ['DELETE', '/api/rh/funcionarios/abc/exames'], ['PUT', '/api/rh/funcionarios/abc/atestados'], ['PATCH', '/api/rh/funcionarios/abc/exames/'],
+        ['POST', '/api/rh/funcionarios/abc/documentos'], ['DELETE', '/api/rh/funcionarios/abc/documentos/d1'], ['POST', '/api/rh/funcionarios/abc/documentos/d1'],
+        ['POST', '/api/rh/funcionarios/abc/foto'], ['PUT', '/api/rh/funcionarios/abc/foto'], ['PUT', '/api/rh/funcionarios/abc/senha'], ['POST', '/api/rh/funcionarios/abc/gerar-link'],
+        ['GET', '/api/rh/curriculos/12/whatsapp'],
+    ]) assert.equal(padrao.ehBloqueioFixo(m, u), true, `${m} ${u} voltou a poder passar`);
+    for (const [m, u] of [['POST', '/api/rh/funcionarios/abc/exames'], ['POST', '/api/rh/funcionarios/abc/exames/'], ['POST', '/api/rh/funcionarios/abc/atestados'], ['post', '/api/rh/funcionarios/:p/atestados']]) {
+        assert.equal(padrao.ehBloqueioFixo(m, u), false, `${m} ${u}`);
+    }
+    // o BLOQUEIO_RH continua pegando exatamente o esperado no catálogo real (sem as duas rotas de anexo)
+    const fixas = rh().filter((e) => padrao.BLOQUEIO_RH.some((re) => re.test(`${e.metodo} ${e.exemplo}`))).map((e) => e.chave).sort();
+    assert.deepEqual(fixas, [...FIXAS].sort());
+    for (const k of ANEXOS) assert.ok(!fixas.includes(k), k);
 });

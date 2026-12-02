@@ -237,6 +237,8 @@ const ROTULOS = {
     'GET /api/rh/curriculos/:p': 'Ver um currículo',
     'POST /api/rh/funcionarios': 'Cadastrar funcionário',
     'POST /api/rh/funcionarios/:p/avaliacoes': 'Registrar avaliação de um funcionário',
+    'POST /api/rh/funcionarios/:p/exames': 'Anexar exame (ASO) a um funcionário',
+    'POST /api/rh/funcionarios/:p/atestados': 'Anexar atestado a um funcionário',
     'POST /api/rh/ponto/registros': 'Lançar uma batida de ponto manual',
     'POST /api/rh/ponto/importar': 'Importar batidas de ponto',
     'PUT /api/rh/funcionarios/:p': 'Alterar o cadastro de um funcionário',

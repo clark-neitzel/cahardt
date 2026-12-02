@@ -139,6 +139,41 @@ const EXEMPLOS = {
             contaFinanceiraId: '00000000-0000-0000-0000-000000000004',
         },
     },
+    // Funções com ARQUIVO (multipart/form-data). `schema` descreve o corpo no OpenAPI; sem `corpo` (não há JSON de exemplo).
+    // Mantenha em sincronia com config/agenteUploads.js (campos aceitos) — o teste agenteKit confere.
+    'POST /api/rh/funcionarios/:p/exames': {
+        contentType: 'multipart/form-data',
+        resumo: 'Anexar um exame (ASO) ao cadastro de um funcionário — o arquivo é obrigatório',
+        schema: {
+            type: 'object',
+            required: ['arquivo'],
+            properties: {
+                arquivo: { type: 'string', format: 'binary', description: 'PDF, JPG, PNG ou WEBP, até 15 MB (o tipo é conferido pelo conteúdo).' },
+                tipo: { type: 'string', enum: ['ADMISSIONAL', 'PERIODICO', 'DEMISSIONAL', 'RETORNO', 'MUDANCA_FUNCAO'], description: 'Vazio = PERIODICO.' },
+                data: { type: 'string', format: 'date', description: 'AAAA-MM-DD. Vazio = hoje.' },
+                validade: { type: 'string', format: 'date', description: 'AAAA-MM-DD (não pode ser anterior à data do exame). Opcional.' },
+                resultado: { type: 'string', enum: ['APTO', 'INAPTO'], description: 'Opcional.' },
+                obs: { type: 'string', maxLength: 500, description: 'Opcional.' },
+            },
+        },
+        encoding: { arquivo: { contentType: 'application/pdf, image/jpeg, image/png, image/webp' } },
+    },
+    'POST /api/rh/funcionarios/:p/atestados': {
+        contentType: 'multipart/form-data',
+        resumo: 'Anexar um atestado ao cadastro de um funcionário — o arquivo é obrigatório',
+        schema: {
+            type: 'object',
+            required: ['arquivo'],
+            properties: {
+                arquivo: { type: 'string', format: 'binary', description: 'PDF, JPG, PNG ou WEBP, até 15 MB (o tipo é conferido pelo conteúdo).' },
+                dataInicio: { type: 'string', format: 'date', description: 'AAAA-MM-DD. Vazio = hoje. Também aceito como `data`.' },
+                dias: { type: 'integer', minimum: 1, maximum: 365, description: 'Dias de afastamento. Vazio = 1.' },
+                cid: { type: 'string', maxLength: 20, description: 'Opcional.' },
+                obs: { type: 'string', maxLength: 500, description: 'Opcional.' },
+            },
+        },
+        encoding: { arquivo: { contentType: 'application/pdf, image/jpeg, image/png, image/webp' } },
+    },
 };
 
 function exemploDe(chave) {
