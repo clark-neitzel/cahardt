@@ -6,6 +6,7 @@ import amostraService from '../../services/amostraService';
 import toast from 'react-hot-toast';
 import qz from 'qz-tray';
 import { formatarDoc } from '../../utils/documento'; // CNPJ/CPF (inclui alfanumérico)
+import { obsParaCliente } from '../../utils/obsInterna'; // tira a anotação interna de inadimplência (não vai ao cliente)
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-';
@@ -160,10 +161,10 @@ const PedidoA4 = ({ pedido }) => {
             </div>
 
             {/* ── Observações ── */}
-            {pedido.observacoes && (
+            {obsParaCliente(pedido.observacoes) && (
                 <div style={{ borderTop: '1px solid #ccc', paddingTop: '3mm', fontSize: '12px' }}>
                     <div style={{ fontWeight: 'bold', marginBottom: '1mm' }}>Observacoes:</div>
-                    <div style={{ fontStyle: 'italic' }}>{pedido.observacoes}</div>
+                    <div style={{ fontStyle: 'italic' }}>{obsParaCliente(pedido.observacoes)}</div>
                 </div>
             )}
         </div>
@@ -231,7 +232,7 @@ const PedidoCupom = ({ pedido, isLast }) => {
             <div style={{ fontSize: '13px' }}>
                 <p style={{ margin: '3px 0' }}><strong>Cond.:</strong> {pedido.nomeCondicaoPagamento || '-'}</p>
                 <p style={{ margin: '3px 0' }}><strong>Parcelas:</strong> {pedido.qtdParcelas || 1}x</p>
-                {pedido.observacoes && <p style={{ margin: '4px 0', fontStyle: 'italic' }}>Obs: {pedido.observacoes}</p>}
+                {obsParaCliente(pedido.observacoes) && <p style={{ margin: '4px 0', fontStyle: 'italic' }}>Obs: {obsParaCliente(pedido.observacoes)}</p>}
             </div>
 
             <p style={{ margin: '3mm 0 0 0', textAlign: 'center', fontSize: '10px', color: '#888' }}>
@@ -533,8 +534,9 @@ const ImpressaoPedido = () => {
         // Condição de pagamento
         dados.push(`Cond.: ${pedido.nomeCondicaoPagamento || '-'}\n`);
         dados.push(`Parcelas: ${pedido.qtdParcelas || 1}x\n`);
-        if (pedido.observacoes) {
-            dados.push(`Obs: ${pedido.observacoes}\n`);
+        const obsCliente = obsParaCliente(pedido.observacoes);
+        if (obsCliente) {
+            dados.push(`Obs: ${obsCliente}\n`);
         }
 
         // Rodapé

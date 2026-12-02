@@ -6,6 +6,7 @@
 // =====================================================================
 const PDFDocument = require('pdfkit');
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
+const { obsParaCliente } = require('../utils/obsInterna'); // recibo vai ao cliente
 const { code128bLarguras } = require('./code128');
 
 const VERDE_ESCURO = '#1E3932';
@@ -298,9 +299,10 @@ function gerarReciboEspecial(pedido) {
         y += 48;
 
         // ── Observações ──
-        if (pedido.observacoes) {
+        const obsRecibo = obsParaCliente(pedido.observacoes); // recibo vai ao CLIENTE: sem anotação interna
+        if (obsRecibo) {
             doc.font('Helvetica').fontSize(8.5).fillColor(CINZA)
-                .text(`Observações: ${pedido.observacoes}`, x0, y, { width: largura });
+                .text(`Observações: ${obsRecibo}`, x0, y, { width: largura });
             y = doc.y + 10;
         }
 

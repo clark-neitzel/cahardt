@@ -14,6 +14,7 @@
  */
 const { Prisma } = require('@prisma/client');
 const prisma = require('../config/database');
+const { tirarLinhasInternasDoFim } = require('../utils/obsInterna');
 
 const JANELA_MINUTOS = 10;
 
@@ -27,10 +28,10 @@ const GRUPOS_STATUS = {
 // Linhas que o SERVIDOR acrescenta no fim da observação (inadimplenciaService.exigirResponsavel).
 // O corpo reenviado não as tem, e o valor em atraso pode mudar — saem da comparação.
 // `^` cobre a aprovação do especial, que grava a linha sem quebra quando a observação era vazia.
-const LINHAS_DO_SERVIDOR = /(?:(?:^|\n)\[[^\n]*(?:se responsabiliza|responsável — venda à vista)[^\n]*em atraso\])+\s*$/;
+// O reconhecimento da linha vem de utils/obsInterna (fonte única, a mesma que tira a linha do que vai ao cliente).
 
 function observacaoComparavel(texto) {
-    return String(texto || '').replace(/\r\n/g, '\n').trimEnd().replace(LINHAS_DO_SERVIDOR, '').trim();
+    return tirarLinhasInternasDoFim(String(texto || '').replace(/\r\n/g, '\n').trimEnd()).trim();
 }
 
 // Número na precisão da coluna do banco (mesmo arredondamento do Postgres: meio para cima).

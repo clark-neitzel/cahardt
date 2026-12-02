@@ -7,6 +7,7 @@
 //     sem isso a SEFAZ rejeita (idDest incompatível com a UF de destino). Ref.: nota real 84501 do CA (SC→PR, CFOP 6101).
 const prisma = require('../config/database');
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
+const { obsParaCliente } = require('../utils/obsInterna'); // infCpl da NF-e vai ao cliente
 const focusNfe = require('./focusNfeService');
 const { assertNaoAgente } = require('../utils/agenteContexto');
 const { gerarParcelasData, ehPedidoAPrazo } = require('./pedidoCalculos');
@@ -113,7 +114,7 @@ function obsEmUmaLinha(obs) {
 }
 // 'Pedido #N' + ' - observação' (mesma linha)
 function linhaComObs(base, obs) {
-    const o = obsEmUmaLinha(obs);
+    const o = obsEmUmaLinha(obsParaCliente(obs)); // a nota vai ao CLIENTE: sem anotação interna
     return o ? `${base} - ${o}` : base;
 }
 

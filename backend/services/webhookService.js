@@ -12,6 +12,7 @@
 const prisma = require('../config/database');
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
 const bot = require('./botWhatsappService');
+const { obsParaCliente } = require('../utils/obsInterna');
 
 const formatPhone = (cliente) => cliente?.Telefone_Celular || null;
 
@@ -109,7 +110,7 @@ const montarPartesPedido = (pedido) => {
         '',
         `💰 *Total: R$ ${moedaBR(totalPedido(pedido))}*`,
         `💳 *Condição:* ${condicao}`,
-    ].join('\n'), pedido.observacoes, DESPEDIDA);
+    ].join('\n'), obsParaCliente(pedido.observacoes), DESPEDIDA); // vai ao CLIENTE: sem anotação interna
 
     return {
         cabecalho,
@@ -183,7 +184,7 @@ const montarPartesDeliveryCliente = (pedido, etapa) => {
 
     const rod = rodapeEstruturado(
         [LINHA_DIVISORIA, '', `💰 *Total: R$ ${moedaBR(totalPedido(pedido))}*`].join('\n'),
-        pedido.observacoes, DESPEDIDA);
+        obsParaCliente(pedido.observacoes), DESPEDIDA); // vai ao CLIENTE: sem anotação interna
 
     const itens = itensComFrete(pedido, 'Taxa de entrega');
     const rodape = rod.texto;
@@ -423,8 +424,9 @@ const webhookService = {
                 partes.push('🛵 *Taxa de entrega:* a combinar pelo WhatsApp conforme seu endereço.');
             }
             partes.push(`💰 *Total: R$ ${totalStr}*${pedido.modo === 'entrega' ? ' _(sem a taxa de entrega)_' : ''}`);
-            if (pedido.observacoes) {
-                partes.push('', `📝 *Obs:* ${pedido.observacoes}`);
+            const obsKit = obsParaCliente(pedido.observacoes); // vai ao CLIENTE
+            if (obsKit) {
+                partes.push('', `📝 *Obs:* ${obsKit}`);
             }
             partes.push('', 'Em breve confirmaremos seu pedido. Obrigado pela preferência! 🙏');
 

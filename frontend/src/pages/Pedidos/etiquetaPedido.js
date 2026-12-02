@@ -6,6 +6,7 @@
 // (prévia + "Imprimir pelo navegador") e `preparar*` rasteriza o MESMO desenho em bitmap 800×960 (Zebra).
 import { escaparHtml } from '../../utils/imprimirNaPagina';
 import { fmtNumero } from '../../utils/numeroPedido';
+import { obsParaCliente } from '../../utils/obsInterna'; // etiqueta vai com a mercadoria: sem a anotação interna
 import { ajustarTexto, carregarFontesFuncionario, larguraTextoMm } from '../RH/etiquetasFuncionario';
 
 const PILHA = "Manrope, 'SF Pro Text', Arial, Helvetica, sans-serif";
@@ -88,7 +89,7 @@ export function dePedido(p = {}) {
         lead: false,
         entrega: dia ? `${dia}${hora ? ` ${hora}` : ''}` : '',
         vendedor: limpo(p.vendedor?.nome),
-        obs: limpo(p.observacoes),
+        obs: limpo(obsParaCliente(p.observacoes)),
         itens: (p.itens || []).map((i) => ({
             nome: limpo(i.nomeProduto || i.produto?.nome || i.descricao),
             qtd: fmtQtd(i.quantidade),

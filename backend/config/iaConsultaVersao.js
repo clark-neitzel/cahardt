@@ -103,7 +103,11 @@
 // incompleto (CPF sem sobrenome / CNPJ sem fantasia); `bloqueado:true` = a equipe NÃO consegue aprovar
 // pedido deste cliente até corrigir (o POST do pedido continua entrando na fila normalmente). Os POSTs de
 // pedido NÃO mudam. Tudo aditivo — nenhum campo removido/renomeado.
-const VERSAO_API = '1.8.0';
+// · 1.8.1 (2026-12-02) `observacoes` do objeto único de pedido deixa de trazer as anotações internas
+// da equipe (linha entre colchetes "[Fulano se responsabiliza pela venda — cliente com R$ X em atraso]")
+// — a Ana atende o cliente e poderia repassá-la. Mesmo campo, mesmo tipo (string | null; null quando
+// não sobra texto, como já era para pedido sem observação). Só o CONTEÚDO muda — sem quebra, sem aviso.
+const VERSAO_API = '1.8.1';
 
 const AVISOS = [
     // AVISO INFORMATIVO (v1.6.4, não é quebra de contrato): nenhum campo removido/renomeado —

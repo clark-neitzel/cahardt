@@ -14,6 +14,7 @@
 // Este módulo NÃO importa congeladosService nem iaClienteService (os dois importam ele).
 const prisma = require('../config/database');
 const { normalizarDoc } = require('../utils/documento');
+const { obsParaCliente } = require('../utils/obsInterna'); // a Ana atende o cliente: sem anotação interna da equipe
 const {
     PRODUTO_INCLUDE_IA, carregarExtrasProdutos, produtoParaIA, preparoLabelDeEtiqueta, round2, dataSP,
 } = require('./iaProdutoSerializer');
@@ -104,7 +105,7 @@ function itemProduto(prod, ctx) {
 function pedidoParaIA(fonte, reg, ctx) {
     const comItens = ctx.comItens !== false;
     if (fonte === 'FILA') {
-        const obs = reg.observacoes ? String(reg.observacoes).replace(PREFIXO_IA, '').trim() : '';
+        const obs = reg.observacoes ? obsParaCliente(String(reg.observacoes).replace(PREFIXO_IA, '')).trim() : '';
         const itens = (reg.itens || []).map(it => {
             const cp = it.congeladosProduto || null;
             const prod = cp?.produto || null;
@@ -195,7 +196,7 @@ function pedidoParaIA(fonte, reg, ctx) {
         modo: null,
         origem,
         canalOrigem: reg.canalOrigem || null,
-        observacoes: reg.observacoes || null,
+        observacoes: obsParaCliente(reg.observacoes) || null, // anotações internas da equipe (ex.: "se responsabiliza...") ficam de fora
         observacaoInterna: cpRel?.observacaoInterna || null,
         nfeNumero: reg.nfeNumero ?? null,
         ...(comItens ? { itens } : {}),
