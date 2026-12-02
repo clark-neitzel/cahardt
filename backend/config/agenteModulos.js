@@ -106,6 +106,21 @@ const MODULOS = [
             { chave: 'Pode_Ver_Todas_Entregas', acoes: ['ver'], rotulo: 'Ver todas as entregas' },
         ],
     },
+    {
+        chave: 'rh_funcionarios', rotulo: 'RH: funcionários e ponto', familias: ['/api/rh/funcionarios', '/api/rh/ponto'], rotuloBaixar: null,
+        permissoesBase: [
+            { chave: 'Pode_Ver_Ponto', acoes: ['ver'], rotulo: 'Ver Ponto e Funcionários' },
+            { chave: 'Pode_Editar_Ponto', acoes: ['criar', 'editar', 'excluir'], rotulo: 'Editar Ponto e Funcionários' },
+        ],
+    },
+    {
+        chave: 'rh_curriculos', rotulo: 'RH: currículos', familias: ['/api/rh/curriculos'], rotuloBaixar: null,
+        permissoesBase: [
+            { chave: 'Pode_Ver_RH', acoes: ['ver'], rotulo: 'Ver o RH (currículos)' },
+            { chave: 'Pode_Editar_RH', acoes: ['criar', 'editar'], rotulo: 'Editar currículos' },
+            { chave: 'Pode_Excluir_RH', acoes: ['excluir'], rotulo: 'Excluir currículos' },
+        ],
+    },
 ];
 
 const POR_CHAVE = new Map(MODULOS.map((m) => [m.chave, m]));

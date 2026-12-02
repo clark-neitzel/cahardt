@@ -119,6 +119,10 @@ const SEL = {
     ajusteSaldoConta: { descricao: true, valor: true, data: true },
     produto: { nome: true },
     itemPcp: { nome: true, unidade: true },
+    funcionario: { nome: true, cargo: true },
+    pontoRegistro: { funcionarioId: true, dataReferencia: true, tipo: true, hora: true, funcionario: { select: { nome: true } } },
+    pontoAcerto: { motivo: true, status: true, funcionario: { select: { nome: true } } },
+    curriculo: { nome: true, areaInteresse: true, status: true },
 };
 
 const L = (ctx) => ({
@@ -140,6 +144,10 @@ const L = (ctx) => ({
     categoria: (id) => (id ? ctx.ler(() => ctx.db.categoriaDespesa.findUnique({ where: { id: String(id) }, select: SEL.categoriaDespesa })) : null),
     produto: (id) => (id ? ctx.ler(() => ctx.db.produto.findUnique({ where: { id: String(id) }, select: SEL.produto })) : null),
     itemPcp: (id) => (id ? ctx.ler(() => ctx.db.itemPcp.findUnique({ where: { id: String(id) }, select: SEL.itemPcp })) : null),
+    funcionario: (id) => (id ? ctx.ler(() => ctx.db.funcionario.findUnique({ where: { id: String(id) }, select: SEL.funcionario })) : null),
+    pontoRegistro: (id) => (id ? ctx.ler(() => ctx.db.pontoRegistro.findUnique({ where: { id: String(id) }, select: SEL.pontoRegistro })) : null),
+    pontoAcerto: (id) => (id ? ctx.ler(() => ctx.db.pontoAcerto.findUnique({ where: { id: String(id) }, select: SEL.pontoAcerto })) : null),
+    curriculo: (id) => { const n = Number(id); return Number.isInteger(n) ? ctx.ler(() => ctx.db.curriculo.findUnique({ where: { id: n }, select: SEL.curriculo })) : null; },
     ajuste: (id) => (id ? ctx.ler(() => ctx.db.ajusteSaldoConta.findUnique({ where: { id: String(id) }, select: SEL.ajusteSaldoConta })) : null),
 });
 
@@ -513,6 +521,86 @@ R['PUT /api/financeiro-gerencial/categorias-despesa'] = async ({ body }) => {
     const ls = lista(body.categorias);
     return { linhas: limpar([linha('Categorias a alterar', String(ls.length))]), itens: ls.slice(0, MAX_ITENS).map((c) => ({ texto: `${txt(objeto(c).nome, 40) || '?'} → ${txt(objeto(c).classificacao, 30) || '?'}` })),
         itensRestantes: Math.max(0, ls.length - MAX_ITENS), resumoCurto: plural(ls.length, 'categoria', 'categorias'), alerta: 'Mudar a classificação muda a DRE e os indicadores.' };
+};
+
+// ── RH (funcionários, ponto, currículos): mostrar o NOME da pessoa, nunca o id ──
+const TIPOS_MARCACAO_TXT = { FALTA: 'falta', ABONO: 'abono', ATESTADO: 'atestado', FERIAS: 'férias', FOLGA: 'folga' };
+const tipoMarcacao = (t) => (t ? (TIPOS_MARCACAO_TXT[String(t).toUpperCase()] || txt(String(t).toLowerCase(), 30)) : null);
+const horaHM = (v) => { const d = v instanceof Date ? v : new Date(v); return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }); };
+const nomeFunc = (f) => (f && f.nome ? txt(f.nome, 60) : null);
+
+R['PUT /api/rh/funcionarios/:p'] = async ({ body, caminho, l }) => {
+    const f = await l.funcionario(segs(caminho)[3]);
+    const g = genericas(body, 5);
+    return { linhas: [...limpar([f && linha('Funcionário', `${nomeFunc(f)}${f.cargo ? ` (${txt(f.cargo, 30)})` : ''}`)]), ...g.linhas.map((x) => ({ rotulo: `Novo(a) ${x.rotulo.toLowerCase()}`, valor: x.valor }))].slice(0, MAX_LINHAS),
+        resumoCurto: f ? nomeFunc(f) : g.resumoCurto };
+};
+R['POST /api/rh/ponto/importar'] = async ({ body }) => { // só a contagem: `linhas` traz CPF/matrícula de cada pessoa — nada disso é lido nem mostrado
+    const n = lista(body.linhas).length;
+    return { linhas: limpar([linha('Batidas a importar', String(n))]), resumoCurto: plural(n, 'batida', 'batidas'),
+        alerta: 'Cada linha vira uma batida de ponto (origem CSV) do funcionário com o CPF informado; repetidas são ignoradas.' };
+};
+R['PUT /api/rh/funcionarios/:p/jornada'] = async ({ body, caminho, l }) => {
+    const f = await l.funcionario(segs(caminho)[3]);
+    const dias = lista(body.jornadas).length;
+    return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), dias ? linha('Dias da escala', String(dias)) : null, body.jornadaMovel !== undefined ? linha('Jornada móvel', body.jornadaMovel ? 'Sim' : 'Não') : null]),
+        resumoCurto: f ? nomeFunc(f) : '', alerta: 'Muda a escala usada no cálculo de atrasos, faltas e horas extras.' };
+};
+R['PUT /api/rh/funcionarios/:p/folha'] = async ({ body, caminho, l }) => {
+    const f = await l.funcionario(segs(caminho)[3]);
+    const de = dataBR(body.de); const ate = dataBR(body.ate);
+    return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), de && ate && linha('Período', `${de} a ${ate}`), linha('Outros proventos', brl(body.outrosProventos)), linha('Outros descontos', brl(body.outrosDescontos)), body.obs && linha('Observação', body.obs)]),
+        resumoCurto: [f && nomeFunc(f), de && ate && `${de} a ${ate}`].filter(Boolean).join(', '), alerta: 'Muda o valor da folha do período.' };
+};
+R['POST /api/rh/funcionarios/:p/avaliacoes'] = async ({ body, caminho, l }) => {
+    const f = await l.funcionario(segs(caminho)[3]);
+    return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), linha('Período', body.periodo), body.nota != null && linha('Nota', String(body.nota)), body.obs && linha('Observação', body.obs)]), resumoCurto: f ? nomeFunc(f) : '' };
+};
+R['POST /api/rh/ponto/marcar-dia'] = async ({ body, l }) => {
+    const f = await l.funcionario(body.funcionarioId);
+    const t = tipoMarcacao(body.tipo);
+    return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), linha('Dia', dataBR(body.data)), linha('Marcação', t || 'remover a marcação do dia'), body.obs && linha('Observação', body.obs)]),
+        resumoCurto: [f && nomeFunc(f), dataBR(body.data), t].filter(Boolean).join(', ') };
+};
+R['POST /api/rh/ponto/marcar-dias'] = async ({ body, l }) => {
+    const f = await l.funcionario(body.funcionarioId);
+    const dias = lista(body.datas).filter((x) => typeof x === 'string').map((x) => x.slice(0, 10)).sort();
+    const t = tipoMarcacao(body.tipo);
+    return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), linha('Dias', String(dias.length)), dias.length && linha('Período', `${dataBR(dias[0])} a ${dataBR(dias[dias.length - 1])}`), linha('Marcação', t || 'remover as marcações'), body.obs && linha('Observação', body.obs)]),
+        resumoCurto: [f && nomeFunc(f), plural(dias.length, 'dia', 'dias'), t].filter(Boolean).join(', ') };
+};
+R['POST /api/rh/ponto/registros'] = async ({ body, l }) => {
+    const f = await l.funcionario(body.funcionarioId);
+    return { linhas: limpar([f && linha('Funcionário', nomeFunc(f)), linha('Dia', dataBR(body.data)), linha('Hora', body.hora), linha('Tipo', body.tipo === 'SAIDA' ? 'Saída' : (body.tipo === 'ENTRADA' ? 'Entrada' : 'pela posição no dia')), body.obs && linha('Observação', body.obs)]),
+        resumoCurto: [f && nomeFunc(f), dataBR(body.data), body.hora].filter(Boolean).join(', ') };
+};
+R['PUT /api/rh/ponto/registros/:p'] = async ({ body, caminho, l }) => {
+    const r = await l.pontoRegistro(segs(caminho)[4]);
+    return { linhas: limpar([r && linha('Funcionário', nomeFunc(r.funcionario)), r && linha('Dia', dataBR(r.dataReferencia)), r && linha('Batida atual', `${r.tipo === 'SAIDA' ? 'Saída' : 'Entrada'} às ${horaHM(r.hora) || '?'}`),
+        body.hora && linha('Nova hora', body.hora), body.tipo && linha('Novo tipo', body.tipo === 'SAIDA' ? 'Saída' : 'Entrada'), body.obs !== undefined && body.obs && linha('Observação', body.obs)]),
+        resumoCurto: r ? [nomeFunc(r.funcionario), dataBR(r.dataReferencia)].filter(Boolean).join(', ') : '' };
+};
+R['DELETE /api/rh/ponto/registros/:p'] = async ({ caminho, l }) => {
+    const r = await l.pontoRegistro(segs(caminho)[4]);
+    return { linhas: limpar([r && linha('Funcionário', nomeFunc(r.funcionario)), r && linha('Dia', dataBR(r.dataReferencia)), r && linha('Batida', `${r.tipo === 'SAIDA' ? 'Saída' : 'Entrada'} às ${horaHM(r.hora) || '?'}`)]),
+        resumoCurto: r ? [nomeFunc(r.funcionario), dataBR(r.dataReferencia)].filter(Boolean).join(', ') : '' };
+};
+R['POST /api/rh/ponto/acertos/:p/responder'] = async ({ body, caminho, l }) => {
+    const a = await l.pontoAcerto(segs(caminho)[4]);
+    const itens = lista(body.itens);
+    return { linhas: limpar([a && linha('Funcionário', nomeFunc(a.funcionario)), a && a.motivo && linha('Motivo do pedido', a.motivo), itens.length ? linha('Horários respondidos', String(itens.length)) : null]),
+        resumoCurto: a ? nomeFunc(a.funcionario) : '' };
+};
+R['PUT /api/rh/curriculos/:p'] = async ({ body, caminho, l }) => {
+    const c = await l.curriculo(segs(caminho)[3]);
+    const g = genericas(body, 5);
+    return { linhas: [...limpar([c && linha('Candidato', nomeFunc(c)), c && linha('Área de interesse', c.areaInteresse), c && linha('Situação atual', c.status)]), ...g.linhas.map((x) => ({ rotulo: `Novo(a) ${x.rotulo.toLowerCase()}`, valor: x.valor }))].slice(0, MAX_LINHAS),
+        resumoCurto: c ? nomeFunc(c) : g.resumoCurto };
+};
+R['DELETE /api/rh/curriculos/:p'] = async ({ caminho, l }) => {
+    const c = await l.curriculo(segs(caminho)[3]);
+    return { linhas: limpar([c && linha('Candidato', nomeFunc(c)), c && linha('Área de interesse', c.areaInteresse), c && linha('Situação', c.status)]), resumoCurto: c ? nomeFunc(c) : '',
+        alerta: 'Apaga o currículo e o histórico do candidato.' };
 };
 
 // ── estoque ──

@@ -19,8 +19,11 @@ const PADRAO_DESCONHECIDO = 'BLOQUEADO';
 //    senhas e chaves, NF-e, Asaas, WhatsApp, cobrança);
 //  - FORA_DE_ESCOPO: módulos com dado pessoal ou sem uso para o agente; candidatos a virar módulo da matriz
 //    numa etapa futura (decisão 5 do plano). Não afrouxar aqui.
+//    (RH saiu daqui: `/api/rh/*` virou os módulos `rh_funcionarios` e `rh_curriculos` da matriz — leitura liberada,
+//    escrita PEDE. Continuam fora: `/api/ponto-publico` (link público do funcionário), `/api/curriculos` (envio público
+//    do candidato) e `/api/funcionarios`; as rotas sensíveis do próprio RH estão em BLOQUEIO_RH, abaixo.)
 const FIXO_DURO_PREFIXOS = ['agentes', 'admin', 'vendedores', 'migrations', 'config', 'notas-fiscais', 'asaas', 'whatsapp-clientes', 'mensagens-agendadas', 'cobranca'];
-const FORA_DE_ESCOPO_PREFIXOS = ['cobrancas-rota', 'impressao', 'copiloto', 'rh', 'ponto', 'curriculos', 'funcionarios', 'comissoes', 'ia-uso', 'ia-logs', 'visitors', 'diarios', 'gps-clientes', 'chat-luke'];
+const FORA_DE_ESCOPO_PREFIXOS = ['cobrancas-rota', 'impressao', 'copiloto', 'ponto-publico', 'curriculos', 'funcionarios', 'comissoes', 'ia-uso', 'ia-logs', 'visitors', 'diarios', 'gps-clientes', 'chat-luke'];
 const BLOQUEIO_PREFIXOS = new RegExp(`^\\/api\\/(${[...FIXO_DURO_PREFIXOS, ...FORA_DE_ESCOPO_PREFIXOS].join('|')})`);
 const RE_FORA_DE_ESCOPO = new RegExp(`^\\/api\\/(${FORA_DE_ESCOPO_PREFIXOS.join('|')})`);
 // `/api/auth/*` inteiro, EXCETO `GET /api/auth/me` (tratado em ehBloqueioFixo).
@@ -34,6 +37,14 @@ const BLOQUEIO_SEFAZ = [
     /^POST \/api\/notas-entrada\/[^/]+\/manifestar\/?$/,
 ];
 
+// RH: o que continua BLOQUEADO FIXO mesmo com `/api/rh` na matriz (nem pedindo): upload de arquivo (multipart), credenciais
+// e arquivos de saúde. Formato igual ao BLOQUEIO_SEFAZ: testado contra "MÉTODO caminho" minúsculo.
+const BLOQUEIO_RH = [
+    /^(post|put) \/api\/rh\/funcionarios\/[^/]+\/(senha|gerar-link|foto)\/?$/i,        // credenciais do ponto e upload de foto
+    /^(post|delete) \/api\/rh\/funcionarios\/[^/]+\/(documentos|exames|atestados)(\/[^/]+)?\/?$/i, // arquivos de documentos/saúde
+    /^get \/api\/rh\/curriculos\/[^/]+\/whatsapp\/?$/i,                                  // o GET grava status/histórico e tenta WhatsApp
+];
+
 /** `caminho`: minúsculo, sem query. Vale tanto para o caminho do catálogo (`:p`) quanto para a URL crua. */
 function ehBloqueioFixo(metodo, caminho) {
     const m = String(metodo || '').toUpperCase();
@@ -41,7 +52,7 @@ function ehBloqueioFixo(metodo, caminho) {
     if (BLOQUEIO_PREFIXOS.test(c)) return true;
     if (AUTH_TUDO.test(c) && !(m === 'GET' && AUTH_ME.test(c))) return true;
     const mc = `${m} ${c}`;
-    return BLOQUEIO_SEFAZ.some((re) => re.test(mc));
+    return BLOQUEIO_SEFAZ.some((re) => re.test(mc)) || BLOQUEIO_RH.some((re) => re.test(mc));
 }
 
 // ───────────────────────── bloqueio fixo POR CHAVE (só com a MATRIZ ativa) ─────────────────────────
@@ -94,7 +105,7 @@ const FAMILIAS_LEITURA = [
     '/api/financeiro-gerencial', '/api/conciliacao-bancaria', '/api/contas-financeiras', '/api/categorias-estoque',
     '/api/pcp/itens', '/api/pcp/receitas', '/api/pcp/estoque', '/api/produtos', '/api/estoque', '/api/pedidos',
     '/api/clientes', '/api/indicadores-gestao', '/api/dashboards', '/api/caixa', '/api/embarques', '/api/entregas',
-    '/api/contabilidade',
+    '/api/contabilidade', '/api/rh/funcionarios', '/api/rh/ponto', '/api/rh/curriculos',
 ];
 
 // POST que é só PRÉVIA/leitura (não grava): entram LIBERADOS como as leituras.
@@ -141,7 +152,7 @@ function ehLeitura(entrada) {
 
 module.exports = {
     NIVEIS, RESTRICAO, PADRAO_DESCONHECIDO,
-    BLOQUEIO_PREFIXOS, BLOQUEIO_SEFAZ, REGRAS_SEMPRE_LIBERADO,
+    BLOQUEIO_PREFIXOS, BLOQUEIO_SEFAZ, BLOQUEIO_RH, REGRAS_SEMPRE_LIBERADO,
     FIXO_DURO_PREFIXOS, FORA_DE_ESCOPO_PREFIXOS, BLOQUEIO_CHAVES_MATRIZ,
     ehBloqueioFixo, ehBloqueioFixoPorChave, grupoBloqueioFixo, ehSempreLiberado,
     FAMILIAS_LEITURA, POST_LEITURA, EXCECOES_LEITURA,

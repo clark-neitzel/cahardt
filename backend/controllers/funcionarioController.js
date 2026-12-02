@@ -12,6 +12,15 @@ const AVISOS_PREVIOS = ['TRABALHADO', 'INDENIZADO', 'DISPENSADO', 'NAO_SE_APLICA
 
 const soDigitos = (s) => String(s || '').replace(/\D/g, '');
 
+// O usuário-agente (Luke) LÊ o RH, mas nunca recebe credencial: `pontoToken` é a chave do link público de ponto do funcionário
+// (quem tem o token + a senha bate ponto no nome dele) e `senhaHash` é a senha. Humano continua recebendo como antes.
+const ehAgente = (req) => req.user?.agente === true;
+const semCredenciaisDoAgente = (req, f) => {
+    if (!ehAgente(req) || !f || typeof f !== 'object') return f;
+    const { pontoToken, senhaHash, ...resto } = f;
+    return resto;
+};
+
 // Escala padrão sugerida ao ativar (seg–sex 07:30–11:30 / 13:00–17:48, sáb 07:30–11:30)
 const jornadaPadrao = () => {
     const linhas = [];
@@ -89,7 +98,7 @@ const funcionarioController = {
                     ativo: f.ativo,
                     dataDemissao: f.dataDemissao,
                     motivoDesligamento: f.motivoDesligamento,
-                    pontoToken: f.pontoToken,
+                    ...(ehAgente(req) ? {} : { pontoToken: f.pontoToken }), // agente nunca recebe a chave do link de ponto
                     registraPontoEm: f.registraPontoEm || 'APP',
                     trabalhando,
                     desde: trabalhando ? pontoService.horaLocalHM(bts[bts.length - 1].hora) : null,
@@ -120,7 +129,7 @@ const funcionarioController = {
             if (!f) return res.status(404).json({ erro: 'Funcionário não encontrado.' });
             const estado = await pontoService.statusDoDia(f.id);
             const { senhaHash, ...semHash } = f; // nunca expor o hash
-            res.json({ ...semHash, temSenha: !!senhaHash, estado });
+            res.json({ ...semCredenciaisDoAgente(req, semHash), temSenha: !!senhaHash, estado });
         } catch (error) {
             console.error('[RH] detalhe funcionário:', error);
             res.status(500).json({ erro: 'Erro ao carregar funcionário.' });
@@ -198,7 +207,7 @@ const funcionarioController = {
                 include: { jornadas: true }
             });
 
-            res.status(201).json(funcionario);
+            res.status(201).json(semCredenciaisDoAgente(req, funcionario));
         } catch (error) {
             if (error.code === 'P2002') return res.status(400).json({ erro: 'CPF já cadastrado em outro funcionário.' });
             console.error('[RH] criar funcionário:', error);
@@ -272,7 +281,7 @@ const funcionarioController = {
             }
 
             const f = await prisma.funcionario.update({ where: { id: req.params.id }, data });
-            res.json(f);
+            res.json(semCredenciaisDoAgente(req, f));
         } catch (error) {
             if (error.code === 'P2002') return res.status(400).json({ erro: 'CPF já cadastrado em outro funcionário.' });
             console.error('[RH] atualizar funcionário:', error);

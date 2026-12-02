@@ -59,7 +59,7 @@ test('selects do agenteDescricaoService existem no schema do Prisma (campo inexi
         contaFinanceira: 'ContaFinanceira', fornecedor: 'Fornecedor', extratoLancamento: 'ExtratoLancamento', contaPagar: 'ContaPagar', parcelaPagar: 'ParcelaPagar',
         pagamentoParcelaPagar: 'PagamentoParcelaPagar', parcela: 'Parcela', pagamentoParcela: 'PagamentoParcela', contaReceber: 'ContaReceber', notaEntrada: 'NotaEntrada',
         cliente: 'Cliente', vendedor: 'Vendedor', caixaDiario: 'CaixaDiario', categoriaDespesa: 'CategoriaDespesa', ajusteSaldoConta: 'AjusteSaldoConta',
-        produto: 'Produto', itemPcp: 'ItemPcp',
+        produto: 'Produto', itemPcp: 'ItemPcp', funcionario: 'Funcionario', pontoRegistro: 'PontoRegistro', pontoAcerto: 'PontoAcerto', curriculo: 'Curriculo',
     };
     const conferir = (nomeModelo, sel, trilha) => {
         const m = modelos.get(nomeModelo);
@@ -394,6 +394,7 @@ test('ids por posição do caminho: cada resolvedor consulta o id certo (teste-t
         parcelaPagar: um('parcelaPagar', null), pagamentoParcelaPagar: um('pagPagar', null), parcela: um('parcelaReceber', null), pagamentoParcela: um('pagReceber', null),
         contaReceber: um('contaReceber', null), notaEntrada: um('nota', null), fornecedor: um('fornecedor', null), cliente: um('cliente', null), categoriaDespesa: um('categoria', null),
         ajusteSaldoConta: um('ajuste', null), caixaDiario: um('caixa', null), produto: um('produto', null), itemPcp: um('itemPcp', null), contaFinanceira: um('conta', null), vendedor: um('vendedor', null),
+        funcionario: um('funcionario', null), pontoRegistro: um('pontoRegistro', null), pontoAcerto: um('pontoAcerto', null), curriculo: um('curriculo', null),
     };
     const tabela = [
         ['POST /api/conciliacao-bancaria/:p/transferencia', '/api/conciliacao-bancaria/ID1/transferencia', {}, 'lanc:ID1'],
@@ -430,6 +431,19 @@ test('ids por posição do caminho: cada resolvedor consulta o id certo (teste-t
         ['DELETE /api/financeiro-gerencial/categorias-despesa/:p', '/api/financeiro-gerencial/categorias-despesa/ID1', {}, 'categoria:ID1'],
         ['POST /api/estoque/ajuste', '/api/estoque/ajuste', { produtoId: 'PR1' }, 'produto:PR1'],
         ['POST /api/pcp/estoque/ajuste', '/api/pcp/estoque/ajuste', { itemPcpId: 'IT1' }, 'itemPcp:IT1'],
+        // RH: funcionário pelo caminho (4º segmento) ou pelo corpo; batida/acerto pelo 5º; currículo (id numérico) pelo 4º
+        ['PUT /api/rh/funcionarios/:p', '/api/rh/funcionarios/ID1', {}, 'funcionario:ID1'],
+        ['PUT /api/rh/funcionarios/:p/jornada', '/api/rh/funcionarios/ID1/jornada', {}, 'funcionario:ID1'],
+        ['PUT /api/rh/funcionarios/:p/folha', '/api/rh/funcionarios/ID1/folha', { de: '2026-12-01', ate: '2026-12-31' }, 'funcionario:ID1'],
+        ['POST /api/rh/funcionarios/:p/avaliacoes', '/api/rh/funcionarios/ID1/avaliacoes', {}, 'funcionario:ID1'],
+        ['POST /api/rh/ponto/marcar-dia', '/api/rh/ponto/marcar-dia', { funcionarioId: 'FU1' }, 'funcionario:FU1'],
+        ['POST /api/rh/ponto/marcar-dias', '/api/rh/ponto/marcar-dias', { funcionarioId: 'FU1', datas: ['2026-12-01'] }, 'funcionario:FU1'],
+        ['POST /api/rh/ponto/registros', '/api/rh/ponto/registros', { funcionarioId: 'FU1' }, 'funcionario:FU1'],
+        ['PUT /api/rh/ponto/registros/:p', '/api/rh/ponto/registros/RG1', {}, 'pontoRegistro:RG1'],
+        ['DELETE /api/rh/ponto/registros/:p', '/api/rh/ponto/registros/RG1', {}, 'pontoRegistro:RG1'],
+        ['POST /api/rh/ponto/acertos/:p/responder', '/api/rh/ponto/acertos/AC1/responder', {}, 'pontoAcerto:AC1'],
+        ['PUT /api/rh/curriculos/:p', '/api/rh/curriculos/7', {}, 'curriculo:7'],
+        ['DELETE /api/rh/curriculos/:p', '/api/rh/curriculos/7', {}, 'curriculo:7'],
     ];
     for (const [chave, caminho, body, esperado] of tabela) {
         lidos.length = 0;
@@ -454,4 +468,43 @@ test('forma de pagamento sai canônica ("Pix"); ajuste de estoque mostra o NOME 
     // sem `ver` (db fora): nenhum nome, só o corpo
     const sem = await desc.montar({ chave: 'POST /api/estoque/ajuste', caminho: '/api/estoque/ajuste', body: { produtoId: 'p1', tipo: 'SAIDA', quantidade: 4 }, db: { produto: { findUnique: async () => ({ nome: 'NÃO PODE' }) } }, lerBanco: false });
     assert.ok(!JSON.stringify(sem).includes('NÃO PODE')); assert.equal(sem.origem, 'generica');
+});
+
+test('RH: o pedido mostra o NOME do funcionário/candidato (nunca o id) e não vaza credencial', async () => {
+    const db = {
+        funcionario: { findUnique: async () => ({ nome: 'Maria da Silva', cargo: 'Auxiliar' }) },
+        pontoRegistro: { findUnique: async () => ({ funcionarioId: 'f1', dataReferencia: '2026-12-01', tipo: 'SAIDA', hora: new Date('2026-12-01T20:30:00Z'), funcionario: { nome: 'Maria da Silva' } }) },
+        pontoAcerto: { findUnique: async () => ({ motivo: 'esqueci de bater', status: 'PENDENTE', funcionario: { nome: 'Maria da Silva' } }) },
+        curriculo: { findUnique: async () => ({ nome: 'João Pereira', areaInteresse: 'Cozinha', status: 'Novo' }) },
+    };
+    const por = (d) => Object.fromEntries(d.linhas.map((x) => [x.rotulo, x.valor]));
+    const m = await desc.montar({ chave: 'POST /api/rh/ponto/marcar-dias', caminho: '/api/rh/ponto/marcar-dias', db, body: { funcionarioId: 'f1', datas: ['2026-12-03', '2026-12-01', '2026-12-02'], tipo: 'FERIAS' } });
+    assert.equal(m.origem, 'especifica'); assert.equal(m.titulo, 'Marcar vários dias do ponto de uma vez');
+    assert.equal(por(m).Funcionário, 'Maria da Silva'); assert.equal(por(m).Dias, '3'); assert.equal(por(m).Período, '01/12/2026 a 03/12/2026'); assert.equal(por(m)['Marcação'], 'férias');
+    assert.ok(!JSON.stringify(m).includes('f1'));
+    const reg = await desc.montar({ chave: 'DELETE /api/rh/ponto/registros/:p', caminho: '/api/rh/ponto/registros/x1', db, body: {} });
+    assert.equal(por(reg).Funcionário, 'Maria da Silva'); assert.equal(por(reg).Dia, '01/12/2026'); assert.match(por(reg).Batida, /^Saída às /);
+    const ac = await desc.montar({ chave: 'POST /api/rh/ponto/acertos/:p/responder', caminho: '/api/rh/ponto/acertos/a1/responder', db, body: { itens: [{ id: 'i1', aprovar: true }] } });
+    assert.equal(por(ac).Funcionário, 'Maria da Silva'); assert.equal(por(ac)['Horários respondidos'], '1');
+    const folha = await desc.montar({ chave: 'PUT /api/rh/funcionarios/:p/folha', caminho: '/api/rh/funcionarios/f1/folha', db, body: { de: '2026-12-01', ate: '2026-12-31', outrosDescontos: '150,50', senha: 'x' } });
+    assert.equal(por(folha)['Outros descontos'], 'R$ 150,50'); assert.equal(por(folha).Funcionário, 'Maria da Silva');
+    const cv = await desc.montar({ chave: 'PUT /api/rh/curriculos/:p', caminho: '/api/rh/curriculos/7', db, body: { status: 'Entrevista' } });
+    assert.equal(por(cv).Candidato, 'João Pereira'); assert.equal(por(cv)['Novo(a) situação'], 'Entrevista');
+    // sem `ver` (lerBanco:false): nenhum nome, só o corpo
+    const sem = await desc.montar({ chave: 'PUT /api/rh/curriculos/:p', caminho: '/api/rh/curriculos/7', db, body: { status: 'Entrevista' }, lerBanco: false });
+    assert.ok(!JSON.stringify(sem).includes('João')); assert.equal(sem.origem, 'generica');
+});
+
+test('RH importar ponto: mostra só "N batidas" (sem CPF/identificação das linhas) e não lê o banco', async () => {
+    const linhas = [{ identificacao: '123.456.789-09', data: '2026-12-01', hora: '07:30' }, { identificacao: '98765432100', data: '2026-12-01', hora: '11:30' }, { identificacao: '12345678909', data: '2026-12-01', hora: '13:00' }];
+    const db = new Proxy({}, { get() { throw new Error('não deveria ler o banco'); } });
+    const d = await desc.montar({ chave: 'POST /api/rh/ponto/importar', caminho: '/api/rh/ponto/importar', db, body: { linhas } });
+    assert.equal(d.origem, 'especifica'); assert.equal(d.titulo, 'Importar batidas de ponto');
+    assert.equal(d.resumoCurto, '3 batidas');
+    assert.equal(d.linhas.find((x) => x.rotulo === 'Batidas a importar').valor, '3');
+    assert.ok(!/123\.?456|98765432100|12345678909|identificacao/i.test(JSON.stringify(d)), 'nenhum dado pessoal na descrição');
+    const um = await desc.montar({ chave: 'POST /api/rh/ponto/importar', caminho: '/api/rh/ponto/importar', db, body: { linhas: linhas.slice(0, 1) } });
+    assert.equal(um.resumoCurto, '1 batida');
+    const vazio = await desc.montar({ chave: 'POST /api/rh/ponto/importar', caminho: '/api/rh/ponto/importar', db, body: {} });
+    assert.equal(vazio.resumoCurto, '0 batidas');
 });

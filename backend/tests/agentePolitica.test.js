@@ -160,17 +160,21 @@ function politicaComMock() {
 
 // ───────── expectativa INDEPENDENTE do código sob teste (regras do pedido do dono, escritas à parte) ─────────
 const FIXOS_PREFIXOS = ['/api/agentes', '/api/admin', '/api/vendedores', '/api/migrations', '/api/config', '/api/notas-fiscais', '/api/asaas',
-    '/api/whatsapp-clientes', '/api/mensagens-agendadas', '/api/cobranca', '/api/impressao', '/api/copiloto', '/api/rh', '/api/ponto',
+    '/api/whatsapp-clientes', '/api/mensagens-agendadas', '/api/cobranca', '/api/impressao', '/api/copiloto', '/api/ponto-publico',
     '/api/curriculos', '/api/funcionarios', '/api/comissoes', '/api/ia-uso', '/api/ia-logs', '/api/visitors', '/api/diarios', '/api/gps-clientes', '/api/chat-luke'];
 const SEED = ['/api/contas-pagar', '/api/anexos', '/api/contas-receber', '/api/fornecedores', '/api/notas-entrada', '/api/financeiro-gerencial',
     '/api/conciliacao-bancaria', '/api/contas-financeiras', '/api/categorias-estoque', '/api/pcp/itens', '/api/pcp/receitas', '/api/pcp/estoque',
     '/api/produtos', '/api/estoque', '/api/pedidos', '/api/clientes', '/api/indicadores-gestao', '/api/dashboards', '/api/caixa',
-    '/api/embarques', '/api/entregas', '/api/contabilidade'];
+    '/api/embarques', '/api/entregas', '/api/contabilidade', '/api/rh/funcionarios', '/api/rh/ponto', '/api/rh/curriculos'];
 const FORA_DO_SEED = ['GET /api/contabilidade/pacote-mes', 'GET /api/contabilidade/notas-entrada-zip', 'GET /api/caixa/resumo', 'GET /api/pedidos/:p/danfe',
     'GET /api/pedidos/:p/cobrancas-ca', 'GET /api/clientes/consulta-cnpj/:p', 'GET /api/clientes/:p/endereco-historico/:p/geocode',
     'GET /api/financeiro-gerencial/categorias-despesa', 'GET /api/financeiro-gerencial/grupos-dre',
     'GET /api/embarques/mapa', 'GET /api/pedidos/:p/nota-fiscal', 'GET /api/caixa/conferencia-dinheiro/config',
     'GET /api/caixa/conferencia-dinheiro/autorizadores', 'GET /api/caixa/audit-logs'];
+// RH: a escolha do dono — o que continua bloqueado fixo mesmo com /api/rh na matriz (credenciais, arquivos de saúde, convite por WhatsApp)
+const RH_FIXOS = ['PUT /api/rh/funcionarios/:p/senha', 'POST /api/rh/funcionarios/:p/gerar-link', 'POST /api/rh/funcionarios/:p/foto',
+    'POST /api/rh/funcionarios/:p/documentos', 'DELETE /api/rh/funcionarios/:p/documentos/:p', 'POST /api/rh/funcionarios/:p/exames', 'DELETE /api/rh/funcionarios/:p/exames/:p',
+    'POST /api/rh/funcionarios/:p/atestados', 'DELETE /api/rh/funcionarios/:p/atestados/:p', 'GET /api/rh/curriculos/:p/whatsapp'];
 const PREVIAS = ['POST /api/contas-pagar/avaliar-custo', 'POST /api/notas-entrada/:p/avaliar-custo'];
 const SEFAZ = ['POST /api/notas-entrada/consultar-agora', 'POST /api/notas-entrada/buscar-chave', 'POST /api/notas-entrada/buscar-chave/agendar', 'POST /api/notas-entrada/:p/manifestar'];
 
@@ -180,7 +184,7 @@ function esperado(e) {
     if (e.chave === 'GET /api/agente/v1/solicitacoes/:p') return { status: 404 }; // liberada; o id de teste não existe -> 404 da própria rota
     if (p.startsWith('/api/agente/v1/chat/')) return { status: 403, codigo: 'AGENTE_CHAT_NAO_HABILITADO', proprioRouter: true }; // passa na política, mas exige agente configurado em AppConfig
     if (e.chave === 'GET /api/auth/me' || p.startsWith('/api/agente/v1')) return { status: 200 };
-    if (FIXOS_PREFIXOS.some((f) => p.startsWith(f)) || p.startsWith('/api/auth') || SEFAZ.includes(e.chave)) return { status: 403, codigo: 'AGENTE_BLOQUEADO', fixo: true };
+    if (FIXOS_PREFIXOS.some((f) => p.startsWith(f)) || p.startsWith('/api/auth') || SEFAZ.includes(e.chave) || RH_FIXOS.includes(e.chave)) return { status: 403, codigo: 'AGENTE_BLOQUEADO', fixo: true };
     if (SEED.includes(e.familia)) {
         if (FORA_DO_SEED.includes(e.chave)) return { status: 403, codigo: 'AGENTE_BLOQUEADO', fixo: false };
         if (e.metodo === 'GET' || PREVIAS.includes(e.chave)) return { status: 200 };
@@ -322,7 +326,7 @@ test('bloqueios fixos: 403 `fixo:true` mesmo com override LIBERADO inserido dire
     const { db, srv, politicaSvc } = await subir();
     try {
         const { claro, adminJwt } = cenario(db);
-        const alvos = [['GET', '/api/vendedores'], ['GET', '/api/config'], ['GET', '/api/admin-exec/ping'], ['GET', '/api/rh/funcionarios'], ['GET', '/api/ponto-publico/x'],
+        const alvos = [['GET', '/api/vendedores'], ['GET', '/api/config'], ['GET', '/api/admin-exec/ping'], ['GET', '/api/comissoes'], ['GET', '/api/ponto-publico/x'],
         ['GET', '/api/notas-fiscais'], ['GET', '/api/auth/midia-token'], ['POST', '/api/auth/app-login'], ['GET', '/api/asaas/x'], ['GET', '/api/copiloto/x'],
         ['POST', `/api/notas-entrada/${UUID}/manifestar`], ['POST', '/api/notas-entrada/consultar-agora'], ['POST', '/api/notas-entrada/buscar-chave'],
         ['POST', '/api/notas-entrada/buscar-chave/agendar'], ['GET', '/api/agentes'], ['GET', '/api/impressao/x'], ['GET', '/api/cobranca/x'], ['GET', '/api/config-notas']];
@@ -339,7 +343,7 @@ test('bloqueios fixos: 403 `fixo:true` mesmo com override LIBERADO inserido dire
         }
         // a API de política também recusa
         for (const body of [{ escopo: 'FUNCAO', chave: 'GET /api/vendedores', nivel: 'LIBERADO' }, { escopo: 'FUNCAO', chave: 'POST /api/notas-entrada/:p/manifestar', nivel: 'PEDE' },
-        { escopo: 'FAMILIA', chave: '/api/config', nivel: 'LIBERADO' }, { escopo: 'FAMILIA', chave: '/api/rh', nivel: 'PEDE' }, { escopo: 'FUNCAO', chave: 'GET /api/auth/me', nivel: 'BLOQUEADO' },
+        { escopo: 'FAMILIA', chave: '/api/config', nivel: 'LIBERADO' }, { escopo: 'FAMILIA', chave: '/api/comissoes', nivel: 'PEDE' }, { escopo: 'FUNCAO', chave: 'GET /api/auth/me', nivel: 'BLOQUEADO' },
         { escopo: 'FUNCAO', chave: 'POST /api/notas-entrada/consultar-agora', nivel: 'LIBERADO' }]) {
             const r = await srv.request('PUT', '/api/agentes/luke/politicas', { headers: bearer(adminJwt), body });
             assert.equal(r.status, 422, JSON.stringify(body) + ' → ' + r.texto);

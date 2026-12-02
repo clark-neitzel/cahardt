@@ -67,3 +67,6 @@ Controle de ponto eletrônico da equipe. O funcionário bate o ponto por um **li
 - Qualquer dia pode ser **marcado à mão** (Falta / Abonado / Feriado / Folga) clicando no selo da coluna Situação — a marcação manda no automático.
 - Abaixo do espelho, a **folha do período** apura salário, horas extras (+ DSR), descontos de falta e DSR perdido, e o **total a pagar** (valor bruto) — **só na tela**. Detalhes no manual de **Funcionários (RH)**.
 - O botão **Imprimir ponto** gera a folha de ponto para assinatura (só horas, sem valores), com o mês inteiro em **uma folha A4**.
+
+## Luke (agente de IA)
+O Luke **consulta** o ponto (hoje, pendências, acertos, cartão) e **pede** pela fila de **Solicitações do Luke** qualquer lançamento: batida manual, correção ou exclusão de batida, importação, marcação de dias (falta/abono/atestado/férias) e resposta a acertos. Nada é gravado até um administrador autorizar. Ele nunca recebe o link de ponto do funcionário.

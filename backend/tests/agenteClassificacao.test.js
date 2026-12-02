@@ -24,7 +24,7 @@ test('o teste acima PEGA uma rota nova: router.post não classificado aparece na
     // GET novo não precisa de classificação (herda `ver`); família sem módulo e bloqueio fixo também não entram
     const outras = [...catalogoReal(),
         { chave: 'GET /api/contas-pagar/relatorio-novo', metodo: 'GET', exemplo: '/api/contas-pagar/relatorio-novo', familia: '/api/contas-pagar', complexa: false },
-        { chave: 'POST /api/rh/novo', metodo: 'POST', exemplo: '/api/rh/novo', familia: '/api/rh', complexa: false },
+        { chave: 'POST /api/comissoes/novo', metodo: 'POST', exemplo: '/api/comissoes/novo', familia: '/api/comissoes', complexa: false },
         { chave: 'POST /api/modulo-inexistente/x', metodo: 'POST', exemplo: '/api/modulo-inexistente/x', familia: '/api/modulo-inexistente', complexa: false }];
     assert.deepEqual(classificacao.naoClassificadas(outras), []);
 });
@@ -78,16 +78,74 @@ test('módulos × famílias: toda família de leitura do seed tem módulo, e tod
         assert.ok(familias.has(f), `módulo ${m.chave}: família ${f} não existe no catálogo`);
         assert.ok(padrao.FAMILIAS_LEITURA.includes(f), `módulo ${m.chave}: família ${f} não está no seed de leitura (afrouxaria o que hoje é bloqueado)`);
     }
-    assert.equal(modulos.MODULOS.length, 14);
+    assert.equal(modulos.MODULOS.length, 16);
 });
 
-test('separar FIXO_DURO e FORA_DE_ESCOPO não mudou o bloqueio por prefixo (mesma lista, mesma regex)', () => {
+test('separar FIXO_DURO e FORA_DE_ESCOPO: bloqueio por prefixo = mesma lista de antes, SEM `rh` e com `ponto-publico` no lugar de `ponto`', () => {
     assert.equal(String(padrao.BLOQUEIO_PREFIXOS),
-        String(/^\/api\/(agentes|admin|vendedores|migrations|config|notas-fiscais|asaas|whatsapp-clientes|mensagens-agendadas|cobranca|cobrancas-rota|impressao|copiloto|rh|ponto|curriculos|funcionarios|comissoes|ia-uso|ia-logs|visitors|diarios|gps-clientes|chat-luke)/));
-    assert.equal(padrao.grupoBloqueioFixo('GET', '/api/rh/folha'), 'FORA_DE_ESCOPO');
+        String(/^\/api\/(agentes|admin|vendedores|migrations|config|notas-fiscais|asaas|whatsapp-clientes|mensagens-agendadas|cobranca|cobrancas-rota|impressao|copiloto|ponto-publico|curriculos|funcionarios|comissoes|ia-uso|ia-logs|visitors|diarios|gps-clientes|chat-luke)/));
+    // /api/rh saiu do bloqueio por prefixo: virou módulo da matriz (as rotas sensíveis estão em BLOQUEIO_RH, testado abaixo)
+    assert.equal(padrao.ehBloqueioFixo('GET', '/api/rh/funcionarios'), false);
+    assert.equal(padrao.ehBloqueioFixo('PUT', '/api/rh/funcionarios/:p'), false);
+    assert.equal(padrao.ehBloqueioFixo('GET', '/api/rh/ponto/hoje'), false);
+    assert.equal(padrao.ehBloqueioFixo('GET', '/api/rh/curriculos/:p'), false);
+    assert.equal(padrao.grupoBloqueioFixo('GET', '/api/rh/folha'), null);
+    // continuam FORA DE ESCOPO (bloqueio fixo, grupo FORA_DE_ESCOPO)
+    for (const c of ['/api/ponto-publico/x', '/api/curriculos', '/api/curriculos/verificar', '/api/funcionarios', '/api/comissoes', '/api/gps-clientes/x', '/api/ia-uso', '/api/visitors',
+        '/api/diarios', '/api/impressao/etiquetas', '/api/copiloto/x', '/api/cobrancas-rota', '/api/chat-luke']) {
+        assert.equal(padrao.ehBloqueioFixo('GET', c), true, c);
+        assert.equal(padrao.grupoBloqueioFixo('GET', c), 'FORA_DE_ESCOPO', c);
+    }
     assert.equal(padrao.grupoBloqueioFixo('GET', '/api/vendedores'), 'FIXO_DURO');
     assert.equal(padrao.grupoBloqueioFixo('POST', '/api/notas-entrada/abc/manifestar'), 'FIXO_DURO');
     assert.equal(padrao.grupoBloqueioFixo('GET', '/api/pedidos'), null);
+});
+
+test('RH: as famílias estão no seed de leitura e nos 2 módulos novos (fora de MODULOS_CRIAR_SIM: criar = PEDE)', () => {
+    for (const f of ['/api/rh/funcionarios', '/api/rh/ponto', '/api/rh/curriculos']) assert.ok(padrao.FAMILIAS_LEITURA.includes(f), f);
+    assert.equal(modulos.moduloDaFamilia('/api/rh/funcionarios').chave, 'rh_funcionarios');
+    assert.equal(modulos.moduloDaFamilia('/api/rh/ponto').chave, 'rh_funcionarios');
+    assert.equal(modulos.moduloDaFamilia('/api/rh/curriculos').chave, 'rh_curriculos');
+    for (const m of ['rh_funcionarios', 'rh_curriculos']) {
+        assert.equal(modulos.nivelPadrao(m, 'ver'), 'LIBERADO');
+        for (const a of ['criar', 'editar', 'excluir']) assert.equal(modulos.nivelPadrao(m, a), 'PEDE', `${m}.${a}`);
+    }
+    const cat = require('../services/agenteCatalogoRotas');
+    assert.equal(cat.familiaDe('/api/rh/funcionarios/:p/jornada'), '/api/rh/funcionarios');
+    assert.equal(cat.familiaDe('/api/rh/ponto/registros/:p'), '/api/rh/ponto');
+    assert.equal(cat.familiaDe('/api/rh/curriculos/:p'), '/api/rh/curriculos');
+});
+
+test('RH: toda rota do BLOQUEIO_RH é bloqueio fixo e NENHUMA está classificada nem em BLOQUEIO_CHAVES_MATRIZ; o resto das escritas de RH está classificado com semprePede', () => {
+    const rh = catalogoReal().filter((e) => e.exemplo.startsWith('/api/rh/'));
+    assert.ok(rh.length >= 30, `catálogo RH com ${rh.length} rotas`);
+    const fixas = rh.filter((e) => padrao.BLOQUEIO_RH.some((re) => re.test(`${e.metodo} ${e.exemplo}`)));
+    const esperadas = ['PUT /api/rh/funcionarios/:p/senha', 'POST /api/rh/funcionarios/:p/gerar-link', 'POST /api/rh/funcionarios/:p/foto',
+        'POST /api/rh/funcionarios/:p/documentos', 'DELETE /api/rh/funcionarios/:p/documentos/:p', 'POST /api/rh/funcionarios/:p/exames', 'DELETE /api/rh/funcionarios/:p/exames/:p',
+        'POST /api/rh/funcionarios/:p/atestados', 'DELETE /api/rh/funcionarios/:p/atestados/:p', 'GET /api/rh/curriculos/:p/whatsapp'];
+    assert.deepEqual(fixas.map((e) => e.chave).sort(), esperadas.sort(), 'o BLOQUEIO_RH pegou exatamente as rotas esperadas');
+    for (const e of fixas) {
+        assert.equal(padrao.ehBloqueioFixo(e.metodo, e.exemplo), true, e.chave);
+        assert.equal(padrao.grupoBloqueioFixo(e.metodo, e.exemplo), 'FIXO_DURO', e.chave);
+        assert.equal(classificacao.CLASSIFICACAO[e.chave], undefined, `${e.chave} é bloqueio fixo: não classificar`);
+        assert.equal(padrao.ehBloqueioFixoPorChave(e.chave), false, `${e.chave}: bloqueio fixo é por regra, não por chave da matriz`);
+    }
+    // o que NÃO é fixo: toda escrita restante de RH está classificada, sempre pede, e nenhuma é soAdmin
+    const abertas = rh.filter((e) => e.metodo !== 'GET' && !padrao.BLOQUEIO_RH.some((re) => re.test(`${e.metodo} ${e.exemplo}`)));
+    assert.ok(abertas.length >= 14, `escritas abertas de RH: ${abertas.length}`);
+    for (const e of abertas) {
+        const c = classificacao.CLASSIFICACAO[e.chave];
+        assert.ok(c, `${e.chave} sem classificação`);
+        assert.ok(c.semprePede, `${e.chave} deveria sempre pedir`);
+        assert.ok(!c.soAdmin && !c.morta, e.chave);
+    }
+    assert.equal(classificacao.CLASSIFICACAO['DELETE /api/rh/ponto/registros/:p'].acao, 'excluir');
+    assert.equal(classificacao.CLASSIFICACAO['DELETE /api/rh/curriculos/:p'].acao, 'excluir');
+    assert.equal(classificacao.CLASSIFICACAO['POST /api/rh/ponto/importar'].acao, 'criar');
+    // método/caso: o teste da regra independe de maiúsculas e do `:p` ou de um id real
+    assert.equal(padrao.ehBloqueioFixo('post', '/api/rh/funcionarios/abc/foto'), true);
+    assert.equal(padrao.ehBloqueioFixo('GET', '/api/rh/curriculos/12/whatsapp'), true);
+    assert.equal(padrao.ehBloqueioFixo('GET', '/api/rh/curriculos/12'), false);
 });
 
 test('rota com efeito externo que fica na matriz tem o texto de aviso (17 da seção 7)', () => {

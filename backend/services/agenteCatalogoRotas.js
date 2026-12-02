@@ -47,7 +47,7 @@ function caminhoDeRota(p) {
 function familiaDe(caminho) {
     const seg = String(caminho).split('/').filter(Boolean);
     if (seg[0] !== 'api') return '/' + (seg[0] || '');
-    if (seg[1] === 'pcp' && seg[2] && !seg[2].startsWith(':')) return `/api/pcp/${seg[2]}`;
+    if ((seg[1] === 'pcp' || seg[1] === 'rh') && seg[2] && !seg[2].startsWith(':')) return `/api/${seg[1]}/${seg[2]}`; // famílias de 2 níveis
     return '/api/' + (seg[1] || '');
 }
 

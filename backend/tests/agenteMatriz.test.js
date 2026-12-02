@@ -91,6 +91,9 @@ test('seed: dry-run não grava; ?confirmar=1 exato grava as células + o marcado
             pcp: { ver: S, criar: S, editar: P, excluir: P },
             pedidos: { ver: S, criar: P, editar: P, excluir: P, estornar: P, baixar: P },
             expedicao: { ver: S, criar: P, editar: P, excluir: P, estornar: P, baixar: P },
+            // RH (Luke): leitura liberada, toda escrita PEDE. Currículos não têm rota de criação (o envio é público, fora da matriz)
+            rh_funcionarios: { ver: S, criar: P, editar: P, excluir: P },
+            rh_curriculos: { ver: S, editar: P, excluir: P },
         });
         const ok = await srv.request('POST', '/api/admin-exec/agente-matriz-seed?confirmar=1');
         assert.equal(ok.body.dryRun, false);
@@ -253,7 +256,7 @@ test('GET que grava/chama serviço externo continua fora mesmo com ver = SIM; fa
         }
         assert.equal((await srv.request('GET', '/api/tarefas', { headers: c.luke })).status, 403);
         assert.equal((await srv.request('GET', '/api/contas-pagar/nao/existe/essa/rota', { headers: c.luke })).status, 403);
-        assert.equal((await srv.request('GET', '/api/rh/funcionarios', { headers: c.luke })).body.fixo, true);
+        assert.equal((await srv.request('GET', '/api/comissoes', { headers: c.luke })).body.fixo, true);
         assert.equal((await srv.request('POST', '/api/clientes/sync', { headers: c.luke, body: {} })).status, 403, 'rota morta');
     } finally { await srv.close(); }
 });
@@ -462,7 +465,7 @@ test('GET/PUT /api/agentes/:id/matriz: só admin humano; (d) trocar a célula mu
 
         const m = (await srv.request('GET', '/api/agentes/luke/matriz', { headers: c.admin })).body;
         assert.equal(m.ativa, true);
-        assert.equal(m.modulos.length, 14);
+        assert.equal(m.modulos.length, 16);
         assert.deepEqual(m.acoes.map((a) => a.chave), ['ver', 'criar', 'editar', 'excluir', 'estornar', 'baixar']);
         assert.equal(celula(m, 'contas_pagar', 'criar').nivel, 'SIM');
         assert.equal(celula(m, 'contas_pagar', 'editar').nivel, 'PEDE');

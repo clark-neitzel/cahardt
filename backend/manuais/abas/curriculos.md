@@ -113,3 +113,6 @@ Página aberta (sem login) onde o candidato envia ou atualiza o próprio curríc
 | `frontend/src/pages/RH/DetalheCurriculo.jsx` | Detalhe e edição do candidato |
 | `frontend/src/services/curriculoService.js` | Chamadas de API |
 | `backend/src/routes/curriculos.js` | Rotas do backend |
+
+## Luke (agente de IA)
+O Luke **consulta** a lista e o detalhe dos currículos e **pede**, pela fila de **Solicitações do Luke**, a mudança de situação/observação/dados ou a exclusão do currículo — só vale depois que um administrador autorizar. Quando o Luke apenas **lê** um currículo, o sistema **não registra "visualizado"** e **não passa o candidato de Novo para Em Análise**. O convite por WhatsApp o Luke não envia.

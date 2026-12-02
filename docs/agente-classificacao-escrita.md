@@ -336,6 +336,29 @@ Outras guardas que **já existem** e ajudam: trava de custo fora da curva (409 s
 | `POST /api/dashboards/geral/carteira/silencio` | `routes/dashboards.js:681` | CRIAR | **PEDE** | Silencia cliente na carteira por N dias | Esconde cliente dos alertas; fora do escopo do Luke (BPO financeiro/estoque) |
 | `DELETE /api/dashboards/geral/carteira/silencio/:p` | `routes/dashboards.js:690` | EXCLUIR | **PEDE** | Desfaz o silêncio | Reversível |
 
+## Adendo 12/2026 — RH (`rh_funcionarios` e `rh_curriculos`)
+
+Escritas de RH entraram na matriz. **Todas `semprePede`** (mesmo com a célula em SIM, viram pedido de autorização). Fora desta tabela ficam as rotas de **bloqueio fixo** (`BLOQUEIO_RH`): senha, gerar-link, foto, documentos/exames/atestados (POST e DELETE) e `GET /curriculos/:id/whatsapp`.
+
+| Função | Ação | Nível | Observação |
+|---|---|---|---|
+| `POST /api/rh/funcionarios` | criar | PEDE (semprePede) | Cadastra pessoa na folha/ponto |
+| `POST /api/rh/funcionarios/:p/avaliacoes` | criar | PEDE (semprePede) | Avaliação de funcionário |
+| `POST /api/rh/ponto/registros` | criar | PEDE (semprePede) | Batida manual |
+| `POST /api/rh/ponto/importar` | criar | PEDE (semprePede) | Importa várias batidas (JSON; casa por CPF) |
+| `PUT /api/rh/funcionarios/:p` | editar | PEDE (semprePede) | Cadastro, salário e regras da folha |
+| `PUT /api/rh/funcionarios/:p/jornada` | editar | PEDE (semprePede) | Escala de trabalho |
+| `PUT /api/rh/funcionarios/:p/folha` | editar | PEDE (semprePede) | Proventos/descontos do período |
+| `POST /api/rh/ponto/marcar-dia` | editar | PEDE (semprePede) | Falta/abono/atestado/férias; sem tipo remove a marcação |
+| `POST /api/rh/ponto/marcar-dias` | editar | PEDE (semprePede) | Idem, em lote (até 400 dias) |
+| `POST /api/rh/ponto/acertos/:p/responder` | editar | PEDE (semprePede) | Aprovar/recusar acerto grava batidas |
+| `PUT /api/rh/ponto/registros/:p` | editar | PEDE (semprePede) | Corrige batida |
+| `PUT /api/rh/curriculos/:p` | editar | PEDE (semprePede) | Situação, observação e dados do candidato |
+| `DELETE /api/rh/ponto/registros/:p` | excluir | PEDE (semprePede) | Apaga batida |
+| `DELETE /api/rh/curriculos/:p` | excluir | PEDE (semprePede) | Apaga currículo e foto |
+
+Permissões humanas que o usuário do agente precisa ter para a própria rota não devolver 403 (conceder em produção, fora do código): `Pode_Ver_Ponto`, `Pode_Editar_Ponto`, `Pode_Ver_RH`, `Pode_Editar_RH`, `Pode_Excluir_RH`.
+
 ## Decisões para o dono
 
 1. **Conciliar é CRIAR ou MODIFICAR?** Recomendo **nem um nem outro: é categoria própria (CONCILIAR) e fica PEDE.** Conciliar não cria registro novo; amarra extrato a baixa e muda o status do lançamento (e o `conciliar-unificado`/`conciliar-varios` ainda DÃO BAIXA em boletos). Caminho futuro: liberar só `POST /:p/conciliar` quando houver 1 candidato exato (valor+data), via guarda — o `conciliar-auto` do próprio sistema já usa essa regra.

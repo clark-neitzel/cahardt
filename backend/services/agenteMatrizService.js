@@ -106,10 +106,10 @@ async function ler(app, agente) {
         modulos: lista,
         prontidao: { ok: faltamGeral.size === 0, faltam: [...faltamGeral.values()] },
         sempreBloqueado: [
-            { grupo: 'FIXO_DURO', motivo: 'Nunca é do agente: gestão de agentes e usuários, administração, configurações (senhas e chaves), NF-e, SEFAZ, Asaas, WhatsApp e cobrança.', prefixos: padrao.FIXO_DURO_PREFIXOS.map((p) => `/api/${p}`) },
+            { grupo: 'FIXO_DURO', motivo: 'Nunca é do agente: gestão de agentes e usuários, administração, configurações (senhas e chaves), NF-e, SEFAZ, Asaas, WhatsApp e cobrança; no RH, senha e link do ponto, foto, documentos/exames/atestados e o convite de currículo por WhatsApp.', prefixos: padrao.FIXO_DURO_PREFIXOS.map((p) => `/api/${p}`) },
             { grupo: 'EFEITO_EXTERNO', motivo: 'Mandam ou consultam serviço de fora (Conta Azul, Asaas, WhatsApp, mapas).', funcoes: mapa.efeitoExterno.map((e) => ({ ...item(e), motivo: padrao.BLOQUEIO_CHAVES_MATRIZ[e.chave] })) },
             { grupo: 'SO_ADMIN', motivo: 'Só administrador faz (o agente nunca é administrador): configuração e manutenção.', funcoes: mapa.soAdmin.map(item) },
-            { grupo: 'FORA_DE_ESCOPO', motivo: 'Módulos com dado pessoal ou sem uso para o agente (RH, ponto, comissões...). Fora da matriz por enquanto.', prefixos: padrao.FORA_DE_ESCOPO_PREFIXOS.map((p) => `/api/${p}`) },
+            { grupo: 'FORA_DE_ESCOPO', motivo: 'Módulos com dado pessoal ou sem uso para o agente (comissões, link público do ponto, envio público de currículos, GPS de clientes...). Fora da matriz por enquanto. O RH interno (funcionários, ponto, currículos) já está na matriz.', prefixos: padrao.FORA_DE_ESCOPO_PREFIXOS.map((p) => `/api/${p}`) },
         ],
         excecoesFuncao: linhas.filter((l) => l.escopo === 'FUNCAO').map((l) => ({ chave: l.chave, rotulo: rotuloDe(l.chave), nivel: modulos.NIVEL_PARA_TELA[l.nivel] || l.nivel, motivo: l.motivo || null, atualizadoPorNome: l.atualizadoPorNome, atualizadoEm: l.atualizadoEm })),
         familiasIgnoradas: linhas.filter((l) => l.escopo === 'FAMILIA').map((l) => ({ chave: l.chave, nivel: l.nivel })),

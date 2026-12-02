@@ -118,7 +118,7 @@ Célula sem nenhuma rota fica como "não se aplica": aparece como "—" na tela 
 **Bloqueios fixos (não aparecem como liberáveis).** Separar em duas constantes:
 
 - `FIXO_DURO`, as cinco categorias do dono: `/api/agentes`, `/api/admin*`, `/api/vendedores`, `/api/auth` (exceto `GET /me`), `/api/migrations`, `/api/config*` (guarda senhas e chaves), `/api/notas-fiscais`, as 4 rotas SEFAZ de notas-entrada, `/api/asaas`, `/api/whatsapp-clientes`, `/api/mensagens-agendadas`, `/api/cobranca`, mais as rotas de envio externo por chave (seção 7).
-- `FORA_DE_ESCOPO`, que continuam bloqueados como hoje, sem afrouxar nada neste trabalho: `rh`, `ponto`, `curriculos`, `funcionarios`, `comissoes`, `ia-uso`, `ia-logs`, `visitors`, `diarios`, `gps-clientes`, `impressao`, `copiloto`, `cobrancas-rota`. São candidatos a virar módulo depois (decisão 5).
+- `FORA_DE_ESCOPO`, que continuam bloqueados como hoje, sem afrouxar nada neste trabalho: `ponto-publico`, `curriculos`, `funcionarios`, `comissoes`, `ia-uso`, `ia-logs`, `visitors`, `diarios`, `gps-clientes`, `impressao`, `copiloto`, `cobrancas-rota`. São candidatos a virar módulo depois (decisão 5). **Atualização 12/2026:** `rh` e `ponto` saíram daqui (viraram os módulos `rh_funcionarios` e `rh_curriculos`); `ponto` passou a `ponto-publico` (link público do funcionário) e as rotas sensíveis do RH interno ficam em `BLOQUEIO_RH` (senha, link, foto, documentos/exames/atestados, convite de currículo por WhatsApp).
 
 ## 6. Matriz inicial do Luke
 
@@ -138,6 +138,8 @@ Célula sem nenhuma rota fica como "não se aplica": aparece como "—" na tela 
 | expedicao | SIM | PEDE | PEDE | PEDE | PEDE | PEDE |
 | indicadores | SIM | PEDE | PEDE | PEDE | — | — |
 | contabilidade | SIM | — | — | — | — | — |
+| rh_funcionarios | SIM | PEDE | PEDE | PEDE | — | — |
+| rh_curriculos | SIM | — | PEDE | PEDE | — | — |
 
 > Ajuste do D1 (conferido contra o catálogo real): em `contas_receber`, `criar` e `editar` são "—". A única criação da família é `admin/sincronizar` (só de administrador) e não existe função de editar.
 
@@ -364,6 +366,6 @@ Rollback: reverter; nada persiste além do agente criado.
 2. **Conta lançada já como paga.** Padrão: vira pedido de autorização, porque pagar é "baixar".
 3. **Funções que só o administrador faz** (regra do caixa, metas, recálculo de estoque, reabrir caixas em massa). Padrão: o Luke não faz nem pedindo. A alternativa seria deixar a autorização do dono valer como admin naquela chamada, com risco maior.
 4. **Confirmação da nota na SEFAZ quando o Luke dá entrada.** Padrão: o Luke lança, a confirmação não sai e fica para uma pessoa clicar "Confirmar operação" na nota. Vale o mesmo para a cópia do XML no Drive.
-5. **RH, ponto, folha, comissões, currículos.** Padrão: continuam fechados e fora da matriz por terem dado pessoal. Se quiser, viram módulo numa etapa futura.
+5. **RH, ponto, folha, comissões, currículos.** Padrão: continuam fechados e fora da matriz por terem dado pessoal. Se quiser, viram módulo numa etapa futura. **Decidido em 12/2026:** RH (funcionários, ponto, currículos) virou módulo — leitura liberada (saúde sem máscara), escrita sempre PEDE; senha, link do ponto, foto, arquivos de documentos/exames/atestados e o convite de currículo por WhatsApp seguem bloqueados. Comissões e o restante continuam fechados.
 
 Porte geral: **grande** (permissões + financeiro) — equipe completa em cada fatia, D1 → D2 → D3.

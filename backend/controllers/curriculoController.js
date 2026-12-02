@@ -331,6 +331,13 @@ async function listar(req, res) {
   return res.json({ curriculos, total, pagina: parseInt(pagina), limite: take });
 }
 
+// Credencial do candidato (código de verificação enviado ao WhatsApp dele): nunca vai para o usuário-agente.
+function semCodigoDeAcesso(c) {
+  if (!c || typeof c !== 'object') return c;
+  const { acessoCodigo, acessoCodigoExp, acessoTentativas, ...resto } = c;
+  return resto;
+}
+
 // ─── RH: Detalhe do currículo ─────────────────────────────────────────────
 async function detalhe(req, res) {
   const id = parseInt(req.params.id);
@@ -351,6 +358,10 @@ async function detalhe(req, res) {
   });
 
   if (!curriculo) return res.status(404).json({ erro: 'Currículo não encontrado' });
+
+  // Usuário-agente (Luke): leitura PURA — não registra acesso, não muda a situação do candidato e não recebe o
+  // código de verificação do candidato (acessoCodigo*), que é credencial.
+  if (req.user?.agente === true) return res.json(semCodigoDeAcesso(curriculo));
 
   // Registra acesso
   await prisma.curriculoAcesso.create({
@@ -463,7 +474,7 @@ async function atualizar(req, res) {
     await prisma.curriculoHistorico.createMany({ data: historicos });
   }
 
-  return res.json(atualizado);
+  return res.json(req.user?.agente === true ? semCodigoDeAcesso(atualizado) : atualizado);
 }
 
 // ─── RH: Enviar convite de entrevista pelo WhatsApp ──────────────────────
