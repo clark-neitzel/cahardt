@@ -889,6 +889,10 @@ model Pedido {
   // Entrega marcada SEM carga (Delivery/balcão) — diz no caixa de quem ela entra. NENHUMA coluna em pedidos
   entregasDiretas PedidoEntregaDireta[]
 
+  // Informações acrescentadas até a entrega (tabela pedido_observacoes) — só relação; NENHUMA coluna em pedidos.
+  // NÃO confundir com `observacoes` (texto que sai na NF-e/recibo/WhatsApp). Estas são internas.
+  observacoesAdicionais PedidoObservacao[]
+
   @@map("pedidos")
 }
 
@@ -2861,6 +2865,36 @@ model DeliveryStatus {
   @@map("delivery_status")
 }
 
+// Informações acrescentadas a um pedido ATÉ A ENTREGA (12/2026), pela equipe (app) ou pela Ana (WhatsApp).
+// Cada uma é um registro NOVO e imutável (sem editar/apagar). Uso interno: NÃO vai para NF-e, recibo,
+// impressão, etiqueta, WhatsApp, agenda Google nem site público (por isso é tabela separada de Pedido.observacoes).
+// Exatamente UM dos três vínculos é preenchido (validado em services/pedidoObservacaoService.js). Observação feita
+// na fila do site NÃO é copiada ao aprovar: a leitura é a união pedidoId + congeladosPedido.pedidoId + kitFestaPedido.pedidoId.
+// Ao EXCLUIR um registro de fila já convertido, as linhas dele passam para o pedido antes do delete (o Cascade só
+// pode levar o que não tem pedido): pedidoObservacaoService.excluirRegistroDaFila.
+model PedidoObservacao {
+  id                 String   @id @default(uuid())
+  pedidoId           String?  @map("pedido_id")
+  congeladosPedidoId String?  @map("congelados_pedido_id")
+  kitFestaPedidoId   String?  @map("kitfesta_pedido_id")
+  texto              String   @db.Text
+  origem             String // APP | ANA
+  autorId            String?  @map("autor_id") // snapshot, sem FK
+  autorNome          String   @map("autor_nome") // ANA: "Ana (WhatsApp)"
+  telefoneFinal      String?  @map("telefone_final") // ANA: ***1234 (nunca sai em resposta)
+  idempotencyKey     String?  @map("idempotency_key") // índice não é único: dedupe é no service, com a linha travada
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  pedido           Pedido?           @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  congeladosPedido CongeladosPedido? @relation(fields: [congeladosPedidoId], references: [id], onDelete: Cascade)
+  kitFestaPedido   KitFestaPedido?   @relation(fields: [kitFestaPedidoId], references: [id], onDelete: Cascade)
+
+  @@index([pedidoId])
+  @@index([congeladosPedidoId])
+  @@index([kitFestaPedidoId])
+  @@map("pedido_observacoes")
+}
+
 model DeliveryPermissao {
   id               String   @id @default(uuid())
   vendedorId       String   @unique @map("vendedor_id")
@@ -3882,6 +3916,8 @@ model KitFestaPedido {
 
   itens KitFestaPedidoItem[]
 
+  observacoesAdicionais PedidoObservacao[] // informações acrescentadas até a entrega (uso interno)
+
   @@index([status])
   @@index([data])
   @@index([kitFestaClienteId])
@@ -4047,6 +4083,8 @@ model CongeladosPedido {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   itens CongeladosPedidoItem[]
+
+  observacoesAdicionais PedidoObservacao[] // informações acrescentadas até a entrega (uso interno)
 
   @@index([status])
   @@index([congeladosClienteId])

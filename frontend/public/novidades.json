@@ -1,5 +1,11 @@
 [
   {
+    "slug": "observacoes-pedido",
+    "titulo": "Informações no pedido até a entrega",
+    "resumo": "Cliente avisou algo depois do pedido lançado? Em Pedidos, abra o detalhe e toque em \"Adicionar observação\". Fica com nome e hora, aparece para o motorista, Delivery, carga e Pedidos Online, e vale até a entrega. É interno: não sai na nota nem vai ao cliente.",
+    "data": "2026-12-03"
+  },
+  {
     "slug": "endereco-entrega",
     "titulo": "Endereço e link de entrega no pedido",
     "resumo": "Agora dá para informar o endereço de entrega e o link da localização logo abaixo do horário, no Kit Festa e no pedido comum. A equipe digita e corrige depois (Pedidos, Delivery e aba do Kit Festa) e o botão \"Abrir no mapa\" abre o link quando existe. Atenção: por enquanto isso aparece só para o escritório/Delivery. O motorista e o mapa continuam usando o endereço do cadastro. A Ana também anota o endereço/link quando o cliente manda no WhatsApp.",

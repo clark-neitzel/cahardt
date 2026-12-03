@@ -25,6 +25,7 @@ Painel de expedição logística. Aqui são criados os "embarques" (cargas), que
   - Remover pedidos ou amostras da carga (desde que a entrega ainda não foi realizada). Uma amostra **cancelada com motivo** (em Pedidos → Amostras ou na faixa "Amostras sem carga") **sai da carga sozinha**: a carga sobe de versão e o histórico registra "Amostra removida" com o motivo do cancelamento
   - Editar data e motorista do embarque (quem tem `Pode_Editar_Embarque`)
   - Ver o status de entrega de cada pedido (PENDENTE, ENTREGUE, ENTREGUE_PARCIAL, DEVOLVIDO)
+  - Ler as **informações acrescentadas ao pedido** depois da venda (equipe ou Ana): faixa amarela junto do pedido, e no **romaneio impresso** elas saem na coluna de observação, com autor e hora. Só leitura aqui (quem acrescenta usa a aba Pedidos). Informação acrescentada **não sobe a versão da carga** nem acende o aviso de "folha desatualizada": se chegar depois da impressão, só aparece na tela
   - Imprimir o romaneio completo (roteiro de entrega + consolidado de produtos + rastreabilidade)
   - Ver a **versão atual da carga** (badge `vN` no cabeçalho do modal) e o **Histórico da carga** (toda alteração registrada: quem fez, quando e o quê)
   - Ver o aviso amarelo **"A folha impressa ficou para trás"** quando a carga mudou depois da última impressão — sinal de reimprimir o romaneio
@@ -98,7 +99,7 @@ O app confere a nota **na busca e de novo na hora de gravar** (se alguém pagou 
 2. Clique em **Imprimir / Pré-visualizar** (ícone de impressora)
 3. Uma tela de pré-visualização abre em tela cheia com formato A4
 4. O romaneio é dividido em páginas automáticas com 55 itens por página:
-   - **Roteiro de Entrega**: lista de pedidos com cliente, cidade e status
+   - **Roteiro de Entrega**: lista de pedidos com cliente, cidade e status (e as informações acrescentadas ao pedido, quando houver; pedidos com muita informação ocupam mais altura e a paginação se ajusta)
    - **Amostras na Carga** (se houver)
    - **Consolidado de Produtos**: quantidade total de cada produto somado de todos os pedidos
    - **Rastreabilidade**: produto → quantidade → quais pedidos o contém

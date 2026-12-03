@@ -18,6 +18,7 @@ Tela exclusiva do motorista, usada no celular. Mostra o roteiro de entrega do di
 
 - Ver a lista de entregas pendentes do dia (pedidos faturados incluídos em um embarque para este motorista)
 - Ver as entregas já concluídas do dia
+- Ler as **informações acrescentadas ao pedido** depois da venda (pela equipe ou pela Ana): aparecem numa **faixa amarela no topo do cartão** da entrega pendente, com quem escreveu e a hora. É só leitura aqui (quem acrescenta usa a aba Pedidos). Puxe/atualize a tela antes de sair: informação nova só aparece ao recarregar
 - Marcar prioridade de entrega com estrela (ordena a sequência de visitas)
 - Abrir o endereço do cliente no Google Maps (usa GPS cadastrado ou o endereço completo)
 - Dar baixa na entrega via modal de checkout (informar status físico e pagamento recebido)
@@ -182,6 +183,7 @@ de pedido).
 Lista de entregas **pendentes** do motorista logado. Mostra apenas pedidos em embarques atribuídos a este motorista que ainda não foram baixados.
 
 Cada card mostra:
+- **Informações acrescentadas** (faixa amarela, no topo, só quando houver; amostra não tem)
 - Nome fantasia do cliente (em destaque)
 - Endereço completo
 - Número do embarque (badge cinza)

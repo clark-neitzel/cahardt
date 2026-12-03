@@ -11,6 +11,7 @@ import ConferenciaCargaPanel from './ConferenciaCargaPanel';
 import { useAuth } from '../../../contexts/AuthContext';
 import SelectBusca from '../../../components/SelectBusca';
 import SeloInadimplencia from '../../../components/SeloInadimplencia';
+import { FaixaObservacoes, autorObs, fmtQuandoObs } from '../../../components/ObservacoesPedido';
 import PopupContasEmAberto from '../../../components/PopupContasEmAberto';
 import useInadimplenciaLote from '../../../hooks/useInadimplenciaLote';
 
@@ -258,9 +259,36 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
 
     if (showPreview) {
         const CHUNK_SIZE = 55;
-        const chunkArray = (arr, size) => Array.from({ length: Math.ceil(arr.length / size) }, (v, i) => arr.slice(i * size, i * size + size));
 
-        const pedidosPaginados = chunkArray(embarque?.pedidos || [], CHUNK_SIZE);
+        // Roteiro. Carga SEM informação acrescentada: paginação de sempre (CHUNK_SIZE pedidos por folha).
+        // Com informação, a folha fecha pela ALTURA estimada de cada linha, em px de impressão (medidos
+        // no A4 com a margem do @page): linha de observação = 9,1px; informação curta já ocupa 2 linhas.
+        const ALTURA_UTIL_LINHAS = 910;   // 1073px da folha − ~142px de cabeçalho/assinaturas − folga
+        const linhasDe = (texto, porLinha) => String(texto || '').split('\n')
+            .reduce((soma, trecho) => soma + Math.max(1, Math.ceil(trecho.length / porLinha)), 0);
+        const alturaRoteiro = (p) => {
+            const nome = p.cliente?.NomeFantasia || p.cliente?.Nome || '—';
+            const cidade = p.cliente?.End_Cidade ? ` — ${p.cliente.End_Cidade}` : '';
+            const temRazao = p.cliente?.NomeFantasia && p.cliente?.Nome && p.cliente.NomeFantasia !== p.cliente.Nome;
+            const colCliente = linhasDe(`${nome}${cidade}`, 38) * 9.6 + (temRazao ? linhasDe(p.cliente.Nome, 48) * 7.8 : 0);
+            const colObs = (p.observacoes ? linhasDe(p.observacoes, 38) * 9.1 : 0)
+                + (p.observacoesAdicionais || []).reduce((soma, o) => {
+                    const impresso = `+ ${o.texto || ''} (${autorObs(o)}, ${fmtQuandoObs(o.criadoEm)})`;
+                    return soma + Math.max(2, linhasDe(impresso, 38)) * 9.1 + 1;
+                }, 0);
+            return Math.max(colCliente, colObs) + 7; // 7 = respiro e borda da célula
+        };
+        const pedidosRoteiro = embarque?.pedidos || [];
+        const temInformacao = pedidosRoteiro.some(p => p.observacoesAdicionais?.length > 0);
+        const capacidadeFolha = temInformacao ? ALTURA_UTIL_LINHAS : CHUNK_SIZE;
+        const pedidosPaginados = [];
+        let ocupado = 0;
+        pedidosRoteiro.forEach(p => {
+            const tamanho = temInformacao ? alturaRoteiro(p) : 1;
+            if (pedidosPaginados.length === 0 || ocupado + tamanho > capacidadeFolha) { pedidosPaginados.push([]); ocupado = 0; }
+            pedidosPaginados[pedidosPaginados.length - 1].push(p);
+            ocupado += tamanho;
+        });
         if (pedidosPaginados.length === 0) pedidosPaginados.push([]);
 
         const arrConsolidado = Object.entries(consolidado).sort((a, b) => a[0].localeCompare(b[0]));
@@ -333,6 +361,13 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                             .print-container .fn { font-weight: 700; font-size: 8px; line-height: 1.2; }
                             .print-container .rz { font-size: 6.5px; color: #6b7280 !important; line-height: 1.2; }
                             .print-container .obs-cell { font-size: 7px; color: #92400e !important; font-style: italic; line-height: 1.3; }
+                            .print-container .obs-extra { font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 1px; }
+                            .print-container .obs-autor { font-weight: 400; color: #6b7280 !important; }
+                            /* A linha do pedido não parte entre folhas (a informação sairia sem o número); só um
+                               pedido maior que a folha inteira pode quebrar. As assinaturas não saem sozinhas. */
+                            .print-container .linha-roteiro { break-inside: avoid; page-break-inside: avoid; }
+                            .print-container .linha-roteiro.linha-gigante { break-inside: auto; page-break-inside: auto; }
+                            .print-container .pf.pf-roteiro { break-inside: avoid; page-break-inside: avoid; break-before: avoid; page-break-before: avoid; }
                             .print-container .pg { font-size: 7px; font-weight: 700; white-space: nowrap; vertical-align: middle; }
                             .print-container .vl { font-size: 8px; font-weight: 800; text-align: right; white-space: nowrap; vertical-align: middle; }
                             .print-container .pf { display: flex; gap: 12px; margin: 6px 0 8px; padding-top: 5px; border-top: 1px solid #d1d5db; }
@@ -420,7 +455,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                     const prefixoImp = p.bonificacao ? 'BN#' : p.especial ? 'ZZ#' : '';
                                                     const numImp = prefixoImp ? `${prefixoImp}${p.numero}` : (p.numero || 'N/A');
                                                     return (
-                                                        <tr key={p.id}>
+                                                        <tr key={p.id} className={`linha-roteiro${alturaRoteiro(p) > ALTURA_UTIL_LINHAS ? ' linha-gigante' : ''}`}>
                                                             <td className="nr">{numImp}</td>
                                                             <td>
                                                                 <div className="fn">
@@ -431,7 +466,15 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                                     <div className="rz">{p.cliente.Nome}</div>
                                                                 )}
                                                             </td>
-                                                            <td><span className="obs-cell">{p.observacoes || ''}</span></td>
+                                                            <td>
+                                                                <span className="obs-cell">{p.observacoes || ''}</span>
+                                                                {/* Acrescentadas depois da venda. Texto entra como texto (o React escapa). */}
+                                                                {(p.observacoesAdicionais || []).map((o, i) => (
+                                                                    <div key={o.id || i} className="obs-cell obs-extra">
+                                                                        + {o.texto} <span className="obs-autor">({autorObs(o)}{fmtQuandoObs(o.criadoEm) ? `, ${fmtQuandoObs(o.criadoEm)}` : ''})</span>
+                                                                    </div>
+                                                                ))}
+                                                            </td>
                                                             <td className="pg">{pgto}</td>
                                                             <td className="vl">R$ {totalPedido.toFixed(2)}</td>
                                                         </tr>
@@ -442,7 +485,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                 )}
                                             </tbody>
                                         </table>
-                                        <div className="pf">
+                                        <div className="pf pf-roteiro">
                                             <div className="pf-f"><div className="pf-l"></div><div className="pf-lbl">Motorista / Conferência Saída</div></div>
                                             <div className="pf-f"><div className="pf-l"></div><div className="pf-lbl">Expedição / Separação</div></div>
                                             <div className="pf-f"><div className="pf-l"></div><div className="pf-lbl">Administrativo</div></div>
@@ -850,6 +893,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                                 {p.observacoes && (
                                                                     <div className="text-xs text-amber-700 italic mt-0.5 leading-snug">{p.observacoes}</div>
                                                                 )}
+                                                                <FaixaObservacoes observacoes={p.observacoesAdicionais} className="mt-1.5 max-w-md" />
                                                             </td>
                                                             <td className="px-4 py-3 text-sm font-semibold text-gray-800 whitespace-nowrap">
                                                                 {p.cliente?.End_Cidade || '—'}
@@ -921,6 +965,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                         {p.observacoes && (
                                                             <div className="text-xs text-amber-700 italic mt-0.5 leading-snug">{p.observacoes}</div>
                                                         )}
+                                                        <FaixaObservacoes observacoes={p.observacoesAdicionais} className="mt-1.5" />
                                                         {bipadoEm && (
                                                             <div className="text-[11px] font-semibold text-green-700 mt-1">✓ no caminhão {horaDoBipe(bipadoEm)}</div>
                                                         )}

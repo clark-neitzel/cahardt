@@ -93,6 +93,8 @@ Devoluções.
 
 > O estorno só deve ser usado em casos extremos. Prefira sempre editar o pagamento.
 
+**Informações acrescentadas ao pedido (12/2026):** o estorno **não libera** a inclusão de novas informações enquanto o cartão do pedido no **Delivery** continuar na coluna **Entregue**. Volte o cartão de etapa na tela Delivery (cartão "fora do caixa": só administrador ou quem pode editar o Caixa).
+
 ---
 
 ## Permissões necessárias

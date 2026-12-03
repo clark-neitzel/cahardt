@@ -166,6 +166,7 @@ const ROTULOS = {
     'PUT /api/pedidos/:p/local-entrega': 'Definir o local de entrega de um pedido',
     'DELETE /api/pedidos/:p/local-entrega': 'Remover o local de entrega de um pedido',
     'PUT /api/pedidos/:p/endereco-entrega': 'Informar o endereço de entrega e o link da localização de um pedido',
+    'POST /api/pedidos/:p/observacoes': 'Acrescentar uma informação a um pedido que ainda não foi entregue',
     'POST /api/pedidos/avisos-convertidos/:p/ciente': 'Dar ciente em um aviso de pedido convertido',
     'POST /api/pedidos/avisos-pagamento-apos-quitacao/:p/ciente': 'Dar ciente em um aviso de pagamento após a quitação (só administrador)',
     'POST /api/pedidos': 'Criar um pedido',

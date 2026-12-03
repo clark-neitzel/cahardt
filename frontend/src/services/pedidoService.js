@@ -63,6 +63,18 @@ const pedidoService = {
         return response.data;
     },
 
+    // Informações acrescentadas ao pedido até a entrega. O servidor decide se aceita
+    // (`podeAdicionar` / `bloqueio`) — a tela só obedece.
+    listarObservacoes: async (id) => {
+        const response = await api.get(`/pedidos/${id}/observacoes`);
+        return response.data;
+    },
+    // `idempotencyKey` identifica o envio: repetir a mesma chave não grava em dobro
+    adicionarObservacao: async (id, { texto, idempotencyKey }) => {
+        const response = await api.post(`/pedidos/${id}/observacoes`, { texto, idempotencyKey });
+        return response.data;
+    },
+
     // Histórico (linha do tempo) do pedido — GET /api/pedidos/:id/historico (formato em
     // backend/docs/historico-eventos.md). Mesma permissão de abrir o pedido.
     historico: async (id) => {

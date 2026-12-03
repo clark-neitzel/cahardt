@@ -6,6 +6,7 @@ import { MessageCircle, Settings, RefreshCw, Send, MessageSquareOff, MessageSqua
 import CampoHorarioEntrega, { horaValida } from '../../components/CampoHorarioEntrega';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
+import { FaixaObservacoes, SeloObservacoes } from '../../components/ObservacoesPedido';
 import { ModalEnderecoEntrega } from '../../components/CamposEnderecoEntrega';
 import deliveryService from '../../services/deliveryService';
 import { useAuth } from '../../contexts/AuthContext';
@@ -756,6 +757,9 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
                 enderecoCadastro={enderecoDoCadastro(card.cliente)}
             />
 
+            {/* Informações acrescentadas depois da venda: quantas + a última; tocar abre o pedido */}
+            <SeloObservacoes observacoes={card.observacoesAdicionais} onClick={onAbrirDetalhes} />
+
             {silenciado && (
                 <div className="text-[11px] font-medium text-gray-600 bg-gray-100 rounded px-1.5 py-0.5 inline-block">
                     🔕 Cliente não receberá WhatsApp
@@ -1036,6 +1040,7 @@ function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onE
                         </div>
                     </div>
 
+                    <FaixaObservacoes observacoes={card.observacoesAdicionais} />
                     {card.observacoes && (
                         <div>
                             <p className="text-[10px] uppercase font-semibold text-gray-500 mb-0.5">Observações</p>

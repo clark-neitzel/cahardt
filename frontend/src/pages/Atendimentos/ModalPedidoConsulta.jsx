@@ -33,6 +33,7 @@ import PixAvulsoModal from '../Pedidos/PixAvulsoModal';
 import atendimentoService from '../../services/atendimentoService';
 import { abrirLinkExterno } from '../../utils/linkExterno';
 import LinhaDoTempoPedido from '../../components/historico/LinhaDoTempoPedido';
+import ObservacoesPedido from '../../components/ObservacoesPedido';
 import SituacaoNoCaixa from '../../components/EntregaCaixa/SituacaoNoCaixa';
 
 import {
@@ -345,6 +346,9 @@ const ModalPedidoConsulta = ({ pedidoId, resumo, onClose }) => {
                                 <p className="text-sm italic text-gray-700 whitespace-pre-wrap">{p.observacoes}</p>
                             </div>
                         )}
+
+                        {/* Informações acrescentadas até a entrega — aqui só leitura (inclusão é na aba Pedidos) */}
+                        <ObservacoesPedido somenteLeitura observacoes={p.observacoesAdicionais} />
 
                         {/* Recebimento */}
                         <div className="bg-green-50/60 p-3 rounded-lg border border-green-200 space-y-1.5">

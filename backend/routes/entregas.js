@@ -273,6 +273,9 @@ router.get('/pendentes', verificarAuth, checkAcessoEntregador, async (req, res) 
         }
         pedidosEnriquecidos.forEach(p => { p.conferenciaMotorista = chipsConferencia.get(p.id) || null; });
 
+        // Informações acrescentadas até a entrega (campo ADITIVO; amostra fora). Falha NUNCA derruba o roteiro.
+        await require('../services/pedidoObservacaoService').anexarEmPedidos(pedidosEnriquecidos, { contexto: 'motorista' });
+
         res.json([...pedidosEnriquecidos, ...amostrasFormatadas]);
     } catch (error) {
         console.error('Erro ao listar entregas pendentes:', error);

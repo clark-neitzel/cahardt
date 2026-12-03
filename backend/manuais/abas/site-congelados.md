@@ -76,6 +76,8 @@ Status:
 - **Convertido** — já virou pedido no sistema (mostra o número).
 - **Recusado / Cancelado** — Cancelado aparece automaticamente quando o pedido gerado é **excluído no sistema** (o status do site acompanha o do sistema).
 
+**Informações acrescentadas (12/2026):** diferente da observação interna da Ana acima, são registros com autor e hora acrescentados depois de o pedido entrar (pela Ana na conversa, ou pela equipe no pedido já gerado, na aba Pedidos). A linha mostra o selo **"N informações"** e o detalhe mostra todas numa faixa amarela. Na fila é só leitura; continuam aparecendo no pedido depois de aprovado; não saem na nota, no recibo nem no site do cliente. Aceitas até a entrega; pedido recusado/cancelado não aceita.
+
 Ações por pedido:
 - **Vincular cliente:** procura o cadastro do cliente (por nome/documento/código) e vincula ao pedido. Depois o pedido fica "Aguardando".
 - **Cliente em atraso (desde 10/2026):** se o cliente vinculado está com a venda travada por atraso, o pedido continua entrando na fila normalmente (o cliente e a Ana não são barrados), mas a linha mostra o selo de atraso e o aviso "Aguardando liberação de um responsável". **Aprovar e gerar pedido** só funciona para quem tem `Pode_Vender_Inadimplente` ou é admin — para os outros o servidor recusa com o valor e os dias de atraso. Quem libera fica registrado na observação do pedido gerado ("[Nome se responsabiliza pela aprovação — cliente com R$ X em atraso]"). Não existe "mudar para à vista" aqui. Se o tipo escolhido for Bonificação, a trava não se aplica. Esses pedidos também aparecem na Central de Pendências, no bloco "Pedidos aguardando liberação".

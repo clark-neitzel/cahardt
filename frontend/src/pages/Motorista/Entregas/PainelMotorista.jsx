@@ -3,6 +3,7 @@ import { abrirLinkExterno } from '../../../utils/linkExterno';
 import { Truck, MapPin, CheckCircle, Clock, Navigation, Star, X, QrCode, ClipboardList } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import ChipConferenciaMotorista from '../../../components/ChipConferenciaMotorista';
+import { FaixaObservacoes } from '../../../components/ObservacoesPedido';
 import toast from 'react-hot-toast';
 import entregasService from '../../../services/entregasService';
 import CheckoutEntregaModal from './CheckoutEntregaModal';
@@ -169,6 +170,8 @@ const PainelMotorista = () => {
                     entregas.map((entrega) => (
                         <div key={entrega.id} className={`bg-white rounded-xl shadow-sm border overflow-hidden transform transition-all active:scale-[0.98] ${entrega.prioridadeEntrega ? 'border-amber-300 ring-1 ring-amber-200' : 'border-gray-200'}`}>
                             <div className="p-4 border-b border-gray-100">
+                                {/* Informação acrescentada depois da venda (app/Ana): o motorista lê antes de tudo */}
+                                {abaAtiva === 'pendentes' && <FaixaObservacoes observacoes={entrega.observacoesAdicionais} className="mb-3" />}
                                 <div className="flex justify-between items-start">
                                     <div className="pr-2 flex-1 min-w-0">
                                         <div className="flex items-center gap-2 mb-1">

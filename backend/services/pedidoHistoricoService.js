@@ -25,6 +25,7 @@ const { criarEvento, ordenarEventos, QUEM } = require('../utils/historicoEvento'
 const pp = require('../utils/permissoesPix');
 const { classificarOrigemPagamento, ehDinheiroPagamento } = require('./pagamentoOrigemService');
 const { classificarBaixaPorForma } = require('./recebimentoEntregaService');
+const observacaoSvc = require('./pedidoObservacaoService');
 
 const JANELA_DEDUCAO_MS = 10 * 60 * 1000;   // cancelamento antigo: baixa até 10 min antes
 const TOLERANCIA_DEDUCAO_MS = 2000;         // (a baixa nunca vem depois; folga de relógio)
@@ -188,7 +189,15 @@ async function carregarDados(db, pedidoId) {
         ? await db.vendedor.findMany({ where: { id: { in: [...ids] } }, select: { id: true, nome: true } })
         : [];
 
-    return { pedido, parcelas, cobrancasAsaas, lancamentos, nomes: Object.fromEntries(vendedores.map((v) => [v.id, v.nome])) };
+    // Informações acrescentadas ao pedido (inclui as feitas na fila do site). Falha aqui não derruba o histórico.
+    let observacoes = [];
+    try {
+        observacoes = (await observacaoSvc.buscarPorPedidos([pedidoId], { db })).get(pedidoId) || [];
+    } catch (e) {
+        console.error('[Histórico] falha ao ler as informações do pedido (segue sem):', e.message);
+    }
+
+    return { pedido, parcelas, cobrancasAsaas, lancamentos, observacoes, nomes: Object.fromEntries(vendedores.map((v) => [v.id, v.nome])) };
 }
 
 // ── autor/origem de cada linha do ledger ────────────────────────────────────
@@ -753,6 +762,17 @@ function construir(dados, perms = {}, agora = new Date()) {
         }
     }
 
+    // ── Informações acrescentadas ao pedido ───────────────────────────────
+    for (const o of dados.observacoes || []) {
+        const daAna = o.origem === 'ANA';
+        eventos.push(criarEvento({
+            id: `pedidoObservacao:${o.id}`, codigo: 'PEDIDO_OBSERVACAO_ADICIONADA', quando: o.createdAt,
+            quem: daAna ? QUEM.sistema(observacaoSvc.NOME_ANA) : QUEM.usuario(o.autorId, o.autorNome),
+            onde: daAna ? 'WHATSAPP_ANA' : 'PEDIDOS', origemDado: 'REGISTRADO',
+            dados: { origem: o.origem, texto: o.texto }, dadosFrase: { texto: o.texto }
+        }));
+    }
+
     // ── Nota fiscal ───────────────────────────────────────────────────────
     const nf = fiscalDoPedido(pedido, perms || {}, agora, { avisos, lacuna });
     eventos.push(...nf.eventos);
@@ -771,7 +791,7 @@ function construir(dados, perms = {}, agora = new Date()) {
         avisos.push({ codigo: 'AGUARDANDO_CONCILIACAO', texto: 'Há Pix/cartão informado no Caixa esperando a conciliação bancária confirmar; enquanto isso a parcela segue em aberto.' });
     }
     if (!conta) lacuna('SEM_CONTA_A_RECEBER', 'Este pedido não tem conta a receber (ex.: bonificação ou ainda não enviado): não há cadeia financeira.');
-    lacuna('FASE_1_SO_FINANCEIRO', 'Esta versão do histórico traz a cadeia financeira e a fiscal (nota fiscal). Criação, aprovação, entrega e mensagens ainda não estão aqui.');
+    lacuna('FASE_1_SO_FINANCEIRO', 'Esta versão do histórico traz a cadeia financeira, a fiscal (nota fiscal) e as informações acrescentadas ao pedido. Criação, aprovação, entrega e mensagens ainda não estão aqui.');
 
     return {
         entidade: { tipo: 'PEDIDO', id: pedido.id, numeroExibicao: numeroExibicao(pedido) },

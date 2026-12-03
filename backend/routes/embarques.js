@@ -293,6 +293,9 @@ router.get('/:id', verificarAuth, checkAcessoEmbarque, async (req, res) => {
             };
         });
 
+        // Informações acrescentadas até a entrega (campo ADITIVO nos pedidos da carga e no romaneio; falha segue com [])
+        await require('../services/pedidoObservacaoService').anexarEmPedidos(embarque.pedidos, { contexto: 'embarque' });
+
         res.json(embarque);
     } catch (error) {
         console.error('Erro ao detalhar embarque:', error);

@@ -114,7 +114,13 @@
 // kitfesta/pedido/:id/dados-cadastro a resposta ganha o campo novo `enderecoMantido:true` (só quando a equipe já tinha
 // corrigido o endereço na tela e o `enderecoEntrega` devolvido é o da equipe, não o enviado). Tudo aditivo — nenhum
 // campo existente mudou de nome/tipo; aviso informativo registrado em AVISOS.
-const VERSAO_API = '1.9.0';
+// · 1.10.0 (2026-12-03) informações acrescentadas ao pedido até a entrega: novo POST cliente/pedido/observacao
+// (identifica por telefone + fonte PEDIDO|FILA|KITFESTA + numero/pedidoId — nunca CPF/CNPJ sozinho; até 500 caracteres,
+// idempotente por chave + texto — a mesma chave com outro texto é 409 CHAVE_REUTILIZADA; recusa pedido
+// entregue/devolvido/cancelado/encerrado; NÃO envia WhatsApp e NÃO altera `observacoes`) e
+// campo novo `observacoesAdicionais[]` no objeto único de pedido, nas duas fontes (só o que a própria Ana gravou — o que
+// a equipe escreve é interno). Tudo aditivo — nenhum campo removido/renomeado; sem aviso.
+const VERSAO_API = '1.10.0';
 
 const AVISOS = [
     // AVISO INFORMATIVO (v1.9.0, não é quebra de contrato): nenhum campo removido/renomeado. O VALOR de `enderecoEntrega`

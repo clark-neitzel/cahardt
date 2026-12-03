@@ -7,6 +7,7 @@ import api, { API_URL } from '../../services/api';
 import SelectBusca from '../../components/SelectBusca';
 import { List, Hourglass, UserX, CheckCircle, XCircle, Ban, MessageCircle as IconeWhatsIA } from 'lucide-react';
 import SeloInadimplencia from '../../components/SeloInadimplencia';
+import { FaixaObservacoes, rotuloQtdObs } from '../../components/ObservacoesPedido';
 import PopupContasEmAberto from '../../components/PopupContasEmAberto';
 import { useAuth } from '../../contexts/AuthContext';
 import ModalCadastroACorrigir from '../../components/ModalCadastroACorrigir';
@@ -230,6 +231,7 @@ function PedidoLinha({ p, onAbrir, onInad }) {
           ...selosSugestao(p),
           p.encaixe ? { texto: 'Encaixe', cls: 'bg-orange-100 text-orange-700' } : null,
           p.celularAlterado ? { texto: 'telefone novo', cls: 'bg-yellow-100 text-yellow-700' } : null,
+          p.observacoesAdicionais?.length ? { texto: rotuloQtdObs(p.observacoesAdicionais.length), cls: 'bg-amber-100 text-amber-700', title: 'Informações acrescentadas ao pedido — abra o detalhe' } : null,
           p.pedido?.numero ? { texto: `→ Pedido #${p.pedido.numero}`, cls: 'bg-green-100 text-green-800' } : null,
         ]}
         onAbrir={onAbrir}
@@ -377,6 +379,7 @@ function PedidoDetalhe({ pedido: p, onClose, onAprovar, onVincular, onRecusar, o
       </div>
 
       {p.observacoes && <p className="text-sm text-gray-600 bg-amber-50 border border-amber-100 rounded-lg p-2.5 mb-3 break-words"><b>Obs:</b> {p.observacoes}</p>}
+      <FaixaObservacoes observacoes={p.observacoesAdicionais} className="mb-3" />
 
       {/* Combinado interno registrado pela Ana (bot) — só a equipe vê, o cliente não */}
       {obsInterna && (

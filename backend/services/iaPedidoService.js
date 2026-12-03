@@ -15,6 +15,7 @@
 const prisma = require('../config/database');
 const { normalizarDoc } = require('../utils/documento');
 const { obsParaCliente } = require('../utils/obsInterna'); // a Ana atende o cliente: sem anotação interna da equipe
+const observacaoSvc = require('./pedidoObservacaoService'); // informações acrescentadas até a entrega
 const {
     PRODUTO_INCLUDE_IA, carregarExtrasProdutos, produtoParaIA, preparoLabelDeEtiqueta, round2, dataSP,
 } = require('./iaProdutoSerializer');
@@ -27,11 +28,17 @@ const PREFIXO_IA = /^\s*\[WhatsApp IA\]\s*/;
 const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
 // ── selects/includes (validados contra o schema.prisma — campo inexistente derruba a rota) ──
+// Informações acrescentadas: a Ana lê SÓ o que ela mesma gravou (o que a equipe escreve é interno).
+const OBS_ANA = { where: { origem: 'ANA' }, select: observacaoSvc.SELECT };
+const obsDaAna = (...listas) => observacaoSvc.unir(...listas).filter((o) => o.origem === 'ANA').map(observacaoSvc.serializar);
+
 const PEDIDO_SELECT = (comItens) => ({
     id: true, numero: true, dataVenda: true, dataEntrega: true, statusEntrega: true,
     especial: true, bonificacao: true, cancelado: true, canalOrigem: true, nfeNumero: true,
     createdAt: true, observacoes: true, devolucaoFinalizada: true,
-    congeladosPedido: { select: { numero: true, origem: true, observacaoInterna: true } },
+    congeladosPedido: { select: { numero: true, origem: true, observacaoInterna: true, observacoesAdicionais: OBS_ANA } },
+    kitFestaPedido: { select: { observacoesAdicionais: OBS_ANA } },
+    observacoesAdicionais: OBS_ANA,
     embarque: { select: { responsavel: { select: { nome: true } } } },
     itens: {
         select: comItens
@@ -40,6 +47,8 @@ const PEDIDO_SELECT = (comItens) => ({
     },
 });
 const FILA_INCLUDE = {
+    observacoesAdicionais: OBS_ANA,
+    pedido: { select: { observacoesAdicionais: OBS_ANA } }, // fila já convertida: o que foi gravado no pedido gerado
     itens: { include: { congeladosProduto: { include: { produto: { include: PRODUTO_INCLUDE_IA } } } } },
 };
 
@@ -145,6 +154,8 @@ function pedidoParaIA(fonte, reg, ctx) {
             canalOrigem: null,
             observacoes: obs || null,                 // só a observação do cliente (sem o prefixo [WhatsApp IA])
             observacaoInterna: reg.observacaoInterna || null,
+            // v1.10.0: só as de origem ANA — da fila e, se já convertida, do pedido gerado
+            observacoesAdicionais: obsDaAna(reg.observacoesAdicionais, reg.pedido?.observacoesAdicionais),
             nfeNumero: null,
             ...(comItens ? { itens } : {}),
         };
@@ -198,6 +209,8 @@ function pedidoParaIA(fonte, reg, ctx) {
         canalOrigem: reg.canalOrigem || null,
         observacoes: obsParaCliente(reg.observacoes) || null, // anotações internas da equipe (ex.: "se responsabiliza...") ficam de fora
         observacaoInterna: cpRel?.observacaoInterna || null,
+        // v1.10.0: só as de origem ANA — do pedido e da fila (site/Kit) que virou o pedido
+        observacoesAdicionais: obsDaAna(reg.observacoesAdicionais, cpRel?.observacoesAdicionais, reg.kitFestaPedido?.observacoesAdicionais),
         nfeNumero: reg.nfeNumero ?? null,
         ...(comItens ? { itens } : {}),
     };

@@ -19,6 +19,7 @@ import ClientePopup from '../Rota/ClientePopup';
 import asaasService from '../../services/asaasService';
 import BoletosAsaasModal from '../Financeiro/BoletosAsaasModal';
 import LinhaDoTempoPedido from '../../components/historico/LinhaDoTempoPedido';
+import ObservacoesPedido, { SeloObservacoes } from '../../components/ObservacoesPedido';
 import PixAvulsoModal from './PixAvulsoModal';
 import ImprimirLoteModal from './ImprimirLoteModal';
 import EtiquetaPedidoModal from './EtiquetaPedidoModal';
@@ -346,6 +347,7 @@ const ListaPedidos = () => {
     const [devolvendo, setDevolvendo] = useState(null);   // dados do pedido na janela de devolução
     const [elegDetalhe, setElegDetalhe] = useState(null); // { id, dados, erro } do pedido aberto no detalhe
     const [versaoEleg, setVersaoEleg] = useState(0);      // força conferir de novo
+    const [versaoObs, setVersaoObs] = useState(0);        // informação acrescentada: linha do tempo busca de novo
     // "Lançar no caixa" / "Desfazer entrega" (entrega sem carga) — o servidor diz quem pode (entregaCaixa)
     const [janelaCaixa, setJanelaCaixa] = useState(null); // { tipo: 'lancar'|'desfazer', pedidoId }
     const [reatribuindo, setReatribuindo] = useState(false);
@@ -567,6 +569,16 @@ const ListaPedidos = () => {
             })
             .catch(() => { /* a devolução já foi registrada; a lista se acerta ao recarregar */ });
         setVersaoEleg(v => v + 1);
+    };
+
+    // Informações acrescentadas: troca só este pedido (lista e popup), sem recarregar nem rolar.
+    // Se houve gravação (ou recusa por mudança no pedido), a linha do tempo busca de novo.
+    const aoMudarObservacoes = (pedidoId, lista, houveGravacao) => {
+        const aplicar = (p) => (!p || p.id !== pedidoId ? p : { ...p, observacoesAdicionais: lista });
+        setPedidos(prev => prev.map(aplicar));
+        setSelectedPedido(prev => aplicar(prev));
+        setDetalheExtra(prev => aplicar(prev));
+        if (houveGravacao) setVersaoObs(v => v + 1);
     };
 
     // Depois de lançar/desfazer no caixa: atualiza só o pedido (o especial pago em Pix muda de número)
@@ -1708,6 +1720,8 @@ const ListaPedidos = () => {
                             /* Filtro de status e busca já aplicados no servidor (paginado) */
                             pedidosVisiveis.map((pedido) => {
                                 const { encaixe, obsExibida } = getEncaixeInfo(pedido);
+                                // ABERTO/ERRO ainda não enviado: o botão principal é "Editar" (os detalhes ganham botão próprio)
+                                const abreEdicao = ['ABERTO', 'ERRO'].includes(pedido.statusEnvio) && !['APROVADO', 'FATURADO', 'EM_ABERTO'].includes(pedido.situacaoCA);
                                 return (
                                 <div key={pedido.id} id={`pedido-row-${pedido.id}`} className={`px-3 pt-3 pb-2 hover:bg-gray-50 transition-colors border-b border-gray-100 overflow-hidden ${highlightId === pedido.id ? 'ring-2 ring-primary bg-yellow-50 animate-pulse' : encaixe ? 'bg-amber-50 border-l-4 border-l-amber-400' : pedido.inadimplencia?.inadimplente ? 'bg-red-50/70' : ''}`}>
                                     {/* Linha 1: checkbox + número + cliente + valor */}
@@ -1810,6 +1824,9 @@ const ListaPedidos = () => {
                                         </p>
                                     )}
 
+                                    {/* Informações acrescentadas depois (app/Ana): quantas + a última; tocar abre o pedido */}
+                                    <SeloObservacoes observacoes={pedido.observacoesAdicionais} onClick={() => setSelectedPedido(pedido)} className="mb-2" />
+
                                     {/* Bonificação: escolha do vendedor + estado da NF-e, em LINHA PRÓPRIA.
                                         Na linha 3 os selos disputam espaço com até 5 botões e, a 375px,
                                         "📄 Com nota" ficava escondido por baixo deles. */}
@@ -1838,7 +1855,7 @@ const ListaPedidos = () => {
                                     {/* Linha 3: badges de status + botões de ação.
                                         Para quem tem o botão "Devolver", no celular os botões descem para a linha de baixo
                                         (em todos os cartões, para a lista ficar igual). */}
-                                    <div className={`flex gap-2 ${(podeDevolver || estadoNotaVenda(pedido)) ? 'flex-col md:flex-row md:items-center md:justify-between' : 'items-center justify-between'}`}>
+                                    <div className={`flex gap-2 ${(podeDevolver || estadoNotaVenda(pedido) || abreEdicao) ? 'flex-col md:flex-row md:items-center md:justify-between' : 'items-center justify-between'}`}>
                                         <div className="flex flex-wrap items-center gap-1 min-w-0">
                                             {pedido.cancelado && (
                                                 <span
@@ -1876,7 +1893,7 @@ const ListaPedidos = () => {
                                                 </span>
                                             )}
                                         </div>
-                                        <div className={`flex items-center gap-1 flex-wrap justify-end ${podeDevolver ? 'min-w-0' : 'shrink-0'}`}>
+                                        <div className={`flex items-center gap-1 flex-wrap justify-end ${(podeDevolver || abreEdicao) ? 'min-w-0' : 'shrink-0'}`}>
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); handleEnviarWhatsapp(pedido.id, 'pedido'); }}
                                                 disabled={getWsStatus(pedido.id) === 'enviando'}
@@ -2039,15 +2056,26 @@ const ListaPedidos = () => {
                                                     <span className="hidden lg:inline">Etiqueta</span>
                                                 </button>
                                             )}
+                                            {/* Informação pode ser acrescentada até a entrega: pedido em aberto também abre os detalhes */}
+                                            {abreEdicao && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => { e.stopPropagation(); setSelectedPedido(pedido); }}
+                                                    className="px-3 md:px-2.5 py-1.5 min-h-[44px] md:min-h-0 text-[11px] font-bold bg-white border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 shadow-sm whitespace-nowrap"
+                                                    title="Ver o pedido e acrescentar informação"
+                                                    data-detalhes-pedido
+                                                >
+                                                    Detalhes
+                                                </button>
+                                            )}
                                             <button
                                                 onClick={() => {
-                                                    const bloq = pedido.statusEnvio === 'RECEBIDO' || ['APROVADO', 'FATURADO', 'EM_ABERTO'].includes(pedido.situacaoCA);
-                                                    if (['ABERTO', 'ERRO'].includes(pedido.statusEnvio) && !bloq) navigate(`/pedidos/editar/${pedido.id}`);
+                                                    if (abreEdicao) navigate(`/pedidos/editar/${pedido.id}`);
                                                     else setSelectedPedido(pedido);
                                                 }}
-                                                className="px-2.5 py-1.5 text-[11px] font-bold bg-white border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 shadow-sm whitespace-nowrap"
+                                                className={`px-2.5 py-1.5 text-[11px] font-bold bg-white border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 shadow-sm whitespace-nowrap ${abreEdicao ? 'min-h-[44px] md:min-h-0 px-3 md:px-2.5' : ''}`}
                                             >
-                                                {(['ABERTO', 'ERRO'].includes(pedido.statusEnvio) && !(['APROVADO', 'FATURADO', 'EM_ABERTO'].includes(pedido.situacaoCA))) ? 'Editar' : 'Detalhes'}
+                                                {abreEdicao ? 'Editar' : 'Detalhes'}
                                             </button>
                                         </div>
                                     </div>
@@ -2469,7 +2497,7 @@ const ListaPedidos = () => {
                                 <LinhaDoTempoPedido
                                     pedidoId={selectedPedido.id}
                                     pedido={detalheExtra}
-                                    chaveAtualizacao={versaoEleg}
+                                    chaveAtualizacao={`${versaoEleg}:${versaoObs}`}
                                     onVerQr={(cobrancaId) => {
                                         const total = (selectedPedido.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(selectedPedido.valorFrete || 0);
                                         setPixModal({ id: selectedPedido.id, numero: selectedPedido.numero, especial: selectedPedido.especial, clienteNome: selectedPedido.cliente?.NomeFantasia || selectedPedido.cliente?.Nome, valorSugerido: total, cobrancaId });
@@ -2502,6 +2530,15 @@ const ListaPedidos = () => {
                                     <p className="text-sm italic text-gray-700">{selectedPedido.observacoes}</p>
                                 </div>
                             )}
+                            {/* Informações acrescentadas até a entrega — quem decide se aceita é o servidor.
+                                A chave de atualização repergunta quando o pedido muda (entrega, cancelamento…) */}
+                            <ObservacoesPedido
+                                key={selectedPedido.id}
+                                pedidoId={selectedPedido.id}
+                                observacoes={selectedPedido.observacoesAdicionais}
+                                chaveAtualizacao={`${versaoEleg}:${selectedPedido.statusEntrega}:${selectedPedido.statusEnvio}:${!!selectedPedido.cancelado}`}
+                                onMudou={(lista, houveGravacao) => aoMudarObservacoes(selectedPedido.id, lista, houveGravacao)}
+                            />
                             {/* Devoluções */}
                             {selectedPedido.devolucoes?.length > 0 && (
                                 <div className="bg-red-50 p-3 rounded-lg border border-red-200 space-y-2">

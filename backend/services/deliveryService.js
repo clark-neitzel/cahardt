@@ -330,6 +330,9 @@ const deliveryService = {
         buckets.ENTREGUE.sort((a, b) => new Date(b.etapaAt) - new Date(a.etapaAt));
         buckets.ENTREGUE = buckets.ENTREGUE.slice(0, 50);
 
+        // Informações acrescentadas até a entrega: uma consulta só, apenas para os cartões que vão à tela
+        await require('./pedidoObservacaoService').anexarEmPedidos(Object.values(buckets).flat(), { contexto: 'delivery' });
+
         return buckets;
     },
 

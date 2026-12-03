@@ -7,6 +7,7 @@ const estoqueService = require('../services/estoqueService');
 const pcpReceitaService = require('../services/pcpReceitaService');
 const nomeCadastroSvc = require('../services/clienteNomeCadastroService'); // trava "cadastro a corrigir" (CPF sem sobrenome)
 const pedidoReenvioService = require('../services/pedidoReenvioService'); // mesmo envio repetido não grava em dobro
+const observacaoSvc = require('../services/pedidoObservacaoService'); // informações acrescentadas até a entrega
 
 // Condição de pagamento precisa estar liberada para o cliente (mesma regra da tela:
 // lista `condicoes_pagamento_permitidas` do cadastro, ou a condição padrão quando a lista
@@ -192,6 +193,9 @@ const pedidoController = {
             } catch (e) {
                 console.error('Falha ao calcular podeConverterEspecial na listagem (segue sem):', e.message);
             }
+
+            // Informações acrescentadas até a entrega (selo/última na lista). Só ADIÇÃO; falha segue com [].
+            await observacaoSvc.anexarEmPedidos(Array.isArray(pedidos) ? pedidos : (pedidos?.items || pedidos?.pedidos || []), { contexto: 'pedidos' });
 
             res.json(pedidos);
         } catch (error) {
@@ -765,10 +769,77 @@ const pedidoController = {
                 console.error('Falha ao montar a entrega do pedido (segue sem):', e.message);
                 pedido.entregaCaixa = null;
             }
+            await observacaoSvc.anexarEmPedidos([pedido], { contexto: 'detalhe' });
             res.json(pedido);
         } catch (error) {
             console.error('Erro ao detalhar pedido:', error);
             res.status(500).json({ error: 'Erro ao detalhar pedido' });
+        }
+    },
+
+    // GET /api/pedidos/:id/observacoes — informações acrescentadas até a entrega. Mesmo acesso do detalhar.
+    // `podeAdicionar` já considera permissão E bloqueio: a tela não recalcula.
+    listarObservacoes: async (req, res) => {
+        try {
+            const pedido = await prisma.pedido.findUnique({
+                where: { id: req.params.id },
+                select: { ...observacaoSvc.SELECT_PEDIDO_BLOQUEIO, vendedorId: true, usuarioLancamentoId: true },
+            });
+            if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.', code: 'PEDIDO_NAO_ENCONTRADO' });
+            const [quadro, mapa] = await Promise.all([
+                prisma.deliveryStatus.findUnique({ where: { pedidoId: pedido.id }, select: { etapa: true } }),
+                observacaoSvc.listarPorPedidos([pedido.id]),
+            ]);
+            const lista = mapa.get(pedido.id) || [];
+            // Entregue/encerrado vem antes do limite (é o motivo que não se resolve)
+            const bloqueio = observacaoSvc.avaliarBloqueio({ pedido, etapaDelivery: quadro?.etapa || null })
+                || observacaoSvc.avaliarLimite(lista.length);
+            res.json({
+                observacoesAdicionais: lista,
+                podeAdicionar: !bloqueio && observacaoSvc.podeAdicionar(req.user?.permissoes, req.user?.id, pedido),
+                bloqueio,
+                limiteCaracteres: observacaoSvc.LIMITE,
+            });
+        } catch (error) {
+            console.error('Erro ao listar observações do pedido:', error);
+            res.status(500).json({ error: 'Erro ao buscar as informações do pedido.' });
+        }
+    },
+
+    // POST /api/pedidos/:id/observacoes { texto, idempotencyKey } — 201 gravou · 200 repetição.
+    // Permissão: admin ou pedidos.edit; sem `clientes: 'todos'`, só no próprio pedido. Nada é enviado a ninguém.
+    adicionarObservacao: async (req, res) => {
+        try {
+            const pedido = await prisma.pedido.findUnique({
+                where: { id: req.params.id },
+                select: { id: true, vendedorId: true, usuarioLancamentoId: true },
+            });
+            if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.', code: 'PEDIDO_NAO_ENCONTRADO' });
+            if (!observacaoSvc.podeAdicionar(req.user?.permissoes, req.user?.id, pedido)) {
+                return res.status(403).json({ error: 'Você não tem permissão para acrescentar informações neste pedido.', code: 'SEM_PERMISSAO' });
+            }
+            let nome = req.user.nome || null;
+            if (!nome) {
+                const v = await prisma.vendedor.findUnique({ where: { id: req.user.id }, select: { nome: true } });
+                nome = v?.nome || req.user.login || null;
+            }
+            const r = await observacaoSvc.adicionar({
+                alvo: { pedidoId: pedido.id },
+                texto: req.body?.texto,
+                origem: 'APP',
+                autor: { id: req.user.id, nome },
+                idempotencyKey: req.body?.idempotencyKey,
+            });
+            // Contrato do app: `gravado:true` nos dois casos (a informação ESTÁ gravada); o status diz se é repetição.
+            res.status(r.gravado ? 201 : 200).json({
+                gravado: true,
+                observacao: observacaoSvc.serializar(r.observacao),
+                observacoesAdicionais: r.observacoes.map(observacaoSvc.serializar),
+            });
+        } catch (error) {
+            if (error.status) return res.status(error.status).json({ error: error.message, code: error.codigo });
+            console.error('Erro ao acrescentar observação no pedido:', error);
+            res.status(500).json({ error: 'Erro ao salvar a informação. Tente novamente.' });
         }
     },
 

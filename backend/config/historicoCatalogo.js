@@ -37,7 +37,8 @@ const ONDE = {
     PEDIDOS: 'Pedidos',
     DEVOLUCAO: 'Devolução',
     NOTA_FISCAL: 'Nota fiscal',
-    NAO_REGISTRADO: 'Origem não registrada'
+    NAO_REGISTRADO: 'Origem não registrada',
+    WHATSAPP_ANA: 'WhatsApp (Ana)'
 };
 
 const NOME_NAO_REGISTRADO = 'Não registrado';
@@ -133,6 +134,16 @@ const motivoNota = (d) => (d.motivo ? `Motivo: ${d.motivo}` : 'O motivo não foi
 // gerado/registrado (0) < pago no Asaas (0.5) < baixa/desconto (1) < estorno da cobrança (1.2)
 // < estorno da baixa (1.4) < cancelamento do boleto (2) < parcela quitada (3).
 const EVENTOS = {
+    // ── Pedido ──
+    PEDIDO_OBSERVACAO_ADICIONADA: {
+        categoria: 'PEDIDO', ordem: 0,
+        descricao: 'Uma informação foi acrescentada ao pedido, antes da entrega, pela equipe no app ou pela Ana no WhatsApp. Uso interno: não sai na nota nem vai ao cliente.',
+        frase: (d) => ({
+            titulo: `${nomeQuem(d) || 'Alguém'} acrescentou uma informação ao pedido`,
+            detalhe: d.texto || null
+        })
+    },
+
     // ── Asaas ──
     ASAAS_BOLETO_GERADO: {
         categoria: 'FINANCEIRO', ordem: 0,

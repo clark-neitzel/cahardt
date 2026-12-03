@@ -38,6 +38,9 @@ certa dentro de Pedidos Online.
 3. A última aba escolhida fica lembrada (por usuário) na próxima vez que a tela for aberta, a não ser
    que o link usado já traga `?aba=...` explícito (caso dos redirects acima).
 
+## Informações acrescentadas ao pedido (12/2026)
+Quando a **Ana** (WhatsApp) acrescenta uma informação a um pedido que ainda está na fila — ou a equipe acrescenta ao pedido já gerado —, a linha da fila mostra o selo **"N informações"** e o detalhe mostra todas numa faixa amarela, com autor e hora, **antes de aprovar**. Ao aprovar, elas continuam aparecendo no pedido gerado (aba Pedidos), sem duplicar. Na fila é só leitura; a equipe acrescenta pelos Detalhes do pedido na aba **Pedidos** (depois de aprovado). São internas: não saem na nota, no recibo nem vão ao cliente. Pedido recusado ou cancelado não aceita mais. Vale para as duas abas (Site e Kit Festa).
+
 ## Cliente em atraso na fila do site
 Pedido de cliente em atraso mostra o selo ao lado do nome. Se o atraso trava a venda, aparece a caixa "Aguardando liberação de um responsável" e o botão **Aprovar e gerar pedido** fica desabilitado para quem não tem a permissão "Vender para inadimplente" (ou admin); quem tem vê **Assumir responsabilidade e aprovar** e o nome entra na observação do pedido. O pedido continua na fila. Selo amarelo (a confirmar) não trava.
 

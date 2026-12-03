@@ -59,6 +59,23 @@ module.exports = {
             res.status(e.status).json({ error: e.message, ...(e.codigo ? { code: e.codigo } : {}) });
         }
     },
+    // POST /cliente/pedido/observacao (v1.10.0) — acrescenta uma informação a UM pedido ainda não entregue. Erros
+    // com `code` fechado no formato simples { error, code }; PEDIDO_AMBIGUO traz também `candidatos`. Sem WhatsApp.
+    acrescentarObservacaoPedido: async (req, res) => {
+        try { res.json(await require('../services/iaObservacaoPedidoService').acrescentarObservacao(req.body)); }
+        catch (e) {
+            if (!e.status) {
+                console.error('[IaCliente] acrescentarObservacaoPedido:', e);
+                return res.status(500).json({ error: 'Erro interno ao acrescentar a informação no pedido.' });
+            }
+            console.error(`[IaCliente] acrescentarObservacaoPedido (${e.codigo || e.status}):`, e.message);
+            res.status(e.status).json({
+                error: e.message,
+                ...(e.codigo ? { code: e.codigo } : {}),
+                ...(e.candidatos ? { candidatos: e.candidatos } : {}),
+            });
+        }
+    },
     // GET /cliente/pedido/:numero?telefone=...&fonte=PEDIDO|FILA — exige o telefone (mesma regra).
     pedidoPorNumero: async (req, res) => {
         try {

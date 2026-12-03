@@ -7,6 +7,7 @@ import clienteService from '../../services/clienteService';
 import vendedorService from '../../services/vendedorService';
 import { useAuth } from '../../contexts/AuthContext';
 import SelectBusca from '../../components/SelectBusca';
+import { FaixaObservacoes, rotuloQtdObs } from '../../components/ObservacoesPedido';
 import { ModalEnderecoEntrega, linkHttpSeguro } from '../../components/CamposEnderecoEntrega';
 import { normalizarDoc } from '../../utils/documento'; // inclui CNPJ ALFANUMÉRICO
 import { LINK_KIT_FESTA, precarregarFontesEtiqueta } from './etiquetasCaixas';
@@ -126,6 +127,7 @@ export default function AbaPedidos() {
                 p.status === 'PENDENTE_CADASTRO' ? { texto: 'Cliente sem cadastro no app', cls: 'bg-red-50 text-red-700 border border-red-200', icon: AlertTriangle } : null,
                 ...selosSugestao(p),
                 p.celularAlterado ? { texto: 'Celular alterado — atualizar no cadastro', cls: 'bg-amber-50 text-amber-700 border border-amber-200', icon: Phone } : null,
+                p.observacoesAdicionais?.length ? { texto: rotuloQtdObs(p.observacoesAdicionais.length), cls: 'bg-amber-100 text-amber-700', title: 'Informações acrescentadas ao pedido — abra o detalhe' } : null,
                 p.status === 'CANCELADO'
                   ? { texto: `Pedido ${p.pedido?.numero ? `#${p.pedido.numero} ` : ''}excluído no sistema`, cls: 'bg-gray-100 text-gray-600' }
                   : (p.pedido ? { texto: `→ Pedido ${p.pedido.numero ? `#${p.pedido.numero}` : 'criado'}`, cls: 'bg-green-100 text-green-800' } : null),
@@ -358,6 +360,7 @@ function ModalPedido({ pedido, isAdmin, onClose, onChanged, onEnderecoSalvo }) {
           </div>
 
           {pedido.observacoes && <div className="text-sm bg-amber-50 text-amber-800 rounded-lg p-2.5"><b>Obs:</b> {pedido.observacoes}</div>}
+          <FaixaObservacoes observacoes={pedido.observacoesAdicionais} />
 
           {pedido.pedido && (
             <div className="text-sm bg-emerald-50 text-emerald-700 rounded-lg p-2.5 flex items-center gap-1.5">

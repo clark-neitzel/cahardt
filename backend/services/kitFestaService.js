@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const pedidoService = require('./pedidoService');
+const observacaoSvc = require('./pedidoObservacaoService'); // informações acrescentadas até a entrega
 const webhookService = require('./webhookService');
 // Validação de CPF/CNPJ (inclui CNPJ ALFANUMÉRICO) — módulo único do projeto.
 const { normalizarDoc, validarCpf, validarCnpj } = require('../utils/documento');
@@ -781,7 +782,8 @@ const kitFestaService = {
     async adminExcluirPedido(id) {
         const kp = await prisma.kitFestaPedido.findUnique({ where: { id } });
         if (!kp) throw new Error('Pedido não encontrado.');
-        await prisma.kitFestaPedido.delete({ where: { id } });
+        // já convertido: as informações acrescentadas na fila passam para o pedido antes do delete
+        await observacaoSvc.excluirRegistroDaFila('kitFestaPedidoId', id);
         if (kp.gcalEventId) gcal.disparar(gcal.removerEvento, kp.gcalEventId);
         return { ok: true };
     },
@@ -1097,6 +1099,8 @@ const kitFestaService = {
             console.error('[KitFesta] Falha ao anexar sugestão de tipo na fila (segue sem):', e.message);
         }
         lista.forEach(p => semCamposNovosNulos(p));
+        // Informações acrescentadas até a entrega (fila + pedido gerado). Só no painel interno; falha segue com [].
+        await observacaoSvc.anexarEmFilas(lista, 'kitFestaPedidoId');
         return lista;
     },
 

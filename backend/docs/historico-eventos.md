@@ -13,7 +13,7 @@ GET /api/pedidos/:id/historico        (Authorization: Bearer <token>)
 
 - Mesmo acesso do `GET /api/pedidos/:id`: quem abre o pedido recebe o histórico **inteiro** (decisão do dono, 01/12/2026 — por enquanto sem filtro por área; o campo `categoria` de cada evento já existe para o bloqueio futuro).
 - `200` JSON abaixo · `404 {error}` pedido não existe · `401` sem token · resposta sempre com `Cache-Control: no-store`.
-- Hoje o histórico traz **`FINANCEIRO`** (cadeia do dinheiro) e **`FISCAL`** (NF-e emitida pelo app, desde 12/2026). As outras categorias (`PEDIDO, LOGISTICA, ENTREGA, COMUNICACAO`) entram nas próximas fases. O campo `lacunas` avisa isso.
+- Hoje o histórico traz **`FINANCEIRO`** (cadeia do dinheiro), **`FISCAL`** (NF-e emitida pelo app, desde 12/2026) e, em **`PEDIDO`**, as informações acrescentadas ao pedido. O restante de `PEDIDO` e as categorias `LOGISTICA, ENTREGA, COMUNICACAO` entram nas próximas fases. O campo `lacunas` avisa isso.
 
 ## Formato
 
@@ -68,13 +68,13 @@ GET /api/pedidos/:id/historico        (Authorization: Bearer <token>)
    - `DERIVADO` — calculado de outros registros (ex.: "parcela quitada" nasce da soma das baixas; cancelamento antigo sem data usa a última atualização).
    - `DEDUZIDO` — **inferência**. Hoje só: autor de um boleto cancelado antes de o sistema guardar quem acionou — vale quando existe **exatamente um ato de baixa** nos 10 minutos anteriores ao cancelamento; senão fica `DESCONHECIDO`. **Regra do "ato":** várias linhas de baixa com a **mesma origem e o mesmo autor** (ex.: duas baixas seguidas do mesmo usuário no Caixa) contam como **um** ato só e podem ser deduzidas; baixas de autores ou origens diferentes são atos diferentes e **não** deduzem (nesse caso o autor fica `DESCONHECIDO`). A frase diz "X registrou uma baixa no mesmo minuto / 1 minuto antes / N minutos antes do cancelamento". Trate `DEDUZIDO` como probabilidade, não como prova.
 6. **Datas:** ISO em UTC. `precisao: "DIA"` significa "só se sabe o dia" (`quando` = 00:00 de Brasília daquele dia; não use a hora). Evento só-dia que depende de outro do **mesmo dia** (cancelamento/pagamento/estorno de uma cobrança em relação à geração dela; estorno de baixa em relação à baixa) é posto **logo depois** dele na lista, mesmo com o `quando` de 00:00 — a hora nunca é inventada, só a posição muda. Valores em reais com 2 casas. A forma de pagamento aparece legível nos títulos ("Pix", "Dinheiro", "Boleto"…); o valor original continua em `dados.forma`.
-7. **Ids estáveis e vínculos por id** — é como se segue o fio: do evento para `parcelaId`, `cobrancaAsaasId`, `pagamentoParcelaId`, `cobrancaRotaId`, `embarqueId`. Formato dos ids de evento: `cobrancaAsaas:<id>:gerada|paga|cancelada|estornada` · `cobrancaRota:<id>:incluida|cobrada|nao-cobrada` · `pagamentoParcela:<id>` (+ `:desconto`, `:estorno`, `:conciliada`) · `parcela:<id>:quitada` · `parcela:<id>:baixa-legada`.
+7. **Ids estáveis e vínculos por id** — é como se segue o fio: do evento para `parcelaId`, `cobrancaAsaasId`, `pagamentoParcelaId`, `cobrancaRotaId`, `embarqueId`. Formato dos ids de evento: `cobrancaAsaas:<id>:gerada|paga|cancelada|estornada` · `cobrancaRota:<id>:incluida|cobrada|nao-cobrada` · `pagamentoParcela:<id>` (+ `:desconto`, `:estorno`, `:conciliada`) · `parcela:<id>:quitada` · `parcela:<id>:baixa-legada` · `pedidoObservacao:<id>`.
 8. **Documentos** apontam a prova para o agente pegar e mandar: `BOLETO` (2ª via, **só enquanto a cobrança ainda é pagável**), `LINK_PAGAMENTO` (fatura do Pix, idem), `COMPROVANTE` (link do banco/Asaas, quando existir). O histórico **nunca** traz QR em base64 nem código copia-e-cola; ver o QR é por `acao` + `GET /api/asaas/pedidos/:id/pix-ativo` (com permissão).
 9. **Códigos nunca são renomeados nem removidos; só se acrescenta.** Um consumidor deve tratar código desconhecido como evento genérico (título + quem + quando).
 
 ## `onde.codigo`
 
-`ROTA` (Cobrança em Rota) · `CAIXA` · `CONTAS_RECEBER` · `CONCILIACAO` (conciliação bancária) · `ASAAS` · `SYNC_CA` (sincronização do Conta Azul) · `AUTOMATICO` · `PEDIDOS` · `DEVOLUCAO` · `NOTA_FISCAL` (eventos da NF-e) · `NAO_REGISTRADO`.
+`ROTA` (Cobrança em Rota) · `CAIXA` · `CONTAS_RECEBER` · `CONCILIACAO` (conciliação bancária) · `ASAAS` · `SYNC_CA` (sincronização do Conta Azul) · `AUTOMATICO` · `PEDIDOS` · `DEVOLUCAO` · `NOTA_FISCAL` (eventos da NF-e) · `NAO_REGISTRADO` · `WHATSAPP_ANA` (a Ana, no WhatsApp).
 
 ## Como o autor de uma baixa é decidido (regra de rótulo)
 
@@ -97,6 +97,12 @@ vira o evento `PARCELA_BAIXA_AGUARDANDO_BANCO` (não quitou) e só ganha `PARCEL
 formas que ela deixa `confirmado:false`. **Dinheiro e PIX Asaas** (forma casando `/asaas/i` ou `pay_` na observação) nascem confirmados e quitam na hora do
 Caixa — mesmo com conciliação do extrato tardia, o histórico mostra `PARCELA_BAIXA` normal, `PARCELA_QUITADA` na data do Caixa e uma
 `PARCELA_BAIXA_CONCILIADA` com `soConferencia = true`. O "aguardando" **deduzido** (baixa já conciliada) só vale para quem nasce aguardando.
+
+## Catálogo — pedido (`categoria: PEDIDO`)
+
+| Código | O que é | Quem | Onde | Traz |
+|---|---|---|---|---|
+| `PEDIDO_OBSERVACAO_ADICIONADA` | Informação acrescentada ao pedido antes da entrega (uso interno). Inclui as feitas na fila do site que virou o pedido | a pessoa (`USUARIO`) ou `SISTEMA "Ana (WhatsApp)"` | PEDIDOS / WHATSAPP_ANA | `detalhe` e `dados.texto` com o texto, `dados.origem` (`APP`\|`ANA`); id `pedidoObservacao:<id>` |
 
 ## Catálogo de códigos — Fase 1 (`categoria: FINANCEIRO`)
 
@@ -162,7 +168,7 @@ Cancelamentos feitos a partir do Caixa, de Contas a Receber e da Conciliação p
 - Cobrança em rota desfeita ou removida da carga: a linha some do sistema (não há registro).
 - Motivo de um estorno de baixa.
 - Quem acionou um cancelamento de boleto **antigo** (sem frase gravada; só se deduz com exatamente 1 ato de baixa — mesma origem e mesmo autor contam como um — nos 10 min anteriores).
-- Criação/aprovação/edição/entrega/mensagens do pedido (próximas fases). A nota fiscal já está aqui, mas só o estado atual de cada registro de nota.
+- Criação/aprovação/edição/entrega/mensagens do pedido (próximas fases; as informações acrescentadas já vêm). A nota fiscal já está aqui, mas só o estado atual de cada registro de nota.
 
 ## Exemplo — a cadeia de um boleto vencido cobrado na rua e baixado no Caixa (resumido, dados de teste)
 

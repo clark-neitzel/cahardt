@@ -83,6 +83,10 @@ v1.get('/cliente/pedido/:numero', iaClienteCtrl.pedidoPorNumero); // exige ?tele
 // tool da IA: e acao transacional provocada pelo cliente na conversa. Identifica por telefone + numero do pedido (nunca
 // CPF/CNPJ). Nao grava no cadastro do cliente nem envia WhatsApp; o endereco so aparece para o escritorio/Delivery.
 v1.post('/cliente/pedido/endereco-entrega', iaClienteCtrl.gravarEnderecoPedido);
+// v1.10.0 — a Ana acrescenta uma INFORMACAO a UM pedido ainda nao entregue (pedido, fila do site ou Kit Festa). PODE ser
+// tool da IA: e acao transacional provocada pelo cliente na conversa. Identifica por telefone (nunca CPF/CNPJ). Nao
+// envia WhatsApp nem altera o pedido; a informacao e interna (nao sai na nota, recibo nem vai ao cliente).
+v1.post('/cliente/pedido/observacao', iaClienteCtrl.acrescentarObservacaoPedido);
 
 // Cliente — busca/ficha para o PAINEL da equipe do bot (v1.5.0). NÃO entram nas tools da IA:
 // quem chama é o backend do bot a partir da tela logada da equipe, para vincular a conversa ao

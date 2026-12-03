@@ -52,6 +52,11 @@ router.post('/avisos-pagamento-apos-quitacao/:avisoId/ciente', pedidoController.
 // (authMiddleware no mount; nenhuma regra extra — decisão do dono, 01/12/2026). Ver docs/historico-eventos.md.
 router.get('/:id/historico', pedidoController.historico);
 
+// Informações acrescentadas ao pedido ATÉ A ENTREGA (registros imutáveis, uso interno). Ler = mesmo acesso do
+// GET /:id; escrever = admin ou pedidos.edit (sem clientes:'todos', só o próprio). Regra: pedidoObservacaoService.
+router.get('/:id/observacoes', pedidoController.listarObservacoes);
+router.post('/:id/observacoes', pedidoController.adicionarObservacao);
+
 // Detalhes de um pedido
 router.get('/:id', pedidoController.detalhar);
 

@@ -157,7 +157,7 @@ const CACHE = [
     'services/iaEnderecoPedidoService.js', 'services/localEntregaService.js',
 ];
 
-test('rota: 401 sem chave; erro 400 com { error, code }; telefone desconhecido = 200 { encontrado:false } dentro do envelope; versão 1.9.0 com aviso', async () => {
+test('rota: 401 sem chave; erro 400 com { error, code }; telefone desconhecido = 200 { encontrado:false } dentro do envelope; versão atual com o aviso da 1.9.0', async () => {
     const app = buildApp('/api/ia-consulta', ROUTER, makeMockPrisma({ cliente: { findMany: async () => [] } }), CACHE);
     const { close, request } = await startTestServer(app);
     const url = '/api/ia-consulta/v1/cliente/pedido/endereco-entrega';
@@ -173,7 +173,7 @@ test('rota: 401 sem chave; erro 400 com { error, code }; telefone desconhecido =
         const ok = await request('POST', url, { headers, body: base });
         assert.equal(ok.status, 200);
         assert.deepEqual(ok.body.dados, { encontrado: false });
-        assert.equal(ok.body.meta.versaoApi, '1.9.0');
+        assert.equal(ok.body.meta.versaoApi, require('../config/iaConsultaVersao').VERSAO_API);
         assert.ok(ok.body.meta.avisos.some((a) => a.desde === '2026-12-02' && /enderecoMantido/.test(a.mensagem)));
     } finally { await close(); }
 });

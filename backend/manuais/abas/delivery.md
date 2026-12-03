@@ -28,6 +28,7 @@ Kanban de acompanhamento de pedidos de entrega (Kit Festa). Os pedidos faturados
 - Definir/ajustar o **horário de entrega** do pedido pelo **ícone de relógio** no cartão (sem abrir o pedido; vazio = sem horário). Quem pode ver o quadro pode ajustar
 - Dentro do mesmo dia, os cartões ficam **ordenados pelo horário de entrega** (mais cedo primeiro); sem horário vão para o fim do dia
 - Ver o detalhe do pedido clicando no card
+- Ler as **informações acrescentadas ao pedido** depois da venda (equipe ou Ana): o cartão mostra o selo **"N informações"** com a última, e o detalhe mostra todas numa faixa amarela, com autor e hora. Aqui é só leitura — para acrescentar, use os Detalhes do pedido na aba **Pedidos**. Mover o cartão para **Entregue** encerra a inclusão. Estornar ou desfazer a entrega **não libera** enquanto o cartão continuar na coluna **Entregue**: só volta a aceitar depois que o cartão volta de etapa (o **Desfazer entrega** normalmente já devolve para Saindo; no desfazer de um "Lançar no caixa" e no estorno de pedido em carga o cartão pode ficar em Entregue e precisa ser voltado — cartão "fora do caixa" só volta com administrador ou quem pode editar o Caixa)
 - Atualização automática a cada 30 segundos
 
 ---
@@ -77,7 +78,7 @@ Vale para pedido **sem carga** (entrega feita pelo Delivery ou no balcão) que a
 
 ### Desfazer entrega
 
-No cartão em Entregue aparece **"No caixa de Fulano · data hora"** e o botão **Desfazer entrega** (para quem marcou, quem pode editar o Caixa ou o administrador). Pede o **motivo**, mostra o que vai sair do caixa, apaga os pagamentos e a marca de conferido, deixa o pedido como **não entregue** e devolve o cartão para **Saindo Entrega** (lançamento feito pelo "Lançar no caixa" continua em Entregue, como "fora do caixa"). PIX já recebido pelo banco continua pago. Especial que virou pedido com nota não volta a ser especial.
+No cartão em Entregue aparece **"No caixa de Fulano · data hora"** e o botão **Desfazer entrega** (para quem marcou, quem pode editar o Caixa ou o administrador). Pede o **motivo**, mostra o que vai sair do caixa, apaga os pagamentos e a marca de conferido, deixa o pedido como **não entregue** e devolve o cartão para **Saindo Entrega** (lançamento feito pelo "Lançar no caixa" continua em Entregue, como "fora do caixa" — e, enquanto estiver ali, o pedido não aceita novas informações). PIX já recebido pelo banco continua pago. Especial que virou pedido com nota não volta a ser especial.
 
 **Não dá para desfazer** quando: o caixa daquele dia está fechado (peça reabertura); o recebimento já teve **Baixa no Caixa** (estorne a baixa em Contas a Receber antes); há **devolução** registrada depois da entrega (reverta antes). Um cartão com entrega no caixa **não volta de etapa** arrastando: use o Desfazer.
 

@@ -72,6 +72,7 @@ mencionada na mensagem. Assim a mudança nunca pega o app de surpresa.
 | POST | `/cliente/produtos-comprados` | `{ telefone, meses? }` (padrão 12, máx 24) | **(v1.6)** Agregado do que o cliente compra: `{ reconhecido, janelaMeses, resumo:{totalPedidos,primeiroPedido,ultimoPedido,intervaloMedioDias}, produtos:[{ produtoId, id, nome, unidade, ultimaCompra, primeiraCompra, vezes, qtdMedia, qtdTotal, ultimoPreco, semanasDesdeUltima, noSite, produto }] }`, ordenado por `ultimaCompra` desc |
 | GET | `/cliente/pedido/:numero` | `?telefone=…&fonte=PEDIDO\|FILA` (**`telefone` obrigatório**) | **(v1.6)** "Meu pedido chegou?": `{ reconhecido, cliente:{nome}, encontrado, pedido }` — só pedido DO cliente do telefone (número de outro cliente → `encontrado:false`). Sem `fonte` tenta o Pedido real e depois a fila |
 | POST | `/cliente/pedido/endereco-entrega` | `{ telefone, numero, fonte:"PEDIDO"\|"KITFESTA", enderecoEntrega?, linkLocalizacao? }` | **(v1.9.0)** A Ana grava o endereço de entrega e/ou o link da localização de UM pedido. Identifica por telefone + número do pedido (nunca CPF/CNPJ). `{ encontrado, gravado, jaGravado, fonte, numero, enderecoEntrega, linkLocalizacao, visivelParaMotorista:false }`; telefone/pedido que não batem: `{ encontrado:false }`. Ver seção "Endereço de entrega e link da localização (v1.9.0)". |
+| POST | `/cliente/pedido/observacao` | `{ telefone, fonte:"PEDIDO"\|"FILA"\|"KITFESTA", numero, pedidoId?, tipo?, texto, idempotencyKey? }` | **(v1.10.0)** A Ana acrescenta uma informação a UM pedido que ainda não foi entregue. Identifica só por telefone (nunca CPF/CNPJ). `{ encontrado, gravado, jaGravado, fonte, numero, pedidoId, observacao, total }`; telefone/pedido que não batem: `{ encontrado:false }`; mesma `idempotencyKey` com outro texto: `409 CHAVE_REUTILIZADA`. Ver seção "Informações acrescentadas ao pedido (v1.10.0)". |
 | POST | `/cliente/situacao` | `{ telefone }` | **(v1.6, 🔒 só painel da equipe — NUNCA tool da IA)** `{ reconhecido, inadimplente, titulosVencidos, valorVencido, vencidoDesde, diasAtraso, titulosAbertos, valorAberto }` |
 | POST | `/cliente/criar-lead` | `{ nomeEstabelecimento, whatsapp, contato?, cidade?, observacoes? }` | Cria um prospect no CRM interno (mesma tabela que os vendedores veem). Retorna `{ id, numero, etapa }`. `origemLead` é sempre fixado como `"WHATSAPP_IA"`. **(v1.5.1)** a `cidade` é gravada com a grafia oficial (`"JOINVILLE"`/`"joinvile"` → `"Joinville"`, `"ITAPOA"` → `"Itapoá"`) — mande como o cliente escreveu, sem tratar. **(09/2026, cadastro oficial de cidades)** cidade que não existe na lista do CA-Hardt **continua sendo aceita** (modo tolerante): o lead é criado normalmente e a cidade vira uma pendência interna para o escritório cadastrar ou corrigir. Nunca devolve erro por causa da cidade; a resposta não mudou |
 | POST | `/cliente/buscar` | `{ busca, limite? }` (mín. 3 caracteres; padrão 10, máx 20) | **(v1.5, só painel da equipe)** Busca parcial por Razão Social, Nome Fantasia ou CPF/CNPJ (11+ dígitos = documento) em **clientes e fornecedores**. Retorna `{ clientes:[{tipo,documento,nome,nomeFantasia,cidade,vendedor,ativo,telefones,whatsapps}] }` — `tipo` é `"CLIENTE"` ou `"FORNECEDOR"` (v1.6.2). Ver seção "Busca e ficha para o painel". **(v1.8)** cada item ganha `cadastroACorrigir` (`null` para fornecedor). |
@@ -467,6 +468,7 @@ semântica.
 | `canalOrigem` | canal cru do app (`VISITA`/`WHATSAPP`/`LIGACAO`/`SITE_CONGELADOS`/`KIT_FESTA`/`null`) | `null` |
 | `observacoes` | observação do pedido (**v1.8.1:** sem as anotações internas da equipe, ex.: `[Fulano se responsabiliza pela venda — cliente com R$ X em atraso]`; `null` se não sobrar nada) | observação do cliente (sem o prefixo `[WhatsApp IA]` e sem anotações internas) |
 | `observacaoInterna` | a que veio da fila (se o pedido nasceu na fila) | a enviada em `observacaoInterna` |
+| `observacoesAdicionais` | **(v1.10.0)** informações que **a própria Ana** acrescentou (do pedido e da fila que virou o pedido): `[{ id, texto, origem:"ANA", autorNome, criadoEm }]`, mais antiga primeiro; `[]` se não há. O que a equipe escreve é interno e **não vem** | as acrescentadas na fila e, se a fila já virou pedido, também as gravadas no pedido gerado |
 | `nfeNumero` | número da NF-e (ou `null`) | `null` |
 | `itens[]` (só com `comItens`) | `{ produtoId, nome, quantidade, unidade, precoUnit }` (antigos) + `id`, `precoTotal`, `promocaoId`, `produto` | idem + `nomePromocao` |
 
@@ -534,6 +536,9 @@ telefone** — número de outro cliente dá `encontrado:false` (o número do ped
 sistema; a busca é sempre por cliente, pegando o mais recente). `fonte=FILA` consulta pelo número
 da fila (qualquer status da fila, inclusive convertido/recusado); `fonte=PEDIDO` pelo número do
 pedido real; sem `fonte` tenta o real e depois a fila.
+
+**(v1.10.0)** Em `fonte=FILA` de pedido **já convertido**, `observacoesAdicionais[]` traz o que a Ana gravou na fila
+**e** no pedido gerado (inclusive com `fonte:"PEDIDO"`); os demais campos continuam sendo os da fila.
 
 ### curls (v1.6)
 
@@ -745,6 +750,16 @@ curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
 curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
   -d '{"telefone":"5547999998888","numero":56,"fonte":"KITFESTA","linkLocalizacao":"https://www.google.com/maps?q=-26.30,-48.84"}' \
   https://<dominio>/api/ia-consulta/v1/cliente/pedido/endereco-entrega
+# v1.10.0 — a Ana acrescenta uma informação a um pedido ainda não entregue (pedido real)
+# CHAVE: um UUID NOVO para CADA informação nova (nunca um valor fixo no código); no retry, reenvie a mesma $CHAVE
+CHAVE=$(uuidgen)
+curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
+  -d '{"telefone":"5547999998888","fonte":"PEDIDO","numero":1234,"texto":"Entregar pela porta dos fundos.","idempotencyKey":"'"$CHAVE"'"}' \
+  https://<dominio>/api/ia-consulta/v1/cliente/pedido/observacao
+# pedido ainda na fila do site/da Ana (numero = numeroFila). Para Kit Festa: "fonte":"KITFESTA"
+curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
+  -d '{"telefone":"5547999998888","fonte":"FILA","numero":87,"texto":"Quem recebe é a Maria."}' \
+  https://<dominio>/api/ia-consulta/v1/cliente/pedido/observacao
 ```
 
 ## Histórico de versões
@@ -890,6 +905,7 @@ curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
 - **(2026-12-01, sem mudança de versão)** Pedido entregue pelo quadro Delivery ou no balcão (sem carga) passa a ser gravado como entregue: vem com `statusEntrega:"ENTREGUE"`, `entregueEm`/`dataEntrega` preenchidos, `entregador:null` e `emAberto:false` (antes continuava `PENDENTE`). Nenhum campo mudou de nome ou tipo — só os VALORES nesse caso.
 
 - **1.9.0** (2026-12-02) — Endereço de entrega e link da localização do PEDIDO, gravados pela Ana. Endpoint novo `POST /cliente/pedido/endereco-entrega` (seção "Endereço de entrega e link da localização (v1.9.0)"). Em `POST /kitfesta/pedido/:id/dados-cadastro` a resposta ganha o campo novo `enderecoMantido:true` (só quando a equipe já tinha corrigido o endereço na tela: o `enderecoEntrega` devolvido é o da equipe, não o enviado). Tudo aditivo — nenhum campo existente mudou de nome/tipo; aviso informativo em `meta.avisos` (desde 2026-12-02).
+- **1.10.0** (2026-12-03) — Informações acrescentadas ao pedido até a entrega. Endpoint novo `POST /cliente/pedido/observacao` e campo novo `observacoesAdicionais[]` no objeto único de pedido (só as de origem ANA), nas duas fontes. Tudo aditivo — nenhum campo existente mudou de nome/tipo; sem aviso.
 
 ## Endereço de entrega e link da localização (v1.9.0)
 
@@ -938,6 +954,54 @@ Semântica **parcial**: chave ausente = não mexe; precisa de pelo menos uma das
 | 401 / 429 / 503 | (sem `code`) | chave inválida / limite 60 por minuto / chave não configurada |
 
 **Relação com `POST /kitfesta/pedido/:id/dados-cadastro`:** esse endpoint reescrevia `enderecoEntrega` a partir de `logradouro/cidade` toda vez. Agora, se a **equipe já corrigiu** o endereço na tela, ele **não reescreve**: o campo `enderecoEntrega` da resposta devolve o endereço da equipe, a resposta ganha `enderecoMantido:true` e o bloco `[CADASTRO]` das observações segue sendo atualizado. Se o cliente quiser mudar de verdade depois disso, a Ana usa `POST /cliente/pedido/endereco-entrega` (que sobrescreve e libera o endereço para novos `dados-cadastro`). Sem correção da equipe, nada muda no `dados-cadastro`.
+
+## Informações acrescentadas ao pedido (v1.10.0)
+
+`POST /cliente/pedido/observacao` — o cliente avisou algo **depois** de o pedido ter sido lançado ("deixar na portaria", "quem recebe é a Maria"): a Ana acrescenta ao pedido, e a equipe (escritório, motorista, Delivery, carga) vê. PODE ser tool da IA: é ação transacional provocada pelo cliente na conversa. **Não envia mensagem de WhatsApp**, não altera o pedido, e o texto **não sai na nota fiscal, no recibo nem no site do cliente** (por isso não é o campo `observacoes`).
+
+**Quando NÃO usar:** para mudar itens, quantidade, data, preço ou pagamento (isso não muda o pedido — passe para a equipe); para endereço/link de entrega use `POST /cliente/pedido/endereco-entrega`.
+
+**Body (JSON):**
+
+| Campo | Tipo | Regra |
+|---|---|---|
+| `telefone` | string | **Obrigatório.** Telefone de quem manda a mensagem. CPF/CNPJ no body é **ignorado**. |
+| `fonte` | `"PEDIDO"` \| `"FILA"` \| `"KITFESTA"` | **Obrigatório.** `PEDIDO` = pedido real (só entre os pedidos do cliente do telefone). `FILA` = fila do site/da Ana de Congelados (número da fila, o `numeroFila`). `KITFESTA` = número do Kit. Em `FILA`/`KITFESTA` o dono é conferido pelo telefone do pedido, pelo da conta do site ou pelo cliente vinculado à conta (vale para visitante sem cadastro). |
+| `numero` | inteiro de 1 a 2147483647 | **Obrigatório quando não há `pedidoId`.** |
+| `pedidoId` | string | Opcional e **com preferência sobre `numero`**: é o `id` do objeto de pedido daquela `fonte`. Continua filtrado pelo telefone. |
+| `tipo` | `"NORMAL"` \| `"ESPECIAL"` \| `"BONIFICACAO"` | Opcional, só com `fonte:"PEDIDO"` + `numero` (os números de pedido normal, especial e bonificação se repetem entre si). |
+| `texto` | string | **Obrigatório.** Até **500** caracteres (depois de enxugar espaços). Acima disso **recusa** (`TEXTO_LONGO`), nunca corta. |
+| `idempotencyKey` | string | Opcional (recomendada), até 100. **Um UUID novo para cada informação nova**; no retry, a **mesma** chave com o **mesmo texto** (comparado depois de enxugar espaços) devolve a primeira (`jaGravado:true`). Chave nova com texto que já existe **grava** (o cliente pode voltar atrás: "tarde" → "manhã" → "tarde"). A **mesma chave com texto diferente** no mesmo pedido é recusada (`409 CHAVE_REUTILIZADA`, nada é gravado). **Sem** chave, repetir o mesmo texto no mesmo pedido não duplica (`jaGravado:true`), mesmo que outra informação tenha vindo no meio. |
+
+**Sucesso (200, dentro do envelope `{ meta, dados }`):**
+
+```json
+{ "encontrado": true, "gravado": true, "jaGravado": false,
+  "fonte": "PEDIDO", "numero": 1234, "pedidoId": "uuid-do-pedido",
+  "observacao": { "id": "uuid", "texto": "Entregar pela porta dos fundos.", "origem": "ANA",
+                  "autorNome": "Ana (WhatsApp)", "criadoEm": "2026-12-03T14:02:11.000Z" },
+  "total": 1 }
+```
+
+- `pedidoId` = id do **pedido real** (`null` enquanto está só na fila). `total` = quantas informações **da Ana** o pedido tem.
+- O que foi acrescentado na fila **continua no pedido** depois de aprovado (sem duplicar).
+- Telefone que não bate, número/`pedidoId` inexistente, de outro cliente ou pedido excluído: `200 { "encontrado": false }` (mesma resposta — não revela existência).
+- **Retry depois da entrega** (mesma chave e mesmo texto; sem chave, mesmo texto) devolve `jaGravado:true` (não vira erro).
+
+**Erros** (formato simples `{ "error": "...", "code": "..." }`, sem envelope):
+
+| HTTP | `code` | Quando |
+|---|---|---|
+| 400 | `TELEFONE_OBRIGATORIO`, `NUMERO_INVALIDO`, `FONTE_INVALIDA`, `TIPO_INVALIDO` | entrada ruim |
+| 400 | `TEXTO_OBRIGATORIO`, `TEXTO_LONGO` | texto vazio ou com mais de 500 caracteres |
+| 409 | `PEDIDO_AMBIGUO` | mais de um pedido **aberto** do cliente com esse número. Vem `candidatos:[{ pedidoId, tipo, numero, dataPrevista }]` — confirme com o cliente e repita com `pedidoId` |
+| 409 | `PEDIDO_ENTREGUE`, `PEDIDO_DEVOLVIDO`, `PEDIDO_CANCELADO` | o pedido não aceita mais informação (a Ana explica e, se preciso, passa para a equipe) |
+| 409 | `PEDIDO_ENCERRADO` | pedido da fila/Kit recusado, cancelado ou encerrado sem pedido |
+| 409 | `LIMITE_OBSERVACOES` | o pedido já tem 30 informações |
+| 409 | `CHAVE_REUTILIZADA` | essa `idempotencyKey` já gravou **outro texto** neste pedido. Nada foi gravado: repita com uma chave nova |
+| 401 / 429 / 503 | (sem `code`) | chave inválida / limite 60 por minuto / chave não configurada |
+
+**Leitura:** o [objeto único de pedido](#objeto-único-de-pedido-v16) ganhou `observacoesAdicionais[]` nas duas fontes — **só o que a própria Ana gravou**. `observacoes` e `observacaoInterna` continuam como antes.
 
 ## Cadastro a corrigir (v1.8.0)
 

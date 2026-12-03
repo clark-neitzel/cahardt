@@ -10,6 +10,7 @@ const webhookService = require('./webhookService');
 const promocaoService = require('./promocaoService');
 const iaProduto = require('./iaProdutoSerializer');
 const iaPedidoService = require('./iaPedidoService');
+const observacaoSvc = require('./pedidoObservacaoService'); // informações acrescentadas até a entrega
 const iaConsultaConfig = require('../config/iaConsultaConfig');
 
 const JWT_SECRET = require('../config/jwtSecret');
@@ -1429,6 +1430,9 @@ const congeladosService = {
             console.error('[Congelados] Falha ao anexar sugestão de tipo na fila (segue sem):', e.message);
         }
 
+        // Informações acrescentadas até a entrega (fila + pedido gerado). Só no painel interno; falha segue com [].
+        await observacaoSvc.anexarEmFilas(pedidos, 'congeladosPedidoId');
+
         return pedidos;
     },
 
@@ -1640,7 +1644,8 @@ const congeladosService = {
     async adminExcluirPedido(id) {
         const cp = await prisma.congeladosPedido.findUnique({ where: { id } });
         if (!cp) throw new Error('Pedido não encontrado.');
-        await prisma.congeladosPedido.delete({ where: { id } });
+        // já convertido: as informações acrescentadas na fila passam para o pedido antes do delete
+        await observacaoSvc.excluirRegistroDaFila('congeladosPedidoId', id);
         return { ok: true };
     },
 };

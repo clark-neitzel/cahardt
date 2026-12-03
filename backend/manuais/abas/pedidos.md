@@ -21,6 +21,7 @@ Central de consulta e gerenciamento de todos os pedidos lançados no sistema. Aq
 - Buscar por cliente, cidade, vendedor, documento ou número do pedido
 - Filtrar rapidamente por status (Aberto, Enviar, Sincronizando, Aprovado, Faturado, Erro — e, na aba Pedidos, **Convertidos**: só os que nasceram especiais)
 - Ver de longe o que ainda não faturou: **pílula dourada NOVO** na linha de todo pedido ainda não faturado (some sozinha quando fatura; vale para pedidos, especiais e bonificações)
+- **Acrescentar informações a um pedido até a entrega** (botão **Adicionar observação** nos detalhes), com nome e hora de quem escreveu — ver "Informações acrescentadas ao pedido"
 - Identificar pedido que nasceu especial: selo âmbar **"⚡ Especial convertido · era ZZ#"** na linha (permanente, mesmo depois de faturar)
 - Clicar no pedido e ver **tudo num lugar só**: recebimento parcela a parcela (pago/em aberto, forma e data), entrega (motorista, data/hora, GPS no mapa, observação) e a linha do tempo completa do pedido — sem precisar abrir Contas a Receber
 - **Clicar no nome do cliente** (em qualquer card — Pedidos, Especiais, Bonificação, Amostras e Devoluções — e também no cabeçalho do modal de detalhes) abre a **ficha rápida do cliente** (mesma janela lateral da aba Rota): telefone, endereço, dias de venda/entrega, condição de pagamento, ponto GPS e observações, sem sair da tela de Pedidos. Na aba Amostras, se o destinatário for um **lead** (ainda não é cliente), abre a ficha do lead. O clique no nome não expande o card
@@ -130,6 +131,21 @@ Central de consulta e gerenciamento de todos os pedidos lançados no sistema. Aq
 - **Trava:** só edita enquanto a **entrega está pendente**. Pedido cancelado, excluído, com devolução finalizada, entregue ou em rota não aceita (a janela explica o motivo).
 - No pedido que veio do **Kit Festa**, o endereço digitado aqui é o **mesmo** do pedido do Kit (aba Pedidos do Kit Festa): corrigir num lugar corrige no outro, e o texto **não pode ficar vazio** (só o link pode ser apagado).
 - A **Ana (WhatsApp)** também grava esses dois campos quando o cliente informa o endereço/link na conversa; fica registrado "Ana (WhatsApp)" como autor e a equipe vê o resultado aqui.
+
+### Informações acrescentadas ao pedido, até a entrega (novo — 12/2026)
+Serve para o que o cliente avisa **depois** que o pedido já foi lançado ("deixar na portaria", "falar com a Maria", "levar máquina de cartão").
+
+**Como acrescentar:** abra os **Detalhes** do pedido na aba Pedidos → bloco **Informações acrescentadas** (logo abaixo das Observações) → **Adicionar observação** → escreva (até **500 caracteres**) → **Salvar**. A tecla Esc cancela. Se der erro, o texto continua na tela para tentar de novo (repetir o Salvar do mesmo texto não grava em dobro).
+
+- **Pedido ainda ABERTO (ou com ERRO):** também aceita. Abra os **detalhes** do pedido para acrescentar, inclusive a primeira informação (o botão **Editar** do cartão continua levando à tela de edição).
+- Cada informação é um **registro novo**: fica com o **nome de quem escreveu e a data/hora**, e **não dá para editar nem apagar**. Para corrigir, acrescente outra. Limite de **30 por pedido**.
+- **Uso interno:** não sai na **nota fiscal**, no recibo, na impressão do pedido, na etiqueta, na mensagem de WhatsApp, na agenda Google nem no site do cliente. O campo **Observações** do pedido (o que sai na nota) continua separado e não é alterado.
+- **Até quando:** vale **até a entrega**. Pedido **entregue** (inclusive parcial, ou marcado "Entregue" no quadro Delivery), **devolvido**, **cancelado** ou excluído não aceita mais — o bloco fica só para leitura e diz o motivo. Se a entrega for **estornada/desfeita**, volta a aceitar — **menos** quando o cartão do pedido no **Delivery** continua na coluna **Entregue**: aí só libera depois de voltar o cartão de etapa (acontece, por exemplo, no estorno de pedido em carga cujo cartão foi movido à mão, ou ao desfazer um "Lançar no caixa"; voltar um cartão "fora do caixa" é só para administrador ou quem pode editar o Caixa). Se o pedido foi entregue enquanto você digitava, o Salvar recusa com o motivo e o seu texto não se perde.
+- **Quem pode acrescentar:** administrador ou quem tem **Pedidos → Criar/Editar**. Quem não tem "ver todos os pedidos" só acrescenta nos **próprios** (é o vendedor do pedido ou quem lançou). Os demais só leem.
+- **Ana (WhatsApp):** quando o cliente informa algo na conversa, a Ana pode acrescentar ao pedido; aparece com o selo **Ana**. Nada é enviado ao cliente por causa disso, e **não há aviso (push/WhatsApp) para a equipe** — o sinal é o selo nas telas. A Ana **não enxerga** o que a equipe escreveu.
+- **Onde aparece:** no cartão da lista (selo "N informações" com a última; tocar abre o pedido), nos Detalhes, na linha do tempo **"O que aconteceu com este pedido"**, na consulta de pedido do Painel de Atendimentos (só leitura), no roteiro do motorista, no Delivery, na carga e no romaneio, e na fila do **Pedidos Online**. O que foi acrescentado na fila do site/Kit Festa **continua aparecendo no pedido** depois de aprovado.
+- **Atenção:** informação que chega **depois** de a carga ser separada ou o romaneio impresso só aparece na tela (a folha já impressa não muda sozinha, e a versão da carga não sobe por causa disso).
+- **Amostras** não têm esse bloco.
 
 ### Data de entrega nunca no passado
 - Ao criar pedido, a **data de entrega não pode ser anterior a hoje** (vale para todos, inclusive admin). O campo de data já impede escolher datas passadas e o servidor valida de novo.
@@ -248,7 +264,8 @@ Para o escritório/gerência registrar a devolução sem passar pela conferênci
 Ao clicar em qualquer pedido, além dos itens e valores, o app mostra (desde jul/2026):
 - **Recebimento**: cada parcela com status (Pago / Parcial / Em aberto / Vencido / Cancelado), valor, vencimento e — se paga — valor recebido, forma e data. No rodapé, o total recebido até agora. É a mesma informação do Contas a Receber, sem sair do pedido
 - **Entrega**: status (Entregue / Parcial / Devolvido), data e hora, número da carga (embarque) e motorista, link **"Ver GPS da entrega no mapa"** (abre o ponto exato no Google Maps) e a observação do motorista
-- **O que aconteceu com este pedido**: linha do tempo completa — criação (e por quem), faturamento, saída na carga, entrega, pagamentos (PIX/boleto/parcelas), conversão de especial (bolinhas douradas), devoluções e NF-e emitidas. **Desde 12/2026 a parte FINANCEIRA e FISCAL** (boleto/Pix gerado, cobrança na rota, baixas, desconto, estorno, boleto cancelado, parcela quitada e a situação da nota fiscal) **vem de um histórico único do servidor** — ver "Histórico financeiro do pedido" logo abaixo
+- **Informações acrescentadas**: o que foi avisado depois do lançamento (equipe e Ana), com o botão **Adicionar observação** enquanto o pedido não foi entregue — ver "Informações acrescentadas ao pedido"
+- **O que aconteceu com este pedido**: linha do tempo completa (inclui cada informação acrescentada, com autor e hora) — criação (e por quem), faturamento, saída na carga, entrega, pagamentos (PIX/boleto/parcelas), conversão de especial (bolinhas douradas), devoluções e NF-e emitidas. **Desde 12/2026 a parte FINANCEIRA e FISCAL** (boleto/Pix gerado, cobrança na rota, baixas, desconto, estorno, boleto cancelado, parcela quitada e a situação da nota fiscal) **vem de um histórico único do servidor** — ver "Histórico financeiro do pedido" logo abaixo
 - **Nota fiscal recusada (12/2026)**: se a SEFAZ recusou a NF-e e não há nota autorizada, o topo do bloco mostra uma **faixa vermelha** ("Nota fiscal recusada pela SEFAZ — a nota NÃO foi emitida") com o motivo; o resumo ganha o selo vermelho "Nota recusada" (verde "Nota nº X autorizada" quando autorizada, âmbar em processamento) e a linha do tempo traz a recusa em vermelho. Na lista, o pedido que consta faturado mas com nota recusada mostra "FATURADO · NOTA RECUSADA" e o botão vira "Nota recusada" (em vez de DANFE): não existe DANFE sem nota autorizada; tocar mostra o motivo. DANFE e XML de nota autorizada aparecem como botões na própria linha da nota.
 - Se o pedido nasceu especial, uma **faixa âmbar** no topo mostra o ZZ# de origem, quando foi convertido e quanto já tinha sido recebido
 - **Entregar em (pedido comum com endereço digitado, 12/2026):** quando alguém informou **Endereço de entrega** e/ou **Link da localização** no pedido, o detalhe também mostra o bloco "Entregar em" com esse endereço, o botão **Abrir no mapa** (abre o link, se houver) e o botão para editar. Pedido sem nada digitado continua sem esse bloco. Ver "Endereço de entrega e link da localização".
@@ -488,6 +505,7 @@ completo.
 | Excluir amostra | `Pode_Excluir_Amostra` ou `admin` |
 | Cancelar amostra (com motivo) | mesma regra de liberar amostra, ou `Pode_Excluir_Amostra`, ou `admin`, ou o próprio solicitante |
 | Cancelar pedido (normal / especial / bonificação) | mesma permissão de excluir do tipo: `Pode_Excluir_Pedido` / `Pode_Excluir_Especial` / `Pode_Excluir_Bonificacao` ou `admin` |
+| Acrescentar informação ao pedido (até a entrega) | `pedidos` com **Criar/Editar** (`pedidos.edit`) ou `admin`; sem "ver todos os pedidos", só nos próprios. Ler: quem abre o pedido |
 | Ver pedidos de todos os vendedores | `pedidos.clientes = "todos"` ou `admin` |
 | Reatribuir vendedor | `Pode_Reatribuir_Vendedor` ou `admin` |
 | Ver sub-aba Devoluções | `Pode_Fazer_Devolucao` ou `admin` |
@@ -513,6 +531,8 @@ completo.
 | `frontend/src/pages/Pedidos/ListaPedidos.jsx` | Tela principal da aba (listagem, filtros, sub-abas, ações) |
 | `frontend/src/pages/Pedidos/NovoPedido.jsx` | Formulário de criação/edição de pedido |
 | `frontend/src/pages/Pedidos/ImpressaoPedido.jsx` | Tela de impressão de 1 ou N pedidos |
+| `frontend/src/components/ObservacoesPedido.jsx` | Bloco, selo e faixa das informações acrescentadas ao pedido |
+| `backend/services/pedidoObservacaoService.js` | Regra única das informações acrescentadas (quem pode, até quando, leitura) |
 | `frontend/src/pages/Pedidos/ListaDevolucoes.jsx` | Sub-aba de devoluções |
 | `frontend/src/services/pedidoService.js` | Chamadas de API para pedidos |
 | `frontend/src/services/amostraService.js` | Chamadas de API para amostras |
