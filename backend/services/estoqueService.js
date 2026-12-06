@@ -193,6 +193,7 @@ const MOTIVOS_AJUSTE = {
     USO_INTERNO: 'Uso interno',
     CORRECAO_CONTAGEM: 'Correção de contagem',
     COMPRA_AVULSA: 'Compra avulsa',
+    CONSUMO_PRODUCAO: 'Consumo na produção',
     OUTRO: 'Outro'
 };
 

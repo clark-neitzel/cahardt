@@ -116,6 +116,8 @@ const FAMILIAS_LEITURA = [
 const POST_LEITURA = new Set([
     'POST /api/contas-pagar/avaliar-custo',
     'POST /api/notas-entrada/:p/avaliar-custo',
+    'POST /api/estoque/inventario/previa',     // prévia do inventário (não grava): antes/contado/delta, alertas, custo previsto
+    'POST /api/pcp/estoque/inventario/previa', // idem, para os insumos do PCP
 ]);
 
 // GET de família liberada que fica FORA do seed (relatado ao dono). Só um override FUNCAO explícito libera.

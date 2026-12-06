@@ -1,5 +1,5 @@
 // CLASSIFICAÇÃO das funções de ESCRITA do agente: chave do catálogo -> qual AÇÃO da matriz ela é.
-// Fonte: docs/agente-classificacao-escrita.md (183 funções, lidas no código uma a uma) + as 2 prévias `avaliar-custo`.
+// Fonte: docs/agente-classificacao-escrita.md (183 funções, lidas no código uma a uma) + as prévias que só calculam (`avaliar-custo` e as 2 `inventario/previa`).
 //
 // Mapa do doc para a matriz (plano, seção 5):
 //   CRIAR -> criar · MODIFICAR -> editar · EXCLUIR -> excluir · ESTORNAR -> estornar · BAIXAR_FATURAR e CONCILIAR -> baixar
@@ -106,11 +106,12 @@ const CLASSIFICACAO = Object.freeze({
     'PUT /api/contas-receber/:p/reverter-quitacao': f('estornar'),
     'POST /api/contas-receber/admin/sincronizar': f('criar', { soAdmin: true }),
     // /api/estoque
-    'POST /api/estoque/ajuste': f('editar'),
+    'POST /api/estoque/ajuste': f('editar', { semprePede: 'ajuste e inventário de estoque mudam o saldo real e o custo: o dono autoriza sempre (decisão de 06/12/2026)' }),
     'POST /api/estoque/codigo-barras/vincular': f('editar'),
     'PATCH /api/estoque/produto/:p/minimo': f('editar'),
     'POST /api/estoque/produto/:p/recalcular': f('editar', { soAdmin: true }),
-    'POST /api/estoque/inventario': f('editar'),
+    'POST /api/estoque/inventario': f('editar', { semprePede: 'ajuste e inventário de estoque mudam o saldo real e o custo: o dono autoriza sempre (decisão de 06/12/2026)' }),
+    'POST /api/estoque/inventario/previa': f('ver'), // só calcula (não grava): LIBERADA como as outras prévias
     // /api/categorias-estoque
     'PATCH /api/categorias-estoque/:p': f('editar', { soAdmin: true }),
     // /api/produtos
@@ -140,7 +141,9 @@ const CLASSIFICACAO = Object.freeze({
     'PATCH /api/pcp/receitas/:p/status': f('editar'),
     'DELETE /api/pcp/receitas/:p': f('excluir'),
     // /api/pcp/estoque
-    'POST /api/pcp/estoque/ajuste': f('editar'),
+    'POST /api/pcp/estoque/ajuste': f('editar', { semprePede: 'ajuste e inventário de estoque mudam o saldo real e o custo: o dono autoriza sempre (decisão de 06/12/2026)' }),
+    'POST /api/pcp/estoque/inventario': f('editar', { semprePede: 'ajuste e inventário de estoque mudam o saldo real e o custo: o dono autoriza sempre (decisão de 06/12/2026)' }),
+    'POST /api/pcp/estoque/inventario/previa': f('ver'), // só calcula (não grava)
     // /api/indicadores-gestao
     'PUT /api/indicadores-gestao/config': f('editar', { soAdmin: true }),
     'PUT /api/indicadores-gestao/metas': f('editar', { soAdmin: true }),

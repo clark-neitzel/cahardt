@@ -8,6 +8,7 @@ const politica = require('../services/agentePoliticaService');
 const solicitacoes = require('../services/agenteSolicitacaoService');
 const kit = require('../services/agenteKitService');
 const estoque = require('../services/agenteEstoqueService');
+const ficha = require('../services/agenteFichaService');
 
 const router = express.Router();
 
@@ -102,9 +103,29 @@ router.get('/estoque', async (req, res) => {
     catch (e) { tratar(res, e, 'Erro ao consultar o estoque.'); }
 });
 
+// Necessidade de MATÉRIA-PRIMA (SÓ LEITURA, exige permissão pcp.estoque): quanta MP os produtos acabados em estoque representam
+// (saldo × ficha técnica vigente, sub-receitas explodidas), por insumo, com estoque atual e diferença.
+//   GET /estoque/necessidade-mp  ?base=total|disponivel (padrão total)
+// -> { base, totalAcabadosComSaldo, comFicha, necessidades: [{ itemPcpId, produtoId, codigo, nome, tipo, unidade, necessario, estoqueAtual, diferenca, comprasEm, principaisFontes: [...] }],
+//      produtosSemFicha: [...], subSemFicha: [...], avisosUnidade: [...], observacao }
+// DECLARADA ANTES de /estoque/:chave (senão "necessidade-mp" seria lido como código de produto).
+router.get('/estoque/necessidade-mp', async (req, res) => {
+    try { res.json(await ficha.necessidadeMp(req.user.permissoes, req.query || {})); }
+    catch (e) { tratar(res, e, 'Erro ao calcular a necessidade de matéria-prima.'); }
+});
+
 router.get('/estoque/:chave', async (req, res) => {
     try { res.json(await estoque.um(req.user.permissoes, req.params.chave)); }
     catch (e) { tratar(res, e, 'Erro ao consultar o produto no estoque.'); }
+});
+
+// Ficha técnica vigente de um produto (SÓ LEITURA, exige permissão pcp.receitas): 1º nível + lista EXPLODIDA por unidade final
+// (sub-receitas abertas), com estoque/custo de cada insumo e `comprasEm` ('itemPcp'|'produto'|null: onde acertar). 404 se não há ficha.
+//   GET /ficha-tecnica/:chave   (chave = id ou código do produto)
+// -> { produto, fonte: { tipo: 'propria'|'referencia', fator }, receita, custoPorUnidade, temCustoFaltando, itens: [...], explodida: [...], avisos: { subSemFicha, unidade }, observacao }
+router.get('/ficha-tecnica/:chave', async (req, res) => {
+    try { res.json(await ficha.fichaTecnica(req.user.permissoes, req.params.chave)); }
+    catch (e) { tratar(res, e, 'Erro ao consultar a ficha técnica.'); }
 });
 
 // Catálogo vivo em formato OpenAPI 3.1.0 filtrado para ESTE agente (sem rotas em NÃO nem bloqueios fixos).

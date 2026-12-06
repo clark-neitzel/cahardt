@@ -21,6 +21,13 @@ Contar fisicamente o estoque de uma categoria (ex.: dentro da câmara fria) e aj
 - O reservado/disponível é recalculado automaticamente (reservas de pedidos continuam valendo).
 - **Reenviar não duplica:** cada inventário tem um código único; se a conexão cair no meio do envio, reenviar continua de onde parou, sem ajustar duas vezes.
 
+## Inventário pedido pelo Luke (agente de IA)
+
+- O Luke pode **pedir** um inventário (produtos ou insumos do PCP). Um lote vira **um só cartão** em **Solicitações do Luke**, com o resumo: *"Inventário de estoque — 12 itens, 7 sobem, 3 descem; maiores mudanças: …"*, os itens que mais mudam e um alerta se alguma contagem for 10 vezes maior que o saldo ou zerar um item. **Nada muda até você autorizar.**
+- Ao autorizar, o sistema grava o saldo contado (a diferença entra no Histórico como motivo "Inventário"). Se um item não puder ser lançado (não existe, inativo, repetido ou já lançado antes), ele aparece na resposta com o motivo, e o resto do lote segue.
+- O Luke pode pedir também para **recalcular o custo** dos itens contados (pela regra das compras recentes que cobrem o estoque). Se o cálculo do custo falhar, o saldo já gravado **não** é desfeito.
+- A contagem pela tela do celular continua igual (não recalcula custo).
+
 ## Botão "Voltar para categorias" (na contagem)
 
 - Sem nada contado: volta direto.

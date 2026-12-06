@@ -93,7 +93,8 @@ function resolverPelaMatriz(entrada, ov) {
     // (escrita não classificada nunca ganha autonomia: cai na regra abaixo).
     const nf = ov.funcao.get(entrada.chave);
     // (função que recebe ARQUIVO — config/agenteUploads.js — nunca é liberada direto: o anexo só entra pela fila de autorização)
-    if (nf && padrao.NIVEIS.includes(nf) && (nf !== 'LIBERADO' || ehGet || (cls && !uploadDe(entrada.chave)))) {
+    // (função com `semprePede` — config/agenteClassificacao.js — idem: "sempre por solicitação" é absoluto, nem exceção do dono libera)
+    if (nf && padrao.NIVEIS.includes(nf) && (nf !== 'LIBERADO' || ehGet || (cls && !uploadDe(entrada.chave) && !cls.semprePede))) {
         return { ...base, nivel: nf, origem: 'override', acao: acao || 'editar', classificada: !!(cls || ehGet) };
     }
     // GET que grava / chama serviço externo / é pesado: segue fora (só exceção FUNCAO explícita libera)
@@ -277,6 +278,10 @@ function validarOverride(app, { escopo, chave, nivel }, { matrizAtiva = false } 
             throw erro(422, 'Bloqueio fixo (efeito externo): não pode ser alterado.');
         }
         if (niv === 'LIBERADO' && uploadDe(k)) throw erro(422, 'Esta função recebe arquivo (exame/atestado): sempre pede autorização e não pode ser liberada direto.');
+        if (niv === 'LIBERADO' && matrizAtiva) {
+            const clsSempre = classificacao.classificar(k);
+            if (clsSempre && clsSempre.semprePede) throw erro(422, `Esta função sempre pede autorização e não pode ser liberada direto: ${clsSempre.semprePede}.`);
+        }
         if (niv === 'LIBERADO' && !padrao.ehLeitura(entrada)) {
             // Com a MATRIZ ativa, o dono pode liberar por exceção uma escrita CLASSIFICADA (as guardas e a
             // Idempotency-Key continuam valendo). Sem a matriz, ou função não classificada / só-admin: como antes.

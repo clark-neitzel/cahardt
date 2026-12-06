@@ -48,6 +48,12 @@ Os saldos são atualizados de duas formas:
 3. Informe a quantidade a baixar e uma observação.
 4. Clique em **Confirmar Ajuste**.
 
+## Saída maior que o saldo (regra de 12/2026)
+
+- Se você lançar uma **Saída** maior que o saldo atual do item, o sistema **recusa** e mostra o saldo (ex.: *"Saída de 50 KG maior que o saldo atual de Farinha (15 KG). Nada foi gravado"*). Antes, ele registrava a saída cheia e deixava o saldo em zero, e o histórico não batia com o saldo.
+- Para corrigir um saldo errado para baixo, lance a saída **até o saldo** ou faça um inventário. A baixa automática de **ordem de produção** continua parando em zero (não trava a produção).
+- O Luke (agente de IA) também pode **pedir** ajustes e inventário dos insumos do PCP: o pedido cai em **Solicitações do Luke** e só vale depois que um administrador autoriza. Saída pedida pelo Luke precisa de motivo escrito.
+
 ## Colunas da tabela
 
 | Coluna | O que mostra |

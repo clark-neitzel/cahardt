@@ -79,6 +79,23 @@ function custoPorEstoqueRecente(estoqueAtual, comprasValidas) {
 }
 
 /**
+ * Função PURA. Custo do alvo dado o saldo e as compras válidas (a regra de `recalcularCustoAlvo`, sem I/O).
+ * - `semControle` (produto que NÃO controla estoque): sem saldo a cobrir, vale o último preço pago.
+ * - senão: `custoPorEstoqueRecente`.
+ * Usada também pela PRÉVIA do inventário (custo que ficaria com a contagem), para a regra existir num lugar só.
+ * @returns {number|null} custo sem arredondar; null se não houver compra válida.
+ */
+function custoDasCompras(estoqueAtual, comprasValidas, { semControle = false } = {}) {
+    const validas = (comprasValidas || []).filter((c) => num(c.quantidade) > 0);
+    if (validas.length === 0) return null;
+    if (semControle) {
+        const ordenadas = [...validas].sort(compararRecentePrimeiro);
+        return num(ordenadas[0].custoUnitario);
+    }
+    return custoPorEstoqueRecente(estoqueAtual, validas);
+}
+
+/**
  * Recalcula o custo de um produto/insumo pela regra das compras recentes e GRAVA
  * (a não ser em modo simulação).
  *
@@ -134,15 +151,7 @@ async function recalcularCustoAlvo({ produtoId, itemPcpId }, db, { apenasCalcula
     const validas = compras.filter((c) => num(c.quantidade) > 0);
     if (validas.length === 0) return { custo: null, custoAtual, motivo: 'sem-compras', nome };
 
-    let custo;
-    if (semControle) {
-        // Produto que NÃO controla estoque: sem saldo a cobrir, vale o último preço pago
-        // (compra válida mais recente).
-        const ordenadas = [...validas].sort(compararRecentePrimeiro);
-        custo = num(ordenadas[0].custoUnitario);
-    } else {
-        custo = custoPorEstoqueRecente(estoqueAtual, validas);
-    }
+    const custo = custoDasCompras(estoqueAtual, validas, { semControle });
 
     if (!(custo > 0)) return { custo: null, custoAtual, motivo: 'custo-zero', nome };
 
@@ -160,6 +169,7 @@ async function recalcularCustoAlvo({ produtoId, itemPcpId }, db, { apenasCalcula
 
 module.exports = {
     custoPorEstoqueRecente, // pura (testável offline)
+    custoDasCompras, // pura: a mesma regra do recalcularCustoAlvo, sem banco (prévia do inventário)
     recalcularCustoAlvo,
     compararRecentePrimeiro
 };

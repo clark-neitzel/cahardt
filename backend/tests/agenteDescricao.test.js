@@ -150,10 +150,10 @@ test('criar conta a pagar: fornecedor, descrição, total, parcelas, 1º vencime
 
 test('função SEM resolvedor: rótulo + até 6 campos humanizados (ids e segredos de fora, R$ e dd/mm/aaaa)', async () => {
     const d = await desc.montar({
-        chave: 'POST /api/estoque/inventario', caminho: '/api/estoque/inventario', db: dbFalso(),
+        chave: 'POST /api/estoque/codigo-barras/vincular', caminho: '/api/estoque/codigo-barras/vincular', db: dbFalso(),
         body: { produtoId: 'abc', quantidade: 12, motivo: 'Quebra no transporte', valorCusto: 3.5, dataMovimento: '2026-11-28', senhaConfirmacao: 'segredo', token: 'cah_ag_x', itens: [1, 2, 3], observacao: 'ok', extra1: 'a', extra2: 'b' },
     });
-    assert.equal(d.origem, 'generica'); assert.equal(d.titulo, 'Lançar a contagem de inventário do estoque');
+    assert.equal(d.origem, 'generica'); assert.equal(d.titulo, 'Vincular um código de barras a um produto');
     assert.ok(d.linhas.length <= 6);
     const todo = JSON.stringify(d);
     assert.ok(!/segredo|cah_ag_|abc/.test(todo), 'sem segredo nem id');

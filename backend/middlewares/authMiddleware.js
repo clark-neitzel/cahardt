@@ -9,6 +9,7 @@ const auditoriaAgente = require('../services/agenteAuditoriaService');
 const solicitacoes = require('../services/agenteSolicitacaoService');
 const uploadsAgente = require('../services/agenteUploadSolicitacaoService');
 const { uploadDe } = require('../config/agenteUploads');
+const prevalidacaoAgente = require('../services/agentePrevalidacaoService');
 const guardasAgente = require('../config/agenteGuardas');
 const idempotenciaAgente = require('../services/agenteIdempotenciaService');
 const { avisoDe } = require('../config/agenteClassificacao');
@@ -104,6 +105,17 @@ async function pedirAutorizacao(req, res, r, decisao) {
             error: pedido.motivo, codigo: 'AGENTE_SOLICITACAO_INVALIDA', nivel: 'PEDE', chave: decisao.chave,
             ...(pedido.campos ? { campos: pedido.campos } : {}),
             orientacao: 'Este pedido não pôde entrar na fila de autorização e NADA foi executado.',
+        });
+    }
+    // Forma do pedido (observação ausente, lista vazia, contado inválido...) é checada ANTES de guardar: pedido que a rota
+    // recusaria na execução não gasta uma autorização do dono. Só olha o corpo; erro => 400 e nada é guardado.
+    const defeito = prevalidacaoAgente.prevalidar(decisao.chave, pedido.body);
+    if (defeito) {
+        if (pedido.arquivo) await uploadsAgente.apagarArquivo(pedido.arquivo);
+        return res.status(400).json({
+            error: defeito.error, codigo: 'AGENTE_PEDIDO_INVALIDO', nivel: 'PEDE', chave: decisao.chave,
+            ...(defeito.invalidos ? { invalidos: defeito.invalidos } : {}),
+            orientacao: 'Pedido recusado ANTES de ir para a autorização: nada foi guardado nem executado. Corrija o corpo e envie de novo.',
         });
     }
     let criada;

@@ -81,6 +81,13 @@ Tokens revogados ou vencidos ficam recolhidos em "Tokens revogados ou vencidos".
 
 ---
 
+## O que o Luke enxerga e pede sobre estoque e fichas técnicas (12/2026)
+
+- **Lê (sempre liberado, só leitura):** a **ficha técnica** de um produto (com as sub-receitas abertas até os insumos, estoque e custo de cada um, e onde estão registradas as compras) — exige a permissão **PCP → Receitas** do Luke; e a **necessidade de matéria-prima** (quanto de cada insumo os produtos acabados em estoque representam, comparado com o estoque do insumo) — exige **PCP → Estoque**. Sem a permissão, o Luke recebe um aviso claro de que precisa pedir ao administrador.
+- **Pede (sempre com a sua autorização):** ajuste de estoque, baixa por consumo ("Consumo na produção") e **inventário** de produtos e de insumos do PCP — um lote de inventário vira um cartão só. Mesmo com Estoque em SIM na matriz, esses pedidos **continuam indo para Solicitações do Luke**, e **nem uma exceção por função liberada por você** muda isso (o sistema recusa liberar). Pedido do Luke com forma errada (sem o motivo, lista vazia, contagem inválida) é recusado na hora, antes de chegar à fila.
+- **Prévia sem risco:** antes de pedir, o Luke pode simular o inventário (antes, contado, diferença, alertas e custo previsto) sem gravar nada e sem pedir autorização.
+- O Luke avisa (e não converte sozinho) quando a unidade da ficha é diferente da unidade do produto, ou quando existe sub-receita sem ficha.
+
 ## Cartão "Chat do Luke" (onde liga o Luke)
 
 Fica no topo da tela e só aparece para administrador. Controla a aba **"Pedir ao Luke"** do cachorro Luke (veja o manual `chat-luke`).

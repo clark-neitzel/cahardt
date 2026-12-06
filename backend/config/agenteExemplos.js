@@ -19,6 +19,41 @@ const EXEMPLOS = {
             itens: [{ pcpItemId: '00000000-0000-0000-0000-000000000003', quantidade: 50, valorUnitario: 18.50 }],
         },
     },
+    'POST /api/estoque/inventario': {
+        contentType: 'application/json',
+        resumo: 'Inventário de produtos: o `contado` vira o saldo (absoluto). UM pedido = UM cartão para o dono. `observacao` (mín. 3 caracteres) é obrigatória para o agente',
+        corpo: {
+            inventarioId: 'inv-2026-12-06-camara-fria',
+            observacao: 'Contagem física da câmara fria em 06/12',
+            recalcularCusto: false,
+            itens: [{ produtoId: '00000000-0000-0000-0000-000000000006', contado: 128 }, { produtoId: '00000000-0000-0000-0000-000000000007', contado: 0 }],
+        },
+    },
+    'POST /api/estoque/inventario/previa': {
+        contentType: 'application/json',
+        resumo: 'Prévia do inventário de produtos (não grava): antes, contado, delta, alertas e custo previsto',
+        corpo: { itens: [{ produtoId: '00000000-0000-0000-0000-000000000006', contado: 128 }] },
+    },
+    'POST /api/pcp/estoque/inventario': {
+        contentType: 'application/json',
+        resumo: 'Inventário de insumos do PCP (MP/SUB/EMB): o `contado` vira o saldo (absoluto). UM pedido = UM cartão para o dono. `observacao` (mín. 3 caracteres) é obrigatória para o agente',
+        corpo: {
+            inventarioId: 'inv-pcp-2026-12-06-almoxarifado',
+            observacao: 'Contagem do almoxarifado em 06/12',
+            recalcularCusto: true,
+            itens: [{ itemPcpId: '00000000-0000-0000-0000-000000000008', contado: 42.5 }],
+        },
+    },
+    'POST /api/pcp/estoque/inventario/previa': {
+        contentType: 'application/json',
+        resumo: 'Prévia do inventário do PCP (não grava): antes, contado, delta, alertas e custo previsto',
+        corpo: { itens: [{ itemPcpId: '00000000-0000-0000-0000-000000000008', contado: 42.5 }] },
+    },
+    'POST /api/pcp/estoque/ajuste': {
+        contentType: 'application/json',
+        resumo: 'Ajuste de estoque de um insumo do PCP. SAIDA maior que o saldo é recusada (400). Para o agente, a `observacao` (mín. 3 caracteres) é obrigatória na SAIDA',
+        corpo: { itemPcpId: '00000000-0000-0000-0000-000000000008', tipo: 'SAIDA', quantidade: 12.5, observacao: 'Consumo na produção de 05/12 não lançado na OP' },
+    },
     'PUT /api/contas-pagar/:p': {
         contentType: 'application/json',
         resumo: 'Editar dados de uma conta a pagar existente',

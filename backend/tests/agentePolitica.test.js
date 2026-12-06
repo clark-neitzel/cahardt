@@ -177,16 +177,21 @@ const RH_FIXOS = ['PUT /api/rh/funcionarios/:p/senha', 'POST /api/rh/funcionario
     'DELETE /api/rh/funcionarios/:p/atestados/:p', 'GET /api/rh/curriculos/:p/whatsapp'];
 // exame/atestado (POST sem id) são PEDE com arquivo: sem multipart, a política deixa passar e o pedido é recusado com 422 (nada guardado)
 const RH_ANEXOS = ['POST /api/rh/funcionarios/:p/exames', 'POST /api/rh/funcionarios/:p/atestados'];
-const PREVIAS = ['POST /api/contas-pagar/avaliar-custo', 'POST /api/notas-entrada/:p/avaliar-custo'];
+const PREVIAS = ['POST /api/contas-pagar/avaliar-custo', 'POST /api/notas-entrada/:p/avaliar-custo', 'POST /api/estoque/inventario/previa', 'POST /api/pcp/estoque/inventario/previa'];
+// escritas de estoque têm PRÉ-VALIDAÇÃO de forma antes da fila (agentePrevalidacaoService): corpo `{}` = 400, nada guardado
+const PREVALIDADAS = ['POST /api/estoque/ajuste', 'POST /api/estoque/inventario', 'POST /api/pcp/estoque/ajuste', 'POST /api/pcp/estoque/inventario'];
 const SEFAZ = ['POST /api/notas-entrada/consultar-agora', 'POST /api/notas-entrada/buscar-chave', 'POST /api/notas-entrada/buscar-chave/agendar', 'POST /api/notas-entrada/:p/manifestar'];
 
 function esperado(e) {
     const p = e.exemplo;
     if (e.chave === 'GET /api/agente/v1/estoque/:p') return { status: 404 }; // liberada (só leitura); o produto de teste não existe -> 404 da própria rota
+    // liberadas pela política; o agente de teste não tem permissão pcp.receitas/pcp.estoque -> 403 da própria rota (checagem de permissão do PCP)
+    if (e.chave === 'GET /api/agente/v1/ficha-tecnica/:p' || e.chave === 'GET /api/agente/v1/estoque/necessidade-mp') return { status: 403, proprioRouter: true };
     if (e.chave === 'GET /api/agente/v1/solicitacoes/:p') return { status: 404 }; // liberada; o id de teste não existe -> 404 da própria rota
     if (p.startsWith('/api/agente/v1/chat/')) return { status: 403, codigo: 'AGENTE_CHAT_NAO_HABILITADO', proprioRouter: true }; // passa na política, mas exige agente configurado em AppConfig
     if (e.chave === 'GET /api/auth/me' || p.startsWith('/api/agente/v1')) return { status: 200 };
     if (RH_ANEXOS.includes(e.chave)) return { status: 422, codigo: 'AGENTE_SOLICITACAO_INVALIDA', proprioRouter: true };
+    if (PREVALIDADAS.includes(e.chave)) return { status: 400, codigo: 'AGENTE_PEDIDO_INVALIDO', proprioRouter: true };
     if (FIXOS_PREFIXOS.some((f) => p.startsWith(f)) || p.startsWith('/api/auth') || SEFAZ.includes(e.chave) || RH_FIXOS.includes(e.chave)) return { status: 403, codigo: 'AGENTE_BLOQUEADO', fixo: true };
     if (SEED.includes(e.familia)) {
         if (FORA_DO_SEED.includes(e.chave)) return { status: 403, codigo: 'AGENTE_BLOQUEADO', fixo: false };
@@ -277,7 +282,7 @@ test('matriz completa: TODA rota real responde conforme a política padrão (lei
             if (e.metodo === 'GET') continue;
             if (PREVIAS.includes(e.chave)) continue;
             const r = await srv.request(e.metodo, url(e), { headers: bearer(claro), body: {} });
-            assert.ok(r.status === 403 || r.status === 202 || (r.status === 422 && RH_ANEXOS.includes(e.chave)), `${e.chave} não pode executar (${r.status})`);
+            assert.ok(r.status === 403 || r.status === 202 || (r.status === 422 && RH_ANEXOS.includes(e.chave)) || (r.status === 400 && PREVALIDADAS.includes(e.chave)), `${e.chave} não pode executar (${r.status})`);
             assert.notEqual(r.body && r.body.user, 'luke', `${e.chave} executou a rota`);
         }
     } finally { await srv.close(); }
@@ -293,7 +298,7 @@ test('cada família do seed: GET liberado responde 200 e POST/PUT/PATCH/DELETE �
             assert.ok(gets.length > 0, `${fam} sem GET liberável`);
             const r = await srv.request('GET', url(gets[0]), { headers: bearer(claro) });
             assert.equal(r.status, 200, `${fam} → ${gets[0].chave} → ${r.status}`);
-            const escrita = cat.find((e) => e.familia === fam && e.metodo !== 'GET' && !PREVIAS.includes(e.chave) && !SEFAZ.includes(e.chave));
+            const escrita = cat.find((e) => e.familia === fam && e.metodo !== 'GET' && !PREVIAS.includes(e.chave) && !PREVALIDADAS.includes(e.chave) && !SEFAZ.includes(e.chave));
             if (escrita) {
                 const w = await srv.request(escrita.metodo, url(escrita), { headers: bearer(claro), body: {} });
                 assert.equal(w.status, 202, escrita.chave);

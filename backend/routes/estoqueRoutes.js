@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const estoqueService = require('../services/estoqueService');
+const inventario = require('../services/inventarioEstoqueService');
 const prisma = require('../config/database');
 const { exigeEdicaoProdutos } = require('../middlewares/permissaoProdutos');
 
@@ -384,28 +385,94 @@ router.post('/produto/:produtoId/recalcular', async (req, res) => {
     }
 });
 
+// POST /api/estoque/inventario/previa — PRÉVIA do inventário (NÃO grava nada): por item { antes, contado, delta },
+// alertas (contado > 10x o saldo, zera saldo, saldo negativo...) e o custo que ficaria com a contagem.
+// Corpo: { itens: [{ produtoId, contado }] } (até 500). Só enxerga as categorias de estoque que o usuário pode ver.
+router.post('/inventario/previa', async (req, res) => {
+    try {
+        const { itens } = req.body || {};
+        if (!Array.isArray(itens) || itens.length === 0) return res.status(400).json({ error: 'Envie ao menos um item contado.' });
+        if (itens.length > inventario.LIMITE_ITENS) return res.status(400).json({ error: `Inventário grande demais (máx. ${inventario.LIMITE_ITENS} itens por envio).` });
+
+        const { validos, invalidos } = inventario.normalizarItens(itens, 'produtoId');
+        const permissoes = await getPermsFromDB(req.user.id);
+        const cats = categoriasPermitidasEstoque(permissoes); // null = vê tudo
+
+        const produtos = await prisma.produto.findMany({
+            where: { id: { in: validos.map(v => v.id) } },
+            select: { id: true, nome: true, unidade: true, categoria: true, estoqueTotal: true, controlaEstoque: true, custoManual: true }
+        });
+        const porId = new Map(produtos.map(p => [p.id, p]));
+
+        const aceitos = [];
+        for (const v of validos) {
+            const p = porId.get(v.id);
+            if (!p) { invalidos.push({ id: v.id, motivo: 'produto não encontrado' }); continue; }
+            if (cats !== null && !(p.categoria && cats.includes(p.categoria))) {
+                invalidos.push({ id: v.id, motivo: `sem permissão de estoque na categoria "${p.categoria || 'sem categoria'}"` });
+                continue;
+            }
+            aceitos.push({ ...v, produto: p });
+        }
+
+        // custo previsto: compras de todos os aceitos numa consulta só (sem N+1)
+        const compras = aceitos.length ? await prisma.compraItem.findMany({
+            where: { estornado: false, produtoId: { in: aceitos.map(a => a.id) } },
+            select: { produtoId: true, id: true, quantidade: true, custoUnitario: true, dataCompra: true, criadoEm: true }
+        }) : [];
+        const comprasPorProduto = new Map();
+        for (const c of compras) {
+            if (!comprasPorProduto.has(c.produtoId)) comprasPorProduto.set(c.produtoId, []);
+            comprasPorProduto.get(c.produtoId).push(c);
+        }
+        // controle de estoque: produto com true/false decide sozinho; os demais seguem a regra da CATEGORIA, que é
+        // resolvida UMA vez por categoria (antes era 1 consulta por item, até 500)
+        const controlaPorCategoria = new Map();
+        const linhas = [];
+        for (const a of aceitos) {
+            let controla;
+            if (typeof a.produto.controlaEstoque === 'boolean') controla = a.produto.controlaEstoque;
+            else {
+                const chaveCat = a.produto.categoria || '';
+                if (!controlaPorCategoria.has(chaveCat)) controlaPorCategoria.set(chaveCat, await estoqueService.produtoControlaEstoque(a.produto));
+                controla = controlaPorCategoria.get(chaveCat);
+            }
+            linhas.push({
+                id: a.id, nome: a.produto.nome, unidade: a.produto.unidade, categoria: a.produto.categoria,
+                antes: parseFloat(a.produto.estoqueTotal || 0), contado: a.contado,
+                custoAtual: a.produto.custoManual != null ? Number(a.produto.custoManual) : null,
+                custoPrevisto: inventario.custoPrevistoDe({ contado: a.contado, compras: comprasPorProduto.get(a.id) || [], semControle: !controla, casas: 2 })
+            });
+        }
+        return res.json({ ok: true, ...inventario.montarPrevia(linhas), invalidos });
+    } catch (err) {
+        console.error('[Estoque] Erro prévia de inventário:', err.message);
+        return res.status(500).json({ error: err.message });
+    }
+});
+
 // POST /api/estoque/inventario — contagem física (inventário) de uma categoria.
 // Feita para funcionar com internet instável: o celular conta offline e envia depois.
 // Idempotente por inventarioId (gerado no celular): reenviar o mesmo inventário só
 // processa os produtos que ainda não foram ajustados — nada é aplicado em dobro.
+// `recalcularCusto: true` (opt-in; o padrão NÃO muda o custo): depois de gravar os saldos, refaz o custo dos produtos
+// ajustados pela regra "compras recentes que cobrem o estoque" — FORA da transação, falha de custo não desfaz o saldo.
+// Resposta: ...ajustados/semDiferenca/pulados/falhas (como sempre) + `invalidos: [{id, motivo}]` (o que foi pulado e por quê)
+// + `custos: [{id, nome, antes, depois, motivo}]` quando recalcularCusto.
 router.post('/inventario', async (req, res) => {
     try {
+        const inicio = Date.now();
         const { inventarioId, itens, observacao } = req.body;
+        const recalcularCusto = req.body.recalcularCusto === true || req.body.recalcularCusto === 'true';
         const vendedorId = req.user?.id;
 
-        if (!inventarioId || typeof inventarioId !== 'string' || inventarioId.length < 8) {
-            return res.status(400).json({ error: 'inventarioId é obrigatório.' });
-        }
-        if (!Array.isArray(itens) || itens.length === 0) {
-            return res.status(400).json({ error: 'Envie ao menos um item contado.' });
-        }
-        if (itens.length > 500) {
-            return res.status(400).json({ error: 'Inventário grande demais (máx. 500 itens por envio).' });
-        }
+        const erroEnvio = inventario.validarEnvelope({ inventarioId, itens, observacao, agente: req.user?.agente === true });
+        if (erroEnvio) return res.status(erroEnvio.status).json({ error: erroEnvio.error });
 
         const permissoes = await getPermsFromDB(req.user.id);
 
-        const ids = [...new Set(itens.map(i => i.produtoId).filter(Boolean))];
+        const { validos, invalidos } = inventario.normalizarItens(itens, 'produtoId');
+        const ids = validos.map(v => v.id);
         const produtos = await prisma.produto.findMany({
             where: { id: { in: ids } },
             select: { id: true, nome: true, categoria: true, unidade: true }
@@ -428,30 +495,28 @@ router.post('/inventario', async (req, res) => {
         // Produtos deste inventário que já foram ajustados (reenvio após queda de conexão)
         const movsExistentes = await prisma.movimentacaoEstoque.findMany({
             where: { motivo: 'INVENTARIO', observacao: { contains: inventarioId } },
-            select: { produtoId: true }
+            select: { produtoId: true, observacao: true }
         });
-        const jaProcessados = new Set(movsExistentes.map(m => m.produtoId));
+        // `contains` traz também inventários de id parecido ("inv-1" dentro de "inv-1-camara"): o filtro EXATO é em JS
+        // (marcador [inv:<id>] nas movimentações novas; texto antigo "Inventário <id> —" nas antigas)
+        const jaProcessados = new Set(movsExistentes.filter(m => inventario.pertenceAoInventario(m.observacao, inventarioId)).map(m => m.produtoId));
 
         const ajustados = [];
         const falhas = [];
         let semDiferenca = 0;
-        let pulados = 0;
 
         // Uma transação CURTA por produto (banco compartilhado é lento — uma transação
         // gigante com todos os itens estouraria o timeout). Se cair no meio, o reenvio
         // com o mesmo inventarioId continua de onde parou.
-        for (const item of itens) {
-            const produto = porId.get(item.produtoId);
-            if (!produto) { pulados++; continue; }
-            if (jaProcessados.has(item.produtoId)) { pulados++; continue; }
-
-            const contado = parseFloat(item.contado);
-            if (isNaN(contado) || contado < 0) { pulados++; continue; }
+        for (const { id: produtoId, contado } of validos) {
+            const produto = porId.get(produtoId);
+            if (!produto) { invalidos.push({ id: produtoId, motivo: 'produto não encontrado' }); continue; }
+            if (jaProcessados.has(produtoId)) { invalidos.push({ id: produtoId, motivo: 'já lançado neste inventário (reenvio)' }); continue; }
 
             try {
                 const resultado = await prisma.$transaction(async (tx) => {
                     const atual = await tx.produto.findUnique({
-                        where: { id: item.produtoId },
+                        where: { id: produtoId },
                         select: { estoqueTotal: true }
                     });
                     const antes = parseFloat(atual?.estoqueTotal || 0);
@@ -460,37 +525,46 @@ router.post('/inventario', async (req, res) => {
 
                     // estoqueDisponivel parte do mesmo valor; o recálculo corrige com as reservas
                     await tx.produto.update({
-                        where: { id: item.produtoId },
+                        where: { id: produtoId },
                         data: { estoqueTotal: contado, estoqueDisponivel: contado }
                     });
                     await tx.movimentacaoEstoque.create({
                         data: {
-                            produtoId: item.produtoId,
+                            produtoId,
                             vendedorId,
                             tipo: delta > 0 ? 'ENTRADA' : 'SAIDA',
                             quantidade: Math.abs(delta),
                             motivo: 'INVENTARIO',
-                            observacao: `Inventário ${inventarioId} — contado ${contado}${observacao ? ` · ${observacao}` : ''}`,
+                            observacao: inventario.observacaoInventario(inventarioId, contado, observacao),
                             estoqueAntes: antes,
                             estoqueDepois: contado,
                             sincCA: false,
                             erroCA: null
                         }
                     });
-                    await estoqueService.recalcularEstoqueProduto(item.produtoId, tx);
+                    await estoqueService.recalcularEstoqueProduto(produtoId, tx);
                     return { antes, depois: contado, delta };
                 }, { timeout: 20000, maxWait: 10000 });
 
                 if (resultado.semDif) semDiferenca++;
-                else ajustados.push({ produtoId: item.produtoId, nome: produto.nome, unidade: produto.unidade, ...resultado });
+                else ajustados.push({ produtoId, nome: produto.nome, unidade: produto.unidade, ...resultado });
             } catch (errItem) {
                 console.error(`[Estoque] Inventário ${inventarioId} — falha no produto ${produto.nome}:`, errItem.message);
-                falhas.push({ produtoId: item.produtoId, nome: produto.nome });
+                falhas.push({ produtoId, nome: produto.nome });
             }
         }
 
-        console.log(`[Estoque] Inventário ${inventarioId} por ${vendedorId}: ${ajustados.length} ajustado(s), ${semDiferenca} sem diferença, ${pulados} pulado(s), ${falhas.length} falha(s).`);
-        return res.json({ ok: falhas.length === 0, inventarioId, ajustados, semDiferenca, pulados, falhas });
+        // Custo (opt-in): DEPOIS e FORA da transação — um item que falhe aqui só aparece em `custos` com motivo 'erro'.
+        let custos;
+        if (recalcularCusto) {
+            const nomes = new Map(ajustados.map(a => [a.produtoId, a.nome]));
+            const calc = await inventario.recalcularCustos(ajustados.map(a => ({ produtoId: a.produtoId })), { inicio });
+            custos = calc.map(c => ({ ...c, nome: nomes.get(c.id) || null }));
+        }
+
+        const pulados = invalidos.length;
+        console.log(`[Estoque] Inventário ${inventarioId} por ${vendedorId}: ${ajustados.length} ajustado(s), ${semDiferenca} sem diferença, ${pulados} pulado(s), ${falhas.length} falha(s)${recalcularCusto ? `, custo recalculado em ${custos.length}` : ''}.`);
+        return res.json({ ok: falhas.length === 0, inventarioId, ajustados, semDiferenca, pulados, falhas, invalidos, ...(recalcularCusto ? { custos } : {}) });
     } catch (err) {
         console.error('[Estoque] Erro inventário:', err.message);
         return res.status(500).json({ error: err.message });

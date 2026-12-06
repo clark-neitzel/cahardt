@@ -155,16 +155,17 @@ Outras guardas que **já existem** e ajudam: trava de custo fora da curva (409 s
 | `POST /api/contas-receber/:p/sync-ca` | `routes/contasReceber.js:1824` | ENVIO_EXTERNO | **BLOQUEADO** | Puxa baixas do Conta Azul e baixa parcelas locais | CA (externo); baixa automática |
 | `POST /api/contas-receber/sync-ca/todas` | `routes/contasReceber.js:1844` | ENVIO_EXTERNO | **BLOQUEADO** | Idem para todas as contas abertas | CA (externo); em massa |
 
-### `/api/estoque` (6) — 5 PEDE, 1 BLOQUEADO
+### `/api/estoque` (7) — 5 PEDE, 1 BLOQUEADO, 1 prévia LIBERADA
 
 | Chave | Handler | Categoria | Nível | Efeito colateral relevante | Risco / guarda do servidor |
 |---|---|---|---|---|---|
-| `POST /api/estoque/ajuste` | `routes/estoqueRoutes.js:28` | MODIFICAR | **PEDE** | Ajuste manual de estoque (ENTRADA/SAÍDA) por produto; saída exige motivo | Estoque falso; permissão por categoria. Ver #6 |
+| `POST /api/estoque/ajuste` | `routes/estoqueRoutes.js:28` | MODIFICAR | **PEDE** (`semprePede`, 06/12/2026) | Ajuste manual de estoque (ENTRADA/SAÍDA) por produto; saída exige motivo | Estoque falso; permissão por categoria. Ver #6 |
 | `POST /api/estoque/codigo-barras/vincular` | `routes/estoqueRoutes.js:231` | MODIFICAR | **PEDE** | Grava o EAN no produto (`Produto.ean`) | EAN errado quebra o bipe/etiqueta |
 | `POST /api/estoque/sync-produto/:p` | `routes/estoqueRoutes.js:306` | ENVIO_EXTERNO | **BLOQUEADO** | Sincroniza um produto com o Conta Azul | CA (externo) |
 | `PATCH /api/estoque/produto/:p/minimo` | `routes/estoqueRoutes.js:326` | MODIFICAR | **PEDE** | Muda estoque mínimo/máximo (admin ou produtos.edit) | Muda alertas de compra |
 | `POST /api/estoque/produto/:p/recalcular` | `routes/estoqueRoutes.js:373` | OUTRO | **PEDE** | Força o recálculo dos 3 estados de estoque (só admin: o agente leva 403) | Admin-only |
-| `POST /api/estoque/inventario` | `routes/estoqueRoutes.js:391` | MODIFICAR | **PEDE** | Contagem física: ajusta o saldo de vários produtos nos dois sentidos (idempotente por `inventarioId`, máx. 500) | Reescreve o saldo; exige permissão de adicionar E diminuir. Ver #6 |
+| `POST /api/estoque/inventario` | `routes/estoqueRoutes.js` | MODIFICAR | **PEDE** (`semprePede`, 06/12/2026) | Contagem física: ajusta o saldo de vários produtos nos dois sentidos (idempotente por `inventarioId`, máx. 500); `recalcularCusto` opcional (fora da transação); devolve `invalidos`; agente: `observacao` obrigatória | Reescreve o saldo; exige permissão de adicionar E diminuir. Ver #6. **Um lote = um cartão** |
+| `POST /api/estoque/inventario/previa` | `routes/estoqueRoutes.js` | PREVIA_LEITURA | **LIBERADO** (`POST_LEITURA`) | Não grava: antes/contado/delta, alertas e custo previsto | Só calcula |
 
 ### `/api/categorias-estoque` (1) — 1 PEDE
 
@@ -210,11 +211,13 @@ Outras guardas que **já existem** e ajudam: trava de custo fora da curva (409 s
 | `PATCH /api/pcp/receitas/:p/status` | `routes/pcpReceitaRoutes.js:225` | MODIFICAR | **PEDE** | Muda status (rascunho/ativa/inativa) | Ativar/inativar receita |
 | `DELETE /api/pcp/receitas/:p` | `routes/pcpReceitaRoutes.js:242` | EXCLUIR | **PEDE** | Exclui receita | Perde receita |
 
-### `/api/pcp/estoque` (1) — 1 PEDE
+### `/api/pcp/estoque` (4) — 2 PEDE (`semprePede`), 2 prévias/leitura (inventário)
 
 | Chave | Handler | Categoria | Nível | Efeito colateral relevante | Risco / guarda do servidor |
 |---|---|---|---|---|---|
-| `POST /api/pcp/estoque/ajuste` | `routes/pcpEstoqueRoutes.js:31` | MODIFICAR | **PEDE** | Ajuste manual do estoque PCP (ENTRADA/SAÍDA) | Estoque de cozinha falso. Ver #6 |
+| `POST /api/pcp/estoque/ajuste` | `routes/pcpEstoqueRoutes.js` | MODIFICAR | **PEDE** (`semprePede`, 06/12/2026) | Ajuste manual do estoque PCP (ENTRADA/SAÍDA); SAÍDA > saldo = 400; agente: `observacao` (mín. 3) obrigatória na SAÍDA | Estoque de cozinha falso. Ver #6 |
+| `POST /api/pcp/estoque/inventario` | `routes/pcpEstoqueRoutes.js` | MODIFICAR | **PEDE** (`semprePede`, 06/12/2026) | Contagem física dos insumos do PCP (saldo absoluto, idempotente por `inventarioId`, máx. 500, `recalcularCusto` opcional) | Reescreve saldo de MP/SUB/EMB. **Um lote = um cartão** |
+| `POST /api/pcp/estoque/inventario/previa` | `routes/pcpEstoqueRoutes.js` | PREVIA_LEITURA | **LIBERADO** (`POST_LEITURA`) | Não grava: antes/contado/delta, alertas e custo previsto | Só calcula |
 
 ### `/api/indicadores-gestao` (2) — 2 PEDE
 

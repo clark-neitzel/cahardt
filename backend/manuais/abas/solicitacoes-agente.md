@@ -69,6 +69,13 @@ Se, ao clicar em Autorizar (ou Tentar de novo), a conexão cair ou o servidor re
 
 ---
 
+## Pedidos de estoque do Luke (ajuste e inventário)
+
+- **Ajuste e inventário de estoque nunca são liberados direto**, mesmo que a matriz de permissões do Luke esteja em SIM para Estoque: sempre chegam aqui para você autorizar.
+- O cartão de **inventário** é **um por lote**: mostra quantos itens, quantos sobem e descem e as maiores mudanças (com "antes → depois" na lista). O de **ajuste** mostra tipo (entrada/saída), produto ou insumo, quantidade com unidade e motivo.
+- O Luke precisa escrever o **motivo** (observação, mínimo 3 letras) no inventário e na saída do ajuste. Se esquecer, o pedido **nem chega aqui**: o sistema devolve erro para ele na hora e você não precisa autorizar nada. O mesmo vale para lista vazia, quantidade inválida ou contagem que não é número.
+- Saída do PCP maior que o saldo do insumo só é conferida na hora de executar (o saldo pode mudar entre o pedido e a sua autorização): nesse caso falha e nada é gravado — o cartão já avisa quando percebe isso.
+
 ## Mensagens que podem aparecer
 
 - **"Esta solicitação já está ..."**: outra pessoa já decidiu, ou ela expirou. A lista é atualizada.

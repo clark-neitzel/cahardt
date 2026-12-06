@@ -35,17 +35,26 @@ const pcpEstoqueService = {
         return itens;
     },
 
-    ajustar: async ({ itemPcpId, tipo, quantidade, motivo = 'AJUSTE_MANUAL', observacao = null, criadoPorId = null, ordemProducaoId = null }, tx) => {
+    // `estrito` (só o ajuste MANUAL da tela/agente liga): SAIDA maior que o saldo vira ERRO CLARO (400) em vez de
+    // gravar a quantidade cheia e parar o saldo em 0 (movimentação dizia 50 saindo, saldo só caía 10).
+    // Os chamadores INTERNOS (finalizar OP, estorno de compra) NÃO usam estrito de propósito: eles dependem do
+    // clamp em 0 — o consumo real da produção / o estorno de insumo já usado não pode travar a operação.
+    ajustar: async ({ itemPcpId, tipo, quantidade, motivo = 'AJUSTE_MANUAL', observacao = null, criadoPorId = null, ordemProducaoId = null, estrito = false }, tx) => {
         const db = tx || prisma;
 
         const item = await db.itemPcp.findUnique({
             where: { id: itemPcpId },
-            select: { id: true, estoqueAtual: true }
+            select: { id: true, nome: true, unidade: true, estoqueAtual: true }
         });
-        if (!item) throw new Error('Item PCP não encontrado');
+        if (!item) { const e = new Error('Item PCP não encontrado'); e.status = 404; throw e; }
 
         const delta = tipo === 'ENTRADA' ? Math.abs(quantidade) : -Math.abs(quantidade);
         const antes = parseFloat(item.estoqueAtual);
+        if (estrito && tipo === 'SAIDA' && Math.abs(quantidade) > antes + 0.0005) {
+            const e = new Error(`Saída de ${Math.abs(quantidade)} ${item.unidade || ''} maior que o saldo atual de "${item.nome}" (${antes} ${item.unidade || ''}). Nada foi gravado — confira a quantidade ou faça uma entrada/inventário antes.`.replace(/\s+/g, ' '));
+            e.status = 400;
+            throw e;
+        }
         const depois = Math.max(0, Math.round((antes + delta) * 1000) / 1000);
 
         await db.itemPcp.update({
@@ -68,6 +77,33 @@ const pcpEstoqueService = {
         });
 
         return { movId: mov.id, estoqueAntes: antes, estoqueDepois: depois };
+    },
+
+    // Inventário: grava o saldo ABSOLUTO contado (lê o saldo atual de dentro de `tx`, para a conta ser atômica).
+    // Devolve { semDif: true } quando já bate, senão { antes, depois, delta }. Quem chama abre a transação.
+    definirSaldo: async ({ itemPcpId, contado, observacao = null, criadoPorId = null }, tx) => {
+        const db = tx || prisma;
+        const atual = await db.itemPcp.findUnique({ where: { id: itemPcpId }, select: { estoqueAtual: true } });
+        if (!atual) { const e = new Error('Item PCP não encontrado'); e.status = 404; throw e; }
+        const antes = parseFloat(atual.estoqueAtual || 0);
+        const depois = Math.round(contado * 1000) / 1000;
+        const delta = Math.round((depois - antes) * 1000) / 1000;
+        if (Math.abs(delta) < 0.0005) return { semDif: true, antes, depois };
+
+        await db.itemPcp.update({ where: { id: itemPcpId }, data: { estoqueAtual: depois } });
+        await db.movimentacaoPcp.create({
+            data: {
+                itemPcpId,
+                tipo: delta > 0 ? 'ENTRADA' : 'SAIDA',
+                quantidade: Math.abs(delta),
+                motivo: 'INVENTARIO',
+                observacao,
+                estoqueAntes: antes,
+                estoqueDepois: depois,
+                criadoPorId
+            }
+        });
+        return { antes, depois, delta };
     },
 
     historico: async ({ itemPcpId, tipo, motivo, dataInicio, dataFim, pagina = 1, tamanhoPagina = 50 }) => {

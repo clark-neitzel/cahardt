@@ -125,7 +125,10 @@ const ROTULOS = {
     'POST /api/estoque/codigo-barras/vincular': 'Vincular um código de barras a um produto',
     'PATCH /api/estoque/produto/:p/minimo': 'Alterar o estoque mínimo de um produto',
     'POST /api/estoque/produto/:p/recalcular': 'Recalcular o estoque de um produto (só administrador)',
-    'POST /api/estoque/inventario': 'Lançar a contagem de inventário do estoque',
+    'POST /api/estoque/inventario': 'Inventário de estoque',
+    'POST /api/estoque/inventario/previa': 'Prévia do inventário de produtos: antes, contado, diferença e custo previsto (não grava)',
+    'POST /api/pcp/estoque/inventario': 'Inventário de insumos do PCP',
+    'POST /api/pcp/estoque/inventario/previa': 'Prévia do inventário dos insumos do PCP: antes, contado, diferença e custo previsto (não grava)',
     'POST /api/pcp/estoque/ajuste': 'Ajustar o estoque de insumos do PCP',
     // produtos
     'PATCH /api/categorias-estoque/:p': 'Alterar uma categoria de estoque (só administrador)',
@@ -226,6 +229,8 @@ const ROTULOS = {
     'GET /api/agente/v1/meu-acesso': 'Meu acesso (sempre liberado)',
     'GET /api/agente/v1/estoque': 'Estoque: saldo, mínimo e unidade dos produtos (só leitura, sempre liberado)',
     'GET /api/agente/v1/estoque/:p': 'Estoque de um produto (só leitura, sempre liberado)',
+    'GET /api/agente/v1/estoque/necessidade-mp': 'Necessidade de matéria-prima pelos produtos acabados em estoque (só leitura, exige PCP → Estoque)',
+    'GET /api/agente/v1/ficha-tecnica/:p': 'Ficha técnica de um produto, explodida até os insumos (só leitura, exige PCP → Receitas)',
     // ── RH (leitura liberada; escrita PEDE) ──
     'GET /api/rh/funcionarios': 'Listar funcionários',
     'GET /api/rh/funcionarios/:p': 'Ver a ficha de um funcionário',

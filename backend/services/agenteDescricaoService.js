@@ -117,8 +117,8 @@ const SEL = {
     caixaDiario: { vendedorId: true, dataReferencia: true },
     categoriaDespesa: { nome: true },
     ajusteSaldoConta: { descricao: true, valor: true, data: true },
-    produto: { nome: true },
-    itemPcp: { nome: true, unidade: true },
+    produto: { id: true, nome: true, unidade: true, estoqueTotal: true },
+    itemPcp: { id: true, nome: true, unidade: true, estoqueAtual: true },
     funcionario: { nome: true, cargo: true },
     pontoRegistro: { funcionarioId: true, dataReferencia: true, tipo: true, hora: true, funcionario: { select: { nome: true } } },
     pontoAcerto: { motivo: true, status: true, funcionario: { select: { nome: true } } },
@@ -143,6 +143,8 @@ const L = (ctx) => ({
     caixa: (id) => (id ? ctx.ler(() => ctx.db.caixaDiario.findUnique({ where: { id: String(id) }, select: SEL.caixaDiario })) : null),
     categoria: (id) => (id ? ctx.ler(() => ctx.db.categoriaDespesa.findUnique({ where: { id: String(id) }, select: SEL.categoriaDespesa })) : null),
     produto: (id) => (id ? ctx.ler(() => ctx.db.produto.findUnique({ where: { id: String(id) }, select: SEL.produto })) : null),
+    produtos: (ids) => (ids && ids.length ? ctx.ler(() => ctx.db.produto.findMany({ where: { id: { in: ids.map(String).slice(0, 500) } }, select: SEL.produto, take: 500 })) : null),
+    itensPcp: (ids) => (ids && ids.length ? ctx.ler(() => ctx.db.itemPcp.findMany({ where: { id: { in: ids.map(String).slice(0, 500) } }, select: SEL.itemPcp, take: 500 })) : null),
     itemPcp: (id) => (id ? ctx.ler(() => ctx.db.itemPcp.findUnique({ where: { id: String(id) }, select: SEL.itemPcp })) : null),
     funcionario: (id) => (id ? ctx.ler(() => ctx.db.funcionario.findUnique({ where: { id: String(id) }, select: SEL.funcionario })) : null),
     pontoRegistro: (id) => (id ? ctx.ler(() => ctx.db.pontoRegistro.findUnique({ where: { id: String(id) }, select: SEL.pontoRegistro })) : null),
@@ -621,15 +623,76 @@ R['DELETE /api/rh/curriculos/:p'] = async ({ caminho, l }) => {
 
 // ── estoque ──
 const sentido = (t) => (String(t || '').toUpperCase() === 'SAIDA' ? 'Saída' : (String(t || '').toUpperCase() === 'ENTRADA' ? 'Entrada' : null));
+// Quantidade legível ("12,5 KG"): até 3 casas, vírgula decimal, unidade quando houver.
+const qtdTxt = (n, un) => `${String(Math.round(n * 1000) / 1000).replace('.', ',')}${un ? ` ${un}` : ''}`;
+const sinal = (n) => `${n > 0 ? '+' : ''}${String(Math.round(n * 1000) / 1000).replace('.', ',')}`;
+const MOTIVOS_AJUSTE_TXT = { PERDA_QUEBRA: 'Perda/quebra', AMOSTRA: 'Amostra', USO_INTERNO: 'Uso interno', CORRECAO_CONTAGEM: 'Correção de contagem', COMPRA_AVULSA: 'Compra avulsa', CONSUMO_PRODUCAO: 'Consumo na produção', OUTRO: 'Outro' };
+
 R['POST /api/estoque/ajuste'] = async ({ body, l }) => {
     const p = await l.produto(body.produtoId);
-    return { linhas: limpar([p && linha('Produto', p.nome), linha('Tipo', sentido(body.tipo)), linha('Quantidade', body.quantidade), linha('Motivo', body.observacao || body.motivoCodigo)]),
-        resumoCurto: [p && txt(p.nome, 50), sentido(body.tipo), body.quantidade != null ? String(body.quantidade) : null].filter(Boolean).join(', ') };
+    const q = num(body.quantidade);
+    const motivo = [MOTIVOS_AJUSTE_TXT[body.motivoCodigo], txt(body.observacao)].filter(Boolean).join(': ') || null;
+    return { linhas: limpar([p && linha('Produto', p.nome), linha('Tipo', sentido(body.tipo)), linha('Quantidade', q !== null ? qtdTxt(q, p && p.unidade) : body.quantidade), linha('Motivo', motivo)]),
+        resumoCurto: [p && txt(p.nome, 50), sentido(body.tipo), q !== null ? qtdTxt(q, p && p.unidade) : null, motivo && txt(motivo, 50)].filter(Boolean).join(', '),
+        alerta: String(body.tipo).toUpperCase() === 'SAIDA' ? 'Baixa o estoque do produto no sistema (o saldo pode ficar negativo).' : null };
 };
 R['POST /api/pcp/estoque/ajuste'] = async ({ body, l }) => {
     const i = await l.itemPcp(body.itemPcpId);
-    return { linhas: limpar([i && linha('Item do PCP', i.nome), linha('Tipo', sentido(body.tipo)), linha('Quantidade', i && i.unidade ? `${body.quantidade} ${i.unidade}` : body.quantidade), linha('Motivo', body.observacao)]),
-        resumoCurto: [i && txt(i.nome, 50), sentido(body.tipo), body.quantidade != null ? String(body.quantidade) : null].filter(Boolean).join(', ') };
+    const q = num(body.quantidade);
+    return { linhas: limpar([i && linha('Item do PCP', i.nome), linha('Tipo', sentido(body.tipo)), linha('Quantidade', q !== null ? qtdTxt(q, i && i.unidade) : body.quantidade), linha('Saldo atual', i && num(i.estoqueAtual) !== null ? qtdTxt(num(i.estoqueAtual), i.unidade) : null), linha('Motivo', body.observacao)]),
+        resumoCurto: [i && txt(i.nome, 50), sentido(body.tipo), q !== null ? qtdTxt(q, i && i.unidade) : null, body.observacao && txt(body.observacao, 50)].filter(Boolean).join(', '),
+        alerta: String(body.tipo).toUpperCase() === 'SAIDA' && i && q !== null && q > num(i.estoqueAtual) ? `A saída (${qtdTxt(q, i.unidade)}) é maior que o saldo atual (${qtdTxt(num(i.estoqueAtual), i.unidade)}): o sistema vai recusar.` : null };
+};
+
+// Inventário (produtos ou insumos do PCP): UM cartão por lote, com resumo legível — "N itens, X sobem, Y descem; maiores mudanças: ...".
+// Sem leitura do banco (sem `ver`/tempo esgotado) cai só na contagem de itens, sem inventar diferenças.
+function descreverInventario({ body, campoId, campoSaldo, lidos, rotuloOnde }) {
+    const itens = lista(body.itens).filter((x) => x && typeof x === 'object');
+    const porId = new Map((lidos || []).map((x) => [String(x.id), x]));
+    let sobem = 0; let descem = 0; let iguais = 0; let semDado = 0; let muitoAcima = 0; let zeram = 0;
+    const mudancas = [];
+    for (const it of itens) {
+        const info = porId.get(String(it[campoId]));
+        const contado = num(it.contado);
+        if (!info || contado === null) { semDado += 1; continue; }
+        const antes = num(info[campoSaldo]) || 0;
+        const delta = Math.round((contado - antes) * 1000) / 1000;
+        if (Math.abs(delta) < 0.0005) { iguais += 1; continue; }
+        if (delta > 0) sobem += 1; else descem += 1;
+        if (antes > 0 && contado > antes * 10) muitoAcima += 1;
+        if (contado === 0 && antes > 0) zeram += 1;
+        mudancas.push({ nome: info.nome, unidade: info.unidade, antes, contado, delta });
+    }
+    mudancas.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+    const top = mudancas.slice(0, 3).map((m) => `${txt(m.nome, 40)} (${sinal(m.delta)})`);
+    const n = itens.length;
+    const partes = [plural(n, 'item', 'itens')];
+    if (lidos && lidos.length) partes.push(plural(sobem, 'sobe', 'sobem'), plural(descem, 'desce', 'descem'));
+    const curto = partes.join(', ') + (top.length ? `; maiores mudanças: ${top.join(', ')}` : '');
+    const alertas = [];
+    if (muitoAcima) alertas.push(`${plural(muitoAcima, 'contagem', 'contagens')} acima de 10 vezes o saldo atual (confira unidade/digitação)`);
+    if (zeram) alertas.push(`${plural(zeram, 'item zera', 'itens zeram')} o saldo`);
+    return {
+        linhas: limpar([
+            linha('Onde', rotuloOnde), linha('Itens contados', String(n)),
+            lidos && lidos.length ? linha('Vão subir', String(sobem)) : null, lidos && lidos.length ? linha('Vão descer', String(descem)) : null,
+            lidos && lidos.length ? linha('Sem diferença', String(iguais)) : null, semDado && lidos ? linha('Sem leitura do saldo', String(semDado)) : null,
+            body.observacao && linha('Motivo da contagem', body.observacao),
+            body.recalcularCusto === true || body.recalcularCusto === 'true' ? linha('Custo', 'será recalculado pelas compras recentes') : null,
+        ]).slice(0, MAX_LINHAS),
+        itens: mudancas.slice(0, MAX_ITENS).map((m) => ({ texto: `${txt(m.nome, 50)}: ${qtdTxt(m.antes, m.unidade)} → ${qtdTxt(m.contado, m.unidade)} (${sinal(m.delta)})` })),
+        itensRestantes: Math.max(0, mudancas.length - MAX_ITENS),
+        resumoCurto: curto,
+        alerta: alertas.length ? `Atenção: ${alertas.join('; ')}.` : 'O contado vira o novo saldo de cada item (o sistema grava a diferença como entrada ou saída de inventário).',
+    };
+}
+R['POST /api/estoque/inventario'] = async ({ body, l }) => {
+    const ids = [...new Set(lista(body.itens).map((x) => x && x.produtoId).filter((x) => typeof x === 'string'))];
+    return descreverInventario({ body, campoId: 'produtoId', campoSaldo: 'estoqueTotal', lidos: ids.length ? await l.produtos(ids) : null, rotuloOnde: 'Estoque de produtos' });
+};
+R['POST /api/pcp/estoque/inventario'] = async ({ body, l }) => {
+    const ids = [...new Set(lista(body.itens).map((x) => x && x.itemPcpId).filter((x) => typeof x === 'string'))];
+    return descreverInventario({ body, campoId: 'itemPcpId', campoSaldo: 'estoqueAtual', lidos: ids.length ? await l.itensPcp(ids) : null, rotuloOnde: 'Insumos do PCP (matéria-prima, subproduto, embalagem)' });
 };
 
 // ───────────────────────── genérico: rótulo + até 6 campos do corpo ─────────────────────────
