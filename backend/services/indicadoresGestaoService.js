@@ -689,10 +689,12 @@ async function produtos({ de, ate, foco, completo, ordem }) {
         const ids = [...agg.keys()];
         const [classes, custosAgora, prods] = await Promise.all([
             custo.classificarProdutos(ids, ctx), custo.custoAgora(ids, ctx),
-            prisma.produto.findMany({ where: { id: { in: ids } }, select: { id: true, nome: true, categoria: true, unidade: true } })
+            prisma.produto.findMany({ where: { id: { in: ids } }, select: { id: true, nome: true, categoria: true, unidade: true, ativo: true } })
         ]);
         const infoProd = new Map(prods.map((p) => [p.id, p]));
-        const idsLista = ids.filter((id) => !reduzido || classes.get(id) === 'FABRICADO');
+        // Produto INATIVO (ativo=false no cadastro) não aparece na tabela nem nos alertas de produto.
+        // O filtro é só aqui (lista de linhas) — carregarVendas/receita/DRE seguem contando as vendas do período.
+        const idsLista = ids.filter((id) => infoProd.get(id)?.ativo !== false && (!reduzido || classes.get(id) === 'FABRICADO'));
 
         const serieFicha = await custo.serieSemanalFicha(idsLista, { semanas: 5 });
         const idsNaoFab = idsLista.filter((id) => classes.get(id) !== 'FABRICADO');
@@ -914,9 +916,12 @@ async function clientesTodos(de, ate) {
             porCliente.set(r.clienteId, a);
         }
         const ids = [...porCliente.keys()];
-        const cli = ids.length ? await prisma.cliente.findMany({ where: { UUID: { in: ids } }, select: { UUID: true, Nome: true, NomeFantasia: true } }) : [];
+        const cli = ids.length ? await prisma.cliente.findMany({ where: { UUID: { in: ids } }, select: { UUID: true, Nome: true, NomeFantasia: true, Ativo: true, funcionario: { select: { id: true } } } }) : [];
         const nomeDe = new Map(cli.map((c) => [c.UUID, c.NomeFantasia || c.Nome]));
-        const linhas = ids.map((id) => {
+        // Fora da tabela: cliente INATIVO e cliente que é FUNCIONÁRIO (cadastro do RH vinculado ao cliente).
+        // Só some a linha — receita/DRE (carregarVendas) continuam contando essas vendas.
+        const excluidos = new Set(cli.filter((c) => c.Ativo === false || c.funcionario).map((c) => c.UUID));
+        const linhas = ids.filter((id) => !excluidos.has(id)).map((id) => {
             const a = porCliente.get(id), n = entregas.get(id) || 0, par = paradasPorCliente.get(id) || 0;
             const ce = custoPorEntrega != null ? custoPorEntrega * (porParada ? par : n) : null;
             const mcTotal = a.receita - a.custo - (ce || 0);

@@ -74,7 +74,10 @@ const BotaoCusto = ({ l, onAbrir, children }) => (
     </button>
 );
 
-export default function TabelaProdutos({ linhas, completa, ordem, periodo }) {
+// MC % abaixo do mínimo configurável => linha vermelha (só visão completa; sem mcPct nunca fica vermelha)
+const abaixoDaMargem = (l, completa, margemMinima) => !!completa && temValor(l.mcPct) && Number(l.mcPct) < margemMinima;
+
+export default function TabelaProdutos({ linhas, completa, ordem, periodo, margemMinima = 35 }) {
     const [todos, setTodos] = useState(false);
     const [aberto, setAberto] = useState(null);
     const ord = useMemo(() => ordenar(Array.isArray(linhas) ? linhas : [], ordem), [linhas, ordem]);
@@ -87,7 +90,7 @@ export default function TabelaProdutos({ linhas, completa, ordem, periodo }) {
             {/* Mobile: cards */}
             <div className="md:hidden space-y-3 p-3">
                 {vis.map((l) => (
-                    <div key={l.produtoId} className="rounded-xl border border-gray-200 p-3">
+                    <div key={l.produtoId} className={`rounded-xl border p-3 ${abaixoDaMargem(l, completa, margemMinima) ? 'border-red-300 bg-red-50' : 'border-gray-200'}`}>
                         <div className="flex items-start justify-between gap-2">
                             <div className="font-bold text-gray-900 text-sm min-w-0">{l.nome}<Etiquetas l={l} /></div>
                             {completa && l.situacao && <SeloClicavel l={l} onAbrir={setAberto} />}
@@ -100,7 +103,7 @@ export default function TabelaProdutos({ linhas, completa, ordem, periodo }) {
                             {completa && <>
                                 <div><dt className="text-gray-600">Preço médio</dt><dd className="font-bold text-gray-900">{fmtNum(l.precoMedio)}</dd></div>
                                 <div><dt className="text-gray-600">Markup</dt><dd className="font-bold text-gray-900">{temValor(l.markup) ? `${fmtNum(l.markup)}×` : '—'}</dd></div>
-                                <div><dt className="text-gray-600">MC %</dt><dd className="font-bold text-gray-900">{fmtPct(l.mcPct)}</dd></div>
+                                <div><dt className="text-gray-600">MC %</dt><dd className={`font-bold ${abaixoDaMargem(l, completa, margemMinima) ? 'text-red-700' : 'text-gray-900'}`}>{fmtPct(l.mcPct)}</dd></div>
                                 <div className="col-span-2"><dt className="text-gray-600">MC total</dt><dd className="font-bold text-gray-900">{fmtRSk(l.mcTotal)}</dd></div>
                             </>}
                         </dl>
@@ -130,7 +133,7 @@ export default function TabelaProdutos({ linhas, completa, ordem, periodo }) {
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-100">
                         {vis.map((l) => (
-                            <tr key={l.produtoId} className="hover:bg-gray-50">
+                            <tr key={l.produtoId} className={abaixoDaMargem(l, completa, margemMinima) ? 'bg-red-50 hover:bg-red-100' : 'hover:bg-gray-50'}>
                                 <td className="px-4 py-2.5 text-gray-900 font-bold">
                                     {l.nome}<Etiquetas l={l} />
                                     {completa && rotuloExtra(l) && <span className="block text-xs font-medium text-gray-600">{rotuloExtra(l)}</span>}
@@ -143,7 +146,7 @@ export default function TabelaProdutos({ linhas, completa, ordem, periodo }) {
                                     <td className="px-3 py-2.5 text-right tabular-nums">{fmtNum(l.custoVariavelUn)}</td>
                                     <td className="px-3 py-2.5 text-right tabular-nums font-bold">{temValor(l.markup) ? `${fmtNum(l.markup)}×` : '—'}</td>
                                     <td className="px-3 py-2.5 text-right tabular-nums">{fmtNum(l.mcUn)}</td>
-                                    <td className="px-3 py-2.5 text-right tabular-nums">{fmtPct(l.mcPct)}</td>
+                                    <td className={`px-3 py-2.5 text-right tabular-nums ${abaixoDaMargem(l, completa, margemMinima) ? 'text-red-700 font-bold' : ''}`}>{fmtPct(l.mcPct)}</td>
                                     <td className="px-3 py-2.5">
                                         <div className="flex items-center gap-2 justify-end">
                                             <div className="w-16 h-1.5 rounded bg-gray-100 overflow-hidden"><i className="block h-full bg-primary rounded" style={{ width: `${Math.max(0, ((Number(l.mcTotal) || 0) / maxMC) * 100)}%` }} /></div>

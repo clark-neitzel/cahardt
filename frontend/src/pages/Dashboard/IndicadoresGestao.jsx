@@ -7,7 +7,7 @@ import SelectBusca from '../../components/SelectBusca';
 import MultiSelect from '../../components/MultiSelect';
 import EstadoVazio from '../../components/EstadoVazio';
 import { useAuth } from '../../contexts/AuthContext';
-import { useFiltrosSalvos } from '../../hooks/useFiltrosSalvos';
+import { useFiltrosSalvos, useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
 import { useIndicador } from './indicadores/useIndicador';
 import Bloco, { Chip } from './indicadores/Bloco';
 import KpiCard from './indicadores/KpiCard';
@@ -49,6 +49,38 @@ function sparkInsumos(ins) {
     return spark;
 }
 
+// Margem de contribuição mínima (%) — produto abaixo disso fica em vermelho na tabela (visão Dono).
+const MARGEM_MINIMA_PADRAO = 35;
+const sanearMargemMinima = (v) => {
+    const n = Number(v);
+    if (v === '' || v == null || !Number.isFinite(n)) return MARGEM_MINIMA_PADRAO;
+    return Math.min(100, Math.max(0, n));
+};
+
+// Campo pequeno "MC mínima: [35]%". Guarda o texto digitado à parte (dá para apagar e redigitar)
+// e só grava no filtro salvo um número válido; ao sair do campo, volta para o valor válido.
+function CampoMargemMinima({ valor, onChange }) {
+    const [texto, setTexto] = useState(String(valor));
+    React.useEffect(() => { setTexto(String(valor)); }, [valor]);
+    const aoDigitar = (e) => {
+        const t = e.target.value;
+        setTexto(t);
+        if (t.trim() === '') return;
+        const n = Number(t.replace(',', '.'));
+        if (Number.isFinite(n)) onChange(sanearMargemMinima(n));
+    };
+    return (
+        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600" title="Produtos com MC % abaixo deste valor aparecem em vermelho">
+            <span>MC mínima:</span>
+            <input type="number" inputMode="decimal" min={0} max={100} step="1" value={texto}
+                onChange={aoDigitar} onBlur={() => setTexto(String(valor))}
+                aria-label="Margem de contribuição mínima em porcentagem"
+                className="w-16 h-11 md:h-8 border border-gray-300 rounded-full px-3 text-sm text-center tabular-nums focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
+            <span>%</span>
+        </label>
+    );
+}
+
 export default function IndicadoresGestao() {
     const { user, hasPermission } = useAuth();
     const completo = hasPermission('Pode_Ver_Indicadores_Gestao');
@@ -57,6 +89,8 @@ export default function IndicadoresGestao() {
 
     const [periodo, periodoCtl] = usePeriodoSalvo('indicadores-gestao');
     const [filtros, setFiltros] = useFiltrosSalvos('indicadores-gestao', { visao: 'dono', ordemDono: 'mcTotal', ordemProd: 'quantidadeVendida', categorias: [] });
+    const [margemMinimaSalva, setMargemMinimaSalva] = useFiltroSalvo('indicadores:margemMinima', MARGEM_MINIMA_PADRAO);
+    const margemMinima = sanearMargemMinima(margemMinimaSalva);
     const [semanaOffset, setSemanaOffset] = useState(0); // navegação pontual, não persiste
     const [modalImposto, setModalImposto] = useState(false);
     const [modalMetas, setModalMetas] = useState(false);
@@ -193,6 +227,9 @@ export default function IndicadoresGestao() {
         </div>
     );
 
+    // só na visão Dono (tabela completa): linhas com MC % abaixo deste limite ficam em vermelho
+    const margemMinimaCampo = dono ? <CampoMargemMinima valor={margemMinima} onChange={setMargemMinimaSalva} /> : null;
+
     const segBtn = (ativo) => `px-4 min-h-[44px] rounded-full text-sm font-bold transition-colors ${ativo ? 'bg-primary text-white' : 'text-gray-600 hover:bg-white'}`;
 
     return (
@@ -283,8 +320,8 @@ export default function IndicadoresGestao() {
                 </div>
 
                 <Bloco titulo={dono ? 'Custo e margem por produto' : 'Custo dos produtos fabricados'} icon={Package} estado={produtos} semPadding
-                    direita={<><Chip cls="bg-gray-100 text-gray-700">custo-base = ficha técnica</Chip>{categoriaSelect}{ordemSelect}</>}>
-                    <TabelaProdutos linhas={linhasFiltradas} completa={dono} ordem={ordemAtual} periodo={{ de: periodo.de, ate: periodo.ate }} />
+                    direita={<><Chip cls="bg-gray-100 text-gray-700">custo-base = ficha técnica</Chip>{margemMinimaCampo}{categoriaSelect}{ordemSelect}</>}>
+                    <TabelaProdutos linhas={linhasFiltradas} completa={dono} margemMinima={margemMinima} ordem={ordemAtual} periodo={{ de: periodo.de, ate: periodo.ate }} />
                     <p className="px-4 md:px-5 py-3 text-xs text-gray-600 border-t border-gray-100">
                         {dono
                             ? <><b>MC total</b> diz quem mais paga a empresa; <b>MC %</b> diz a eficiência da venda. Itens de <Chip cls="bg-purple-100 text-purple-700">revenda</Chip> usam custo de compra (CMV), não ficha (CPV); <Chip cls="bg-gray-100 text-gray-700">sem ficha</Chip> ainda precisa ser classificado.</>
