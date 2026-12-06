@@ -916,11 +916,14 @@ async function clientesTodos(de, ate) {
             porCliente.set(r.clienteId, a);
         }
         const ids = [...porCliente.keys()];
-        const cli = ids.length ? await prisma.cliente.findMany({ where: { UUID: { in: ids } }, select: { UUID: true, Nome: true, NomeFantasia: true, Ativo: true, funcionario: { select: { id: true } } } }) : [];
+        const cli = ids.length ? await prisma.cliente.findMany({ where: { UUID: { in: ids } }, select: { UUID: true, Nome: true, NomeFantasia: true, Ativo: true, funcionario: { select: { id: true, ativo: true, dataDemissao: true } } } }) : [];
         const nomeDe = new Map(cli.map((c) => [c.UUID, c.NomeFantasia || c.Nome]));
-        // Fora da tabela: cliente INATIVO e cliente que é FUNCIONÁRIO (cadastro do RH vinculado ao cliente).
+        // Fora da tabela: cliente INATIVO e cliente que é FUNCIONÁRIO ATUAL (cadastro do RH vinculado ao cliente).
+        // Ex-funcionário (RH marcou Inativo ou tem data de demissão já passada) volta a aparecer como cliente normal.
         // Só some a linha — receita/DRE (carregarVendas) continuam contando essas vendas.
-        const excluidos = new Set(cli.filter((c) => c.Ativo === false || c.funcionario).map((c) => c.UUID));
+        const agora = new Date();
+        const ehFuncionarioAtual = (f) => !!f && f.ativo !== false && !(f.dataDemissao && new Date(f.dataDemissao) <= agora);
+        const excluidos = new Set(cli.filter((c) => c.Ativo === false || ehFuncionarioAtual(c.funcionario)).map((c) => c.UUID));
         const linhas = ids.filter((id) => !excluidos.has(id)).map((id) => {
             const a = porCliente.get(id), n = entregas.get(id) || 0, par = paradasPorCliente.get(id) || 0;
             const ce = custoPorEntrega != null ? custoPorEntrega * (porParada ? par : n) : null;
