@@ -8,6 +8,7 @@ const router = express.Router();
 const prisma = require('../config/database');
 const verificarAuth = require('../middlewares/authMiddleware');
 const asaasService = require('../services/asaasService');
+const asaasRitmo = require('../services/asaasRitmo');
 const botWhatsapp = require('../services/botWhatsappService');
 // Comparação de segredo/token em tempo constante — padrão único (evita ataque de timing)
 const { segredoConfere } = require('../utils/segredoConfere');
@@ -333,6 +334,55 @@ const listarBoletosConta = async (req, res) => {
 };
 router.get('/contas/:contaReceberId/boletos', verificarAuth, listarBoletosConta);
 
+// Emissão manual passa pela MESMA fila do boleto automático (1 por vez, 3s de pausa).
+// Dentro da vez, criarBoletoParcela confere de novo se já existe boleto — é o que impede
+// o clique e o robô de criarem dois para a mesma parcela.
+// Depois deste prazo não se COMEÇA outro pedido; o pedido já começado é terminado
+// (o proxy corta a requisição em 300s).
+router.PRAZO_EMISSAO_MANUAL_MS = 180 * 1000;
+
+// Um grupo por pedido (na ordem em que foram pedidos), com as parcelas 1, 2, 3...
+async function agruparPorPedido(ids, pedidoIds) {
+    const parcelas = await prisma.parcela.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, numeroParcela: true, contaReceberId: true, contaReceber: { select: { pedidoId: true } } }
+    });
+    const info = new Map(parcelas.map(p => [p.id, p]));
+    const grupos = new Map();
+    for (const id of ids) {
+        const chave = info.get(id)?.contaReceberId || id;
+        if (!grupos.has(chave)) grupos.set(chave, []);
+        grupos.get(chave).push(id);
+    }
+    const ordemPedida = Array.isArray(pedidoIds) ? pedidoIds : [];
+    const posicao = (grupo) => {
+        const i = ordemPedida.indexOf(info.get(grupo[0])?.contaReceber?.pedidoId);
+        return i < 0 ? ordemPedida.length : i;
+    };
+    const lista = [...grupos.values()];
+    for (const g of lista) g.sort((a, b) => (info.get(a)?.numeroParcela || 0) - (info.get(b)?.numeroParcela || 0));
+    return lista.sort((a, b) => posicao(a) - posicao(b));
+}
+
+async function emitirNaFila({ parcelaId, criadoPorId }, { prazoAte }) {
+    const buscarVivo = () => prisma.cobrancaAsaas.findFirst({
+        where: { parcelaId, tipo: 'BOLETO', status: { in: ['PENDENTE', 'EXPIRADO'] }, ambiente: asaasService.AMBIENTE },
+        select: { id: true }
+    });
+    const emitir = () => asaasService.criarBoletoParcela({ parcelaId, criadoPorId });
+    // Já tem boleto: só devolve o existente, não precisa esperar a vez
+    if (await buscarVivo()) return emitir();
+    return asaasRitmo.emissao.rodar(async ({ semChamada }) => {
+        if (await buscarVivo()) semChamada();
+        try {
+            return await emitir();
+        } catch (e) {
+            if (e.statusCode === 400) semChamada(); // recusa do próprio app, nem chegou ao Asaas
+            throw e;
+        }
+    }, { prazoAte });
+}
+
 // ── POST /boletos — emitir boletos (por conta, por parcelas, ou por PEDIDOS em lote) ──
 router.post('/boletos', verificarAuth, checkPodeCobrar, async (req, res) => {
     try {
@@ -372,19 +422,37 @@ router.post('/boletos', verificarAuth, checkPodeCobrar, async (req, res) => {
         }
 
         const resultados = [];
-        for (const parcelaId of ids) {
-            try {
-                const cobranca = await asaasService.criarBoletoParcela({ parcelaId, criadoPorId: req.user.id });
-                resultados.push({ parcelaId, ok: true, boleto: mapBoleto(cobranca) });
-            } catch (e) {
-                resultados.push({ parcelaId, ok: false, erro: e.message });
+        let pendentes = []; // não deu tempo: o usuário clica de novo (quem já saiu é reaproveitado)
+        const prazoAte = Date.now() + router.PRAZO_EMISSAO_MANUAL_MS;
+        let pedidosPendentes = 0;
+        const grupos = await agruparPorPedido(ids, pedidoIds);
+        for (const [g, grupo] of grupos.entries()) {
+            let semTempo = Date.now() >= prazoAte;
+            for (const [i, parcelaId] of (semTempo ? [] : grupo).entries()) {
+                try {
+                    // só a 1ª parcela do pedido pode desistir por tempo
+                    const cobranca = await emitirNaFila({ parcelaId, criadoPorId: req.user.id }, { prazoAte: i === 0 ? prazoAte : undefined });
+                    resultados.push({ parcelaId, ok: true, boleto: mapBoleto(cobranca) });
+                } catch (e) {
+                    if (e.code === 'SEM_TEMPO') { semTempo = true; break; }
+                    resultados.push({ parcelaId, ok: false, erro: e.message });
+                }
+            }
+            if (semTempo) {
+                pendentes = grupos.slice(g).flat();
+                pedidosPendentes = grupos.length - g;
+                break;
             }
         }
         const okCount = resultados.filter(r => r.ok).length;
         const avisoSemConta = semConta.length ? ` Atenção: ${semConta.join(', ')} sem conta a receber (não emitido).` : '';
+        const avisoPendentes = pendentes.length
+            ? ` Faltaram ${pedidosPendentes} pedido(s) por falta de tempo — gere de novo em alguns minutos.`
+            : '';
         res.json({
-            message: `${okCount} boleto(s) emitido(s)${okCount < resultados.length ? `, ${resultados.length - okCount} com erro` : ''}.${avisoSemConta}`,
-            resultados
+            message: `${okCount} boleto(s) emitido(s)${okCount < resultados.length ? `, ${resultados.length - okCount} com erro` : ''}.${avisoSemConta}${avisoPendentes}`,
+            resultados,
+            ...(pendentes.length ? { parcial: true, pendentes } : {})
         });
     } catch (e) {
         console.error('[Asaas] Erro ao emitir boletos:', e.message);

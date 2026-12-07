@@ -226,6 +226,7 @@ app.use('/api/caixa', caixaRoutes); // Módulo Caixa Diário
 app.use('/api/cobrancas-rota', cobrancasRotaRoutes); // Cobrança em Rota (auth inside)
 app.use('/api/metas', metaRoutes); // Módulo de Metas e Dashboard
 app.use('/api/admin', adminResetRoutes);         // Admin: Reset, Utilitários
+app.use('/api/admin-exec/boleto-pdf', require('./routes/adminBoletoPdfRoutes')); // Diagnóstico/chave do boleto automático (ADMIN_SECRET) — ANTES do admin-exec
 app.use('/api/admin-exec', adminExecRoutes);    // Admin Exec: diagnóstico protegido por ADMIN_SECRET
 app.use('/api/admin-dashboard', adminDashboardRoutes); // Dashboard Admin
 app.use('/api/dashboards', dashboardsRoutes); // Dashboards 2026: geral (5 abas), vendedor e entregador

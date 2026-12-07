@@ -51,6 +51,16 @@ Quando a nota é **autorizada**, o pedido correspondente vira **FATURADO** na ab
 
 > **Bonificação é a exceção:** emitir a nota da BN# **não muda o status dela**. Quem manda no status da bonificação continua sendo aprovar/reverter na aba Pedidos. A bonificação também **não** vira venda, comissão, meta, conta a receber, boleto ou cobrança — com nota ou sem nota.
 
+## Boleto automático depois do faturamento (12/2026)
+
+Quando o **boleto automático está ligado** (quem liga é o suporte/administrador do sistema; não há botão na tela), o app faz o boleto Asaas sozinho alguns minutos depois de a NF-e de venda ser **autorizada** e já deixa o PDF original do Asaas baixado para a impressão. Sai um de cada vez, com alguns segundos de intervalo, então um lote grande de notas leva alguns minutos.
+
+**Só ganha boleto sozinho:** pedido normal, faturado pelo app a partir do momento em que a função foi ligada, com condição de pagamento em **boleto**, com a parcela em aberto e sem nada lançado nela.
+
+**Nunca sai sozinho** (se precisar, gere pelo botão de boleto): pedido especial ou bonificação; pedido cancelado, devolvido ou entregue em parte; pedido que já tem PIX (aberto, expirado ou pago); pedido em que o motorista, o Delivery ou o Caixa já lançou outra forma de pagamento (dinheiro, Pix, cartão, vendedor/escritório responsável); venda antiga do Conta Azul; e parcela que **já teve boleto alguma vez** — boleto que você cancelou o app **não recria**.
+
+**Na impressão em lote**, se aparecer *"boleto ainda baixando — imprima de novo em alguns minutos"*, o PDF saiu com o que já estava pronto; imprima de novo depois que os demais entram. O botão **Gerar boletos** continua funcionando normalmente (também um por vez; num lote muito grande ele termina o pedido que começou, avisa quantos pedidos faltaram e eles continuam aparecendo como sem boleto para gerar de novo).
+
 ## Proteções automáticas (importante)
 
 - **Nunca emite em dobro:** pedido com nota já autorizada (do app ou antiga) é bloqueado.

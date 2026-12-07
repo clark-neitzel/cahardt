@@ -5932,3 +5932,23 @@ model LukeWebhookEvento {
   @@index([tipo, criadoEm])
   @@map("luke_webhook_eventos")
 }
+
+// BOLETO AUTOMÁTICO (12/2026): fila persistida do "faturou → já faz o boleto e baixa o PDF".
+// Uma linha por parcela. Sem FK de propósito: é controle de trabalho, não pode travar nem
+// apagar nada do financeiro. Ligada pela chave app_configs `boleto_auto` = {ativo, desde}.
+model BoletoFila {
+  id           String   @id @default(uuid())
+  parcelaId    String   @unique @map("parcela_id")
+  pedidoId     String?  @map("pedido_id")
+  cobrancaId   String?  @map("cobranca_id")
+  estado       String   @default("EMITIR") // EMITIR | BAIXAR | OK | ERRO | IGNORADO
+  tentativas   Int      @default(0)
+  proximaEm    DateTime @default(now()) @map("proxima_em")
+  ultimoErro   String?  @map("ultimo_erro") @db.Text
+  httpStatus   Int?     @map("http_status")
+  criadoEm     DateTime @default(now()) @map("criado_em")
+  atualizadoEm DateTime @updatedAt @map("atualizado_em")
+
+  @@index([estado, proximaEm])
+  @@map("boleto_fila")
+}

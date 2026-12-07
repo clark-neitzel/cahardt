@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const prisma = require('../config/database');
 const contaAzulService = require('./contaAzulService');
+const asaasRitmo = require('./asaasRitmo');
 const { gerarReciboEspecial, gerarReciboAmostra } = require('./reciboEspecialPdf');
 
 const A_PRAZO = (pedido) => (pedido.tipoPagamento === 'BOLETO_BANCARIO')
@@ -30,11 +31,17 @@ function lerCache(nome) {
     } catch (_) { /* cache é melhor esforço */ }
     return null;
 }
+// Grava em arquivo temporário e renomeia: quem lê nunca pega um PDF pela metade
+// (robô e impressão em lote usam a mesma pasta; o container pode cair no meio).
 function gravarCache(nome, buffer) {
+    const destino = path.join(DIR_CACHE, nome);
+    const temporario = `${destino}.${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
     try {
         fs.mkdirSync(DIR_CACHE, { recursive: true });
-        fs.writeFileSync(path.join(DIR_CACHE, nome), buffer);
+        fs.writeFileSync(temporario, buffer);
+        fs.renameSync(temporario, destino);
     } catch (e) {
+        try { fs.unlinkSync(temporario); } catch (_) { /* pode nem ter sido criado */ }
         console.warn('[Impressão] Não consegui gravar no cache:', e.message);
     }
 }
@@ -50,56 +57,96 @@ async function pdfBoletoCA(idSolicitacao) {
 }
 
 // PDF do boleto do ASAAS (link público www.asaas.com/b/pdf/...).
-// O Asaas devolve 403 para requisição "de robô" vinda de IP de servidor (o axios puro
-// se identifica como "axios/x" e cai nisso) — de navegador/máquina local abre normal.
-// Por isso: cabeçalhos de navegador de verdade, tenta perfis diferentes com pausa entre
-// as tentativas e só aceita resposta que seja PDF de fato. Cache em disco (reimpressão
-// não bate de novo no Asaas); a chave inclui vencimento+valor, que mudam o PDF.
-const PERFIS_DOWNLOAD_ASAAS = [
-    {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Accept': 'application/pdf,application/octet-stream;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
-        'Referer': 'https://www.asaas.com/',
-    },
-    { 'User-Agent': 'curl/8.4.0', 'Accept': '*/*' },
-    { 'User-Agent': 'CA-Hardt-App', 'Accept': '*/*' },
-];
-const pausa = (ms) => new Promise(r => setTimeout(r, ms));
+// O Asaas devolve 403 para requisição "de robô" vinda de IP de servidor. Regras (12/2026,
+// pedido do dono): UMA requisição por tentativa, com cabeçalho de navegador, sempre pela
+// fila (1 por vez, 3s de pausa). No 403 para tudo: os downloads ficam pausados por 10 min.
+// Cache em disco (reimpressão não bate de novo no Asaas); a chave inclui vencimento+valor,
+// que mudam o PDF.
+const HEADERS_DOWNLOAD_ASAAS = {
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Accept': 'application/pdf,application/octet-stream;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+    'Referer': 'https://www.asaas.com/',
+};
+const PAUSA_403_MS = 10 * 60 * 1000;
 
-async function pdfBoletoAsaas(cob) {
+function nomeCacheBoletoAsaas(cob) {
     const dia = cob.vencimento ? new Date(cob.vencimento).toISOString().slice(0, 10) : 'sv';
-    const nome = `boleto-asaas-${String(cob.asaasPaymentId || cob.id).replace(/[^\w-]/g, '')}-${dia}-${String(cob.valor).replace(/[^\d.]/g, '')}.pdf`;
-    const doCache = lerCache(nome);
-    if (doCache) return doCache;
-
-    let ultimoErro = null;
-    for (let rodada = 0; rodada < 2; rodada++) {
-        for (const headers of PERFIS_DOWNLOAD_ASAAS) {
-            try {
-                const resp = await axios.get(cob.boletoUrl, {
-                    responseType: 'arraybuffer', timeout: 12000, maxRedirects: 5, headers
-                });
-                const buf = Buffer.from(resp.data);
-                if (buf.slice(0, 5).toString() !== '%PDF-') {
-                    ultimoErro = new Error('o Asaas não devolveu um PDF');
-                    continue;
-                }
-                gravarCache(nome, buf);
-                return buf;
-            } catch (e) {
-                ultimoErro = e;
-                const st = e.response?.status;
-                if (st === 404 || st === 410) throw e; // boleto não existe mais — insistir não adianta
-            }
-        }
-        if (ultimoErro?.response?.status === 403) break; // bloqueio do Asaas: repetir só atrasa o lote
-        if (rodada === 0) await pausa(1500);
-    }
-    const st = ultimoErro?.response?.status;
-    console.error(`[Impressão] Asaas recusou o download do boleto ${cob.asaasPaymentId} (${st || ultimoErro?.code || ultimoErro?.message})`);
-    throw ultimoErro;
+    return `boleto-asaas-${String(cob.asaasPaymentId || cob.id).replace(/[^\w-]/g, '')}-${dia}-${String(cob.valor).replace(/[^\d.]/g, '')}.pdf`;
 }
+
+// PDF já baixado (Buffer) ou null
+function boletoEmCache(cob) {
+    return lerCache(nomeCacheBoletoAsaas(cob));
+}
+
+// A requisição em si — usada também pela rota de diagnóstico (testa exatamente o mesmo pedido)
+function requisitarPdfBoleto(url, extra = {}) {
+    return axios.get(url, {
+        responseType: 'arraybuffer', timeout: 12000, maxRedirects: 5,
+        headers: HEADERS_DOWNLOAD_ASAAS, ...extra
+    });
+}
+
+function erroPausado() {
+    const e = new Error('Download do Asaas em pausa (o Asaas bloqueou há pouco).');
+    e.code = 'ASAAS_PAUSADO';
+    return e;
+}
+
+async function pdfBoletoAsaas(cob, { prazoAte } = {}) {
+    const doCache = boletoEmCache(cob);
+    if (doCache) return doCache;
+    if (asaasRitmo.download.pausadaAte()) throw erroPausado();
+
+    return asaasRitmo.download.rodar(async ({ semChamada }) => {
+        // Enquanto esperava a vez, outro pode ter baixado — ou levado 403
+        const agora = boletoEmCache(cob);
+        if (agora) { semChamada(); return agora; }
+        if (asaasRitmo.download.pausadaAte()) { semChamada(); throw erroPausado(); }
+
+        try {
+            const resp = await requisitarPdfBoleto(cob.boletoUrl);
+            const buf = Buffer.from(resp.data);
+            if (buf.slice(0, 5).toString() !== '%PDF-') throw new Error('o Asaas não devolveu um PDF');
+            gravarCache(nomeCacheBoletoAsaas(cob), buf);
+            return buf;
+        } catch (e) {
+            const st = e.response?.status;
+            if (st === 403) asaasRitmo.download.pausar(PAUSA_403_MS);
+            console.error(`[Impressão] Asaas recusou o download do boleto ${cob.asaasPaymentId} (${st || e.code || e.message})`);
+            throw e;
+        }
+    }, { prazoAte });
+}
+
+// Os avisos do lote viajam num header HTTP (X-Lote-Erros), e o proxy recusa a resposta se o
+// cabeçalho passar de poucos KB. Junta os avisos iguais e limita o tamanho total.
+const MAX_HEADER_ERROS = 2500;
+function compactarErros(erros) {
+    const porMensagem = new Map();
+    for (const e of erros) {
+        const msg = String(e.erro || 'erro').slice(0, 140);
+        if (!porMensagem.has(msg)) porMensagem.set(msg, new Set());
+        porMensagem.get(msg).add(String(e.numero));
+    }
+    const grupos = [...porMensagem.entries()].map(([erro, nums]) => {
+        const lista = [...nums];
+        const resto = lista.length - 8;
+        return { numero: lista.slice(0, 8).join(', ') + (resto > 0 ? ` e mais ${resto}` : ''), erro };
+    });
+    const tamanho = (l) => encodeURIComponent(JSON.stringify(l)).length;
+    if (tamanho(grupos) <= MAX_HEADER_ERROS) return grupos;
+    let cortados = 0;
+    const aviso = () => ({ numero: 'Atenção', erro: `há mais ${cortados} aviso(s) — confira o PDF` });
+    do { grupos.pop(); cortados++; } while (grupos.length && tamanho([...grupos, aviso()]) > MAX_HEADER_ERROS);
+    return [...grupos, aviso()];
+}
+
+// Tempo máximo (desde o início do lote) para ainda baixar boleto: o proxy corta em 300s.
+const ORCAMENTO_LOTE_MS = 180 * 1000;
+const MSG_AINDA_BAIXANDO = 'boleto ainda baixando — imprima de novo em alguns minutos';
+const MSG_BLOQUEADO = 'boleto Asaas não baixou (Asaas bloqueou o servidor) — imprima pelo botão do pedido';
 
 // PDF da DANFE — do cache se já geramos antes (a NF-e não muda)
 async function pdfDanfe(pedido) {
@@ -324,6 +371,7 @@ const impressaoLoteService = {
      * Pedido com problema (ex.: NF não encontrada) é PULADO e reportado.
      */
     gerar: async ({ pedidoIds = [], amostraIds = [], duasVias = true, incluirBoletos = true }) => {
+        const prazoAte = Date.now() + impressaoLoteService.ORCAMENTO_LOTE_MS;
         const pedidos = await carregarPedidos(pedidoIds);
         // Só boletos NÃO pagos entram na impressão (regra do dono)
         const boletos = incluirBoletos ? await boletosAsaasPorPedido(pedidoIds, true) : new Map();
@@ -374,15 +422,24 @@ const impressaoLoteService = {
                     // ── Boletos do Asaas ──
                     for (const cob of (boletos.get(pedido.id) || [])) {
                         if (!cob.boletoUrl) continue;
-                        if (asaasBloqueado) {
-                            erros.push({ numero: rotulo, erro: 'boleto Asaas não baixou (Asaas bloqueou o servidor) — imprima pelo botão do pedido' });
-                            continue;
-                        }
                         try {
-                            await anexar(await pdfBoletoAsaas(cob), 1);
+                            // Cache ANTES de qualquer bloqueio: boleto já baixado entra sempre
+                            let pdfBoleto = boletoEmCache(cob);
+                            if (!pdfBoleto) {
+                                if (asaasBloqueado) { erros.push({ numero: rotulo, erro: MSG_BLOQUEADO }); continue; }
+                                if (Date.now() >= prazoAte) { erros.push({ numero: rotulo, erro: MSG_AINDA_BAIXANDO }); continue; }
+                                pdfBoleto = await pdfBoletoAsaas(cob, { prazoAte });
+                            }
+                            await anexar(pdfBoleto, 1);
                         } catch (e) {
-                            if (e.response?.status === 403) asaasBloqueado = true;
-                            erros.push({ numero: rotulo, erro: `boleto Asaas não baixou (${e.message}) — imprima pelo botão do pedido` });
+                            if (e.response?.status === 403 || e.code === 'ASAAS_PAUSADO') {
+                                asaasBloqueado = true;
+                                erros.push({ numero: rotulo, erro: MSG_BLOQUEADO });
+                            } else if (e.code === 'SEM_TEMPO') {
+                                erros.push({ numero: rotulo, erro: MSG_AINDA_BAIXANDO });
+                            } else {
+                                erros.push({ numero: rotulo, erro: `boleto Asaas não baixou (${e.message}) — imprima pelo botão do pedido` });
+                            }
                         }
                     }
                 }
@@ -423,15 +480,28 @@ const impressaoLoteService = {
             }
         }
 
+        const avisos = compactarErros(erros);
         if (saida.getPageCount() === 0) {
-            const err = new Error(`Nada para imprimir: ${erros.map(e => `${e.numero}: ${e.erro}`).join(' | ') || 'nenhum pedido válido'}`);
+            const err = new Error(`Nada para imprimir: ${avisos.map(e => `${e.numero}: ${e.erro}`).join(' | ') || 'nenhum pedido válido'}`);
             err.statusCode = 400;
             throw err;
         }
 
         const pdf = Buffer.from(await saida.save());
-        return { pdf, erros, paginas: saida.getPageCount() };
+        return { pdf, erros: avisos, paginas: saida.getPageCount() };
     }
 };
+
+// Usados pelo boleto automático (boletoAutoService), pela rota de diagnóstico e pelos testes
+Object.assign(impressaoLoteService, {
+    A_PRAZO,
+    pdfBoletoAsaas,
+    boletoEmCache,
+    nomeCacheBoletoAsaas,
+    requisitarPdfBoleto,
+    compactarErros,
+    DIR_CACHE,
+    ORCAMENTO_LOTE_MS
+});
 
 module.exports = impressaoLoteService;

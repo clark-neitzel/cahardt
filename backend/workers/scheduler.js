@@ -612,6 +612,25 @@ function startSchedulers() {
     };
     setTimeout(_runLukeWebhook, 20 * 1000);
     setInterval(_runLukeWebhook, 15 * 1000);
+
+    // === Boleto automático (faturou → emite o boleto Asaas e baixa o PDF) ===
+    // A cada 60 s, no máximo 10 itens, 1 por vez com 3 s de pausa. Só age com a chave app_configs `boleto_auto`
+    // ligada; inerte no ambiente local e sem ASAAS_API_KEY. Não toca na emissão da NF.
+    let _boletoAutoRodando = false;
+    setInterval(async () => {
+        if (_boletoAutoRodando) return;
+        _boletoAutoRodando = true;
+        try {
+            const r = await require('../services/boletoAutoService').executar();
+            if (r.ok && (r.novasEmissoes || r.novosDownloads || Object.keys(r.resultados).length)) {
+                console.log(`[BoletoAuto] novos: ${r.novasEmissoes} a emitir, ${r.novosDownloads} a baixar; ciclo: ${JSON.stringify(r.resultados)}`);
+            }
+        } catch (err) {
+            console.error('⚠️ Boleto automático Error:', err.message);
+        } finally {
+            _boletoAutoRodando = false;
+        }
+    }, 60 * 1000);
 }
 
 module.exports = { startSchedulers };
