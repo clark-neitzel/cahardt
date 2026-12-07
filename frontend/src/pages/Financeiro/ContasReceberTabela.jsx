@@ -43,6 +43,17 @@ const nomeInformadoPor = (v) => {
     return v.nome || v.nomeCompleto || '';
 };
 
+// Receita avulsa (cadastrada pela Conciliação, sem pedido e sem nota): rótulo próprio, nunca "Especial".
+// Estornar uma receita avulsa CANCELA a conta — ela não volta a ficar em aberto.
+const ehReceitaAvulsa = (l) => l?.origem === 'RECEITA_AVULSA';
+const rotuloOrigem = (l, curto = false) => {
+    if (l.origem === 'FATURADO_CA') return 'Faturado';
+    if (ehReceitaAvulsa(l)) return 'Avulsa';
+    return curto ? 'Esp.' : 'Especial';
+};
+const resumoReceitaAvulsa = (l) => [l.categoriaReceita, l.descricao].filter(Boolean).join(' · ') || 'Receita avulsa';
+const AVISO_ESTORNO_AVULSA = 'Esta é uma receita avulsa. Estornar CANCELA a receita: ela não volta a ficar em aberto, e a linha do extrato ligada a ela volta para Pendente. Continuar?';
+
 const BadgeAguardandoPix = ({ className = '' }) => (
     <span className={`px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700 whitespace-nowrap ${className}`}>
         Aguardando Pix
@@ -381,6 +392,8 @@ const ContasReceberTabela = () => {
                         pedidoEspecial: c.pedidoEspecial,
                         idVendaContaAzul: c.idVendaContaAzul,
                         origem: c.origem,
+                        descricao: c.descricao,
+                        categoriaReceita: c.categoriaReceita,
                         condicaoPagamento: c.condicaoPagamento,
                         statusEntrega: c.statusEntrega,
                         pagamentosEntrega: c.pagamentosEntrega || [],
@@ -423,6 +436,8 @@ const ContasReceberTabela = () => {
                     filtered = filtered.filter(l => {
                         // Sempre mostra o que ainda falta receber (inclui parcelas com baixa parcial).
                         if (l.statusParcela === 'PENDENTE' || l.statusParcela === 'VENCIDO' || l.statusParcela === 'PARCIAL') return true;
+                        // Receita avulsa nasce recebida: escolhida no filtro Origem, a recebida aparece.
+                        if (ehReceitaAvulsa(l) && l.statusParcela === 'PAGO' && filtros.origem.includes('RECEITA_AVULSA')) return true;
                         // Parcela paga/cancelada só aparece se a CONTA dela tem um status que o
                         // usuário pediu explicitamente (ex.: QUITADO mostra suas pagas; CANCELADO
                         // mostra suas canceladas). Isso impede que escolher QUITADO/CANCELADO
@@ -568,10 +583,10 @@ const ContasReceberTabela = () => {
     };
 
     const handleEstornar = async (l) => {
-        if (!window.confirm(`Estornar baixa da parcela ${l.numeroParcela}?`)) return;
+        if (!window.confirm(ehReceitaAvulsa(l) ? AVISO_ESTORNO_AVULSA : `Estornar baixa da parcela ${l.numeroParcela}?`)) return;
         try {
             await contasReceberService.estornarBaixa(l.parcelaId);
-            toast.success('Estornado');
+            toast.success(ehReceitaAvulsa(l) ? 'Receita estornada e cancelada' : 'Estornado');
             fetchData();
         } catch (e) { toast.error(e.response?.data?.error || 'Erro'); }
     };
@@ -1005,7 +1020,7 @@ const ContasReceberTabela = () => {
                         <label className="block text-sm font-medium text-gray-700 mb-1">Origem</label>
                         <FiltroMulti
                             label="Todas"
-                            options={[{ valor: 'FATURADO_CA', label: 'Faturado' }, { valor: 'ESPECIAL', label: 'Especial' }]}
+                            options={[{ valor: 'FATURADO_CA', label: 'Faturado' }, { valor: 'ESPECIAL', label: 'Especial' }, { valor: 'RECEITA_AVULSA', label: 'Avulsa' }]}
                             value={filtros.origem}
                             onChange={(v) => setFiltros(f => ({ ...f, origem: v }))}
                         />
@@ -1160,7 +1175,7 @@ const ContasReceberTabela = () => {
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-1 text-sm">
-                                                <span className="text-gray-400 font-mono">{l.pedidoNumero ? `#${l.pedidoNumero}` : (l.pedidoEspecial ? 'Esp.' : '-')}</span>
+                                                <span className="text-gray-400 font-mono">{l.pedidoNumero ? `#${l.pedidoNumero}` : (l.pedidoEspecial ? 'Esp.' : ehReceitaAvulsa(l) ? 'Avulsa' : '-')}</span>
                                                 <span
                                                     className="font-medium text-blue-700 hover:underline truncate"
                                                     title={l.clienteNome}
@@ -1169,8 +1184,8 @@ const ContasReceberTabela = () => {
                                                 <SeloInadimplencia situacao={inadMap[l.clienteId]} compacto className="ml-1 shrink-0"
                                                     onClick={() => setPopupInad({ id: l.clienteId, nome: l.clienteNome })} />
                                             </div>
-                                            <div className="text-xs text-gray-500 mt-0.5 truncate">
-                                                {l.condicaoPagamento || '-'}{l.vendedorNome ? ` · ${l.vendedorNome}` : ''}
+                                            <div className={`text-xs text-gray-500 mt-0.5 ${ehReceitaAvulsa(l) ? 'break-words' : 'truncate'}`}>
+                                                {ehReceitaAvulsa(l) ? resumoReceitaAvulsa(l) : (l.condicaoPagamento || '-')}{l.vendedorNome ? ` · ${l.vendedorNome}` : ''}
                                             </div>
                                         </div>
                                         <div className="text-right flex-shrink-0">
@@ -1255,7 +1270,7 @@ const ContasReceberTabela = () => {
                                             ) : null}
                                         </td>
                                         <td className="px-2 pt-2 pb-0.5 font-mono text-gray-700 whitespace-nowrap">
-                                            {l.pedidoNumero ? `#${l.pedidoNumero}` : (l.pedidoEspecial ? 'Esp.' : '-')}
+                                            {l.pedidoNumero ? `#${l.pedidoNumero}` : (l.pedidoEspecial ? 'Esp.' : ehReceitaAvulsa(l) ? 'Avulsa' : '-')}
                                         </td>
                                         <td className="px-2 pt-2 pb-0.5 font-medium">
                                             <button
@@ -1305,8 +1320,10 @@ const ContasReceberTabela = () => {
                                         <td></td>
                                         <td colSpan={6} className="px-2 pt-0 pb-3 text-xs text-gray-500">
                                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                                <span title="Condição"><span className="text-gray-400">Cond.:</span> {l.condicaoPagamento || '-'}</span>
-                                                <span title="Origem"><span className="text-gray-400">Orig.:</span> {l.origem === 'FATURADO_CA' ? 'Faturado' : 'Esp.'}</span>
+                                                {ehReceitaAvulsa(l)
+                                                    ? <span className="min-w-0 break-words"><span className="text-gray-400">Receita:</span> {resumoReceitaAvulsa(l)}</span>
+                                                    : <span title="Condição"><span className="text-gray-400">Cond.:</span> {l.condicaoPagamento || '-'}</span>}
+                                                <span title="Origem"><span className="text-gray-400">Orig.:</span> {rotuloOrigem(l, true)}</span>
                                                 <span className="inline-flex items-center gap-1"><span className="text-gray-400">Conta:</span>
                                                     <span className={`px-2 py-1 text-xs font-semibold rounded-full ${STATUS_CONTA[l.statusConta] || ''}`}>{l.statusConta}</span>
                                                 </span>
@@ -1911,11 +1928,11 @@ const DetalheParcelaModal = ({
     }, [l.parcelaId]);
 
     const estornarPagamento = async (pagamentoId) => {
-        if (!window.confirm('Estornar este pagamento específico?')) return;
+        if (!window.confirm(ehReceitaAvulsa(l) ? AVISO_ESTORNO_AVULSA : 'Estornar este pagamento específico?')) return;
         setEstornandoId(pagamentoId);
         try {
             await contasReceberService.estornarPagamento(l.parcelaId, pagamentoId);
-            toast.success('Pagamento estornado');
+            toast.success(ehReceitaAvulsa(l) ? 'Receita estornada e cancelada' : 'Pagamento estornado');
             setPagamentos(prev => prev.map(p => p.id === pagamentoId ? { ...p, estornado: true } : p));
             onEstornoPagamento();
         } catch (e) {
@@ -1949,7 +1966,7 @@ const DetalheParcelaModal = ({
                     <h3 className="font-bold text-gray-900">
                         Parcela {l.numeroParcela}/{l.parcelasTotal}
                         <span className="ml-2 text-sm font-normal text-gray-500">
-                            {l.pedidoNumero ? `#${l.pedidoNumero}` : (l.pedidoEspecial ? 'Especial' : '')}
+                            {l.pedidoNumero ? `#${l.pedidoNumero}` : (l.pedidoEspecial ? 'Especial' : ehReceitaAvulsa(l) ? 'Receita avulsa' : '')}
                         </span>
                     </h3>
                     <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-600 rounded hover:bg-gray-100"><X className="w-5 h-5" /></button>
@@ -2011,10 +2028,18 @@ const DetalheParcelaModal = ({
                         <Field label="Cliente" value={l.clienteNome} />
                         <Field label="Vendedor" value={l.vendedorNome} />
                         <Field label="Condição" value={l.condicaoPagamento} />
-                        <Field label="Origem" value={l.origem === 'FATURADO_CA' ? 'Faturado' : 'Especial'} />
+                        <Field label="Origem" value={rotuloOrigem(l)} />
                         <Field label="Vencimento" value={fmtData(l.dataVencimento)} valueClass={l.statusParcela === 'VENCIDO' ? 'text-red-600 font-medium' : ''} />
                         <Field label="Pagamento" value={fmtData(l.dataPagamento)} valueClass={l.dataPagamento ? 'text-green-700 font-medium' : ''} />
                     </div>
+
+                    {ehReceitaAvulsa(l) && (
+                        <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm space-y-1 break-words">
+                            <div><span className="text-xs text-gray-500">Categoria da receita:</span> <span className="font-medium text-gray-900">{l.categoriaReceita || '—'}</span></div>
+                            <div><span className="text-xs text-gray-500">Histórico:</span> <span className="text-gray-900">{l.descricao || '—'}</span></div>
+                            <div className="text-xs text-gray-500">Cadastrada pela Conciliação Bancária, sem pedido e sem nota.</div>
+                        </div>
+                    )}
 
                     {temHistorico && (
                         <div className="bg-white rounded-xl border border-gray-200 shadow-sm">

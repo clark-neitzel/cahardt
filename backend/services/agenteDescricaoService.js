@@ -10,6 +10,7 @@
 //  - nada sensível: campo com nome de segredo é ignorado; texto livre cortado em 80; valores em R$ pt-BR; datas dd/mm/aaaa.
 const { rotuloOuPadrao } = require('../config/agenteRotulos');
 const { normalizarFormaPagamento } = require('../utils/formaPagamentoUtil');
+const { ehReceitaAvulsa } = require('./receitaAvulsaService');
 
 const VERSAO = 1;
 const ORCAMENTO_MS = 3000;     // tempo total para TODAS as leituras de uma descrição
@@ -104,18 +105,19 @@ function criarContexto(db, agora = Date.now) {
 const SEL = {
     contaFinanceira: { nomeBanco: true },
     fornecedor: { razaoSocial: true, nomeFantasia: true, cnpjCpf: true },
-    extratoLancamento: { id: true, data: true, valor: true, tipo: true, descricao: true, contaFinanceiraCaId: true },
+    extratoLancamento: { id: true, data: true, valor: true, tipo: true, descricao: true, contaFinanceiraCaId: true, pagamentoParcelaId: true },
     contaPagar: { descricao: true, valorTotal: true, status: true, fornecedor: { select: { razaoSocial: true } } },
     parcelaPagar: { id: true, numeroParcela: true, valor: true, dataVencimento: true, contaPagar: { select: { descricao: true, fornecedor: { select: { razaoSocial: true } } } } },
     pagamentoParcelaPagar: { valorPago: true, dataPagamento: true },
-    parcela: { id: true, numeroParcela: true, valor: true, dataVencimento: true, contaReceber: { select: { cliente: { select: { Nome: true } } } } },
-    pagamentoParcela: { valorRecebido: true, dataPagamento: true },
-    contaReceber: { valorTotal: true, status: true, cliente: { select: { Nome: true } } },
+    parcela: { id: true, numeroParcela: true, valor: true, dataVencimento: true, contaReceber: { select: { origem: true, cliente: { select: { Nome: true } } } } },
+    pagamentoParcela: { valorRecebido: true, dataPagamento: true, parcela: { select: { contaReceber: { select: { origem: true } } } } },
+    contaReceber: { origem: true, valorTotal: true, status: true, cliente: { select: { Nome: true } } },
     notaEntrada: { numero: true, fornecedorNome: true, valorTotal: true, emissao: true },
     cliente: { Nome: true, Documento: true },
     vendedor: { nome: true },
     caixaDiario: { vendedorId: true, dataReferencia: true },
     categoriaDespesa: { nome: true },
+    categoriaReceita: { nome: true },
     ajusteSaldoConta: { descricao: true, valor: true, data: true },
     produto: { id: true, nome: true, unidade: true, estoqueTotal: true },
     itemPcp: { id: true, nome: true, unidade: true, estoqueAtual: true },
@@ -142,6 +144,7 @@ const L = (ctx) => ({
     vendedor: (id) => (id ? ctx.ler(() => ctx.db.vendedor.findUnique({ where: { id: String(id) }, select: SEL.vendedor })) : null),
     caixa: (id) => (id ? ctx.ler(() => ctx.db.caixaDiario.findUnique({ where: { id: String(id) }, select: SEL.caixaDiario })) : null),
     categoria: (id) => (id ? ctx.ler(() => ctx.db.categoriaDespesa.findUnique({ where: { id: String(id) }, select: SEL.categoriaDespesa })) : null),
+    categoriaReceita: (id) => (id ? ctx.ler(() => ctx.db.categoriaReceita.findUnique({ where: { id: String(id) }, select: SEL.categoriaReceita })) : null),
     produto: (id) => (id ? ctx.ler(() => ctx.db.produto.findUnique({ where: { id: String(id) }, select: SEL.produto })) : null),
     produtos: (ids) => (ids && ids.length ? ctx.ler(() => ctx.db.produto.findMany({ where: { id: { in: ids.map(String).slice(0, 500) } }, select: SEL.produto, take: 500 })) : null),
     itensPcp: (ids) => (ids && ids.length ? ctx.ler(() => ctx.db.itemPcp.findMany({ where: { id: { in: ids.map(String).slice(0, 500) } }, select: SEL.itemPcp, take: 500 })) : null),
@@ -222,6 +225,22 @@ R['POST /api/conciliacao-bancaria/:p/criar-despesa'] = async ({ body, caminho, l
         alerta: 'A despesa nasce já paga e a linha do extrato já fica conciliada (um passo só). Exige categoria e competência; fornecedor novo é cadastrado com o CNPJ.' };
 };
 
+R['POST /api/conciliacao-bancaria/:p/criar-receita'] = async ({ body, caminho, l }) => {
+    const [lanc] = (await l.lancamentos([segs(caminho)[2]])) || [];
+    const [cli, cat] = await Promise.all([l.cliente(body.clienteId), l.categoriaReceita(body.categoriaReceitaId)]);
+    const conta = lanc ? nomeConta(await l.conta(lanc.contaFinanceiraCaId)) : null;
+    const comp = /^(\d{4})-(\d{2})/.exec(String(body.competencia || ''));
+    const linhas = limpar([
+        linha('Histórico', body.descricao), linha('Cliente', cli && cli.Nome), linha('Categoria', cat && cat.nome),
+        lanc && linha('Valor que entrou no banco', brl(lanc.valor)), lanc && linha('Data do recebimento', dataBR(lanc.data)),
+        linha('Conta / banco', conta), linha('Forma de pagamento', forma(body.metodoPagamento)),
+        comp && linha('Competência', `${comp[2]}/${comp[1]}`),
+    ]).slice(0, MAX_LINHAS);
+    return { linhas, total: lanc ? { rotulo: 'Valor', valor: brl(lanc.valor) } : null,
+        resumoCurto: [txt(body.descricao), lanc && brl(lanc.valor), cli && txt(cli.Nome)].filter(Boolean).join(', '),
+        alerta: 'A receita nasce já recebida e a linha do extrato já fica conciliada (um passo só). Não gera pedido, venda nem nota fiscal e não entra no faturamento.' };
+};
+
 R['POST /api/conciliacao-bancaria/:p/transferencia'] = async ({ body, caminho, l }) => {
     const [lanc] = (await l.lancamentos([segs(caminho)[2]])) || [];
     if (!lanc) return { linhas: limpar([linha('Outra conta', txt(body.outraContaId) ? 'conta escolhida' : 'conta fora do sistema'), linha('Observação', body.obs)]), resumoCurto: '' };
@@ -259,10 +278,17 @@ R['POST /api/conciliacao-bancaria/:p/conciliar-varios'] = async ({ body, caminho
         resumoCurto: `${plural(ids.length, 'título', 'títulos')}${soma !== null ? `, ${brl(soma)}` : ''}` };
 };
 
-R['POST /api/conciliacao-bancaria/:p/desfazer'] = async ({ caminho, l }) => {
+// Receita avulsa nunca volta a ficar em aberto: todo estorno dela CANCELA (ver receitaAvulsaService).
+const ALERTA_ESTORNO_AVULSA = 'Atenção: é uma receita avulsa. Estornar CANCELA a receita: ela sai de Outras receitas na DRE, não volta a ficar em aberto e a linha do extrato ligada a ela volta para Pendente.';
+
+R['POST /api/conciliacao-bancaria/:p/desfazer'] = async ({ body, caminho, l }) => {
     const [lanc] = (await l.lancamentos([segs(caminho)[2]])) || [];
-    return { linhas: limpar([lanc && linha('Lançamento do extrato', descLanc(lanc))]), resumoCurto: lanc ? descLanc(lanc) : '',
-        alerta: 'O lançamento volta a ficar pendente; se estava em grupo, o grupo inteiro é desfeito. Numa saída conciliada com uma baixa, quem desfaz escolhe manter a baixa paga ou estornar também (motivo obrigatório; fica registrado).' };
+    const estorna = String(body.acao || '').toUpperCase() === 'ESTORNAR_BAIXA';
+    const pg = estorna && lanc && lanc.pagamentoParcelaId ? await l.pagamentoReceber(lanc.pagamentoParcelaId) : null;
+    const avulsa = ehReceitaAvulsa(pg && pg.parcela && pg.parcela.contaReceber);
+    return { linhas: limpar([lanc && linha('Lançamento do extrato', descLanc(lanc)), avulsa && linha('O que será feito', 'Estornar e CANCELAR a receita'), avulsa && linha('Motivo', body.motivo)]),
+        resumoCurto: lanc ? descLanc(lanc) : '',
+        alerta: avulsa ? ALERTA_ESTORNO_AVULSA : 'O lançamento volta a ficar pendente; se estava em grupo, o grupo inteiro é desfeito. Numa saída conciliada com uma baixa, quem desfaz escolhe manter a baixa paga ou estornar também (motivo obrigatório; fica registrado).' };
 };
 
 R['POST /api/conciliacao-bancaria/:p/ignorar'] = async ({ body, caminho, l }) => {
@@ -398,7 +424,8 @@ R['POST /api/contas-receber/baixa-lote'] = async ({ body, l }) => {
 R['DELETE /api/contas-receber/:p/baixa'] = async ({ caminho, l }) => {
     const p = await l.parcelaReceber(segs(caminho)[2]);
     return { linhas: limpar([p && linha('Cliente', nomeCliParcela(p)), p && linha('Parcela', `${p.numeroParcela} — vence ${dataBR(p.dataVencimento)} — ${brl(p.valor)}`)]),
-        resumoCurto: p ? `${txt(nomeCliParcela(p), 50) || 'parcela'}, ${brl(p.valor)}` : '', alerta: 'Todos os pagamentos da parcela serão estornados e ela volta a ficar em aberto.' };
+        resumoCurto: p ? `${txt(nomeCliParcela(p), 50) || 'parcela'}, ${brl(p.valor)}` : '',
+        alerta: ehReceitaAvulsa(p && p.contaReceber) ? ALERTA_ESTORNO_AVULSA : 'Todos os pagamentos da parcela serão estornados e ela volta a ficar em aberto.' };
 };
 
 R['DELETE /api/contas-receber/:p/pagamentos/:p'] = async ({ caminho, l }) => {
@@ -406,17 +433,19 @@ R['DELETE /api/contas-receber/:p/pagamentos/:p'] = async ({ caminho, l }) => {
     const [p, pg] = await Promise.all([l.parcelaReceber(s[2]), l.pagamentoReceber(s[4])]);
     return { linhas: limpar([p && linha('Cliente', nomeCliParcela(p)), p && linha('Parcela', `${p.numeroParcela} — vence ${dataBR(p.dataVencimento)} — ${brl(p.valor)}`),
         pg && linha('Pagamento a estornar', `${brl(pg.valorRecebido)} em ${dataBR(pg.dataPagamento)}`)]),
-    total: pg ? { rotulo: 'Valor estornado', valor: brl(pg.valorRecebido) } : null, resumoCurto: pg ? `${txt(nomeCliParcela(p), 40) || 'parcela'}, ${brl(pg.valorRecebido)}` : '' };
+    total: pg ? { rotulo: 'Valor estornado', valor: brl(pg.valorRecebido) } : null, resumoCurto: pg ? `${txt(nomeCliParcela(p), 40) || 'parcela'}, ${brl(pg.valorRecebido)}` : '',
+    alerta: ehReceitaAvulsa(p && p.contaReceber) ? ALERTA_ESTORNO_AVULSA : null };
 };
 
-const resolverContaReceber = async ({ caminho, l }) => {
+const resolverContaReceber = async ({ caminho, l }, { estorno = false } = {}) => {
     const c = await l.contaReceber(segs(caminho)[2]);
     return { linhas: limpar([c && linha('Cliente', c.cliente && c.cliente.Nome), c && linha('Valor da conta', brl(c.valorTotal)), c && linha('Situação atual', String(c.status || '').toLowerCase())]),
-        total: c ? { rotulo: 'Valor da conta', valor: brl(c.valorTotal) } : null, resumoCurto: c ? `${txt(c.cliente && c.cliente.Nome, 50) || 'conta'}, ${brl(c.valorTotal)}` : '' };
+        total: c ? { rotulo: 'Valor da conta', valor: brl(c.valorTotal) } : null, resumoCurto: c ? `${txt(c.cliente && c.cliente.Nome, 50) || 'conta'}, ${brl(c.valorTotal)}` : '',
+        alerta: estorno && ehReceitaAvulsa(c) ? ALERTA_ESTORNO_AVULSA : null };
 };
 R['PATCH /api/contas-receber/:p/cancelar'] = resolverContaReceber;
 R['PATCH /api/contas-receber/:p/reverter-cancelamento'] = resolverContaReceber;
-R['PUT /api/contas-receber/:p/reverter-quitacao'] = resolverContaReceber;
+R['PUT /api/contas-receber/:p/reverter-quitacao'] = (args) => resolverContaReceber(args, { estorno: true });
 
 // ── notas recebidas ──
 async function cabecalhoNota(id, l) {

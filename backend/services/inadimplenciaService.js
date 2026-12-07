@@ -237,6 +237,7 @@ async function carregarContas({ clienteIds = null, contaIds = null, ignorarPedid
     }
     const where = {
         status: { in: ['ABERTO', 'PARCIAL'] },
+        origem: { not: 'RECEITA_AVULSA' }, // nunca é dívida (`origem` é obrigatória no schema: `not` seguro)
         ...(clienteIds ? { clienteId: { in: clienteIds } } : {}),
         ...(contaIds ? { id: { in: contaIds } } : {}),
         AND: and,

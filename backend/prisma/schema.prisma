@@ -2970,7 +2970,7 @@ model ContaReceber {
   pedido     Pedido? @relation(fields: [pedidoId], references: [id])
   clienteId  String  @map("cliente_id")
   cliente    Cliente @relation(fields: [clienteId], references: [UUID])
-  origem     String  @default("ESPECIAL") // ESPECIAL | FATURADO_CA
+  origem     String  @default("ESPECIAL") // ESPECIAL | FATURADO_CA | RECEITA_AVULSA
   valorTotal Decimal @map("valor_total") @db.Decimal(12, 2)
   status     String  @default("ABERTO") // ABERTO | PARCIAL | QUITADO | CANCELADO
   observacao String? @db.Text
@@ -2984,6 +2984,14 @@ model ContaReceber {
   // (regra do dono, 09/2026 — Pix comum/cartão deixam de quitar sozinhos no caixa).
   aguardandoConciliacao Boolean @default(false) @map("aguardando_conciliacao")
 
+  // Receita AVULSA (origem RECEITA_AVULSA, 12/2026): dinheiro que entrou no banco sem pedido/venda/NF,
+  // cadastrado pela Conciliação Bancária já recebido. NUNCA volta a ficar "em aberto": estornar = CANCELAR
+  // (ver services/receitaAvulsaService.js). Nas demais contas estes três campos ficam vazios.
+  descricao          String?           // histórico digitado
+  competencia        DateTime?         // mês a que a receita pertence (dia 1)
+  categoriaReceitaId String?           @map("categoria_receita_id")
+  categoriaReceita   CategoriaReceita? @relation(fields: [categoriaReceitaId], references: [id], onDelete: Restrict)
+
   parcelas Parcela[]
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -2991,7 +2999,22 @@ model ContaReceber {
 
   @@index([clienteId])
   @@index([status])
+  @@index([categoriaReceitaId])
+  @@index([origem, competencia])
   @@map("contas_receber")
+}
+
+// Categorias de receita NÃO operacional (fora do faturamento e das estatísticas de venda).
+// Na DRE aparecem em "Outras receitas"; `entraNoResultado` diz se somam no lucro/prejuízo.
+model CategoriaReceita {
+  id               String         @id @default(uuid())
+  nome             String         @unique
+  entraNoResultado Boolean        @default(true) @map("entra_no_resultado")
+  ativo            Boolean        @default(true)
+  criadoEm         DateTime       @default(now()) @map("criado_em")
+  contasReceber    ContaReceber[]
+
+  @@map("categorias_receita")
 }
 
 model Parcela {

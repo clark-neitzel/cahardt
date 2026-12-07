@@ -88,7 +88,8 @@ async function classificacaoDeClientes(clientes, { todos = false } = {}) {
     const ids = clientes.map((c) => c.UUID);
     const filtro = todos ? {} : { clienteId: { in: ids } };
     const [receber, pedidos, docsPagar, manuais] = await Promise.all([
-        prisma.contaReceber.findMany({ where: filtro, select: { clienteId: true }, distinct: ['clienteId'] }),
+        // receita avulsa (ressarcimento etc.) não é venda: não faz de ninguém "cliente" (`origem` é obrigatória: `not` seguro)
+        prisma.contaReceber.findMany({ where: { ...filtro, origem: { not: 'RECEITA_AVULSA' } }, select: { clienteId: true }, distinct: ['clienteId'] }),
         prisma.pedido.findMany({ where: { ...filtro, cancelado: false, bonificacao: false }, select: { clienteId: true }, distinct: ['clienteId'] }),
         documentosComContasPagar(),
         prisma.clienteClassificacao.findMany({ where: todos ? {} : { clienteId: { in: ids } }, select: { clienteId: true, classificacao: true } }),

@@ -8,6 +8,7 @@ import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import ConciliarVariosModal from './ConciliarVariosModal';
 import LancarDespesaExtratoModal from './LancarDespesaExtratoModal';
+import LancarReceitaExtratoModal from './LancarReceitaExtratoModal';
 import DesfazerConciliacaoModal from './DesfazerConciliacaoModal';
 import ComprovanteLink from './ComprovanteLink';
 
@@ -172,7 +173,7 @@ const TransferenciaModal = ({ lancamento, contas, contaId, onClose, onSuccess })
     );
 };
 
-const BuscarModal = ({ lancamento, pendentes, contaId, onClose, onSuccess, onCriarDespesa, onIgnorar, onTransferir, onVarios }) => {
+const BuscarModal = ({ lancamento, pendentes, contaId, onClose, onSuccess, onCriarDespesa, onCriarReceita, onIgnorar, onTransferir, onVarios }) => {
     const ehSaida = lancamento.tipo === 'DEBITO';
     const [janela, setJanela] = useState('15'); // dias p/ cada lado ('15'|'30'|'60'|'365')
     const [busca, setBusca] = useState('');
@@ -671,7 +672,8 @@ const BuscarModal = ({ lancamento, pendentes, contaId, onClose, onSuccess, onCri
                         <div className="text-xs text-gray-500">
                             Não está no sistema?{' '}
                             {ehSaida && <button type="button" onClick={onCriarDespesa} className="font-medium text-primary hover:underline inline-flex items-center min-h-[44px] md:min-h-0 px-1">Cadastrar despesa</button>}
-                            {ehSaida && ' · '}
+                            {!ehSaida && <button type="button" onClick={onCriarReceita} className="font-medium text-primary hover:underline inline-flex items-center min-h-[44px] md:min-h-0 px-1">Cadastrar receita</button>}
+                            {' · '}
                             <button type="button" onClick={onTransferir} className="font-medium text-primary hover:underline inline-flex items-center min-h-[44px] md:min-h-0 px-1">Transferência entre contas</button>
                             {' · '}
                             <button type="button" onClick={onIgnorar} className="font-medium text-gray-600 hover:underline inline-flex items-center min-h-[44px] md:min-h-0 px-1">Ignorar (tarifa…)</button>
@@ -1087,7 +1089,8 @@ const ConciliacaoBancariaPage = () => {
     const [variosModal, setVariosModal] = useState(null); // débito: conciliar vários títulos / parcial
     const [transfModal, setTransfModal] = useState(null); // lançamento marcado como transferência entre contas
     const [despesaModal, setDespesaModal] = useState(null); // lançamento que abriu o modal de nova despesa
-    const [desfazerModal, setDesfazerModal] = useState(null); // saída conciliada: pergunta manter/estornar
+    const [receitaModal, setReceitaModal] = useState(null); // entrada pendente: cadastrar receita que não é venda
+    const [desfazerModal, setDesfazerModal] = useState(null); // saída ou receita avulsa: pergunta manter/estornar
     const [selecionados, setSelecionados] = useState(new Set()); // ids de saídas pendentes marcadas p/ lote
     const [loteModal, setLoteModal] = useState(false); // modal de lançar despesas em lote
     const [asaasInfo, setAsaasInfo] = useState(null); // { configurado, contaFinanceiraCaId, ultimaSync }
@@ -1095,6 +1098,8 @@ const ConciliacaoBancariaPage = () => {
     // Arquivo recusado pela trava de conta errada: { bloqueios, contaSugerida, arquivo… }
     const [bloqueio, setBloqueio] = useState(null);
     const inputArquivo = useRef(null);
+    const buscaListaRef = useRef(null);
+    const atualizarRef = useRef(null);
 
     useEffect(() => {
         contasReceberService.contasFinanceiras()
@@ -1188,8 +1193,10 @@ const ConciliacaoBancariaPage = () => {
             const r = await fn();
             toast.success(r.message || ok);
             carregar();
+            return true;
         } catch (e) {
             toast.error(e.response?.data?.error || 'Não deu certo — tente de novo');
+            return false;
         } finally {
             setAgindo(null);
         }
@@ -1423,7 +1430,7 @@ const ConciliacaoBancariaPage = () => {
                         onClick={() => abrirBusca(l)}
                         disabled={agindo === l.id}
                         className={`px-3 py-1.5 rounded-full text-xs inline-flex items-center gap-1 disabled:opacity-50 ${escolhido ? 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50 font-medium' : 'bg-white border border-primary text-primary hover:bg-mint/40 font-semibold'}`}
-                        title="Procurar o boleto/baixa certo, juntar vários, cadastrar despesa ou ignorar"
+                        title="Procurar o boleto/baixa certo, juntar vários, cadastrar despesa ou receita, ou ignorar"
                     >
                         <Search className="h-3.5 w-3.5" /> Buscar…
                     </button>
@@ -1572,6 +1579,22 @@ const ConciliacaoBancariaPage = () => {
     // Conta do Asaas selecionada? Aí o extrato entra sozinho (worker) e há o botão de buscar agora.
     const ehContaAsaas = !!(asaasInfo?.configurado && asaasInfo.contaFinanceiraCaId === contaId);
 
+    // Janela "Cadastrar receita": ao sair dela o cursor volta para a lista (nunca para o vazio da página).
+    const proximaPendente = (l) => {
+        const i = lancamentosFiltrados.findIndex(x => x.id === l.id);
+        const outras = [...lancamentosFiltrados.slice(i + 1), ...lancamentosFiltrados.slice(0, Math.max(i, 0)).reverse()];
+        return outras.find(x => x.status === 'PENDENTE' && x.id !== l.id)?.id || null;
+    };
+    // Foca a linha (cartão ou linha da tabela, a que estiver visível); sem ela, a busca da lista.
+    const focarNaLista = (id) => setTimeout(() => {
+        const linha = [...document.querySelectorAll('[data-linha]')].find(el => el.dataset.linha === id && el.getClientRects().length > 0);
+        if (linha) { // só fica focável enquanto está com o cursor: clique comum na linha não a marca
+            linha.setAttribute('tabindex', '-1');
+            linha.addEventListener('blur', () => linha.removeAttribute('tabindex'), { once: true });
+        }
+        (linha || buscaListaRef.current || atualizarRef.current)?.focus();
+    }, 50);
+
     return (
         <div className="max-w-full overflow-x-hidden -mx-4 sm:-mx-6 lg:-mx-8">
             {/* Topbar */}
@@ -1606,6 +1629,7 @@ const ConciliacaoBancariaPage = () => {
                         Importar OFX/PDF
                     </button>
                     <button
+                        ref={atualizarRef}
                         onClick={carregar}
                         disabled={loading}
                         className="p-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-full disabled:opacity-50"
@@ -1758,6 +1782,7 @@ const ConciliacaoBancariaPage = () => {
                                     <div className="relative flex-1 min-w-0">
                                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                                         <input
+                                            ref={buscaListaRef}
                                             value={busca}
                                             onChange={e => setBusca(e.target.value)}
                                             placeholder="Buscar por descrição, nome ou valor (ex.: 330,10)…"
@@ -1833,7 +1858,7 @@ const ConciliacaoBancariaPage = () => {
                                 {/* Celular e iPad (até 1279px): cards; a tabela só cabe sem rolagem lateral de 1280px para cima */}
                                 <div className="xl:hidden space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
                                     {lancamentosFiltrados.map(l => (
-                                        <div key={l.id} className={`bg-white rounded-xl border shadow-sm p-4 ${selecionados.has(l.id) ? 'border-primary ring-1 ring-primary/30' : 'border-gray-200'}`}>
+                                        <div key={l.id} data-linha={l.id} className={`bg-white rounded-xl border shadow-sm p-4 focus:outline focus:outline-2 focus:outline-primary ${selecionados.has(l.id) ? 'border-primary ring-1 ring-primary/30' : 'border-gray-200'}`}>
                                             <div className="flex items-center justify-between mb-1 gap-2">
                                                 <div className="flex items-center gap-2 min-w-0">
                                                     {podeSelecionar(l) && (
@@ -1871,7 +1896,7 @@ const ConciliacaoBancariaPage = () => {
                                         </thead>
                                         <tbody className="bg-white divide-y divide-gray-200 text-sm">
                                             {lancamentosFiltrados.map(l => (
-                                                <tr key={l.id} className={`align-top ${selecionados.has(l.id) ? 'bg-mint/30' : 'hover:bg-gray-50'}`}>
+                                                <tr key={l.id} data-linha={l.id} className={`align-top focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-primary focus:bg-mint/30 ${selecionados.has(l.id) ? 'bg-mint/30' : 'hover:bg-gray-50'}`}>
                                                     <td className="px-3 py-3 text-center">
                                                         {podeSelecionar(l) && (
                                                             <input type="checkbox" checked={selecionados.has(l.id)} onChange={() => alternarSelecao(l.id)} className="accent-[#00754A]" />
@@ -1936,6 +1961,7 @@ const ConciliacaoBancariaPage = () => {
                             "Conciliar automático" fecha sozinho os casos sem ambiguidade. Para todo o resto, <strong>"Buscar…"</strong>:
                             lista os boletos em aberto numa janela de ±15 dias (ajustável) e as baixas sem par, com busca por fornecedor —
                             dá para marcar vários, registrar juros/multa/desconto, cadastrar uma despesa que nunca foi lançada,
+                            cadastrar uma <strong>receita que não é venda</strong> (ressarcimento, saldo do sistema antigo),
                             marcar <strong>transferência entre contas</strong> (dinheiro movido entre os bancos da empresa — não é
                             receita nem despesa; aparece em Saldos por Conta) ou ignorar (tarifa). Diferença de valor só passa
                             declarando o motivo, que fica registrado na linha.
@@ -1957,6 +1983,7 @@ const ConciliacaoBancariaPage = () => {
                     onClose={() => setBuscarModal(null)}
                     onSuccess={() => { setBuscarModal(null); carregar(); }}
                     onCriarDespesa={() => { setDespesaModal(buscarModal); setBuscarModal(null); }}
+                    onCriarReceita={() => { setReceitaModal(buscarModal); setBuscarModal(null); }}
                     onTransferir={() => { setTransfModal(buscarModal); setBuscarModal(null); }}
                     onIgnorar={() => { const l = buscarModal; setBuscarModal(null); ignorarLinha(l); }}
                     onVarios={buscarModal.tipo === 'DEBITO' ? () => { setVariosModal(buscarModal); setBuscarModal(null); } : null}
@@ -1999,7 +2026,24 @@ const ConciliacaoBancariaPage = () => {
                 />
             )}
 
-            {/* Desfazer a conciliação de uma saída: manter o pagamento ou estornar, com motivo */}
+            {/* Entrada que não é venda: cadastrar a receita já recebida e conciliar (um passo só) */}
+            {receitaModal && (
+                <LancarReceitaExtratoModal
+                    lancamento={receitaModal}
+                    contaNome={contas.find(c => c.id === contaId)?.nome}
+                    onClose={() => { const id = receitaModal.id; setReceitaModal(null); focarNaLista(id); }}
+                    onSuccess={() => { const proxima = proximaPendente(receitaModal); setReceitaModal(null); carregar().then(() => focarNaLista(proxima)); }}
+                    onConciliarComPagamento={(pagamentoId) => {
+                        const l = receitaModal;
+                        const proxima = proximaPendente(l);
+                        setReceitaModal(null);
+                        agir(l.id, () => conciliacaoService.conciliar(l.id, { pagamentoParcelaId: pagamentoId }), 'Conciliado!')
+                            .then((deuCerto) => focarNaLista(deuCerto ? proxima : l.id));
+                    }}
+                />
+            )}
+
+            {/* Desfazer a conciliação: saída ou receita avulsa perguntam manter/estornar, com motivo */}
             {desfazerModal && (
                 <DesfazerConciliacaoModal
                     lancamento={desfazerModal}

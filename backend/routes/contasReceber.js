@@ -7,6 +7,8 @@ const contasReceberSyncService = require('../services/contasReceberSyncService')
 // Papel do responsável pela cobrança — ponto ÚNICO de derivação (ver comentário do serviço).
 const { papelResponsavel, PAPEIS_RESPONSAVEL } = require('../services/recebimentoEntregaService');
 const { mapaFormaContaEfetiva } = require('../services/parcelaEfetivaService');
+// Receita avulsa (cadastrada pela conciliação): todo estorno aqui CANCELA em vez de reabrir.
+const { ehReceitaAvulsa, cancelarReceitaAvulsaTx } = require('../services/receitaAvulsaService');
 
 const getPerms = async (userId) => {
     const vendedor = await prisma.vendedor.findUnique({
@@ -833,9 +835,14 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
         // entra (aí o cliente pode querer ver parcelas pagas/canceladas).
         const filtrandoPagas = !!pagamentoDe || !!pagamentoAte || !!formaPagamento || !!baixadoPorId;
         if (!status && !statusParcela && !filtrandoPagas) {
+            const aReceber = { parcelas: { some: { status: { in: ['PENDENTE', 'VENCIDO', 'PARCIAL'] } } } };
+            // Receita avulsa nasce recebida: nunca tem parcela a receber. Escolhida no filtro Origem,
+            // entram as recebidas (as canceladas ficam de fora, como nas outras origens).
             where.AND = [
                 ...(where.AND || []),
-                { parcelas: { some: { status: { in: ['PENDENTE', 'VENCIDO', 'PARCIAL'] } } } }
+                toList(origem).includes('RECEITA_AVULSA')
+                    ? { OR: [aReceber, { origem: 'RECEITA_AVULSA', parcelas: { some: { status: 'PAGO' } } }] }
+                    : aReceber
             ];
         }
 
@@ -843,6 +850,7 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
             where,
             include: {
                 cliente: { select: { UUID: true, NomeFantasia: true, Nome: true } },
+                categoriaReceita: { select: { nome: true } },
                 pedido: {
                     select: {
                         id: true, numero: true, especial: true, nomeCondicaoPagamento: true,
@@ -958,6 +966,9 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
                 devolucaoEscopo: devolucaoAtiva?.escopo || null,
                 pdfBoletoUrl: devolucaoAtiva?.pdfBoletoUrl || null,
                 origem: c.origem,
+                // Só a receita avulsa preenche (nas demais: null)
+                descricao: c.descricao || null,
+                categoriaReceita: c.categoriaReceita?.nome || null,
                 valorTotal: Number(c.valorTotal),
                 status: c.status,
                 // Pix comum/cartão informado no Caixa, ainda esperando a Conciliação Bancária
@@ -1458,6 +1469,12 @@ router.delete('/:parcelaId/pagamentos/:pagamentoId', verificarAuth, checkBaixa, 
         let novoStatusConta;
         let novoValorPago, novoValorDescontoTotal, novoStatusParcela;
         await prisma.$transaction(async (tx) => {
+            if (ehReceitaAvulsa(parcela.contaReceber)) {
+                await cancelarReceitaAvulsaTx(tx, parcela.contaReceberId, req.user.id);
+                novoStatusParcela = 'CANCELADO';
+                novoStatusConta = 'CANCELADO';
+                return;
+            }
             await tx.pagamentoParcela.update({
                 where: { id: pagamentoId },
                 data: { estornado: true, estornadoEm: new Date(), estornadoPorId: req.user.id }
@@ -1504,7 +1521,10 @@ router.delete('/:parcelaId/pagamentos/:pagamentoId', verificarAuth, checkBaixa, 
             console.error('Falha ao desconciliar extrato após estorno (estorno já efetivado):', e);
         }
 
-        res.json({ message: 'Pagamento estornado com sucesso!', novoStatusParcela, novoStatusConta });
+        const message = ehReceitaAvulsa(parcela.contaReceber)
+            ? 'Pagamento estornado. Por ser uma receita avulsa, ela foi cancelada (não fica em aberto).'
+            : 'Pagamento estornado com sucesso!';
+        res.json({ message, novoStatusParcela, novoStatusConta });
     } catch (error) {
         console.error('Erro ao estornar pagamento:', error);
         res.status(500).json({ error: 'Erro ao estornar pagamento.' });
@@ -1533,6 +1553,11 @@ router.delete('/:parcelaId/baixa', verificarAuth, checkBaixa, async (req, res) =
 
         let novoStatusConta;
         await prisma.$transaction(async (tx) => {
+            if (ehReceitaAvulsa(parcela.contaReceber)) {
+                await cancelarReceitaAvulsaTx(tx, parcela.contaReceberId, req.user.id);
+                novoStatusConta = 'CANCELADO';
+                return;
+            }
             await tx.pagamentoParcela.updateMany({
                 where: { parcelaId, estornado: false },
                 data: { estornado: true, estornadoEm: new Date(), estornadoPorId: req.user.id }
@@ -1576,7 +1601,10 @@ router.delete('/:parcelaId/baixa', verificarAuth, checkBaixa, async (req, res) =
             }
         }
 
-        res.json({ message: 'Baixa estornada com sucesso!', novoStatus: novoStatusConta });
+        const message = ehReceitaAvulsa(parcela.contaReceber)
+            ? 'Baixa estornada. Por ser uma receita avulsa, ela foi cancelada (não fica em aberto).'
+            : 'Baixa estornada com sucesso!';
+        res.json({ message, novoStatus: novoStatusConta });
     } catch (error) {
         console.error('Erro ao estornar baixa:', error);
         res.status(500).json({ error: 'Erro ao estornar baixa.' });
@@ -1645,6 +1673,9 @@ router.patch('/:id/reverter-cancelamento', verificarAuth, async (req, res) => {
 
         if (!conta) return res.status(404).json({ error: 'Conta não encontrada.' });
         if (conta.status !== 'CANCELADO') return res.status(400).json({ error: 'Conta não está cancelada.' });
+        if (ehReceitaAvulsa(conta)) {
+            return res.status(400).json({ error: 'Receita avulsa cancelada não volta a ficar em aberto. Se o dinheiro entrou mesmo, cadastre de novo pela Conciliação Bancária.' });
+        }
 
         // Reverter parcelas canceladas para PENDENTE
         const parcelasCanceladas = conta.parcelas.filter(p => p.status === 'CANCELADO');
@@ -1712,6 +1743,10 @@ router.put('/:id/reverter-quitacao', verificarAuth, async (req, res) => {
         })).map(p => p.id);
 
         await prisma.$transaction(async (tx) => {
+            if (ehReceitaAvulsa(conta)) {
+                await cancelarReceitaAvulsaTx(tx, conta.id, req.user.id);
+                return;
+            }
             if (idsEstornar.length > 0) {
                 await tx.pagamentoParcela.updateMany({
                     where: { id: { in: idsEstornar } },
@@ -1757,7 +1792,11 @@ router.put('/:id/reverter-quitacao', verificarAuth, async (req, res) => {
             }
         });
 
-        res.json({ message: 'Quitação revertida com sucesso! Todas as parcelas voltaram para PENDENTE.' });
+        res.json({
+            message: ehReceitaAvulsa(conta)
+                ? 'Quitação revertida. Por ser uma receita avulsa, ela foi cancelada (não fica em aberto).'
+                : 'Quitação revertida com sucesso! Todas as parcelas voltaram para PENDENTE.'
+        });
     } catch (error) {
         console.error('Erro ao reverter quitação:', error);
         res.status(500).json({ error: 'Erro ao reverter quitação.' });

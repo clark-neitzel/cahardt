@@ -517,6 +517,47 @@ router.post('/:id/criar-despesa', verificarAuth, checkAcesso, async (req, res) =
     }
 });
 
+// ── GET /opcoes-receita — clientes + categorias de receita + formas de pagamento ──
+// Mesma permissão da tela (quem vê o botão "Cadastrar receita" consegue salvar).
+router.get('/opcoes-receita', verificarAuth, checkAcesso, async (req, res) => {
+    try {
+        res.json(await conciliacaoService.opcoesReceita());
+    } catch (error) {
+        console.error('Erro ao carregar opções da receita:', error);
+        res.status(500).json({ error: 'Erro ao carregar clientes/categorias.' });
+    }
+});
+
+// ── POST /:id/criar-receita — CADASTRAR RECEITA E CONCILIAR (só ENTRADA do extrato) ──
+// Cria a conta a receber avulsa JÁ RECEBIDA (sem pedido, venda ou NF) com a data/valor/banco da linha
+// E concilia a linha, numa transação. Repetida/simultânea na mesma linha: 1× 201, as demais 409.
+// body: clienteId*, descricao*, categoriaReceitaId*, competencia* (YYYY-MM[-DD]), metodoPagamento*,
+//       observacoes?, documentoBanco?
+router.post('/:id/criar-receita', verificarAuth, checkAcesso, async (req, res) => {
+    try {
+        const r = await conciliacaoService.criarReceitaDoLancamento({
+            lancamentoId: req.params.id,
+            clienteId: req.body.clienteId,
+            descricao: req.body.descricao,
+            categoriaReceitaId: req.body.categoriaReceitaId,
+            competencia: req.body.competencia,
+            metodoPagamento: req.body.metodoPagamento,
+            observacoes: req.body.observacoes,
+            documentoBanco: req.body.documentoBanco,
+            userId: req.user.id,
+            user: req.user
+        });
+        res.status(201).json(r);
+    } catch (error) {
+        if (error.status && error.status < 500) console.warn('[Conciliação] cadastrar receita recusado:', error.status, error.message);
+        else console.error('Erro ao cadastrar receita pela conciliação:', error);
+        res.status(error.status || 500).json({
+            error: error.status ? error.message : 'Erro ao cadastrar a receita.',
+            ...(error.codigo ? { codigo: error.codigo } : {})
+        });
+    }
+});
+
 // ── POST /despesas-lote — lança em massa (tarifas repetidas) e já concilia ──
 // body: { lancamentoIds:[], fornecedorId|fornecedorNovo, categoria, categoriaCaId, metodoPagamento }
 // Cada saída selecionada vira sua própria despesa (mantém descrição + nº do doc do

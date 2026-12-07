@@ -804,6 +804,8 @@ router.get('/geral/resultado', verificarAuth, checkGestor, async (req, res) => {
                 despesasAClassificar: round2(dre.despesas.categorias.filter((c) => !['OPERACIONAL', 'FINANCEIRO'].includes(c.classificacao)).reduce((s, c) => s + linhaMes(c), 0)),
                 despesasTotal: round2(linhaMes(dre.despesas.total)),
                 foraDre: round2(linhaMes(dre.foraDre)),
+                // Receita avulsa que soma no resultado (fora do faturamento): líquida − despesas + esta = resultado
+                outrasReceitas: round2(linhaMes(dre.outrasReceitas.totalNoResultado)),
                 resultado: round2(linhaMes(dre.resultado)),
                 margemPct: iMes >= 0 ? dre.margem.valores[iMes] : null,
                 temAClassificar: dre.temAClassificar,

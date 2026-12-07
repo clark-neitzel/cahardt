@@ -15,7 +15,7 @@
  *     dinheiro, por qual forma e em qual banco". Parcela paga metade PIX,
  *     metade dinheiro = 2 linhas.
  *   Filtros comuns: criacaoDe/Ate, vencDe/Ate, pagDe/Ate (YYYY-MM-DD),
- *     cliente (texto), documento (NF_CA|NF_APP|ESPECIAL|IMPORTADA|SEM_NF),
+ *     cliente (texto), documento (NF_CA|NF_APP|ESPECIAL|IMPORTADA|SEM_NF|RECEITA_AVULSA),
  *     forma, banco (id da conta financeira), status (parcela), origem (conta).
  *
  * A coluna "documento" resolve a dúvida nº 1 da contabilidade:
@@ -83,6 +83,7 @@ const SELECT_CONTA = {
     id: true,
     origem: true,
     createdAt: true,
+    categoriaReceita: { select: { nome: true } },
     cliente: { select: { UUID: true, Nome: true, Documento: true } },
     pedido: {
         select: {
@@ -99,9 +100,16 @@ const SELECT_CONTA = {
     }
 };
 
+/** "Receita avulsa — categoria — cliente": recebimento que não é venda (sem pedido e sem NF). */
+const descricaoReceitaAvulsa = (conta) =>
+    ['Receita avulsa', conta.categoriaReceita?.nome, conta.cliente?.Nome].filter(Boolean).join(' — ');
+
 /** Documento fiscal da conta (ver cabeçalho do arquivo). */
 function resolverDocumento(conta) {
     const p = conta.pedido;
+    if (conta.origem === 'RECEITA_AVULSA') {
+        return { tipo: 'RECEITA_AVULSA', numero: null, serie: null, chave: null, descricao: descricaoReceitaAvulsa(conta) };
+    }
     if (!p) return { tipo: 'IMPORTADA', numero: null, serie: null, chave: null };
     if (p.especial) return { tipo: 'ESPECIAL', numero: null, serie: null, chave: null };
     const nfApp = p.notasFiscaisApp?.[0];
@@ -650,6 +658,8 @@ async function montarExtratoConciliado(bancoId, de, ate, situacao) {
                         numeroParcela: true,
                         contaReceber: {
                             select: {
+                                origem: true,
+                                categoriaReceita: { select: { nome: true } },
                                 cliente: { select: { Nome: true } },
                                 pedido: { select: { numero: true, nfeNumero: true } }
                             }
@@ -717,7 +727,9 @@ async function montarExtratoConciliado(bancoId, de, ate, situacao) {
             const p = mapaRec.get(l.pagamentoParcelaId);
             const conta = p.parcela.contaReceber;
             identTipo = 'RECEBIMENTO';
-            identificacao = `Recebimento ${conta.pedido?.numero ? `pedido #${conta.pedido.numero}` : 'título'} — ${conta.cliente?.Nome || ''}`
+            identificacao = (conta.origem === 'RECEITA_AVULSA'
+                ? descricaoReceitaAvulsa(conta)
+                : `Recebimento ${conta.pedido?.numero ? `pedido #${conta.pedido.numero}` : 'título'} — ${conta.cliente?.Nome || ''}`)
                 + (conta.pedido?.nfeNumero ? ` · NF-e ${conta.pedido.nfeNumero}` : '')
                 + (p.registradoPor?.nome ? ` · baixado por ${p.registradoPor.nome}` : '');
         } else if (l.pagamentoParcelaPagarId && mapaPag.get(l.pagamentoParcelaPagarId)) {

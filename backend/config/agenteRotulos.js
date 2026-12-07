@@ -100,6 +100,7 @@ const ROTULOS = {
     'POST /api/conciliacao-bancaria/:p/desfazer-titulo': 'Desfazer a conciliação de um título de um lançamento',
     'POST /api/conciliacao-bancaria/:p/criar-despesa': 'Lançar uma despesa já paga e conciliar a linha do extrato',
     'POST /api/conciliacao-bancaria/despesas-lote': 'Lançar despesas em lote pela conciliação',
+    'POST /api/conciliacao-bancaria/:p/criar-receita': 'Cadastrar uma receita já recebida e conciliar a linha do extrato',
     'DELETE /api/conciliacao-bancaria/importacoes/:p': 'Desfazer a importação de um extrato',
     // financeiro gerencial: por conta, categorias e DRE
     'PUT /api/financeiro-gerencial/por-conta/lancamento-banco': 'Corrigir um lançamento de banco na visão por conta',

@@ -111,6 +111,7 @@ function criarBanco(seed = {}) {
             }
         },
         parcelaPagar: { findMany: async () => [] },
+        pagamentoParcela: { findUnique: async () => null }, // crédito conciliado: o desfazer olha se a baixa é de receita avulsa
         auditLog: { create: async ({ data }) => { db.audit.push(data); return data; } }
     };
 

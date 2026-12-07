@@ -1,5 +1,12 @@
 [
   {
+    "slug": "receita-conciliacao",
+    "titulo": "Cadastrar receita pelo extrato",
+    "resumo": "Entrou dinheiro que não é venda? Na Conciliação Bancária, abra \"Buscar…\" na entrada e toque em \"Cadastrar receita\": ela nasce recebida e conciliada, sem pedido e sem nota. Na DRE aparece em Outras receitas, fora das vendas.",
+    "data": "2026-12-07",
+    "soAdmin": true
+  },
+  {
     "slug": "observacoes-pedido",
     "titulo": "Informações no pedido até a entrega",
     "resumo": "Cliente avisou algo depois do pedido lançado? Em Pedidos, abra o detalhe e toque em \"Adicionar observação\". Fica com nome e hora, aparece para o motorista, Delivery, carga e Pedidos Online, e vale até a entrega. É interno: não sai na nota nem vai ao cliente.",

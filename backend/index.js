@@ -312,6 +312,10 @@ const startServer = async () => {
         try { await require('./services/setoresService').garantirSeed(); }
         catch (e) { console.error('[Setores] seed no boot falhou:', e.message); }
 
+        // Categorias de receita não operacional (Conciliação → Cadastrar receita). Falha NUNCA derruba o boot.
+        try { await require('./services/categoriaReceitaService').garantirSeed(); }
+        catch (e) { console.error('[CategoriaReceita] seed no boot falhou:', e.message); }
+
         app.listen(PORT, () => {
             console.log(`Servidor rodando na porta ${PORT}`);
 

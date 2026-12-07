@@ -35,6 +35,7 @@ function montar({ linhas, grupoItem = null, irmaos = [], tarifa = null, transfer
         contaPagar: { findFirst: async () => tarifa, update: async ({ data }) => { db.tx.push(['contaPagar', data]); } },
         pagamentoParcelaPagar: { findMany: async () => [], updateMany: async ({ data }) => { db.tx.push(['pag', data]); return { count: 1 }; } },
         parcelaPagar: { updateMany: async ({ data }) => { db.tx.push(['parc', data]); return { count: 1 }; } },
+        pagamentoParcela: { findUnique: async () => null }, // recebimento de venda: não é receita avulsa
         transferenciaConta: { deleteMany: async () => ({ count: transferencias }) },
         auditLog: {
             create: async ({ data }) => {

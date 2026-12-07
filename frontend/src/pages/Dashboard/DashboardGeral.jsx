@@ -529,6 +529,9 @@ const AbaResultado = ({ d }) => {
                 {dre.despesasAClassificar > 0 && (
                     <LinhaDre rotulo="(−) Despesas a classificar" valor={dre.despesasAClassificar} negativo pct={pctSobreReceita(dre.despesasAClassificar)} />
                 )}
+                {Number(dre.outrasReceitas) > 0 && (
+                    <LinhaDre rotulo="(+) Outras receitas" valor={dre.outrasReceitas} pct={pctSobreReceita(dre.outrasReceitas)} />
+                )}
                 <LinhaDre rotulo="Resultado do mês" valor={dre.resultado} destaque pct={dre.margemPct != null ? `${fmtBR(dre.margemPct, 1)}%` : '—'} />
                 <div className="px-4 md:px-5 py-3 text-xs text-gray-500 font-medium">
                     Mês anterior: resultado <b className="text-gray-700">{fmtRS0(dre.anterior?.resultado)}</b>

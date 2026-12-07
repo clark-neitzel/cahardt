@@ -30,6 +30,16 @@ Também existem **contas importadas (antigas)** (origem de importação antiga):
 
 ---
 
+## Receita avulsa (rótulo "Avulsa") — 12/2026
+
+É o dinheiro que entrou no banco **sem venda** no app (ressarcimento, indenização, saldo do sistema antigo), cadastrado na **Conciliação Bancária** pelo botão "Cadastrar receita". Não se cria por esta tela.
+
+- Já nasce **quitada**, com a categoria e o histórico no lugar do número do pedido. O filtro **Origem → Avulsa** mostra só elas.
+- Não é venda nem cobrança: não entra no faturamento, na inadimplência, na régua de cobrança nem no histórico de compras do cliente.
+- **Estornar CANCELA a receita** (estorno de um pagamento, estorno da baixa ou reverter quitação): ela não volta a ficar em aberto, e a linha do extrato ligada a ela volta para Pendente. Receita cancelada não pode ser reaberta — cadastre de novo pela Conciliação.
+
+---
+
 ## Status das parcelas
 
 | Status | Cor | Significado |
