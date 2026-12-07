@@ -102,7 +102,7 @@ function Decomposicao({ d }) {
                 {preco && (<Cartao lider={d.maiorCausa === 'preco'} titulo="Preço médio" valor={fmtPctSinal(preco.variacaoPct)} cor={corVar(preco.variacaoPct, true)}
                     detalhe={<>{fmtRS(preco.antes)} → {fmtRS(preco.agora)}{pp(preco.ppMargem) && <> · {pp(preco.ppMargem)}</>}</>} />)}
                 {volume && (<Cartao lider={d.maiorCausa === 'volume'} titulo="Volume" valor={fmtPctSinal(volume.variacaoPct, 0)} cor={corVar(volume.variacaoPct, true)}
-                    detalhe={<>{fmtQtd(volume.antes)} → {fmtQtd(volume.agora)} un · não muda a MC %{temValor(impVol) && Math.abs(Number(impVol)) >= 0.5 ? <>, mas a MC total {Number(impVol) < 0 ? 'caiu' : 'subiu'} <b className="text-gray-900">{fmtRS(Math.abs(Number(impVol)))}</b></> : ''}</>} />)}
+                    detalhe={<>{fmtQtd(volume.antes)} → {fmtQtd(volume.agora)} un · não muda a margem do produto (preço − custo){temValor(impVol) && Math.abs(Number(impVol)) >= 0.5 ? <>, mas a margem total {Number(impVol) < 0 ? 'caiu' : 'subiu'} <b className="text-gray-900">{fmtRS(Math.abs(Number(impVol)))}</b></> : ''}</>} />)}
             </div>
             {custo && preco && volume && <p className="text-xs text-gray-600">
                 Os três cartões somam a variação da margem total ({fmtRS(d.variacaoMcTotal)}).
@@ -334,7 +334,7 @@ function BlocoBonificacao({ bloco }) {
             )}
             <Nota>
                 {fmtQtd(r.qtd)} un bonificadas em {fmtInt(r.pedidos)} pedido(s): custo <b className="text-gray-900">{fmtRS(r.custoRS)}</b>
-                {' '}· <b className={NEG}>{fmtRS(r.custoSemRetornoRS)}</b> sem retorno até agora. Bonificação não entra na receita nem na MC %; aqui aparece como custo dado e se o cliente comprou o mesmo produto nos 30 dias seguintes.
+                {' '}· <b className={NEG}>{fmtRS(r.custoSemRetornoRS)}</b> sem retorno até agora. Bonificação não entra na receita nem na margem do produto (preço − custo); aqui aparece como custo dado e se o cliente comprou o mesmo produto nos 30 dias seguintes.
             </Nota>
         </Secao>
     );

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import EstadoVazio from '../../../components/EstadoVazio';
 import { Chip } from './Bloco';
+import { fmtRSk, temValor } from './formatos';
 import { useAuth } from '../../../contexts/AuthContext';
 
 // Nível sempre com PALAVRA além do ícone/cor.
@@ -17,7 +18,7 @@ export function contarAlertas(itens) {
     return { urgente: l.filter((i) => i.nivel === 'urgente').length, atencao: l.filter((i) => i.nivel === 'atencao').length };
 }
 
-export default function Alertas({ itens }) {
+export default function Alertas({ itens, onAbrirProduto }) {
     const nav = useNavigate();
     const { user, hasPermission } = useAuth();
     // acao.permissao (vem do servidor): chave simples ('Pode_...', 'produtos') ou 'pcp.<chave>'
@@ -43,7 +44,17 @@ export default function Alertas({ itens }) {
                                 {a.texto && <p className="text-xs text-gray-600 mt-0.5">{a.texto}</p>}
                             </div>
                         </div>
-                        {a.acao?.rota && podeAbrir(a.acao) && (
+                        {temValor(a.impacto?.valor) && Number(a.impacto.valor) > 0 && (
+                            <div className="sm:text-right flex-none pl-9 sm:pl-0 text-sm font-extrabold text-primaryDark tabular-nums">
+                                {fmtRSk(a.impacto.valor)}
+                                {a.impacto.rotulo && <small className="block text-[11px] font-semibold text-gray-600 sm:max-w-[9rem]">{a.impacto.rotulo}</small>}
+                            </div>
+                        )}
+                        {a.acao?.produtoId && onAbrirProduto ? (
+                            <button type="button" onClick={() => onAbrirProduto(a.acao.produtoId)} className="self-start sm:self-center flex-none px-4 py-2 min-h-[44px] bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-bold">
+                                {a.acao.rotulo || 'Como chegar'}
+                            </button>
+                        ) : a.acao?.rota && podeAbrir(a.acao) && (
                             <button type="button" onClick={() => nav(a.acao.rota)} className="self-start sm:self-center flex-none px-4 py-2 min-h-[44px] bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-bold">
                                 {a.acao.rotulo || 'Abrir'}
                             </button>

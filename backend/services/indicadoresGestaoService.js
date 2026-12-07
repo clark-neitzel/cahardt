@@ -19,6 +19,7 @@ const projecaoVendasService = require('./projecaoVendasService');
 const { normalizar } = require('./importacaoCaService');
 const metasService = require('./indicadoresMetasService');
 const ordemCusto = require('./ordemCustoService');
+const margemAlvo = require('./indicadoresMargemAlvoCalc');
 
 const TZ = 'America/Sao_Paulo';
 const TTL = 60 * 1000;
@@ -682,8 +683,11 @@ async function produtos({ de, ate, foco, completo, ordem }) {
         const [vendas, ctx] = await Promise.all([carregarVendas(periodo.de, periodo.ate), ctxFichas()]);
         const agg = new Map();
         for (const r of vendas) {
-            const a = agg.get(r.produtoId) || { qtd: 0, receita: 0, custo: 0 };
+            const a = agg.get(r.produtoId) || { qtd: 0, receita: 0, custo: 0, rFat: 0, base: 0, semCusto: false };
             a.qtd += r.qtd; a.receita += r.receita; a.custo += r.custoEf;
+            if (r.fat) a.rFat += r.receita; // receita faturada COM nota (base do imposto do produto)
+            a.base += r.base || 0;          // receita a preço de tabela (desconto médio)
+            if (r.semCustoEf) a.semCusto = true; // alguma venda entrou com custo zero
             agg.set(r.produtoId, a);
         }
         const ids = [...agg.keys()];
@@ -709,6 +713,14 @@ async function produtos({ de, ate, foco, completo, ordem }) {
                 a.qtd += r.qtd; a.receita += r.receita; a.custo += r.custoEf; antPorProduto.set(r.produtoId, a);
             }
         }
+
+        // Margem ALVO (E1 do plano margem-alvo) — só visão completa: taxas do período + meta MC_PCT (fonte única do alvo)
+        let calcP = null, metaMc = null;
+        if (!reduzido) {
+            calcP = await calcularPeriodo(periodo.de, periodo.ate);
+            metaMc = (await metasService.listarVigentes()).get('MC_PCT') || null; // dentro do cache; PUT /metas limpa o cache
+        }
+        const alvoPct = metaMc && Number.isFinite(metaMc.alvo) ? metaMc.alvo : null;
 
         const linhas = idsLista.map((id) => {
             const a = agg.get(id), p = infoProd.get(id) || {}, ca = custosAgora.get(id) || { custo: null, fonte: 'SEM_CUSTO' };
@@ -750,18 +762,38 @@ async function produtos({ de, ate, foco, completo, ordem }) {
                     rotulo: s.status === 'sem_dado' ? 'sem comparação' : (s.status === 'ok' ? 'no alvo' : s.palavra),
                     detalhe: montarDetalheSituacao({ periodo, linha, receitaAtual: a.receita, ant, mcPctP, mcPctAnt })
                 };
+                // Margem na régua do cartão (imposto + despesas variáveis) e caminho até o alvo — campos NOVOS, os acima não mudam
+                const tx = margemAlvo.taxas({
+                    impostoOrigem: calcP.impostoOrigem, aliquotaPct: calcP.aliquota, receitaProduto: a.receita, receitaFatProduto: a.rFat,
+                    impostoPeriodo: calcP.imposto, receitaBrutaPeriodo: calcP.receitaBruta,
+                    despesasVariaveisPeriodo: calcP.despesasVariaveis, semSentido: calcP.semSentido
+                });
+                const custoParcial = a.custo > 0 && a.semCusto; // custo veio do snapshot, mas parte das vendas ficou sem custo
+                const m = margemAlvo.margemDoProduto({
+                    P: preco, C: cv, tau: tx.tau, delta: tx.delta, q: a.qtd, alvoPct,
+                    custoIncompleto: custoParcial || linha.temCustoFaltando
+                });
+                const precoTabela = a.qtd > 0 && a.base > 0 ? a.base / a.qtd : null;
+                m.precoTabela = precoTabela != null ? round2(precoTabela) : null;
+                m.descontoMedioPct = precoTabela != null && preco != null ? round1((1 - preco / precoTabela) * 100) : null;
+                // sugestão de tabela supõe o mesmo desconto médio: tabela × (P* ÷ P)
+                m.precoTabelaSugerido = m.precoNecessario != null && precoTabela != null && preco > 0 ? Math.ceil(precoTabela * (m.precoNecessario / preco) * 100 - 1e-6) / 100 : null;
+                linha.margem = m;
             }
             return linha;
         });
 
-        const chave = reduzido ? 'quantidadeVendida' : (['mcTotal', 'quantidadeVendida', 'markup', 'mcPct', 'variacaoCusto4sPct'].includes(ordem) ? ordem : 'mcTotal');
+        const { chave, daMargem } = margemAlvo.escolherChaveOrdem(ordem, reduzido);
+        const valorOrdem = (l) => (daMargem ? l.margem?.[chave] : l[chave]) ?? -Infinity;
         if (ordem === 'nome') linhas.sort((x, y) => x.nome.localeCompare(y.nome));
-        else linhas.sort((x, y) => (y[chave] ?? -Infinity) - (x[chave] ?? -Infinity));
-        return {
+        else linhas.sort((x, y) => valorOrdem(y) - valorOrdem(x));
+        const retorno = {
             periodo, foco: reduzido ? 'producao' : 'todos',
             resumo: { qtdProdutos: linhas.length, semCusto: linhas.filter((l) => l.custoFonte === 'SEM_CUSTO').length },
             linhas
         };
+        if (!reduzido) retorno.margemAlvo = margemAlvo.montarMargemAlvo({ calcP, metaMc, alvoPct, linhas });
+        return retorno;
     });
 }
 
@@ -1027,6 +1059,30 @@ async function alertas({ de, ate, completo, foco }) {
                     texto: porMeta ? `MC de ${pt(mc.pct)}% contra meta de ${pt(mc.meta.alvo)}%.` : `MC de ${pt(mc.pct)}% contra média de ${pt(mc.media3mPct)}%.`,
                     acao: null
                 });
+            }
+            // Produtos abaixo da margem ALVO, com o R$ que falta no período (só com meta cadastrada; não mexe no semáforo do cartão)
+            const alvoProd = completoProd.margemAlvo;
+            if (alvoProd?.definido) {
+                const piores = completoProd.linhas
+                    .filter((l) => l.margem?.status === 'abaixo' && l.margem.faltaMargemPeriodo > 0)
+                    .sort((x, y) => y.margem.faltaMargemPeriodo - x.margem.faltaMargemPeriodo).slice(0, 2);
+                for (const p of piores) {
+                    const m = p.margem;
+                    const longe = alvoProd.toleranciaAgirPt != null && Math.abs(m.diferencaAlvoPt) > alvoProd.toleranciaAgirPt;
+                    // custo incompleto = custo real MAIOR que o usado na conta: preço/custo sugerido seria subestimado
+                    const caminho = m.custoIncompleto
+                        ? ' O custo desse produto está incompleto, então o preço necessário de verdade é maior do que o mostrado na tela; complete o custo antes de decidir.'
+                        : (m.precoNecessario != null
+                            ? ` Para chegar lá: preço de ${brl(m.precoNecessario)} ou custo de ${brl(m.custoIdeal)}.`
+                            : ' Com as despesas de hoje esse alvo não fecha só mexendo no preço.');
+                    itens.push({
+                        id: `produto-abaixo-alvo-${p.produtoId}`, nivel: longe ? 'urgente' : 'atencao', escopo: 'dono',
+                        titulo: `${p.nome}: margem de ${pt(m.mcContribPct)}% contra alvo de ${pt(alvoProd.alvoPct)}%`,
+                        texto: `Falta ${brl(m.faltaMargemPeriodo)} de margem no período para chegar no alvo.${caminho}`,
+                        impacto: { valor: m.faltaMargemPeriodo, rotulo: 'a menos de margem no período' },
+                        acao: { rotulo: 'Como chegar', produtoId: p.produtoId }
+                    });
+                }
             }
             for (const p of completoProd.linhas.filter((l) => l.variacaoCusto4sPct != null && l.variacaoCusto4sPct > 5).slice(0, 5)) {
                 itens.push({ id: `custo-sobe-${p.produtoId}`, nivel: 'atencao', escopo: 'dono', titulo: `Custo de ${p.nome} subiu ${pt(p.variacaoCusto4sPct)}% em 4 semanas`, texto: 'Confira se o preço de venda acompanhou o aumento do custo.', acao: { rotulo: 'Ver margem e custo', rota: '/financeiro/margem-produtos', permissao: 'Pode_Acessar_Financeiro_Gerencial' } });

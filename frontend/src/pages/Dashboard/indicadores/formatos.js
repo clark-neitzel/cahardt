@@ -31,3 +31,7 @@ export const SEMAFORO = {
     sem_dado: { palavra: 'sem dado', cls: 'bg-gray-100 text-gray-700' },
 };
 export const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+// Selo "Tendência" da tabela de produtos (compara a MC % com a do período anterior).
+// A palavra "no alvo" ficou só para a margem alvo: aqui o selo diz como o produto ANDA.
+export const PALAVRA_TENDENCIA = { ok: 'estável', atencao: 'piorando', agir: 'piorou muito', sem_dado: 'sem dado' };

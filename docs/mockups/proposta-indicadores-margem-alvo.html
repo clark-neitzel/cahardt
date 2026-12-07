@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Proposta — Indicadores de Gestão (layout novo + como chegar na margem)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+:root{--primary:#00754A;--dark:#006241;--house:#1E3932;--mint:#d4e9e2;--cream:#f2f0eb;--gold:#cba258;
+  --g50:#f9fafb;--g100:#f3f4f6;--g200:#e5e7eb;--g300:#d1d5db;--g500:#6b7280;--g600:#4b5563;--g700:#374151;--g900:#111827;
+  --red:#b91c1c;--red50:#fef2f2;--red100:#fee2e2;--green:#15803d;--green100:#dcfce7;--amber:#b45309;--amber100:#fef3c7;--purple:#7e22ce;--purple100:#f3e8ff}
+*{box-sizing:border-box}
+html{font-family:Manrope,-apple-system,"SF Pro Text",sans-serif;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:rgba(0,0,0,.87)}
+body{margin:0;background:#e9e6df}
+button{font:inherit;cursor:pointer}
+svg.lucide{width:16px;height:16px;flex:none}
+
+/* ---------- barra da proposta (fora do app) ---------- */
+.barra{position:sticky;top:0;z-index:50;background:var(--house);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.barra b{font-size:14px}
+.barra small{opacity:.75;font-size:12px}
+.troca{margin-left:auto;display:inline-flex;background:rgba(255,255,255,.12);border-radius:999px;padding:3px}
+.troca button{border:0;background:transparent;color:#fff;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:700;display:inline-flex;gap:6px;align-items:center}
+.troca button.on{background:#fff;color:var(--house)}
+.exemplo{background:var(--gold);color:#3b2c06;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px}
+.area{padding:18px 14px 8px}
+.moldura{max-width:1320px;margin:0 auto;background:var(--cream);border-radius:14px;border:1px solid #d6d2c8}
+body.cel .moldura{width:390px;height:800px;border:10px solid #151515;border-radius:38px;overflow:hidden}
+.palco{container-type:inline-size;container-name:palco;position:relative;height:100%}
+body.cel .rolagem{height:100%;overflow-y:auto}
+
+/* ---------- app ---------- */
+.topo{display:flex;align-items:center;gap:10px;padding:18px 24px;background:#fff;border-bottom:1px solid var(--g200);border-radius:14px 14px 0 0}
+.icone-mod{background:#fee2e2;color:#dc2626;padding:8px;border-radius:8px;display:flex}
+.icone-mod svg{width:20px;height:20px}
+.topo h1{font-size:22px;margin:0;font-weight:800;color:var(--g900)}
+.topo p{margin:1px 0 0;font-size:13px;color:var(--g600)}
+.topo .acoes{margin-left:auto;display:flex;gap:8px}
+.bt-ic{width:40px;height:40px;border-radius:999px;border:1px solid var(--g200);background:#fff;color:var(--g600);display:flex;align-items:center;justify-content:center}
+.conteudo{padding:16px 24px 28px;display:flex;flex-direction:column;gap:14px}
+.controles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.periodo{display:inline-flex;align-items:center;background:#fff;border:1px solid var(--g300);border-radius:999px;height:40px}
+.periodo button{border:0;background:transparent;height:38px;width:36px;display:flex;align-items:center;justify-content:center;color:var(--g600);border-radius:999px}
+.periodo span{padding:0 6px;font-size:13px;font-weight:700;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.periodo span em{font-style:normal;font-weight:500;color:var(--g500)}
+.seg{display:inline-flex;background:var(--g100);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;padding:0 14px;min-height:34px;border-radius:999px;font-size:13px;font-weight:700;color:var(--g600);white-space:nowrap}
+.seg button.on{background:var(--primary);color:#fff}
+.seg button .n{font-weight:800;opacity:.8;margin-left:4px}
+.alvo{margin-left:auto;display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--primary);border-radius:999px;height:40px;padding:0 6px 0 14px;font-size:13px;font-weight:700;color:var(--dark)}
+.alvo input{width:58px;height:30px;border:1px solid var(--g300);border-radius:999px;text-align:center;font:inherit;font-weight:800}
+.alvo input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+
+.resumo{background:var(--house);color:#fff;border-radius:16px;padding:18px 22px;display:grid;grid-template-columns:1.5fr 1fr;gap:18px;align-items:center}
+.resumo .rot{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+.resumo h2{margin:6px 0 0;font-size:21px;line-height:1.3;font-weight:800}
+.resumo h2 span{color:#9fe0c4}
+.resumo .fatos{display:grid;gap:8px}
+.fato{background:rgba(255,255,255,.08);border-radius:12px;padding:9px 12px;display:flex;align-items:center;gap:10px;font-size:13px}
+.fato b{font-size:17px;font-weight:800;min-width:74px}
+.fato.acao{border:1px solid var(--gold);background:rgba(203,162,88,.14);color:#fff;text-align:left;width:100%}
+.fato.acao svg{margin-left:auto}
+
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{background:#fff;border:1px solid var(--g200);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.05);min-width:0}
+.kpi{padding:14px 16px}
+.kpi .rot{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--g600)}
+.kpi .val{font-size:26px;font-weight:800;color:var(--g900);margin-top:6px;line-height:1.1}
+.kpi .val small{font-size:14px;color:var(--g600);margin-left:3px}
+.kpi .linha{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.kpi .var{font-size:12px;font-weight:700}
+.kpi .det{font-size:12px;color:var(--g600);margin-top:3px}
+.kpi svg.sp{display:block;margin-top:8px;width:100%;height:28px}
+.sobe{color:var(--green)}.desce{color:var(--red)}
+.selo{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap}
+.selo::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.selo.ok{background:var(--green100);color:#166534}.selo.at{background:var(--amber100);color:var(--amber)}.selo.ag{background:var(--red100);color:var(--red)}
+.chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;background:var(--g100);color:var(--g700)}
+.chip.rev{background:var(--purple100);color:var(--purple)}.chip.mint{background:var(--mint);color:var(--dark)}
+
+.duas{display:grid;grid-template-columns:3fr 2fr;gap:14px}
+.meio{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px;border-bottom:1px solid var(--g100)}
+.cab svg{color:var(--primary)}
+.cab h3{margin:0;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--g600)}
+.cab .dir{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.corpo{padding:16px 18px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border:1px solid var(--g300);border-radius:999px;background:#fff;font-size:13px;font-weight:600;color:var(--g700);white-space:nowrap}
+
+/* onde agir */
+.agir{display:flex;flex-direction:column}
+.agir .it{display:flex;gap:12px;align-items:flex-start;padding:11px 18px;border-top:1px solid var(--g100)}
+.agir .it:first-child{border-top:0}
+.agir .num{width:24px;height:24px;border-radius:50%;background:var(--house);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+.agir .t{font-size:13.5px;font-weight:700;color:var(--g900)}
+.agir .s{font-size:12px;color:var(--g600);margin-top:1px}
+.agir .imp{margin-left:auto;text-align:right;font-size:13px;font-weight:800;white-space:nowrap;color:var(--dark)}
+.agir .imp small{display:block;font-weight:600;color:var(--g500);font-size:11px}
+
+/* meta do mês */
+.trilho{position:relative;height:14px;border-radius:999px;background:var(--g100);margin:22px 0 26px}
+.trilho i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--primary)}
+.trilho .marco{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--g900)}
+.trilho .marco span{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;white-space:nowrap;color:var(--g700)}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.trio div{background:var(--g50);border-radius:10px;padding:9px 11px}
+.trio dt{font-size:11px;color:var(--g600);font-weight:600}.trio dd{margin:2px 0 0;font-size:15px;font-weight:800}
+
+/* cascata */
+.casc{display:grid;gap:7px}
+.casc .l{display:grid;grid-template-columns:150px 1fr 96px 52px;gap:10px;align-items:center;font-size:13px}
+.casc .l.tot{font-weight:800}
+.casc .bar{height:16px;background:var(--g100);border-radius:5px;position:relative;overflow:hidden}
+.casc .bar i{position:absolute;top:0;bottom:0;border-radius:5px}
+.casc .v{text-align:right}.casc .p{text-align:right;color:var(--g500);font-size:12px}
+
+/* produtos */
+.faixa{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:11px 18px;background:#fff8f8;border-bottom:1px solid var(--red100);font-size:13px;color:#7f1d1d}
+.faixa b{font-weight:800}
+table{border-collapse:collapse;width:100%}
+.tab th{background:var(--g50);padding:10px 12px;font-size:11px;font-weight:700;color:var(--g500);text-transform:uppercase;letter-spacing:.05em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--g200)}
+.tab th:first-child,.tab td:first-child{text-align:left;padding-left:18px}
+.tab td{padding:10px 12px;font-size:13.5px;text-align:right;border-bottom:1px solid var(--g100);vertical-align:middle}
+.tab tr.baixo td{background:#fffafa}
+.tab tr:hover td{background:var(--g50)}
+.nome{font-weight:800;color:var(--g900)}
+.sub{display:block;font-size:11.5px;color:var(--g500);font-weight:600;margin-top:1px}
+.mcbar{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.mcbar .tr{position:relative;width:92px;height:8px;border-radius:999px;background:var(--g100)}
+.mcbar .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+.mcbar .tr u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--g900)}
+.mcbar b{min-width:48px;text-align:right}
+.cam{text-align:left!important;min-width:210px}
+.cam .op{display:flex;align-items:baseline;gap:6px;font-size:12.5px;white-space:nowrap}
+.cam .op + .op{margin-top:3px}
+.cam .op em{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--g500);width:54px;flex:none}
+.cam .op b{font-weight:800}
+.cam .op small{color:var(--g500);font-weight:600}
+.folga{color:var(--green);font-weight:700;font-size:12.5px;display:inline-flex;gap:5px;align-items:center}
+.bt{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.bt.pri{background:var(--primary);color:#fff;border:0}.bt.pri:hover{background:var(--dark)}
+.bt.sec{background:#fff;color:var(--primary);border:1px solid var(--primary)}.bt.sec:hover{background:rgba(212,233,226,.4)}
+.rodape{padding:11px 18px;font-size:12px;color:var(--g600)}
+.cards{display:none;padding:12px;gap:10px;flex-direction:column}
+.pc{border:1px solid var(--g200);border-radius:12px;padding:12px;background:#fff}
+.pc.baixo{border-color:#fca5a5;background:#fffafa}
+.pc .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.pc dl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 10px;margin:10px 0}
+.pc dt{font-size:11px;color:var(--g600)}.pc dd{margin:0;font-size:13.5px;font-weight:800}
+.pc .cam{background:#fff;border:1px dashed #fca5a5;border-radius:10px;padding:8px 10px;margin-bottom:10px;min-width:0}
+.pc .bt{width:100%;justify-content:center;min-height:44px}
+
+.lista{display:flex;flex-direction:column}
+.lista .r{display:flex;align-items:center;gap:10px;padding:10px 18px;border-top:1px solid var(--g100);font-size:13px}
+.lista .r:first-child{border-top:0}
+.lista .r b{font-weight:700}.lista .r .d{margin-left:auto;font-weight:800;white-space:nowrap}
+
+/* ---------- painel "como chegar" ---------- */
+.veu{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:40;display:none;padding:0 16px;border-radius:14px}
+.veu.on{display:block}
+.dlg{position:sticky;top:64px;margin:24px auto;max-width:980px;max-height:calc(100vh - 96px);overflow-y:auto;background:#fff;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.dlg header{position:sticky;top:0;background:#fff;z-index:2;display:flex;gap:12px;align-items:flex-start;padding:14px 20px;border-bottom:1px solid var(--g100)}
+.dlg header .k{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--g600)}
+.dlg header .n{font-size:17px;font-weight:800;margin-top:2px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dlg header button{margin-left:auto}
+.dcorpo{padding:16px 20px 20px;display:flex;flex-direction:column;gap:16px}
+.conta{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+.conta .c{flex:1;min-width:112px;background:var(--g50);border-radius:12px;padding:10px 12px}
+.conta .c dt{font-size:11px;font-weight:600;color:var(--g600)}.conta .c dd{margin:3px 0 0;font-size:17px;font-weight:800}
+.conta .c.dest{background:var(--red50)}.conta .c.dest dd{color:var(--red)}
+.conta .op{align-self:center;font-weight:800;color:var(--g500)}
+.mix{background:var(--cream);border-radius:14px;padding:14px 16px}
+.mix .tit{font-size:13.5px;font-weight:800;color:var(--g900)}
+.mix .ext{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--g600);margin-top:8px}
+.mix input[type=range]{width:100%;accent-color:var(--primary);margin:8px 0 2px;height:28px}
+.atalhos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.atalhos button{border:1px solid var(--g300);background:#fff;border-radius:999px;padding:0 12px;min-height:32px;font-size:12px;font-weight:700;color:var(--g700)}
+.atalhos button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.caminhos{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.cm{border:1px solid var(--g200);border-radius:14px;padding:14px 16px}
+.cm .k{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--g600);display:flex;gap:6px;align-items:center}
+.cm .g{font-size:24px;font-weight:800;margin-top:6px;color:var(--g900)}
+.cm .d{font-size:13px;font-weight:700;margin-top:2px}
+.cm .o{font-size:12px;color:var(--g600);margin-top:6px}
+.cm.res{background:var(--house);border-color:var(--house);color:#fff}
+.cm.res .k{color:var(--gold)}.cm.res .g{color:#fff}.cm.res .o{color:rgba(255,255,255,.8)}.cm.res .d{color:#9fe0c4}
+.rec h4{margin:0 0 4px;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--g600)}
+.rec p{margin:0 0 10px;font-size:13px;color:var(--g600)}
+.rtab{border:1px solid var(--g200);border-radius:12px;overflow:hidden}
+.rtab th{background:var(--g50);padding:8px 10px;font-size:11px;font-weight:700;color:var(--g500);text-transform:uppercase;letter-spacing:.04em;text-align:right;white-space:nowrap}
+.rtab td{padding:8px 10px;font-size:13.5px;text-align:right;border-top:1px solid var(--g100)}
+.rtab th:first-child,.rtab td:first-child{text-align:left}
+.rtab th.grp{text-align:center;border-left:1px solid var(--g200)}
+.rtab td.sep,.rtab th.sep{border-left:1px solid var(--g200)}
+.rtab tr.trav td{color:var(--g500)}
+.rtab tfoot td{font-weight:800;background:var(--g50)}
+.rtab label{display:inline-flex;gap:8px;align-items:center;cursor:pointer;font-weight:700;min-height:32px}
+.rtab input[type=checkbox]{width:17px;height:17px;accent-color:var(--primary)}
+.novo{font-weight:800;color:var(--dark)}
+.menos{color:var(--red);font-weight:700}
+.aviso{display:flex;gap:8px;align-items:flex-start;background:var(--amber100);color:#78350f;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:600}
+.aviso.info{background:var(--mint);color:var(--dark)}
+.rcards{display:none;flex-direction:column;gap:8px}
+.rc{border:1px solid var(--g200);border-radius:12px;padding:10px 12px}
+.rc.trav{background:var(--g50)}
+.rc .l1{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.rc .l2{display:flex;justify-content:space-between;font-size:13px;margin-top:6px}
+.pe{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding-top:4px}
+
+/* ---------- notas da proposta ---------- */
+.notas{max-width:1320px;margin:8px auto 40px;padding:0 14px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.nota{background:#fff;border-radius:14px;border:1px solid #d6d2c8;padding:16px 18px}
+.nota h3{margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--dark)}
+.nota ol,.nota ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.5;color:var(--g700)}
+.nota li{margin-bottom:5px}
+@media (max-width:900px){.notas{grid-template-columns:1fr}}
+
+/* ---------- celular (largura do PALCO, não da janela) ---------- */
+@container palco (max-width:760px){
+  .topo{padding:12px;border-radius:0}.topo h1{font-size:16px}.topo p{display:none}
+  .icone-mod{padding:6px}.icone-mod svg{width:16px;height:16px}
+  .conteudo{padding:12px;gap:12px}
+  .controles{flex-direction:column;align-items:stretch}
+  .periodo{justify-content:space-between;height:44px}.periodo button{height:42px;width:44px}
+  .seg{align-self:flex-start}.seg button{min-height:40px}
+  .alvo{margin-left:0;justify-content:space-between;height:44px}
+  .resumo{grid-template-columns:1fr;padding:16px;gap:12px}.resumo h2{font-size:17px}
+  .kpis{grid-template-columns:1fr 1fr;gap:10px}.kpi{padding:12px}.kpi .val{font-size:20px}
+  .duas,.meio{grid-template-columns:1fr;gap:12px}
+  .cab{padding:11px 12px}.corpo{padding:12px}
+  .agir .it{padding:11px 12px;flex-wrap:wrap}.agir .imp{margin-left:36px;text-align:left}
+  .casc .l{grid-template-columns:104px 1fr 72px;font-size:12px}.casc .p{display:none}
+  .trio{grid-template-columns:1fr 1fr 1fr;gap:6px}.trio dd{font-size:13px}
+  .faixa{padding:10px 12px}
+  .tabw{display:none}.cards{display:flex}
+  .cab .dir{margin-left:0;width:100%}.cab .dir .seg{width:100%}.cab .dir .seg button{flex:1;padding:0 6px;font-size:12px}
+  .lista .r{padding:10px 12px}
+  .veu{padding:0;display:none;border-radius:0}
+  .veu.on{display:flex;flex-direction:column;justify-content:flex-end}
+  .dlg{position:static;margin:0;max-height:92%;border-radius:18px 18px 0 0}
+  .dlg header{padding:12px 14px}.dcorpo{padding:12px 14px 16px;gap:12px}
+  .conta .c{min-width:40%}.conta .op{display:none}
+  .caminhos{grid-template-columns:1fr}
+  .rtab{display:none}.rcards{display:flex}
+  .pe .bt{flex:1;justify-content:center;min-height:44px}
+}
+</style>
+</head>
+<body>
+
+<div class="barra">
+  <div><b>Proposta · Indicadores de Gestão</b><br><small>layout novo + “como chegar na margem” por produto</small></div>
+  <span class="exemplo">NÚMEROS DE EXEMPLO</span>
+  <div class="troca">
+    <button id="btDesk" class="on" onclick="modo('desk')"><i data-lucide="monitor"></i>Computador</button>
+    <button id="btCel" onclick="modo('cel')"><i data-lucide="smartphone"></i>Celular</button>
+  </div>
+</div>
+
+<div class="area">
+ <div class="moldura">
+  <div class="palco">
+   <div class="rolagem">
+
+    <div class="topo">
+      <div class="icone-mod"><i data-lucide="gauge"></i></div>
+      <div><h1>Indicadores de Gestão</h1><p>Estamos ganhando dinheiro? Onde agir primeiro?</p></div>
+      <div class="acoes">
+        <button class="bt-ic" title="Metas dos indicadores"><i data-lucide="target"></i></button>
+        <button class="bt-ic" title="Imposto sobre a venda"><i data-lucide="settings"></i></button>
+      </div>
+    </div>
+
+    <div class="conteudo">
+
+      <div class="controles">
+        <div class="periodo"><button><i data-lucide="chevron-left"></i></button><span>Mês passado <em>· 01/11 – 30/11</em> <i data-lucide="chevron-down"></i></span><button><i data-lucide="chevron-right"></i></button></div>
+        <div class="seg"><button class="on">Dono</button><button>Gerente de produção</button></div>
+        <label class="alvo" title="Vale para a tela toda: tabela, alertas e o cálculo de preço/receita">Margem alvo (MC)
+          <span><input id="meta" type="number" min="5" max="60" value="35" oninput="mudaMeta(this.value)"> %</span></label>
+      </div>
+
+      <!-- 1. resposta em uma frase -->
+      <div class="resumo">
+        <div>
+          <div class="rot">Novembro em uma frase</div>
+          <h2>A empresa fechou com <span>R$ 31,2 mil de resultado (8,1%)</span>. A margem ficou em 33,4% — <span id="rFalta"></span>.</h2>
+        </div>
+        <div class="fatos">
+          <button class="fato acao" onclick="irProdutos()"><b id="rQtd"></b><span>produtos abaixo da margem alvo — ver o que fazer em cada um</span><i data-lucide="arrow-right"></i></button>
+          <div class="fato"><b id="rPerde"></b><span>de margem a recuperar por mês se todos chegarem no alvo</span></div>
+        </div>
+      </div>
+
+      <!-- 2. KPIs -->
+      <div class="kpis" id="kpis"></div>
+
+      <!-- 3. onde agir + meta do mês -->
+      <div class="duas">
+        <div class="card">
+          <div class="cab"><i data-lucide="siren"></i><h3>Onde agir primeiro</h3><div class="dir"><span class="chip" style="background:var(--red100);color:var(--red)">2 urgentes</span><span class="chip" style="background:var(--amber100);color:var(--amber)">2 atenção</span></div></div>
+          <div class="agir" id="agir"></div>
+        </div>
+        <div class="card">
+          <div class="cab"><i data-lucide="scale"></i><h3>Meta do mês — nov/26</h3></div>
+          <div class="corpo">
+            <div style="font-size:13px;color:var(--g600)">Vendido no mês</div>
+            <div style="font-size:26px;font-weight:800">R$ 384,6 mil <span class="selo ok" style="vertical-align:middle">acima do equilíbrio</span></div>
+            <div class="trilho"><i style="width:85.5%"></i><div class="marco" style="left:64.7%"><span>equilíbrio R$ 291,3 mil</span></div></div>
+            <dl class="trio" style="margin:0">
+              <div><dt>Despesas fixas</dt><dd>R$ 97,3 mil</dd></div>
+              <div><dt>Folga de vendas</dt><dd>24,3%</dd></div>
+              <div><dt>Equilíbrio em</dt><dd>dia 22</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. produtos -->
+      <div class="card" id="blocoProdutos">
+        <div class="cab"><i data-lucide="package"></i><h3>Custo e margem por produto</h3>
+          <div class="dir">
+            <div class="seg" id="filtro"></div>
+            <span class="pill">Todas as categorias <i data-lucide="chevron-down"></i></span>
+            <span class="pill">Ordenar: falta para o alvo <i data-lucide="chevron-down"></i></span>
+          </div>
+        </div>
+        <div class="faixa" id="faixa"></div>
+        <div class="tabw"><table class="tab"><thead><tr>
+          <th>Produto</th><th>Qtde</th><th>Preço médio</th><th>Custo/un</th><th>MC % · alvo</th><th>MC total</th><th style="text-align:left">Para chegar no alvo</th><th></th>
+        </tr></thead><tbody id="linhas"></tbody></table></div>
+        <div class="cards" id="cards"></div>
+        <div class="rodape"><b>Para chegar no alvo</b> mostra os dois caminhos: subir o preço <u>ou</u> baixar o custo da receita. Em <b>Como chegar</b> dá para misturar os dois e ver a receita ajustada ingrediente por ingrediente.</div>
+      </div>
+
+      <!-- 5. cascata + insumos -->
+      <div class="duas">
+        <div class="card">
+          <div class="cab"><i data-lucide="landmark"></i><h3>De onde o dinheiro vem e para onde vai</h3><div class="dir"><span class="chip">R$ mil</span></div></div>
+          <div class="corpo"><div class="casc" id="casc"></div></div>
+        </div>
+        <div class="card">
+          <div class="cab"><i data-lucide="chart-line"></i><h3>Insumos que mais subiram — 8 semanas</h3></div>
+          <div class="lista" id="insumos"></div>
+        </div>
+      </div>
+
+      <!-- 6. clientes + produção -->
+      <div class="meio">
+        <div class="card">
+          <div class="cab"><i data-lucide="users"></i><h3>Clientes — vende muito e deixa pouco</h3><div class="dir"><span class="chip">top por receita</span></div></div>
+          <div class="lista" id="clientes"></div>
+        </div>
+        <div class="card">
+          <div class="cab"><i data-lucide="factory"></i><h3>Produção e estoque</h3></div>
+          <div class="lista" id="producao"></div>
+        </div>
+      </div>
+
+    </div>
+   </div>
+
+   <!-- painel: como chegar na margem -->
+   <div class="veu" id="veu" onclick="if(event.target===this)fechar()">
+     <div class="dlg" id="dlg"></div>
+   </div>
+  </div>
+ </div>
+</div>
+
+<div class="notas">
+  <div class="nota"><h3>O que mudou no layout</h3><ol>
+    <li><b>Resposta em uma frase</b> no topo: resultado, margem e quanto falta para o alvo.</li>
+    <li><b>Margem alvo</b> virou um controle da tela inteira (hoje é um campinho escondido na tabela).</li>
+    <li><b>Onde agir primeiro</b> subiu para o topo e ganhou o valor em R$ de cada ação.</li>
+    <li>Tabela de produtos enxuta: saíram Markup, MC/un e Custo variável/un (ficam no detalhe); entrou a coluna <b>Para chegar no alvo</b>.</li>
+    <li>Filtro rápido <b>Abaixo do alvo / No alvo / Todos</b>, já abrindo no que precisa de ação.</li>
+    <li>MC % com barrinha e risco do alvo — dá para ver de longe quem está longe.</li>
+  </ol></div>
+  <div class="nota"><h3>A função nova (clique em “Como chegar”)</h3><ol>
+    <li>Mostra a conta de hoje: preço − custo − despesas variáveis = margem.</li>
+    <li>Régua para escolher <b>quanto resolver no preço e quanto na receita</b>.</li>
+    <li><b>Receita sugerida</b>: quantidade de hoje × quantidade nova de cada ingrediente, até bater o custo ideal.</li>
+    <li>Você marca quais ingredientes <b>podem mexer</b> (embalagem e tempero já vêm travados).</li>
+    <li>Avisa quando o corte passa de 15% num ingrediente (muda o produto).</li>
+    <li>Nada é alterado sozinho: é simulação. Imprimir leva a receita sugerida para a produção testar.</li>
+  </ol></div>
+  <div class="nota"><h3>Preciso que você decida</h3><ol>
+    <li><b>Margem alvo:</b> uma só para todos os produtos, ou cada categoria/produto pode ter a sua?</li>
+    <li><b>Receita:</b> o corte padrão é proporcional entre os ingredientes liberados. Serve, ou prefere cortar primeiro o mais caro?</li>
+    <li><b>Aplicar:</b> a tela só simula e imprime, ou quer um botão que já grave o preço novo / crie a versão nova da ficha?</li>
+    <li><b>Revenda</b> não tem receita: mostro só o preço e o custo de compra máximo para negociar. Ok?</li>
+  </ol></div>
+</div>
+
+<script>
+const DV = 0.08; // despesas variáveis (comissão, frete, boleto) como % do preço — exemplo
+const S = { meta: 35, filtro: 'baixo', prod: null, mix: 50, livre: {} };
+const n = (v, c = 2) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+const rs = (v, c = 2) => 'R$ ' + n(v, c);
+const rsk = (v) => Math.abs(v) >= 1000 ? 'R$ ' + n(v / 1000, 1) + ' mil' : 'R$ ' + n(v, 0);
+const sin = (v, c = 2) => (v > 0 ? '+' : v < 0 ? '−' : '') + n(Math.abs(v), c);
+const ic = (nome) => `<i data-lucide="${nome}"></i>`;
+
+// receita de exemplo: [ingrediente, unidade, preço da unidade, fatia do custo, travado]
+const receita = (recheio, preco) => [
+  [recheio, 'kg', preco, .5415], ['Farinha de trigo', 'kg', 3.40, .1129], ['Requeijão cremoso', 'kg', 19.00, .1183],
+  ['Farinha de rosca', 'kg', 6.80, .0705], ['Margarina', 'kg', 11.50, .0573],
+  ['Temperos e caldo', 'kg', 9.00, .0373, true], ['Embalagem (saco + etiqueta)', 'un', null, .0622, true]];
+
+const P = [
+  { id: 1, nome: 'Coxinha de frango 25g', cat: 'Fritos · cento', cl: 'FAB', q: 4820, p: 38.00, c: 24.10, d: 3.8, rec: receita('Peito de frango desfiado', 14.50) },
+  { id: 2, nome: 'Bolinha de queijo 25g', cat: 'Fritos · cento', cl: 'FAB', q: 1980, p: 40.00, c: 27.90, d: 6.2, rec: receita('Queijo muçarela', 31.00) },
+  { id: 3, nome: 'Risoles de carne 25g', cat: 'Fritos · cento', cl: 'FAB', q: 2150, p: 38.00, c: 25.60, d: 4.1, rec: receita('Carne moída refogada', 24.00) },
+  { id: 4, nome: 'Pastel de carne mini', cat: 'Fritos · cento', cl: 'FAB', q: 1120, p: 39.00, c: 23.90, d: 1.2, rec: receita('Carne moída refogada', 24.00) },
+  { id: 5, nome: 'Pão de queijo 1 kg', cat: 'Revenda · pacote', cl: 'REV', q: 640, p: 24.90, c: 17.20, d: 0 },
+  { id: 6, nome: 'Enroladinho de salsicha', cat: 'Assados · cento', cl: 'FAB', q: 2890, p: 34.00, c: 16.90, d: -0.6, rec: receita('Salsicha', 9.80) },
+  { id: 7, nome: 'Kibe 25g', cat: 'Fritos · cento', cl: 'FAB', q: 1610, p: 36.00, c: 19.80, d: 0.9, rec: receita('Carne moída', 22.00) },
+  { id: 8, nome: 'Empada de frango', cat: 'Assados · cento', cl: 'FAB', q: 1240, p: 52.00, c: 28.50, d: 2.0, rec: receita('Peito de frango desfiado', 14.50) },
+  { id: 9, nome: 'Croquete de carne', cat: 'Fritos · cento', cl: 'FAB', q: 870, p: 37.00, c: 20.20, d: 0.4, rec: receita('Carne moída refogada', 24.00) },
+];
+const mc = (x) => (x.p * (1 - DV) - x.c) / x.p * 100;
+const pNec = (x) => x.c / (1 - DV - S.meta / 100);
+const cNec = (x) => x.p * (1 - DV - S.meta / 100);
+const baixo = (x) => mc(x) < S.meta;
+const mcTot = (x) => (x.p * (1 - DV) - x.c) * x.q;
+const perde = (x) => baixo(x) ? (S.meta / 100 * x.p - (x.p * (1 - DV) - x.c)) * x.q : 0;
+
+function spark(vs, cor) {
+  const mx = Math.max(...vs), mn = Math.min(...vs), w = 200, h = 28;
+  const pts = vs.map((v, i) => `${(i / (vs.length - 1) * w).toFixed(1)},${(h - 3 - (v - mn) / (mx - mn || 1) * (h - 6)).toFixed(1)}`).join(' ');
+  return `<svg class="sp" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${cor}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function camHtml(x) {
+  if (!baixo(x)) return `<span class="folga">${ic('check')} folga de ${n(mc(x) - S.meta, 1)} pt</span>`;
+  const dp = pNec(x) - x.p, dc = x.c - cNec(x);
+  return `<div class="op"><em>Preço</em><b>${sin(dp)}</b><small>(${sin(dp / x.p * 100, 1)}%) → ${rs(pNec(x))}</small></div>
+          <div class="op"><em>${x.cl === 'REV' ? 'Compra' : 'Receita'}</em><b>${sin(-dc)}</b><small>(${sin(-dc / x.c * 100, 1)}%) → ${rs(cNec(x))}</small></div>`;
+}
+function mcBar(x) {
+  const m = mc(x), cor = baixo(x) ? '#dc2626' : '#16a34a', esc = 60;
+  return `<div class="mcbar"><div class="tr"><i style="width:${Math.max(0, Math.min(100, m / esc * 100))}%;background:${cor}"></i><u style="left:${S.meta / esc * 100}%"></u></div><b style="color:${baixo(x) ? 'var(--red)' : 'inherit'}">${n(m, 1)}%</b></div>`;
+}
+const delta = (d) => d ? `<span class="sub ${d > 3 ? 'desce' : ''}">${d > 0 ? '▲' : '▼'} ${n(Math.abs(d), 1)}% em 4 sem.</span>` : '<span class="sub">estável</span>';
+
+function render() {
+  const bx = P.filter(baixo), ok = P.filter((x) => !baixo(x));
+  const lista = (S.filtro === 'baixo' ? bx : S.filtro === 'ok' ? ok : P).slice().sort((a, b) => (mc(a) - S.meta) - (mc(b) - S.meta));
+  const totPerde = bx.reduce((s, x) => s + perde(x), 0);
+  const faltaPt = S.meta - 33.4;
+  document.getElementById('rFalta').textContent = faltaPt > 0 ? `${n(faltaPt, 1)} pt abaixo do alvo de ${S.meta}%` : `${n(-faltaPt, 1)} pt acima do alvo de ${S.meta}%`;
+  document.getElementById('rQtd').textContent = bx.length;
+  document.getElementById('rPerde').textContent = rsk(totPerde);
+  document.getElementById('filtro').innerHTML = [['baixo', 'Abaixo do alvo', bx.length], ['ok', 'No alvo', ok.length], ['todos', 'Todos', P.length]]
+    .map(([k, t, q]) => `<button class="${S.filtro === k ? 'on' : ''}" onclick="S.filtro='${k}';render()">${t}<span class="n">${q}</span></button>`).join('');
+  document.getElementById('faixa').style.display = bx.length ? '' : 'none';
+  document.getElementById('faixa').innerHTML = `<span><b>${bx.length} produtos</b> estão abaixo de ${S.meta}% de margem.</span><span>Chegando no alvo, a empresa ganha <b>${rsk(totPerde)} a mais por mês</b> com o mesmo volume.</span>`;
+  document.getElementById('linhas').innerHTML = lista.map((x) => `<tr class="${baixo(x) ? 'baixo' : ''}">
+    <td><span class="nome">${x.nome}</span>${x.cl === 'REV' ? ' <span class="chip rev">revenda</span>' : ''}<span class="sub">${x.cat}</span></td>
+    <td>${n(x.q, 0)}</td><td>${n(x.p)}</td><td><b>${n(x.c)}</b>${delta(x.d)}</td>
+    <td>${mcBar(x)}</td><td><b>${rsk(mcTot(x))}</b></td>
+    <td class="cam">${camHtml(x)}</td>
+    <td>${baixo(x) ? `<button class="bt pri" onclick="abrir(${x.id})">Como chegar</button>` : `<button class="bt sec" onclick="abrir(${x.id})">Ver conta</button>`}</td></tr>`).join('');
+  document.getElementById('cards').innerHTML = lista.map((x) => `<div class="pc ${baixo(x) ? 'baixo' : ''}">
+    <div class="top"><div><span class="nome">${x.nome}</span>${x.cl === 'REV' ? ' <span class="chip rev">revenda</span>' : ''}<span class="sub">${x.cat} · ${n(x.q, 0)} vendidos</span></div>
+      <span class="selo ${baixo(x) ? 'ag' : 'ok'}">${n(mc(x), 1)}%</span></div>
+    <dl><div><dt>Preço médio</dt><dd>${n(x.p)}</dd></div><div><dt>Custo/un</dt><dd>${n(x.c)}</dd></div><div><dt>MC total</dt><dd>${rsk(mcTot(x))}</dd></div></dl>
+    <div class="cam">${camHtml(x)}</div>
+    ${baixo(x) ? `<button class="bt pri" onclick="abrir(${x.id})">Como chegar no alvo</button>` : `<button class="bt sec" onclick="abrir(${x.id})">Ver conta</button>`}</div>`).join('');
+
+  const top = bx.slice().sort((a, b) => perde(b) - perde(a));
+  const ag = top.slice(0, 2).map((x) => ({ t: `${x.nome}: margem de ${n(mc(x), 1)}%`, s: `Subir o preço ${sin((pNec(x) / x.p - 1) * 100, 1)}% ou baixar a receita ${sin((cNec(x) / x.c - 1) * 100, 1)}%`, v: rsk(perde(x)), u: 'a mais por mês', id: x.id }));
+  ag.push({ t: 'Queijo muçarela subiu 4 compras seguidas', s: 'Pesa em Bolinha de queijo e em mais 3 fichas — renegociar ou trocar fornecedor', v: '+12,4%', u: 'em 8 semanas' });
+  ag.push({ t: 'Perda acima da ficha na Coxinha', s: '3 ordens da semana renderam menos que o previsto', v: 'R$ 1,1 mil', u: 'no mês' });
+  document.getElementById('agir').innerHTML = ag.map((a, i) => `<div class="it"><span class="num">${i + 1}</span><div><div class="t">${a.t}</div><div class="s">${a.s}</div></div>
+    <div class="imp">${a.v}<small>${a.u}</small></div>${a.id ? `<button class="bt sec" onclick="abrir(${a.id})">Como chegar</button>` : ''}</div>`).join('');
+  lucide.createIcons();
+}
+
+function estatico() {
+  const K = [
+    { r: 'Receita líquida', v: 'R$ 384,6', u: 'mil', selo: ['ok', 'no alvo'], var: '▲ 4,2%', cls: 'sobe', det: 'antes R$ 369,1 mil', sp: [352, 361, 348, 369, 372, 384.6], cor: '#00754A' },
+    { r: 'Margem de contribuição', v: '33,4', u: '%', selo: ['at', 'atenção'], var: '▼ 0,9 pt', cls: 'desce', det: 'R$ 128,5 mil · alvo 35%', sp: [35.8, 35.1, 34.9, 34.3, 34.3, 33.4], cor: '#b45309' },
+    { r: 'Resultado operacional', v: '8,1', u: '%', selo: ['ok', 'no alvo'], var: '▲ 0,6 pt', cls: 'sobe', det: 'R$ 31,2 mil no mês', sp: [6.2, 7.4, 6.9, 7.5, 7.5, 8.1], cor: '#00754A' },
+    { r: 'Custo médio dos insumos', v: '+5,3', u: '% em 8 sem.', selo: ['ag', 'agir'], var: 'Muçarela +12% · Frango +7%', cls: 'desce', det: '', sp: [100, 100.8, 101.9, 102.4, 103.6, 105.3], cor: '#b91c1c' }];
+  document.getElementById('kpis').innerHTML = K.map((k) => `<div class="card kpi"><div class="rot">${k.r}</div>
+    <div class="val">${k.v}<small>${k.u}</small></div>
+    <div class="linha"><span class="selo ${k.selo[0]}">${k.selo[1]}</span><span class="var ${k.cls}">${k.var}</span></div>
+    ${k.det ? `<div class="det">${k.det}</div>` : ''}${spark(k.sp, k.cor)}</div>`).join('');
+  const C = [['Receita líquida', 384.6, 0, 't'], ['Custo dos fabricados', -186.2, 384.6], ['Custo da revenda', -21.5, 198.4], ['Lucro bruto', 176.9, 0, 't'], ['Despesas variáveis', -48.4, 176.9], ['Margem de contribuição', 128.5, 0, 't'], ['Despesas fixas', -97.3, 128.5], ['Resultado', 31.2, 0, 'r']];
+  document.getElementById('casc').innerHTML = C.map(([t, v, ini, tp]) => {
+    const w = Math.abs(v) / 384.6 * 100, l = v < 0 ? (ini + v) / 384.6 * 100 : 0;
+    const cor = v < 0 ? '#f87171' : tp === 'r' ? '#cba258' : '#00754A';
+    return `<div class="l ${tp ? 'tot' : ''}"><span>${t}</span><div class="bar"><i style="left:${l}%;width:${w}%;background:${cor}"></i></div><span class="v">${v < 0 ? '−' : ''}${n(Math.abs(v), 1)}</span><span class="p">${n(Math.abs(v) / 384.6 * 100, 1)}%</span></div>`;
+  }).join('');
+  const L = (id, rows) => document.getElementById(id).innerHTML = rows.map(([a, b, c, cls]) => `<div class="r"><div><b>${a}</b><span class="sub">${b}</span></div><span class="d ${cls || ''}">${c}</span></div>`).join('');
+  L('insumos', [['Queijo muçarela', 'R$ 27,60 → R$ 31,00 o kg · 4 altas seguidas', '▲ 12,4%', 'desce'], ['Peito de frango', 'R$ 13,55 → R$ 14,50 o kg', '▲ 7,0%', 'desce'], ['Óleo de soja', 'R$ 6,90 → R$ 7,20 o litro', '▲ 4,3%', 'desce'], ['Farinha de trigo', 'R$ 3,48 → R$ 3,40 o kg', '▼ 2,3%', 'sobe']]);
+  L('clientes', [['Mercado Bom Preço', 'R$ 42,8 mil vendidos · desconto médio 9%', 'MC 24,1%', 'desce'], ['Padaria Central', 'R$ 31,5 mil vendidos', 'MC 29,8%', 'desce'], ['Buffet Alegria', 'R$ 28,2 mil vendidos', 'MC 38,6%', 'sobe'], ['Lanchonete do Posto', 'R$ 19,7 mil vendidos', 'MC 36,2%', 'sobe']]);
+  L('producao', [['Perda além da ficha', '14 ordens finalizadas no mês', '1,8%', ''], ['Rendimento médio', 'produzido ÷ previsto na ficha', '98,2%', 'sobe'], ['Estoque parado', 'acabado sem saída há mais de 20 dias', 'R$ 6,4 mil', 'desce'], ['Fichas pedindo atenção', 'desatualizada ou com custo faltando', '3', '']]);
+}
+
+/* ---------- painel "como chegar" ---------- */
+function abrir(id) {
+  const x = P.find((p) => p.id === id);
+  S.prod = x; S.mix = x.cl === 'REV' ? 100 : 50; S.livre = {};
+  (x.rec || []).forEach((r, i) => { S.livre[i] = !r[4]; });
+  const m = mc(x);
+  document.getElementById('dlg').innerHTML = `
+    <header><div><div class="k">Como chegar em ${S.meta}% de margem</div>
+      <div class="n">${x.nome} <span class="selo ${baixo(x) ? 'ag' : 'ok'}">${baixo(x) ? `faltam ${n(S.meta - m, 1)} pt` : 'no alvo'}</span>${x.cl === 'REV' ? '<span class="chip rev">revenda</span>' : ''}</div></div>
+      <button class="bt-ic" onclick="fechar()" aria-label="Fechar">${ic('x')}</button></header>
+    <div class="dcorpo">
+      <dl class="conta" style="margin:0">
+        <div class="c"><dt>Preço médio</dt><dd>${rs(x.p)}</dd></div><span class="op">−</span>
+        <div class="c"><dt>${x.cl === 'REV' ? 'Custo de compra' : 'Custo da receita'}</dt><dd>${rs(x.c)}</dd></div><span class="op">−</span>
+        <div class="c"><dt>Desp. variáveis (8%)</dt><dd>${rs(x.p * DV)}</dd></div><span class="op">=</span>
+        <div class="c ${baixo(x) ? 'dest' : ''}"><dt>Margem hoje</dt><dd>${rs(x.p * (1 - DV) - x.c)} · ${n(m, 1)}%</dd></div>
+      </dl>
+      ${!baixo(x) ? `<div class="aviso info">${ic('check')}<span>Este produto já está ${n(m - S.meta, 1)} pt acima do alvo. Nada a ajustar.</span></div>` : `
+      ${x.cl === 'REV' ? '' : `<div class="mix"><div class="tit">Quanto resolver no preço e quanto na receita?</div>
+        <input type="range" min="0" max="100" step="5" value="${S.mix}" oninput="S.mix=+this.value;resultado()" aria-label="Divisão entre preço e receita">
+        <div class="ext"><span>Tudo na receita</span><span>Tudo no preço</span></div>
+        <div class="atalhos" id="atalhos"></div></div>`}
+      <div id="res"></div>`}
+    </div>`;
+  document.getElementById('veu').classList.add('on');
+  if (baixo(x)) resultado(); else lucide.createIcons();
+}
+function fechar() { document.getElementById('veu').classList.remove('on'); }
+
+function resultado() {
+  const x = S.prod, s = S.mix / 100, k = 1 - DV - S.meta / 100;
+  const pS = x.p + s * (pNec(x) - x.p), cS = pS * k;
+  const ganho = x.q * ((pS * (1 - DV) - cS) - (x.p * (1 - DV) - x.c));
+  const at = document.getElementById('atalhos');
+  if (at) at.innerHTML = [[0, 'Só receita'], [25, '25% preço'], [50, 'Meio a meio'], [75, '75% preço'], [100, 'Só preço']]
+    .map(([v, t]) => `<button class="${S.mix === v ? 'on' : ''}" onclick="S.mix=${v};document.querySelector('.mix input').value=${v};resultado()">${t}</button>`).join('');
+
+  let rec = '';
+  if (x.cl === 'REV') {
+    rec = `<div class="aviso info">${ic('package')}<span>Produto de revenda não tem receita. O outro caminho é negociar a compra: para ${S.meta}% de margem sem mexer no preço, o custo teria que cair de <b>${rs(x.c)}</b> para <b>${rs(cNec(x))}</b> (${sin((cNec(x) / x.c - 1) * 100, 1)}%).</span></div>`;
+  } else {
+    const it = x.rec.map((r, i) => { const custo = r[3] * x.c, pu = r[2] == null ? custo : r[2]; return { i, nome: r[0], un: r[1], pu, qtd: custo / pu, custo, livre: !!S.livre[i] }; });
+    const U = it.filter((r) => r.livre).reduce((a, r) => a + r.custo, 0), corte = x.c - cS;
+    const f = U > 0 ? 1 - corte / U : 1, impossivel = corte > 0.005 && (U <= 0 || f <= 0);
+    const qf = (r) => (r.un === 'un' ? n(r.qtd, 0) : n(r.qtd, 3)) + ' ' + r.un;
+    it.forEach((r) => { r.nq = r.livre && !impossivel ? r.qtd * f : r.qtd; r.nc = r.nq * r.pu; });
+    const pesoA = it.filter((r) => r.un === 'kg').reduce((a, r) => a + r.qtd, 0), pesoN = it.filter((r) => r.un === 'kg').reduce((a, r) => a + r.nq, 0);
+    const totN = it.reduce((a, r) => a + r.nc, 0), pct = (1 - f) * 100;
+    const chk = (r) => `<label><input type="checkbox" ${r.livre ? 'checked' : ''} onchange="S.livre[${r.i}]=this.checked;resultado()">${r.nome}</label>`;
+    rec = corte <= 0.005 ? `<div class="aviso info">${ic('check')}<span>Com tudo no preço, a receita fica como está.</span></div>` : `<div class="rec">
+      <h4>Receita sugerida — rende 100 unidades</h4>
+      <p>Marcado = pode diminuir. O corte é dividido por igual (em %) entre os ingredientes marcados.</p>
+      <table class="rtab"><thead><tr><th>Ingrediente (pode mexer?)</th><th class="grp" colspan="2">Hoje</th><th class="grp" colspan="2">Sugerido</th><th class="sep">Diferença</th></tr></thead>
+      <tbody>${it.map((r) => `<tr class="${r.livre ? '' : 'trav'}"><td>${chk(r)}</td><td class="sep">${qf(r)}</td><td>${rs(r.custo)}</td>
+        <td class="sep novo">${qf({ ...r, qtd: r.nq })}</td><td class="novo">${rs(r.nc)}</td>
+        <td class="sep ${r.nq < r.qtd - 1e-9 ? 'menos' : ''}">${r.nq < r.qtd - 1e-9 ? `−${n((r.qtd - r.nq) * (r.un === 'kg' ? 1000 : 1), 0)} ${r.un === 'kg' ? 'g' : r.un} (−${n(pct, 1)}%)` : 'travado'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total da receita</td><td class="sep">${n(pesoA, 3)} kg</td><td>${rs(x.c)}</td><td class="sep">${n(pesoN, 3)} kg</td><td>${rs(totN)}</td><td class="sep menos">${sin(totN - x.c)}</td></tr></tfoot></table>
+      <div class="rcards">${it.map((r) => `<div class="rc ${r.livre ? '' : 'trav'}"><div class="l1">${chk(r)}<span class="${r.nq < r.qtd - 1e-9 ? 'menos' : ''}" style="font-size:12px">${r.nq < r.qtd - 1e-9 ? `−${n(pct, 1)}%` : 'travado'}</span></div>
+        <div class="l2"><span>Hoje <b>${qf(r)}</b></span><span>Sugerido <b class="novo">${qf({ ...r, qtd: r.nq })}</b></span></div></div>`).join('')}
+        <div class="rc trav"><div class="l2"><span>Custo hoje <b>${rs(x.c)}</b></span><span>Sugerido <b class="novo">${rs(totN)}</b></span></div></div></div>
+      ${impossivel ? `<div class="aviso" style="margin-top:10px">${ic('triangle-alert')}<span>Com os ingredientes marcados não dá para cortar ${rs(corte)}. Libere mais ingredientes ou leve a régua para o preço.</span></div>`
+        : pct > 15 ? `<div class="aviso" style="margin-top:10px">${ic('triangle-alert')}<span>Corte de ${n(pct, 1)}% nos ingredientes marcados — acima de 15% o cliente costuma perceber. Considere levar parte para o preço. Peso da receita: ${n(pesoA, 2)} kg → ${n(pesoN, 2)} kg.</span></div>`
+        : `<div class="aviso info" style="margin-top:10px">${ic('check')}<span>Corte de ${n(pct, 1)}% nos ingredientes marcados. Peso da receita: ${n(pesoA, 2)} kg → ${n(pesoN, 2)} kg.</span></div>`}
+    </div>`;
+  }
+  document.getElementById('res').innerHTML = `
+    <div class="caminhos">
+      <div class="cm"><div class="k">${ic('tag')} No preço</div><div class="g">${rs(pS)}</div>
+        <div class="d ${pS > x.p + .005 ? 'sobe' : ''}">${pS > x.p + .005 ? `${sin(pS - x.p)} (${sin((pS / x.p - 1) * 100, 1)}%)` : 'sem mudança'}</div><div class="o">hoje ${rs(x.p)} · por unidade ${rs(x.p / 100, 3)} → ${rs(pS / 100, 3)}</div></div>
+      <div class="cm"><div class="k">${ic('chef-hat')} ${x.cl === 'REV' ? 'No custo de compra' : 'Na receita'}</div><div class="g">${rs(cS)}</div>
+        <div class="d ${cS < x.c - .005 ? 'desce' : ''}">${cS < x.c - .005 ? `${sin(cS - x.c)} (${sin((cS / x.c - 1) * 100, 1)}%)` : 'sem mudança'}</div><div class="o">custo hoje ${rs(x.c)} · este é o custo ideal</div></div>
+      <div class="cm res"><div class="k">Resultado</div><div class="g">${n(S.meta, 0)}% de margem</div>
+        <div class="d">+ ${rsk(ganho)} por mês</div><div class="o">mantendo as ${n(x.q, 0)} vendas do período</div></div>
+    </div>
+    <div style="height:16px"></div>${rec}
+    <div class="pe" style="margin-top:16px"><button class="bt sec" onclick="fechar()">Fechar</button><button class="bt pri">${ic('printer')} Imprimir receita sugerida</button></div>`;
+  lucide.createIcons();
+}
+
+function mudaMeta(v) { const m = Number(v); if (!Number.isFinite(m) || m < 5 || m > 60) return; S.meta = m; render(); }
+function irProdutos() { S.filtro = 'baixo'; render(); document.getElementById('blocoProdutos').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function modo(m) {
+  document.body.classList.toggle('cel', m === 'cel');
+  document.getElementById('btDesk').classList.toggle('on', m !== 'cel');
+  document.getElementById('btCel').classList.toggle('on', m === 'cel');
+  fechar();
+}
+estatico(); render();
+if (location.hash.includes('cel')) modo('cel');
+const hp = location.hash.match(/p(\d+)/); if (hp) abrir(Number(hp[1]));
+</script>
+</body>
+</html>

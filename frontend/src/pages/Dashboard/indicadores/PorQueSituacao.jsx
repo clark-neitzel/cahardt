@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, TrendingDown, TrendingUp, AlertTriangle, Info } from 'lucide-react';
 import { Selo } from './Bloco';
-import { fmtNum, fmtPct, fmtInt, fmtData, temValor } from './formatos';
+import { fmtNum, fmtPct, fmtInt, fmtData, temValor, PALAVRA_TENDENCIA } from './formatos';
 import { useIndicador } from './useIndicador';
 import CausasNivel2 from './CausasNivel2';
 
@@ -44,7 +44,7 @@ export default function PorQueSituacao({ linha, onFechar }) {
     const sit = linha.situacao || {};
     const det = sit.detalhe || {};
     const { atual, anterior, motivos = [], regra, variacaoRelativaPct: v } = det;
-    const TITULO = { ok: 'Por que está no alvo?', atencao: 'Por que está em atenção?', agir: 'Por que precisa agir?', sem_dado: 'Por que está sem dado?' };
+    const TITULO = { ok: 'Por que a tendência está estável?', atencao: 'Por que a tendência está piorando?', agir: 'Por que a tendência piorou muito?', sem_dado: 'Por que está sem dado?' };
     const titulo = TITULO[sit.status] || 'Por que está nesta situação?';
     // onFechar em ref: o listener é instalado uma vez só, mesmo que o pai recrie a função a cada render
     const fecharRef = useRef(onFechar);
@@ -69,7 +69,7 @@ export default function PorQueSituacao({ linha, onFechar }) {
     } else {
         const abaixo = Number(v) > 0;
         resumo = (
-            <>A margem de contribuição (MC %) ficou <b className="text-gray-900">{fmtNum(Math.abs(Number(v)), 1)}% {abaixo ? 'abaixo' : 'acima'}</b> da do período anterior.</>
+            <>A margem do produto (preço − custo) ficou <b className="text-gray-900">{fmtNum(Math.abs(Number(v)), 1)}% {abaixo ? 'abaixo' : 'acima'}</b> da do período anterior.</>
         );
     }
 
@@ -77,7 +77,7 @@ export default function PorQueSituacao({ linha, onFechar }) {
         { t: 'Qtde vendida', f: fmtInt, k: 'quantidadeVendida' },
         { t: 'Preço médio', f: (x) => fmtNum(x), k: 'precoMedio', bom: 'sobe' },
         { t: 'Custo variável/un', f: (x) => fmtNum(x), k: 'custoVariavelUn', bom: 'desce' },
-        { t: 'MC %', f: (x) => fmtPct(x), k: 'mcPct', bom: 'sobe', pontos: true },
+        { t: 'Margem do produto (preço − custo)', f: (x) => fmtPct(x), k: 'mcPct', bom: 'sobe', pontos: true },
     ];
 
     return createPortal(
@@ -89,7 +89,7 @@ export default function PorQueSituacao({ linha, onFechar }) {
                         <div className="text-xs font-bold uppercase tracking-widest text-gray-600">{titulo}</div>
                         <div className="flex flex-wrap items-center gap-2 mt-1">
                             <span className="font-bold text-gray-900 text-sm">{linha.nome}</span>
-                            <Selo status={sit.status} />
+                            <Selo status={sit.status} palavra={PALAVRA_TENDENCIA[sit.status]} />
                         </div>
                     </div>
                     <button type="button" onClick={onFechar} aria-label="Fechar" className="p-2.5 -m-1 min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-600 hover:bg-gray-100 rounded-full">
@@ -147,7 +147,7 @@ export default function PorQueSituacao({ linha, onFechar }) {
 
                     {regra && (
                         <p className="text-xs text-gray-600 border-t border-gray-100 pt-3">
-                            Regra: atenção quando a MC % piora mais de {regra.atencaoPct}% em relação ao período anterior; agir acima de {regra.agirPct}%.
+                            Regra: atenção quando a margem do produto (preço − custo) piora mais de {regra.atencaoPct}% em relação ao período anterior; agir acima de {regra.agirPct}%.
                         </p>
                     )}
                 </div>

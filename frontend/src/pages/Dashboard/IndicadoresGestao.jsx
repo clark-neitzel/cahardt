@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Gauge, Settings, Target, Scale, LineChart, PackageCheck, Factory, Siren, Users, Package, AlertTriangle, Landmark } from 'lucide-react';
 import PageHeader from '../../components/PageHeader';
@@ -7,7 +7,8 @@ import SelectBusca from '../../components/SelectBusca';
 import MultiSelect from '../../components/MultiSelect';
 import EstadoVazio from '../../components/EstadoVazio';
 import { useAuth } from '../../contexts/AuthContext';
-import { useFiltrosSalvos, useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
+import { useFiltrosSalvos } from '../../hooks/useFiltrosSalvos';
+import toast from 'react-hot-toast';
 import { useIndicador } from './indicadores/useIndicador';
 import Bloco, { Chip } from './indicadores/Bloco';
 import KpiCard from './indicadores/KpiCard';
@@ -15,15 +16,19 @@ import Cascata from './indicadores/Cascata';
 import Equilibrio from './indicadores/Equilibrio';
 import CurvaInsumos from './indicadores/CurvaInsumos';
 import EntradasSemana from './indicadores/EntradasSemana';
-import TabelaProdutos, { ORDENS_DONO, ORDENS_PROD } from './indicadores/TabelaProdutos';
+import TabelaProdutos, { ORDENS_DONO, ORDENS_PROD, ORDEM_DONO_PADRAO, ordemDonoValida } from './indicadores/TabelaProdutos';
 import ProducaoEstoque from './indicadores/ProducaoEstoque';
 import Alertas, { contarAlertas } from './indicadores/Alertas';
 import TabelaClientes from './indicadores/TabelaClientes';
 import GuiaLeitura from './indicadores/GuiaLeitura';
 import ConfigImpostoModal from './indicadores/ConfigImpostoModal';
+import ResumoFrase from './indicadores/ResumoFrase';
+import AlvoMargem from './indicadores/AlvoMargem';
+import ComoChegarModal from './indicadores/ComoChegarModal';
+import { blocoAlvo, margemDe, resumirAbaixo } from './indicadores/margemAlvo';
 import MetasModal from './indicadores/MetasModal';
 import { AJUDA } from './indicadores/guia';
-import { fmtNum, fmtPct, fmtPctSinal, fmtRSk, temValor, MESES } from './indicadores/formatos';
+import { fmtNum, fmtPct, fmtPctSinal, fmtRS, fmtRSk, temValor, MESES } from './indicadores/formatos';
 
 // Tela "Indicadores de Gestão" (Etapa 2 do plano). Duas visões:
 //  - Dono: tudo (cascata, equilíbrio, clientes, produtos com revenda marcada).
@@ -49,38 +54,6 @@ function sparkInsumos(ins) {
     return spark;
 }
 
-// Margem de contribuição mínima (%) — produto abaixo disso fica em vermelho na tabela (visão Dono).
-const MARGEM_MINIMA_PADRAO = 35;
-const sanearMargemMinima = (v) => {
-    const n = Number(v);
-    if (v === '' || v == null || !Number.isFinite(n)) return MARGEM_MINIMA_PADRAO;
-    return Math.min(100, Math.max(0, n));
-};
-
-// Campo pequeno "MC mínima: [35]%". Guarda o texto digitado à parte (dá para apagar e redigitar)
-// e só grava no filtro salvo um número válido; ao sair do campo, volta para o valor válido.
-function CampoMargemMinima({ valor, onChange }) {
-    const [texto, setTexto] = useState(String(valor));
-    React.useEffect(() => { setTexto(String(valor)); }, [valor]);
-    const aoDigitar = (e) => {
-        const t = e.target.value;
-        setTexto(t);
-        if (t.trim() === '') return;
-        const n = Number(t.replace(',', '.'));
-        if (Number.isFinite(n)) onChange(sanearMargemMinima(n));
-    };
-    return (
-        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600" title="Produtos com MC % abaixo deste valor aparecem em vermelho">
-            <span>MC mínima:</span>
-            <input type="number" inputMode="decimal" min={0} max={100} step="1" value={texto}
-                onChange={aoDigitar} onBlur={() => setTexto(String(valor))}
-                aria-label="Margem de contribuição mínima em porcentagem"
-                className="w-16 h-11 md:h-8 border border-gray-300 rounded-full px-3 text-sm text-center tabular-nums focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none" />
-            <span>%</span>
-        </label>
-    );
-}
-
 export default function IndicadoresGestao() {
     const { user, hasPermission } = useAuth();
     const completo = hasPermission('Pode_Ver_Indicadores_Gestao');
@@ -88,17 +61,18 @@ export default function IndicadoresGestao() {
     const ehAdmin = !!user?.permissoes?.admin;
 
     const [periodo, periodoCtl] = usePeriodoSalvo('indicadores-gestao');
-    const [filtros, setFiltros] = useFiltrosSalvos('indicadores-gestao', { visao: 'dono', ordemDono: 'mcTotal', ordemProd: 'quantidadeVendida', categorias: [] });
-    const [margemMinimaSalva, setMargemMinimaSalva] = useFiltroSalvo('indicadores:margemMinima', MARGEM_MINIMA_PADRAO);
-    const margemMinima = sanearMargemMinima(margemMinimaSalva);
+    // statusMargem: 'abaixo' | 'no_alvo' | 'todos' — a escolha volta ao reabrir a tela (a margem alvo em si vem do servidor)
+    const [filtros, setFiltros] = useFiltrosSalvos('indicadores-gestao', { visao: 'dono', ordemDono: ORDEM_DONO_PADRAO, ordemProd: 'quantidadeVendida', categorias: [], statusMargem: 'abaixo' });
     const [semanaOffset, setSemanaOffset] = useState(0); // navegação pontual, não persiste
     const [modalImposto, setModalImposto] = useState(false);
     const [modalMetas, setModalMetas] = useState(false);
+    const [produtoAberto, setProdutoAberto] = useState(null); // produtoId do painel "Como chegar" (não persiste)
+    const blocoProdutosRef = useRef(null);
 
     const visao = completo ? (filtros.visao === 'producao' ? 'producao' : 'dono') : 'producao';
     const dono = visao === 'dono';
     const foco = dono ? 'todos' : 'producao';
-    const ordemAtual = dono ? filtros.ordemDono : filtros.ordemProd;
+    const ordemSalva = dono ? filtros.ordemDono : filtros.ordemProd;
     const opcoesOrdem = dono ? ORDENS_DONO : ORDENS_PROD;
 
     const base = { de: periodo.de, ate: periodo.ate, foco };
@@ -132,6 +106,33 @@ export default function IndicadoresGestao() {
         const l = Array.isArray(linhasProdutos) ? linhasProdutos : [];
         return catsSel.length ? l.filter((x) => catsSel.includes(x.categoria || SEM_CAT)) : l;
     }, [linhasProdutos, catsSel]);
+
+    // ---- margem alvo (servidor decide; o front tolera servidor antigo = sem `margem`/`margemAlvo`) ----
+    const alvoBloco = blocoAlvo(produtos.dados);
+    const temMargem = useMemo(() => linhasFiltradas.some((l) => margemDe(l)), [linhasFiltradas]);
+    const alvoDefinido = dono && temMargem && alvoBloco?.definido === true;
+    const statusEf = alvoDefinido ? (['abaixo', 'no_alvo', 'todos'].includes(filtros.statusMargem) ? filtros.statusMargem : 'abaixo') : 'todos';
+    const contStatus = useMemo(() => {
+        const c = { abaixo: 0, no_alvo: 0, todos: linhasFiltradas.length };
+        linhasFiltradas.forEach((l) => { const st = margemDe(l)?.status; if (st === 'abaixo') c.abaixo++; else if (st === 'no_alvo') c.no_alvo++; });
+        return c;
+    }, [linhasFiltradas]);
+    // faixa vermelha do bloco = a lista que a tela mostra (depois do filtro de categoria); a frase do topo é da empresa toda
+    const abaixoFiltrado = useMemo(() => resumirAbaixo(linhasFiltradas), [linhasFiltradas]);
+    const abaixoGlobal = useMemo(() => (Array.isArray(linhasProdutos) && linhasProdutos.some((l) => margemDe(l)) ? resumirAbaixo(linhasProdutos) : null), [linhasProdutos]);
+    // "sem dado" nunca entra em Abaixo nem em No alvo: só aparece em Todos
+    const linhasVisiveis = useMemo(() => (statusEf === 'todos' ? linhasFiltradas : linhasFiltradas.filter((l) => margemDe(l)?.status === statusEf)), [linhasFiltradas, statusEf]);
+    const ordemAtual = !dono ? ordemSalva
+        : (ordemDonoValida(ordemSalva) && (temMargem || !['faltaMargemPeriodo', 'mcContribPct'].includes(ordemSalva)) ? ordemSalva : (temMargem ? ORDEM_DONO_PADRAO : 'mcTotal'));
+    const recarregarMargem = () => { resumo.recarregar(); produtos.recarregar(); alertas.recarregar(); };
+    const abrirProduto = (produtoId) => {
+        if ((produtos.dados?.linhas || []).some((l) => l.produtoId === produtoId)) setProdutoAberto(produtoId);
+        else toast('Esse produto não aparece na lista deste período.');
+    };
+    const verAbaixo = () => {
+        setFiltros((f) => ({ ...f, statusMargem: 'abaixo' }));
+        setTimeout(() => blocoProdutosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    };
 
     if (!pode) {
         return <EstadoVazio icon={Gauge} titulo="Você não tem acesso aos Indicadores de Gestão" descricao="Peça ao administrador para liberar a permissão." />;
@@ -227,10 +228,128 @@ export default function IndicadoresGestao() {
         </div>
     );
 
-    // só na visão Dono (tabela completa): linhas com MC % abaixo deste limite ficam em vermelho
-    const margemMinimaCampo = dono ? <CampoMargemMinima valor={margemMinima} onChange={setMargemMinimaSalva} /> : null;
-
     const segBtn = (ativo) => `px-4 min-h-[44px] rounded-full text-sm font-bold transition-colors ${ativo ? 'bg-primary text-white' : 'text-gray-600 hover:bg-white'}`;
+
+    // ---------- bloco "Custo e margem por produto" ----------
+    // [chave, nome completo, contagem, nome curto no celular] — em 320px o nome completo não cabe nos 3 botões
+    const FILTROS_STATUS = [['abaixo', 'Abaixo do alvo', contStatus.abaixo, 'Abaixo'], ['no_alvo', 'No alvo', contStatus.no_alvo, 'No alvo'], ['todos', 'Todos', contStatus.todos, 'Todos']];
+    const alvoTxt = alvoBloco && temValor(alvoBloco.alvoPct) ? fmtPct(alvoBloco.alvoPct, Number.isInteger(Number(alvoBloco.alvoPct)) ? 0 : 1) : null;
+    const conc = alvoBloco?.conciliacao;
+    const semCustoQtd = Number(alvoBloco?.resumo?.semDado?.motivos?.sem_custo) || 0;
+    const semAlvoAviso = dono && temMargem && alvoBloco && alvoBloco.definido !== true;
+
+    const vazioProdutos = dono && temMargem && statusEf !== 'todos' && linhasFiltradas.length > 0 ? (
+        <EstadoVazio icon={Package}
+            titulo={statusEf === 'abaixo' ? 'Nenhum produto abaixo da margem alvo' : 'Nenhum produto no alvo neste período'}
+            descricao={statusEf === 'abaixo' ? 'Todos os produtos com dado suficiente estão no alvo ou acima dele.' : 'Nenhum produto com dado suficiente chegou na margem alvo.'}
+            acao={{ label: `Ver todos (${contStatus.todos})`, onClick: () => setFiltros((f) => ({ ...f, statusMargem: 'todos' })) }} />
+    ) : undefined;
+
+    const toolbarDono = (
+        <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2 px-4 md:px-5 py-3 border-b border-gray-100">
+            {temMargem && (
+                <div role="group" aria-label="Filtrar produtos pela margem alvo" className={`flex md:inline-flex md:self-start bg-gray-100 rounded-full p-0.5 max-w-full ${alvoDefinido ? '' : 'opacity-60'}`}>
+                    {FILTROS_STATUS.map(([k, t, q, curto]) => {
+                        const ativo = statusEf === k;
+                        return (
+                            <button key={k} type="button" aria-pressed={ativo} aria-label={`${t} (${q})`} disabled={!alvoDefinido && k !== 'todos'}
+                                onClick={() => setFiltros((f) => ({ ...f, statusMargem: k }))}
+                                className={`flex-auto md:flex-none min-w-0 px-1.5 md:px-3 min-h-[44px] md:min-h-[36px] rounded-full text-xs md:text-[13px] font-bold whitespace-nowrap disabled:cursor-not-allowed ${ativo ? 'bg-primary text-white' : 'text-gray-600 hover:bg-white'}`}>
+                                <span className="md:hidden">{curto}</span><span className="hidden md:inline">{t}</span><span className="ml-1 opacity-80">{q}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+            <div className="md:ml-auto flex flex-col md:flex-row gap-2">{categoriaSelect}{ordemSelect}</div>
+        </div>
+    );
+
+    const blocoProdutos = (
+        <div ref={blocoProdutosRef} className="scroll-mt-4">
+            <Bloco titulo={dono ? 'Custo e margem por produto' : 'Custo dos produtos fabricados'} icon={Package} estado={produtos} semPadding
+                direita={dono ? <Chip cls="bg-gray-100 text-gray-700">custo-base = ficha técnica</Chip> : <><Chip cls="bg-gray-100 text-gray-700">custo-base = ficha técnica</Chip>{categoriaSelect}{ordemSelect}</>}>
+                {dono && toolbarDono}
+                {semAlvoAviso && (
+                    <div className="flex items-start gap-2 px-4 md:px-5 py-3 bg-amber-50 border-b border-amber-200 text-amber-900 text-sm font-semibold">
+                        <AlertTriangle className="h-4 w-4 flex-none mt-0.5" />
+                        <span>{ehAdmin ? 'Defina a margem alvo (campo no topo da tela) para saber quais produtos estão abaixo dela.' : 'Ainda não há margem alvo definida — peça ao administrador. Enquanto isso, nenhum produto é classificado como abaixo ou no alvo.'}</span>
+                    </div>
+                )}
+                {alvoDefinido && abaixoFiltrado.qtd > 0 && (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 md:px-5 py-2.5 bg-red-50 border-b border-red-100 text-[13px] text-red-900">
+                        <span><b>{abaixoFiltrado.qtd} {abaixoFiltrado.qtd === 1 ? 'produto está' : 'produtos estão'}</b> abaixo de {alvoTxt} de margem{catsSel.length ? ' (nas categorias escolhidas)' : ''}.</span>
+                        {abaixoFiltrado.viaveis > 0 && abaixoFiltrado.faltaViavel > 0 && <span>Chegando no alvo{abaixoFiltrado.inviaveis > 0 ? (abaixoFiltrado.viaveis === 1 ? ', o 1 que tem caminho' : `, os ${abaixoFiltrado.viaveis} que têm caminho`) : ''}, a empresa ganha <b>{fmtRSk(abaixoFiltrado.faltaViavel)} a mais no período</b> com o mesmo volume.</span>}
+                        {abaixoFiltrado.inviaveis > 0 && <span className="font-semibold">{abaixoFiltrado.inviaveis === 1 ? '1 tem' : `${abaixoFiltrado.inviaveis} têm`} alvo inviável com as despesas de hoje{abaixoFiltrado.viaveis === 0 ? ' — nenhum preço resolve; reveja o alvo ou as despesas variáveis' : ''}.</span>}
+                    </div>
+                )}
+                <TabelaProdutos linhas={linhasVisiveis} completa={dono} ordem={ordemAtual} periodo={{ de: periodo.de, ate: periodo.ate }} onComoChegar={(l) => setProdutoAberto(l.produtoId)} vazio={vazioProdutos} />
+                <div className="px-4 md:px-5 py-3 text-xs text-gray-600 border-t border-gray-100 space-y-1.5">
+                    {dono ? (
+                        <>
+                            <p><b>MC %</b> é a margem do produto na mesma régua do cartão de margem de contribuição (descontados imposto e despesas variáveis); o risco na barra é a margem alvo. <b>MC total</b> diz quem mais paga a empresa. <b>Para chegar no alvo</b> mostra os dois caminhos: subir o preço ou baixar o custo. Itens de <Chip cls="bg-purple-100 text-purple-700">revenda</Chip> usam custo de compra (CMV), não ficha (CPV); <Chip cls="bg-gray-100 text-gray-700">sem ficha</Chip> ainda precisa ser classificado.</p>
+                            {conc && temValor(conc.somaProdutos) && temValor(conc.mcCartao) && (
+                                <p>Soma da MC dos produtos <b>{fmtRS(conc.somaProdutos, 0)}</b> · cartão de margem de contribuição <b>{fmtRS(conc.mcCartao, 0)}</b>{temValor(conc.diferencaPct) ? ` (diferença de ${fmtPct(Math.abs(conc.diferencaPct), 1)})` : ''}. A diferença vem de devoluções, produtos inativos (ficam fora da lista) e vendas sem custo informado.{semCustoQtd > 0 ? ` ${semCustoQtd} ${semCustoQtd === 1 ? 'produto sem custo fica' : 'produtos sem custo ficam'} fora da conta.` : ''}</p>
+                            )}
+                        </>
+                    ) : (
+                        <p>Só produtos fabricados (com ficha técnica vigente). <b>Δ custo 4 sem.</b> mostra se o custo da ficha subiu nas últimas 4 semanas.</p>
+                    )}
+                </div>
+            </Bloco>
+        </div>
+    );
+
+    const blocoAlertas = (
+        <Bloco className={dono ? 'lg:col-span-3' : ''} titulo="Onde agir primeiro" icon={Siren} estado={alertas}
+            direita={<>{contagem.urgente > 0 && <Chip cls="bg-red-100 text-red-700">{contagem.urgente} urgente{contagem.urgente > 1 ? 's' : ''}</Chip>}{contagem.atencao > 0 && <Chip cls="bg-amber-100 text-amber-700">{contagem.atencao} atenção</Chip>}</>}>
+            <Alertas itens={alertas.dados?.itens} onAbrirProduto={dono ? abrirProduto : undefined} />
+        </Bloco>
+    );
+    const blocoMetaMes = (
+        <Bloco className="lg:col-span-2 lg:self-start" titulo={`Meta do mês${equilibrio.dados?.mes ? ` — ${mesRot(equilibrio.dados.mes)}` : ''}`} icon={Scale} estado={equilibrio}>
+            {equilibrio.dados && equilibrio.dados.pontoEquilibrio == null && !Number(equilibrio.dados.acumulado)
+                ? <EstadoVazio icon={Scale} titulo="Sem dados para o ponto de equilíbrio" descricao="Faltam despesas fixas classificadas ou vendas no mês." />
+                : <Equilibrio d={equilibrio.dados} />}
+        </Bloco>
+    );
+    const blocoCascata = (
+        <Bloco titulo="Custos e resultado — de onde o dinheiro vem e para onde vai" icon={Landmark} estado={cascata}
+            direita={<><Chip cls="bg-gray-100 text-gray-700">R$ mil</Chip>
+                {cascata.dados?.impostoOrigem && <Chip cls="bg-gray-100 text-gray-700">{cascata.dados.impostoOrigem === 'ALIQUOTA' ? 'imposto por alíquota' : 'imposto real pago'}</Chip>}
+                {cascata.dados?.despesasProporcionais && <Chip cls="bg-gray-100 text-gray-700">despesas proporcionais aos dias</Chip>}</>}>
+            {(cascata.dados?.linhas || []).some((l) => Number(l.valor) !== 0)
+                ? <Cascata linhas={cascata.dados?.linhas} />
+                : <EstadoVazio icon={Landmark} titulo="Sem vendas nem despesas neste período" descricao="Escolha outro período no filtro acima." />}
+        </Bloco>
+    );
+    const blocoInsumos = (
+        <Bloco titulo="Evolução do custo dos insumos — últimas 8 semanas" icon={LineChart} estado={insumos}
+            direita={<><Chip>base 100 = 1ª semana</Chip><Chip cls="bg-gray-100 text-gray-700">R$ no detalhe</Chip></>}>
+            {insumos.dados?.insumos?.length ? <CurvaInsumos d={insumos.dados} /> : <EstadoVazio icon={LineChart} titulo="Sem compras de insumos para mostrar" descricao="A curva aparece quando há entradas de mercadoria conferidas nas últimas semanas." />}
+        </Bloco>
+    );
+    const blocoEntradas = (
+        <Bloco titulo={semanaOffset === 0 ? 'Entradas desta semana' : 'Entradas da semana passada'} icon={PackageCheck} estado={entradas} semPadding
+            direita={<div role="group" aria-label="Semana" className="inline-flex bg-gray-100 rounded-full p-0.5">
+                <button type="button" aria-pressed={semanaOffset === 0} onClick={() => setSemanaOffset(0)} className={`px-3 min-h-[44px] md:min-h-[32px] rounded-full text-xs font-bold ${semanaOffset === 0 ? 'bg-primary text-white' : 'text-gray-600'}`}>Esta</button>
+                <button type="button" aria-pressed={semanaOffset === -1} onClick={() => setSemanaOffset(-1)} className={`px-3 min-h-[44px] md:min-h-[32px] rounded-full text-xs font-bold ${semanaOffset === -1 ? 'bg-primary text-white' : 'text-gray-600'}`}>Passada</button>
+            </div>}>
+            <EntradasSemana d={entradas.dados} />
+        </Bloco>
+    );
+    const blocoProducao = (
+        <Bloco titulo="Produção e estoque" icon={Factory} estado={producao}>
+            <ProducaoEstoque d={producao.dados} />
+        </Bloco>
+    );
+    const blocoClientes = (
+        <Bloco titulo="Clientes e pedidos — quem vende muito e deixa pouco" icon={Users} estado={clientes} semPadding direita={<Chip cls="bg-gray-100 text-gray-700">top 6 por receita</Chip>}>
+            <TabelaClientes d={clientes.dados} />
+        </Bloco>
+    );
+
+    const linhaAberta = produtoAberto ? (produtos.dados?.linhas || []).find((l) => l.produtoId === produtoAberto) : null;
 
     return (
         <div className="max-w-full overflow-x-hidden -mx-4 sm:-mx-6 lg:-mx-8">
@@ -265,6 +384,7 @@ export default function IndicadoresGestao() {
                             <button type="button" aria-pressed={!dono} onClick={() => setFiltros((f) => ({ ...f, visao: 'producao' }))} className={segBtn(!dono)}>Gerente de produção</button>
                         </div>
                     )}
+                    {dono && <AlvoMargem margemAlvo={alvoBloco} ehAdmin={ehAdmin} onSalvo={recarregarMargem} />}
                 </div>
 
                 {!dono && (
@@ -285,71 +405,36 @@ export default function IndicadoresGestao() {
                     </div>
                 )}
 
+                {dono && <ResumoFrase kpis={kr} margemAlvo={alvoBloco} abaixoInfo={abaixoGlobal} periodo={periodo} onVerAbaixo={verAbaixo} ehAdmin={ehAdmin} />}
+
                 {dono ? blocoKpisDono : blocoKpisProducao}
 
-                {dono && (
-                    <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 md:gap-4">
-                        <Bloco className="lg:col-span-3" titulo="Custos e resultado — de onde o dinheiro vem e para onde vai" icon={Landmark} estado={cascata}
-                            direita={<><Chip cls="bg-gray-100 text-gray-700">R$ mil</Chip>
-                                {cascata.dados?.impostoOrigem && <Chip cls="bg-gray-100 text-gray-700">{cascata.dados.impostoOrigem === 'ALIQUOTA' ? 'imposto por alíquota' : 'imposto real pago'}</Chip>}
-                                {cascata.dados?.despesasProporcionais && <Chip cls="bg-gray-100 text-gray-700">despesas proporcionais aos dias</Chip>}</>}>
-                            {(cascata.dados?.linhas || []).some((l) => Number(l.valor) !== 0)
-                                ? <Cascata linhas={cascata.dados?.linhas} />
-                                : <EstadoVazio icon={Landmark} titulo="Sem vendas nem despesas neste período" descricao="Escolha outro período no filtro acima." />}
-                        </Bloco>
-                        <Bloco className="lg:col-span-2" titulo={`Meta do mês${equilibrio.dados?.mes ? ` — ${mesRot(equilibrio.dados.mes)}` : ''}`} icon={Scale} estado={equilibrio}>
-                            {equilibrio.dados && equilibrio.dados.pontoEquilibrio == null && !Number(equilibrio.dados.acumulado)
-                                ? <EstadoVazio icon={Scale} titulo="Sem dados para o ponto de equilíbrio" descricao="Faltam despesas fixas classificadas ou vendas no mês." />
-                                : <Equilibrio d={equilibrio.dados} />}
-                        </Bloco>
-                    </div>
-                )}
-
-                <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 md:gap-4">
-                    <Bloco className="lg:col-span-3" titulo="Evolução do custo dos insumos — últimas 8 semanas" icon={LineChart} estado={insumos}
-                        direita={<><Chip>base 100 = 1ª semana</Chip><Chip cls="bg-gray-100 text-gray-700">R$ no detalhe</Chip></>}>
-                        {insumos.dados?.insumos?.length ? <CurvaInsumos d={insumos.dados} /> : <EstadoVazio icon={LineChart} titulo="Sem compras de insumos para mostrar" descricao="A curva aparece quando há entradas de mercadoria conferidas nas últimas semanas." />}
-                    </Bloco>
-                    <Bloco className="lg:col-span-2" titulo={semanaOffset === 0 ? 'Entradas desta semana' : 'Entradas da semana passada'} icon={PackageCheck} estado={entradas} semPadding
-                        direita={<div role="group" aria-label="Semana" className="inline-flex bg-gray-100 rounded-full p-0.5">
-                            <button type="button" aria-pressed={semanaOffset === 0} onClick={() => setSemanaOffset(0)} className={`px-3 min-h-[44px] md:min-h-[32px] rounded-full text-xs font-bold ${semanaOffset === 0 ? 'bg-primary text-white' : 'text-gray-600'}`}>Esta</button>
-                            <button type="button" aria-pressed={semanaOffset === -1} onClick={() => setSemanaOffset(-1)} className={`px-3 min-h-[44px] md:min-h-[32px] rounded-full text-xs font-bold ${semanaOffset === -1 ? 'bg-primary text-white' : 'text-gray-600'}`}>Passada</button>
-                        </div>}>
-                        <EntradasSemana d={entradas.dados} />
-                    </Bloco>
-                </div>
-
-                <Bloco titulo={dono ? 'Custo e margem por produto' : 'Custo dos produtos fabricados'} icon={Package} estado={produtos} semPadding
-                    direita={<><Chip cls="bg-gray-100 text-gray-700">custo-base = ficha técnica</Chip>{margemMinimaCampo}{categoriaSelect}{ordemSelect}</>}>
-                    <TabelaProdutos linhas={linhasFiltradas} completa={dono} margemMinima={margemMinima} ordem={ordemAtual} periodo={{ de: periodo.de, ate: periodo.ate }} />
-                    <p className="px-4 md:px-5 py-3 text-xs text-gray-600 border-t border-gray-100">
-                        {dono
-                            ? <><b>MC total</b> diz quem mais paga a empresa; <b>MC %</b> diz a eficiência da venda. Itens de <Chip cls="bg-purple-100 text-purple-700">revenda</Chip> usam custo de compra (CMV), não ficha (CPV); <Chip cls="bg-gray-100 text-gray-700">sem ficha</Chip> ainda precisa ser classificado.</>
-                            : <>Só produtos fabricados (com ficha técnica vigente). <b>Δ custo 4 sem.</b> mostra se o custo da ficha subiu nas últimas 4 semanas.</>}
-                    </p>
-                </Bloco>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
-                    <Bloco titulo="Produção e estoque" icon={Factory} estado={producao}>
-                        <ProducaoEstoque d={producao.dados} />
-                    </Bloco>
-                    <Bloco titulo="Onde agir primeiro" icon={Siren} estado={alertas}
-                        direita={<>{contagem.urgente > 0 && <Chip cls="bg-red-100 text-red-700">{contagem.urgente} urgente{contagem.urgente > 1 ? 's' : ''}</Chip>}{contagem.atencao > 0 && <Chip cls="bg-amber-100 text-amber-700">{contagem.atencao} atenção</Chip>}</>}>
-                        <Alertas itens={alertas.dados?.itens} />
-                    </Bloco>
-                </div>
-
-                {dono && (
-                    <Bloco titulo="Clientes e pedidos — quem vende muito e deixa pouco" icon={Users} estado={clientes} semPadding direita={<Chip cls="bg-gray-100 text-gray-700">top 6 por receita</Chip>}>
-                        <TabelaClientes d={clientes.dados} />
-                    </Bloco>
+                {dono ? (
+                    <>
+                        {/* Onde agir primeiro sobe para logo abaixo dos KPIs, ao lado da meta do mês */}
+                        <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 md:gap-4">{blocoAlertas}{blocoMetaMes}</div>
+                        {blocoProdutos}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">{blocoCascata}{blocoInsumos}</div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">{blocoEntradas}{blocoProducao}</div>
+                        {blocoClientes}
+                    </>
+                ) : (
+                    <>
+                        <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 md:gap-4">
+                            <div className="lg:col-span-3 min-w-0 flex flex-col [&>section]:flex-1">{blocoInsumos}</div>
+                            <div className="lg:col-span-2 min-w-0 flex flex-col [&>section]:flex-1">{blocoEntradas}</div>
+                        </div>
+                        {blocoProdutos}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">{blocoProducao}{blocoAlertas}</div>
+                    </>
                 )}
 
                 <GuiaLeitura visao={visao} />
             </div>
 
-            {modalMetas && <MetasModal visaoDono={dono} onFechar={() => setModalMetas(false)} onSalvou={() => { resumo.recarregar(); insumos.recarregar(); producao.recarregar(); alertas.recarregar(); }} />}
-            {modalImposto && <ConfigImpostoModal onFechar={() => setModalImposto(false)} onSalvou={() => { resumo.recarregar(); cascata.recarregar(); equilibrio.recarregar(); clientes.recarregar(); }} />}
+            {modalMetas && <MetasModal visaoDono={dono} onFechar={() => setModalMetas(false)} onSalvou={() => { resumo.recarregar(); insumos.recarregar(); producao.recarregar(); alertas.recarregar(); produtos.recarregar(); }} />}
+            {modalImposto && <ConfigImpostoModal onFechar={() => setModalImposto(false)} onSalvou={() => { resumo.recarregar(); cascata.recarregar(); equilibrio.recarregar(); clientes.recarregar(); produtos.recarregar(); alertas.recarregar(); }} />}
+            {linhaAberta && dono && <ComoChegarModal linha={linhaAberta} onFechar={() => setProdutoAberto(null)} />}
         </div>
     );
 }

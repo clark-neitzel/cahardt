@@ -34,8 +34,8 @@ export default function TabelaClientes({ d }) {
                             <div><dt className="text-gray-600">Desconto médio</dt><dd className="font-bold">{fmtPct(l.descontoMedioPct, 0)}</dd></div>
                             <div><dt className="text-gray-600">{rotQtd}</dt><dd className="font-bold">{fmtInt(qtd(l))}</dd></div>
                             <div><dt className="text-gray-600">Custo entrega{est ? ` · ${metodo}` : ''}</dt><dd className="font-bold">{fmtRS(l.custoEntrega, 0)}</dd></div>
-                            <div><dt className="text-gray-600">MC %</dt><dd className="font-bold"><Mc v={l.mcPct} /></dd></div>
-                            <div><dt className="text-gray-600">MC total</dt><dd className="font-bold">{fmtRSk(l.mcTotal)}</dd></div>
+                            <div><dt className="text-gray-600">Margem do cliente</dt><dd className="font-bold"><Mc v={l.mcPct} /></dd></div>
+                            <div><dt className="text-gray-600">Margem total (R$)</dt><dd className="font-bold">{fmtRSk(l.mcTotal)}</dd></div>
                         </dl>
                     </div>
                 ))}
@@ -47,7 +47,7 @@ export default function TabelaClientes({ d }) {
                             <th className="px-4 py-3 text-left">Cliente</th><th className="px-3 py-3 text-right">Receita</th><th className="px-3 py-3 text-right">Desconto médio</th>
                             <th className="px-3 py-3 text-right">{rotQtd}</th>
                             <th className="px-3 py-3 text-right">Custo entrega {est && <span title={dica}><Chip cls="bg-gray-100 text-gray-700">{metodo}</Chip></span>}</th>
-                            <th className="px-3 py-3 text-right">MC %</th><th className="px-3 py-3 text-right">MC total</th>
+                            <th className="px-3 py-3 text-right" title="Depois do custo de entrega estimado, antes do imposto e das demais despesas variáveis">Margem do cliente</th><th className="px-3 py-3 text-right">Margem total (R$)</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
