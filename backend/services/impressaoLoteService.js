@@ -78,7 +78,7 @@ async function pdfBoletoAsaas(cob) {
         for (const headers of PERFIS_DOWNLOAD_ASAAS) {
             try {
                 const resp = await axios.get(cob.boletoUrl, {
-                    responseType: 'arraybuffer', timeout: 30000, maxRedirects: 5, headers
+                    responseType: 'arraybuffer', timeout: 12000, maxRedirects: 5, headers
                 });
                 const buf = Buffer.from(resp.data);
                 if (buf.slice(0, 5).toString() !== '%PDF-') {
@@ -93,6 +93,7 @@ async function pdfBoletoAsaas(cob) {
                 if (st === 404 || st === 410) throw e; // boleto não existe mais — insistir não adianta
             }
         }
+        if (ultimoErro?.response?.status === 403) break; // bloqueio do Asaas: repetir só atrasa o lote
         if (rodada === 0) await pausa(1500);
     }
     const st = ultimoErro?.response?.status;
@@ -328,6 +329,7 @@ const impressaoLoteService = {
         const boletos = incluirBoletos ? await boletosAsaasPorPedido(pedidoIds, true) : new Map();
         const saida = await PDFDocument.create();
         const erros = [];
+        let asaasBloqueado = false; // 403 do Asaas: não insiste nos demais boletos do lote
 
         const anexar = async (bytes, vezes = 1) => {
             const origem = await PDFDocument.load(bytes);
@@ -372,9 +374,14 @@ const impressaoLoteService = {
                     // ── Boletos do Asaas ──
                     for (const cob of (boletos.get(pedido.id) || [])) {
                         if (!cob.boletoUrl) continue;
+                        if (asaasBloqueado) {
+                            erros.push({ numero: rotulo, erro: 'boleto Asaas não baixou (Asaas bloqueou o servidor) — imprima pelo botão do pedido' });
+                            continue;
+                        }
                         try {
                             await anexar(await pdfBoletoAsaas(cob), 1);
                         } catch (e) {
+                            if (e.response?.status === 403) asaasBloqueado = true;
                             erros.push({ numero: rotulo, erro: `boleto Asaas não baixou (${e.message}) — imprima pelo botão do pedido` });
                         }
                     }
