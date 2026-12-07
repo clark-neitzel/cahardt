@@ -424,6 +424,7 @@ router.get('/por-responsavel', verificarAuth, checkAcesso, async (req, res) => {
                 // Mesmas exclusões da listagem: pedido excluído/cancelado no CA e bonificação
                 // não são cobrança de ninguém. `notIn` do Prisma EXCLUI null — daí o OR explícito.
                 pedido: {
+                    cancelado: false, // pedido cancelado (flag do app) nunca aparece, mesmo que sobre conta/parcela em aberto
                     statusEnvio: { notIn: ['EXCLUIDO'] },
                     bonificacao: false,
                     OR: [
@@ -764,6 +765,7 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
             { pedidoId: null },
             {
                 pedido: {
+                    cancelado: false, // pedido cancelado (flag do app) nunca aparece, mesmo que sobre conta/parcela em aberto
                     statusEnvio: { notIn: ['EXCLUIDO'] },
                     bonificacao: false,
                     OR: [
@@ -1055,6 +1057,7 @@ router.get('/relatorio-itens', verificarAuth, checkAcesso, async (req, res) => {
             { pedidoId: null },
             {
                 pedido: {
+                    cancelado: false, // pedido cancelado (flag do app) nunca aparece, mesmo que sobre conta/parcela em aberto
                     statusEnvio: { notIn: ['EXCLUIDO'] },
                     bonificacao: false,
                     OR: [

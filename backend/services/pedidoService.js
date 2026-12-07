@@ -729,6 +729,12 @@ const pedidoService = {
             const podeEditarEspecial = pedidoAntigo.especial && pedidoAntigo.statusEnvio === 'ENVIAR';
             const podeEditarBonificacao = pedidoAntigo.bonificacao && pedidoAntigo.statusEnvio === 'ENVIAR';
 
+            // Pedido cancelado não se edita: a edição de especial/rascunho em ENVIAR apaga e RECRIA a
+            // conta a receber, e isso ressuscitava título em aberto de pedido cancelado.
+            if (pedidoAntigo.cancelado && !isSomenteRevisao) {
+                throw new Error('Este pedido está cancelado e não pode ser editado.');
+            }
+
             if (!['ABERTO', 'ERRO'].includes(pedidoAntigo.statusEnvio) && !isSomenteRevisao && !podeEditarEspecial && !podeEditarBonificacao) {
                 throw new Error('Só é permitido editar dados de vendas em Rascunho (Em Aberto), com Erro de Envio ou Especiais/Bonificação Pendentes.');
             }
