@@ -1,5 +1,5 @@
 /**
- * Anexos genéricos (tabela `anexos`) — F1: Contas a Pagar.
+ * Anexos genéricos (tabela `anexos`) — Contas a Pagar, Contas a Receber, despesa e chat do Luke.
  *
  * - Arquivos novos ficam em backend/uploads/anexos/<entidadeTipo>/<yyyy-mm>/<hex16>.<ext>
  *   (`../uploads` a partir de services/ = pasta PERSISTIDA entre deploys. Nunca `../../`).
@@ -22,7 +22,7 @@ const PDF_DIR_LEGADO = path.join(__dirname, '../../uploads/contas-pagar'); // s�
 
 const LIMITE_BYTES = 30 * 1024 * 1024;
 const TIPOS = ['COMPROVANTE', 'NF', 'BOLETO', 'CONTRATO', 'OUTRO'];
-const ENTIDADES = ['CONTA_PAGAR', 'DESPESA', 'NOTA_ENTRADA', 'CHAT_LUKE']; // CHAT_LUKE: só abre pelas rotas do chat (routes/anexos.js bloqueia)
+const ENTIDADES = ['CONTA_PAGAR', 'CONTA_RECEBER', 'DESPESA', 'NOTA_ENTRADA', 'CHAT_LUKE']; // CHAT_LUKE: só abre pelas rotas do chat (routes/anexos.js bloqueia)
 
 try { fs.mkdirSync(TMP_DIR, { recursive: true }); } catch (e) { console.warn('[Anexos] não criou pasta temp:', e.message); }
 
@@ -426,13 +426,13 @@ async function migrarPdfLegado({ dry = true, limite = 200 } = {}) {
 }
 
 // ── apoio a listagens (sem N+1) ─────────────────────────────────────────────────
-/** Map contaId → { qtd, temEspelho } dos anexos ativos de CONTA_PAGAR. */
-async function resumoPorContas(contaIds) {
+/** Map contaId → { qtd, temEspelho } dos anexos ativos do título (CONTA_PAGAR por padrão; ou CONTA_RECEBER). */
+async function resumoPorContas(contaIds, entidadeTipo = 'CONTA_PAGAR') {
     const mapa = new Map();
     const ids = [...new Set((contaIds || []).filter(Boolean))];
     for (let i = 0; i < ids.length; i += 2000) {
         const rows = await prisma.anexo.findMany({
-            where: { entidadeTipo: 'CONTA_PAGAR', ativo: true, entidadeId: { in: ids.slice(i, i + 2000) } },
+            where: { entidadeTipo, ativo: true, entidadeId: { in: ids.slice(i, i + 2000) } },
             select: { entidadeId: true, chaveLegado: true }
         });
         for (const r of rows) {

@@ -332,7 +332,7 @@ const BOOL_INDEX = [
     { sec: 'logistica', path: 'Pode_Ver_Todos_Clientes', nome: 'Roteirizar Carteira de Qualquer Vendedor', desc: 'Permite escolher outro vendedor/motorista na roteirização por mapa (OSRM)', kw: 'roteirizar roteirizacao todos clientes carteira vendedor mapa', noBulk: true },
     // Financeiro
     { sec: 'financeiro', path: 'Pode_Acessar_Contas_Receber', nome: 'Contas a Receber', desc: 'Parcelas em aberto, boletos, inadimplência', kw: 'receber boleto parcela menu inadimplencia' },
-    { sec: 'financeiro', path: 'Pode_Baixar_Contas_Receber', nome: 'Dar Baixa em Parcelas', desc: 'Registrar pagamentos (inclusive parciais) e estornar baixas', kw: 'baixa quitar pagamento estorno receber' },
+    { sec: 'financeiro', path: 'Pode_Baixar_Contas_Receber', nome: 'Dar Baixa em Parcelas', desc: 'Registrar pagamentos (inclusive parciais), estornar baixas e anexar arquivos', kw: 'baixa quitar pagamento estorno receber anexo anexar arquivo' },
     { sec: 'financeiro', path: 'Pode_Baixar_Contas_Receber_Manual', nome: 'Baixa Manual no Contas a Receber', desc: 'Quitar título digitando na tela (só dinheiro/cheque, e o valor cai no caixa do dia de quem baixou). Sem isto, o recebimento entra pela Conciliação Bancária ou pelo Caixa', kw: 'baixa manual mao dinheiro cheque caixa conciliacao excecao', danger: true },
     { sec: 'financeiro', path: 'Pode_Cancelar_QR_Pix', nome: 'Cancelar QR PIX de pedido', desc: 'Cancelar um QR PIX já gerado para o pedido (cada QR custa R$ 1,90; o app usa um QR só por pedido). Fechar a janela não cancela', kw: 'qr pix cancelar cobrança asaas', danger: true },
     { sec: 'financeiro', path: 'Pode_Dar_Desconto_Baixa', nome: 'Dar Desconto na Baixa', desc: 'Reduz o valor a receber (até 100%) sem confirmação de pagamento', kw: 'desconto abater perdoar reduzir baixa', danger: true },
@@ -1327,7 +1327,7 @@ const PermissoesModal = ({ vendedor, onClose, onUpdated, onAbrirMatrizApi }) => 
             {permissoes.Pode_Acessar_Contas_Receber && (
                 <div className="border-t mt-3 pt-3">
                     <Toggle checked={!!permissoes.Pode_Baixar_Contas_Receber} onChange={() => toggleBool('Pode_Baixar_Contas_Receber')}
-                        label="Dar Baixa em Parcelas" sublabel="Registrar pagamentos (inclusive parciais) e estornar baixas" />
+                        label="Dar Baixa em Parcelas" sublabel="Registrar pagamentos (inclusive parciais), estornar baixas e anexar arquivos" />
                     {permissoes.Pode_Baixar_Contas_Receber && (
                         <Toggle checked={!!permissoes.Pode_Baixar_Contas_Receber_Manual} onChange={() => toggleBool('Pode_Baixar_Contas_Receber_Manual')}
                             label="Baixa Manual no Contas a Receber" sublabel="Quitar título digitando na tela — só dinheiro/cheque, e o valor cai no caixa do dia de quem baixou. Desligado: o recebimento entra pela Conciliação Bancária ou pelo Caixa" danger />

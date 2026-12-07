@@ -24,9 +24,35 @@ Também existem **contas importadas (antigas)** (origem de importação antiga):
 - Ver o histórico de cada pagamento recebido numa parcela (data, valor, desconto, quem registrou) e estornar um pagamento específico sem mexer nos outros
 - Abrir popup do cliente para ver histórico e inadimplência
 - Abrir popup do pedido para ver detalhes
+- **Anexar arquivos ao título** (comprovante, nota, boleto, contrato) e ver os que já foram anexados — ver a seção "Anexos no título" abaixo
 - Gerar relatório de inadimplência agrupado por pedido, cliente, vendedor ou sem agrupamento
 - Exportar a lista filtrada em CSV
 - Emitir e gerenciar **boletos via Asaas** por parcela (botão "Boletos Asaas" na conta expandida da visão resumo)
+
+---
+
+## Anexos no título (comprovante, nota, boleto, contrato) — 12/2026
+
+Cada título do Contas a Receber aceita arquivos, do mesmo jeito que a despesa no Contas a Pagar.
+
+**Como anexar**
+1. Abra o detalhe da parcela: o ícone do **olho** na linha (computador) ou toque no cartão (celular/iPad)
+2. Na seção **Anexos**, escolha o **Tipo do que vai anexar**: Comprovante, Nota fiscal, Boleto, Contrato ou Outro
+3. Toque em **Adicionar arquivos** e escolha PDF, foto (JPG, PNG, WebP) ou XML — até 10 por vez, 30 MB cada
+
+**O que dá para fazer com o anexo**
+- Tocar nele para **abrir** dentro do app (no PDF e no XML há o botão de baixar)
+- **Trocar o tipo** no menu embaixo do arquivo
+- **Remover** (pede confirmação). Só remove quem anexou o arquivo (e continua com a permissão de baixa) ou o administrador
+
+**Bom saber**
+- O anexo é do **título inteiro**, não de uma parcela: num título com várias parcelas, o mesmo arquivo aparece em todas
+- Quando o título tem anexo, a lista mostra um selo com o **clipe e a quantidade** (no computador, tocar no selo abre o detalhe)
+- Editar e reenviar o pedido **não apaga** os anexos do título
+- **Excluir o pedido apaga o título**, e os anexos dele deixam de aparecer
+- Receita avulsa também aceita anexo
+- Anexar um comprovante **não dá baixa** nem muda a conciliação: o título continua como estava
+- Não existe filtro por "com anexo / sem anexo"
 
 ---
 
@@ -209,6 +235,9 @@ Cada baixa daqui (manual ou em lote), estorno e desconto aparece no **histórico
 |------|----------------------|
 | Ver a tela | `Pode_Acessar_Contas_Receber` |
 | Ver a tela e estornar (tudo ou um pagamento específico) | `Pode_Baixar_Contas_Receber` ou `admin` |
+| Ver e abrir os anexos de um título | `Pode_Acessar_Contas_Receber` ou `admin` |
+| Anexar arquivo e trocar o tipo do anexo | `Pode_Baixar_Contas_Receber` ou `admin` |
+| Remover anexo | quem anexou (com `Pode_Baixar_Contas_Receber`) ou `admin` |
 | **Dar baixa manual** (individual ou em lote) — só dinheiro/cheque, entra no caixa do dia de quem baixou | `Pode_Baixar_Contas_Receber_Manual` ou `admin` (além de `Pode_Baixar_Contas_Receber`) |
 | Aplicar desconto numa baixa (parcial ou 100%) | `Pode_Dar_Desconto_Baixa` ou `admin` (além de ter `Pode_Baixar_Contas_Receber`) |
 | Ver contas de todos os vendedores | Qualquer usuário com acesso à tela (a tela não filtra por vendedor automaticamente) |
@@ -233,7 +262,9 @@ Cada baixa daqui (manual ou em lote), estorno e desconto aparece no **histórico
 |---------|-------|
 | `frontend/src/pages/Financeiro/ContasReceberTabela.jsx` | Tela completa com tabela, filtros, baixa e relatório |
 | `frontend/src/services/contasReceberService.js` | Chamadas de API para contas a receber |
-| `backend/src/routes/contasReceber.js` | Rotas do backend |
+| `frontend/src/components/Anexos/AnexosEntidade.jsx` | Seção de anexos (a mesma do Contas a Pagar) |
+| `backend/routes/anexos.js` | Rotas dos anexos |
+| `backend/routes/contasReceber.js` | Rotas do backend |
 
 ## Regra de inadimplência (atualizada em 10/2026)
 

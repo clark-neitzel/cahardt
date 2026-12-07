@@ -1,5 +1,11 @@
 [
   {
+    "slug": "anexos-receber",
+    "titulo": "Anexos no Contas a Receber",
+    "resumo": "Agora o título aceita arquivo, como a despesa no Contas a Pagar. Abra o detalhe da parcela e toque em \"Adicionar arquivos\": comprovante, nota, boleto ou contrato, em PDF, foto ou XML. Vale para todas as parcelas do título e o selo com o clipe mostra quem tem anexo. Anexar não dá baixa.",
+    "data": "2026-12-07"
+  },
+  {
     "slug": "receita-conciliacao",
     "titulo": "Cadastrar receita pelo extrato",
     "resumo": "Entrou dinheiro que não é venda? Na Conciliação Bancária, abra \"Buscar…\" na entrada e toque em \"Cadastrar receita\": ela nasce recebida e conciliada, sem pedido e sem nota. Na DRE aparece em Outras receitas, fora das vendas.",

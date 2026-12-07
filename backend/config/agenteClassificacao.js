@@ -98,6 +98,7 @@ const CLASSIFICACAO = Object.freeze({
     'PUT /api/financeiro-gerencial/grupos-dre/:p': f('editar'),
     'DELETE /api/financeiro-gerencial/grupos-dre/:p': f('excluir'),
     // /api/contas-receber
+    'POST /api/contas-receber/:p/anexos': f('criar'),
     'POST /api/contas-receber/baixa-lote': f('baixar', { aviso: AV.ASAAS }),
     'POST /api/contas-receber/:p/baixa': f('baixar', { aviso: AV.ASAAS }),
     'DELETE /api/contas-receber/:p/pagamentos/:p': f('estornar'),

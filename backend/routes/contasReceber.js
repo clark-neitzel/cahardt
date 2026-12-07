@@ -7,6 +7,7 @@ const contasReceberSyncService = require('../services/contasReceberSyncService')
 // Papel do responsável pela cobrança — ponto ÚNICO de derivação (ver comentário do serviço).
 const { papelResponsavel, PAPEIS_RESPONSAVEL } = require('../services/recebimentoEntregaService');
 const { mapaFormaContaEfetiva } = require('../services/parcelaEfetivaService');
+const anexoService = require('../services/anexoService');
 // Receita avulsa (cadastrada pela conciliação): todo estorno aqui CANCELA em vez de reabrir.
 const { ehReceitaAvulsa, cancelarReceitaAvulsaTx } = require('../services/receitaAvulsaService');
 
@@ -925,6 +926,14 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
         // pedido, uma query extra só para as parcelas incompletas (sem N+1).
         const efetivasDaParcela = await mapaFormaContaEfetiva(contas.flatMap(c => c.parcelas));
 
+        // Selo de anexos: uma consulta só para a lista toda. É enfeite — se falhar, a lista sai sem o selo.
+        let anexosResumo = new Map();
+        try {
+            anexosResumo = await anexoService.resumoPorContas(contas.map(c => c.id), 'CONTA_RECEBER');
+        } catch (e) {
+            console.error('[ContasReceber] contagem de anexos falhou (lista segue sem o selo):', e.message);
+        }
+
         // Formatar resposta
         const contasFormatadas = contas.map(c => {
             const parcelasPagas = c.parcelas.filter(p => p.status === 'PAGO').length;
@@ -976,6 +985,7 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
                 // Ver backend/services/recebimentoEntregaService.js e conciliacaoBancariaService.js.
                 aguardandoConciliacao: c.aguardandoConciliacao || false,
                 observacao: c.observacao,
+                qtdAnexos: anexosResumo.get(c.id)?.qtd || 0,
                 parcelasTotal: c.parcelas.length,
                 parcelasPagas,
                 proximoVencimento: proximaVencimento?.dataVencimento || null,

@@ -11,7 +11,7 @@ import {
     DollarSign, Search, Filter, X, RefreshCw, CheckCircle, Undo2,
     Download, ArrowUpDown, CheckSquare, Square, Link as LinkIcon,
     ChevronDown, ChevronUp, MoreVertical, Eye, Package, Truck, Wallet,
-    Receipt, FileText, Clock
+    Receipt, FileText, Clock, Paperclip
 } from 'lucide-react';
 import asaasService from '../../services/asaasService';
 import BoletosAsaasModal from './BoletosAsaasModal';
@@ -26,6 +26,7 @@ import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import { opcoesVendedorMulti } from '../../utils/vendedoresFiltro';
 import { papelResponsavel, CLASSE_PAPEL, ROTULO_PAPEL_CURTO } from '../../utils/responsavelCobranca';
 import PageHeader from '../../components/PageHeader';
+import AnexosEntidade from '../../components/Anexos/AnexosEntidade';
 import EstadoVazio from '../../components/EstadoVazio';
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -53,6 +54,10 @@ const rotuloOrigem = (l, curto = false) => {
 };
 const resumoReceitaAvulsa = (l) => [l.categoriaReceita, l.descricao].filter(Boolean).join(' · ') || 'Receita avulsa';
 const AVISO_ESTORNO_AVULSA = 'Esta é uma receita avulsa. Estornar CANCELA a receita: ela não volta a ficar em aberto, e a linha do extrato ligada a ela volta para Pendente. Continuar?';
+
+// Selo de anexos: neutro de propósito (as cores cheias são dos status).
+const CLASSE_SELO_ANEXO = 'inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-full bg-white border border-gray-300 text-gray-700 tabular-nums';
+const rotuloAnexos = (n) => `${n} ${n === 1 ? 'anexo' : 'anexos'}`;
 
 const BadgeAguardandoPix = ({ className = '' }) => (
     <span className={`px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700 whitespace-nowrap ${className}`}>
@@ -406,6 +411,8 @@ const ContasReceberTabela = () => {
                         // Caixa e ainda não confirmado pelo banco. Sem copiar aqui o
                         // campo se perde no flatten e o badge nunca aparece.
                         aguardandoConciliacao: !!c.aguardandoConciliacao,
+                        // Anexos são do TÍTULO: o número se repete em todas as parcelas dele.
+                        qtdAnexos: Number(c.qtdAnexos) || 0,
                         numeroParcela: p.numeroParcela,
                         parcelasTotal: c.parcelasTotal,
                         valor: p.valor,
@@ -472,6 +479,14 @@ const ContasReceberTabela = () => {
     }, [filtros, busca, vencDe, vencAte, pagDe, pagAte, clienteIdUrl]);
 
     useEffect(() => { fetchData(); }, []); // eslint-disable-line
+
+    // Anexou/removeu dentro do detalhe: atualiza o selo em todas as parcelas do título,
+    // sem recarregar a lista (não perde o lugar nem a seleção).
+    const atualizarQtdAnexos = useCallback((contaId, qtd) => {
+        setLinhas(atual => atual.some(x => x.contaId === contaId && x.qtdAnexos !== qtd)
+            ? atual.map(x => x.contaId === contaId ? { ...x, qtdAnexos: qtd } : x)
+            : atual);
+    }, []);
 
     // Esc fecha o menu "⋯" do cabeçalho (Boas práticas de uso — CLAUDE.md).
     // Fechar também num listener de pointerdown no document — não dá pra confiar só
@@ -1197,6 +1212,12 @@ const ContasReceberTabela = () => {
                                         <span className={`px-2 py-1 text-xs font-semibold rounded-full ${STATUS_PARC[l.statusParcela] || ''}`}>{l.statusParcela}</span>
                                         <span className={`px-2 py-1 text-xs font-semibold rounded-full ${STATUS_CONTA[l.statusConta] || ''}`}>{l.statusConta}</span>
                                         {l.aguardandoConciliacao && <BadgeAguardandoPix />}
+                                        {l.qtdAnexos > 0 && (
+                                            <span className={CLASSE_SELO_ANEXO} title={rotuloAnexos(l.qtdAnexos)}>
+                                                <Paperclip className="h-3 w-3" aria-hidden="true" />{l.qtdAnexos}
+                                                <span className="sr-only">{l.qtdAnexos === 1 ? ' anexo' : ' anexos'}</span>
+                                            </span>
+                                        )}
                                         <span className="text-[11px] text-gray-500 tabular-nums">
                                             Venc: {fmtData(l.dataVencimento)}
                                         </span>
@@ -1332,6 +1353,14 @@ const ContasReceberTabela = () => {
                                                     <span className={`px-2 py-1 text-xs font-semibold rounded-full ${STATUS_PARC[l.statusParcela] || ''}`}>{l.statusParcela}</span>
                                                 </span>
                                                 {l.aguardandoConciliacao && <BadgeAguardandoPix />}
+                                                {l.qtdAnexos > 0 && (
+                                                    <button type="button" onClick={() => setDetalheLinha(l)}
+                                                        className={`${CLASSE_SELO_ANEXO} hover:bg-gray-100`}
+                                                        title={`${rotuloAnexos(l.qtdAnexos)} — ver`}
+                                                        aria-label={`Ver ${rotuloAnexos(l.qtdAnexos)}`}>
+                                                        <Paperclip className="h-3 w-3" aria-hidden="true" />{l.qtdAnexos}
+                                                    </button>
+                                                )}
                                                 {l.dataPagamento && <span className="tabular-nums"><span className="text-gray-400">Pgto:</span> {fmtData(l.dataPagamento)}</span>}
                                                 {(l.formaPagamentoEfetiva || l.formaPagamento) && (
                                                     <span><span className="text-gray-400">Forma:</span> {l.formaPagamentoEfetiva || l.formaPagamento}{l.contaNomeEfetiva ? ` · ${l.contaNomeEfetiva}` : ''}</span>
@@ -1412,6 +1441,7 @@ const ContasReceberTabela = () => {
                     onEstornarTudo={(l) => { handleEstornar(l); setDetalheLinha(null); }}
                     onAbrirPedido={(id) => { abrirPedido(id); setDetalheLinha(null); }}
                     onEstornoPagamento={fetchData}
+                    onMudouAnexos={atualizarQtdAnexos}
                     elegivelBaixa={elegivelBaixa}
                     saldoRestante={saldoRestante}
                     fmt={fmt}
@@ -1910,7 +1940,7 @@ const ContasReceberTabela = () => {
 // ── Modal de detalhes da parcela (histórico de pagamentos + ações) ──
 const DetalheParcelaModal = ({
     linha, onClose, podeBaixar, podeBaixaManual, onBaixar, onEstornarTudo,
-    onAbrirPedido, onEstornoPagamento, elegivelBaixa, saldoRestante, fmt, fmtData, vendedorPorId
+    onAbrirPedido, onEstornoPagamento, onMudouAnexos, elegivelBaixa, saldoRestante, fmt, fmtData, vendedorPorId
 }) => {
     const l = linha;
     const [pagamentos, setPagamentos] = useState([]);
@@ -1926,6 +1956,30 @@ const DetalheParcelaModal = ({
             .finally(() => { if (ativo) setLoadingPag(false); });
         return () => { ativo = false; };
     }, [l.parcelaId]);
+
+    // Esc fecha o detalhe — menos quando há um visualizador de anexo aberto por cima
+    // (aí o Esc é dele). Ouvido no `document` de propósito: roda DEPOIS do menu do
+    // SelectBusca (que segura o próprio Esc) e ANTES dos visualizadores (em `window`),
+    // então o visualizador ainda está na tela na hora de conferir.
+    const janelaRef = useRef(null);
+    // A janela recebe o cursor ao abrir (senão o Tab anda pela lista atrás) e, ao fechar
+    // por Esc, X ou fundo, devolve para quem a abriu.
+    const [quemAbriu] = useState(() => document.activeElement);
+    useEffect(() => { janelaRef.current?.focus({ preventScroll: true }); }, []);
+    const fechar = useCallback(() => {
+        quemAbriu?.focus?.({ preventScroll: true });
+        onClose();
+    }, [quemAbriu, onClose]);
+    useEffect(() => {
+        const aoTeclar = (e) => {
+            if (e.key !== 'Escape') return;
+            const porCima = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')]
+                .some(d => d !== janelaRef.current);
+            if (!porCima) fechar();
+        };
+        document.addEventListener('keydown', aoTeclar);
+        return () => document.removeEventListener('keydown', aoTeclar);
+    }, [fechar]);
 
     const estornarPagamento = async (pagamentoId) => {
         if (!window.confirm(ehReceitaAvulsa(l) ? AVISO_ESTORNO_AVULSA : 'Estornar este pagamento específico?')) return;
@@ -1960,16 +2014,18 @@ const DetalheParcelaModal = ({
     const linhasAguardando = pagamentos.filter(pg => pg.confirmado === false && !pg.estornado);
 
     return (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-end md:items-center justify-center md:p-4" onClick={onClose}>
-            <div className="bg-white rounded-t-2xl md:rounded-2xl shadow-xl max-w-lg w-full max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        // z-[60]: acima do Luke (z-50), que senão fica por cima dos botões.
+        <div className="fixed inset-0 bg-black/40 z-[60] flex items-end md:items-center justify-center md:p-4" onClick={fechar}>
+            <div ref={janelaRef} role="dialog" aria-modal="true" aria-labelledby="detalhe-parcela-titulo" tabIndex={-1}
+                className="focus:outline-none bg-white rounded-t-2xl md:rounded-2xl shadow-xl max-w-lg md:max-w-2xl w-full max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
                 <div className="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-center justify-between z-10 rounded-t-2xl">
-                    <h3 className="font-bold text-gray-900">
+                    <h3 id="detalhe-parcela-titulo" className="font-bold text-gray-900">
                         Parcela {l.numeroParcela}/{l.parcelasTotal}
                         <span className="ml-2 text-sm font-normal text-gray-500">
                             {l.pedidoNumero ? `#${l.pedidoNumero}` : (l.pedidoEspecial ? 'Especial' : ehReceitaAvulsa(l) ? 'Receita avulsa' : '')}
                         </span>
                     </h3>
-                    <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-600 rounded hover:bg-gray-100"><X className="w-5 h-5" /></button>
+                    <button onClick={fechar} aria-label="Fechar" className="min-h-[44px] min-w-[44px] -my-2 -mr-2 inline-flex items-center justify-center text-gray-500 hover:text-gray-700 rounded-full hover:bg-gray-100"><X className="w-5 h-5" /></button>
                 </div>
                 <div className="p-5 space-y-4">
                     <div className="flex items-center justify-between">
@@ -2041,6 +2097,25 @@ const DetalheParcelaModal = ({
                         </div>
                     )}
 
+                    {/* Anexos do TÍTULO (valem para todas as parcelas). Sem card em volta: os
+                        arquivos já são cards. */}
+                    <div className="border-t border-gray-100 pt-3">
+                        <div className="flex items-center gap-2 mb-2">
+                            <Paperclip className="h-4 w-4 text-primary" aria-hidden="true" />
+                            <span className="text-xs font-bold uppercase tracking-widest text-gray-600">Anexos</span>
+                        </div>
+                        {Number(l.parcelasTotal) > 1 && (
+                            <p className="text-xs text-gray-500 mb-2">Os anexos valem para todas as parcelas do título.</p>
+                        )}
+                        <AnexosEntidade
+                            entidadeTipo="CONTA_RECEBER"
+                            entidadeId={l.contaId}
+                            podeEscrever={!!podeBaixar}
+                            botaoSecundario
+                            onMudou={(lista) => onMudouAnexos(l.contaId, lista.length)}
+                        />
+                    </div>
+
                     {temHistorico && (
                         <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
                             <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
@@ -2049,9 +2124,9 @@ const DetalheParcelaModal = ({
                             </div>
                             <div className="p-4">
                                 {loadingPag ? (
-                                    <p className="text-xs text-gray-400 text-center py-2">Carregando...</p>
+                                    <p className="text-xs text-gray-500 text-center py-2">Carregando...</p>
                                 ) : pagamentos.length === 0 ? (
-                                    <p className="text-xs text-gray-400 text-center py-2">Nenhum pagamento registrado.</p>
+                                    <p className="text-xs text-gray-500 text-center py-2">Nenhum pagamento registrado.</p>
                                 ) : (
                                     <div className="space-y-2">
                                         {pagamentos.map(pg => {
@@ -2070,7 +2145,7 @@ const DetalheParcelaModal = ({
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <div className="text-xs text-gray-400">{pg.registradoPor?.nome}</div>
+                                                    <div className="text-xs text-gray-500">{pg.registradoPor?.nome}</div>
                                                 </div>
                                                 <div className="text-right">
                                                     <div className={pg.estornado ? 'line-through' : (aguardando ? 'font-medium text-amber-700' : 'font-medium text-green-700')}>R$ {fmt(pg.valorRecebido)}</div>
@@ -2144,16 +2219,16 @@ const DetalheParcelaModal = ({
                         </div>
                     )}
                 </div>
-                <div className="sticky bottom-0 bg-white border-t border-gray-100 px-5 py-4 flex flex-wrap gap-2 justify-end">
+                <div className="sticky bottom-0 bg-white border-t border-gray-100 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex flex-wrap gap-2 justify-end">
                     {l.pedidoId && (
-                        <button onClick={() => onAbrirPedido(l.pedidoId)} className="px-3 py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md text-sm inline-flex items-center gap-1.5 font-medium">
+                        <button onClick={() => onAbrirPedido(l.pedidoId)} className="min-h-[44px] md:min-h-0 px-3 py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md text-sm inline-flex items-center gap-1.5 font-medium">
                             <LinkIcon className="w-4 h-4" /> Ver pedido
                         </button>
                     )}
                     {podeBaixar && (l.statusParcela === 'PAGO' || l.statusParcela === 'PARCIAL') && (
                         <button
                             onClick={() => onEstornarTudo(l)}
-                            className="px-3 py-2 bg-yellow-50 text-yellow-700 hover:bg-yellow-100 rounded-md text-sm inline-flex items-center gap-1.5 font-semibold"
+                            className="min-h-[44px] md:min-h-0 px-3 py-2 bg-yellow-50 text-yellow-700 hover:bg-yellow-100 rounded-md text-sm inline-flex items-center gap-1.5 font-semibold"
                         >
                             <Undo2 className="w-4 h-4" /> Estornar tudo
                         </button>
@@ -2161,7 +2236,7 @@ const DetalheParcelaModal = ({
                     {podeBaixaManual && elegivelBaixa(l) && (
                         <button
                             onClick={() => onBaixar(l)}
-                            className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md shadow-sm text-sm inline-flex items-center gap-1.5 font-semibold"
+                            className="min-h-[44px] md:min-h-0 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md shadow-sm text-sm inline-flex items-center gap-1.5 font-semibold"
                         >
                             <CheckCircle className="w-4 h-4" /> Dar baixa
                         </button>

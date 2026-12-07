@@ -77,9 +77,8 @@ test('seed: dry-run não grava; ?confirmar=1 exato grava as células + o marcado
         assert.deepEqual(seco.tabela, {
             contas_pagar: { ver: S, criar: S, editar: P, excluir: P, estornar: P, baixar: P },
             notas_recebidas: { ver: S, criar: S, editar: P, excluir: P, estornar: P, baixar: P },
-            // no plano a linha traz criar/editar = PEDE, mas não há função desse tipo em contas a receber
-            // (a única criação é `admin/sincronizar`, só-admin): as duas células ficam "não se aplica"
-            contas_receber: { ver: S, excluir: P, estornar: P, baixar: P },
+            // criar = PEDE (12/2026: anexar arquivo ao título). editar segue "não se aplica": não há função desse tipo aqui
+            contas_receber: { ver: S, criar: P, excluir: P, estornar: P, baixar: P },
             caixa: { ver: S, criar: P, editar: P, excluir: P, estornar: P, baixar: P },
             conciliacao: { ver: S, criar: S, editar: P, excluir: P, estornar: P, baixar: P },
             dre_categorias: { ver: S, criar: S, editar: P, excluir: P },

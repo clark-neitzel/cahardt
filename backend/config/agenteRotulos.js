@@ -10,6 +10,7 @@ const ROTULOS = {
     'POST /api/contas-pagar/:p/parcelas/:p/baixar': 'Dar baixa (pagar) em uma parcela a pagar',
     'GET /api/contas-receber': 'Listar contas a receber',
     'GET /api/contas-receber/:p': 'Ver uma conta a receber',
+    'GET /api/contas-receber/:p/anexos': 'Listar anexos da conta a receber',
     'POST /api/contas-receber/:p/baixa': 'Dar baixa em uma parcela a receber',
     'GET /api/fornecedores': 'Listar fornecedores',
     'GET /api/notas-entrada': 'Listar notas fiscais recebidas',
@@ -114,6 +115,7 @@ const ROTULOS = {
     'PUT /api/financeiro-gerencial/grupos-dre/:p': 'Alterar um grupo da DRE',
     'DELETE /api/financeiro-gerencial/grupos-dre/:p': 'Excluir um grupo da DRE',
     // contas a receber
+    'POST /api/contas-receber/:p/anexos': 'Anexar um arquivo a uma conta a receber',
     'POST /api/contas-receber/baixa-lote': 'Dar baixa em várias parcelas a receber',
     'DELETE /api/contas-receber/:p/pagamentos/:p': 'Estornar um pagamento de uma parcela a receber',
     'DELETE /api/contas-receber/:p/baixa': 'Estornar a baixa de uma parcela a receber',

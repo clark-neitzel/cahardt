@@ -1,13 +1,16 @@
 /**
- * Anexos (F1: Contas a Pagar). Montado em /api (index.js) — cada rota declara o caminho completo.
+ * Anexos (Contas a Pagar e Contas a Receber). Montado em /api (index.js) — cada rota declara o caminho completo.
  *
  *   GET    /api/contas-pagar/:id/anexos      ver      → admin ou Pode_Acessar_Contas_Pagar
  *   POST   /api/contas-pagar/:id/anexos      escrever → admin ou Pode_Baixar_Contas_Pagar (multipart: arquivos[] até 10 + tipo)
+ *   GET    /api/contas-receber/:id/anexos    ver      → admin ou Pode_Acessar_Contas_Receber
+ *   POST   /api/contas-receber/:id/anexos    escrever → admin ou Pode_Baixar_Contas_Receber (mesmo formato)
  *   GET    /api/anexos/:id/arquivo           ver (permissão da entidade dona do anexo)
  *   PATCH  /api/anexos/:id                   escrever (troca o tipo)
  *   DELETE /api/anexos/:id                   escrever + (autor do anexo ou admin)
  *
- * Mesmos checks reais de routes/contasPagar.js (a chave "Pode_Editar_ContasPagar" NÃO existe).
+ * Mesmos checks reais de routes/contasPagar.js e routes/contasReceber.js (a chave "Pode_Editar_ContasPagar" NÃO existe).
+ * O anexo do receber é do TÍTULO (ContaReceber), não da parcela.
  */
 const express = require('express');
 const multer = require('multer');
@@ -22,6 +25,7 @@ const { AnexoErro } = anexoService;
 // Permissões por tipo de entidade (F2 acrescenta DESPESA). Tipo sem regra = ninguém abre/escreve.
 const REGRAS = {
     CONTA_PAGAR: { ver: 'Pode_Acessar_Contas_Pagar', escrever: 'Pode_Baixar_Contas_Pagar' },
+    CONTA_RECEBER: { ver: 'Pode_Acessar_Contas_Receber', escrever: 'Pode_Baixar_Contas_Receber' },
     // F2: despesa do motorista. Escritório = Pode_Editar_Caixa/admin; o DONO da despesa também vê (e escreve antes do fechamento).
     DESPESA: { ver: 'Pode_Editar_Caixa', escrever: 'Pode_Editar_Caixa' }
 };
@@ -84,67 +88,78 @@ function receberArquivos(req, res, next) {
     });
 }
 
-// ── GET /contas-pagar/:id/anexos ──
-router.get('/contas-pagar/:id/anexos', verificarAuth, async (req, res) => {
-    try {
-        if (!pode(req, 'CONTA_PAGAR', 'ver')) return erro(res, 403, 'Sem permissão para acessar contas a pagar.', 'SEM_PERMISSAO');
-        const conta = await prisma.contaPagar.findUnique({ where: { id: req.params.id }, select: { id: true } });
-        if (!conta) return erro(res, 404, 'Conta não encontrada.', 'NAO_ENCONTRADO');
+// ── GET e POST /<título>/:id/anexos (conta a pagar e conta a receber) ──
+function rotasDoTitulo({ caminho, entidadeTipo, nome, buscarConta, antesDeListar }) {
+    router.get(`/${caminho}/:id/anexos`, verificarAuth, async (req, res) => {
+        try {
+            if (!pode(req, entidadeTipo, 'ver')) return erro(res, 403, `Sem permissão para acessar ${nome}.`, 'SEM_PERMISSAO');
+            const conta = await buscarConta(req.params.id);
+            if (!conta) return erro(res, 404, 'Conta não encontrada.', 'NAO_ENCONTRADO');
 
-        await anexoService.garantirEspelhoDaConta(conta.id); // PDF antigo aparece mesmo antes do backfill
-        const usuario = await usuarioDe(req);
-        const podeEscrever = pode(req, 'CONTA_PAGAR', 'escrever');
-        const lista = await anexoService.listar('CONTA_PAGAR', conta.id);
-        res.json({
-            podeEscrever,
-            anexos: lista.map((a) => ({ ...anexoService.formatar(a, { usuario, podeEscrever }), arquivoDisponivel: anexoService.arquivoExiste(a) }))
-        });
-    } catch (e) {
-        console.error('[Anexos] listar:', e);
-        erro(res, 500, 'Erro ao listar os anexos.', 'ERRO_INTERNO');
-    }
-});
+            if (antesDeListar) await antesDeListar(conta.id);
+            const usuario = await usuarioDe(req);
+            const podeEscrever = pode(req, entidadeTipo, 'escrever');
+            const lista = await anexoService.listar(entidadeTipo, conta.id);
+            res.json({
+                podeEscrever,
+                anexos: lista.map((a) => ({ ...anexoService.formatar(a, { usuario, podeEscrever }), arquivoDisponivel: anexoService.arquivoExiste(a) }))
+            });
+        } catch (e) {
+            console.error('[Anexos] listar:', e);
+            erro(res, 500, 'Erro ao listar os anexos.', 'ERRO_INTERNO');
+        }
+    });
 
-// ── POST /contas-pagar/:id/anexos ──
-router.post('/contas-pagar/:id/anexos', verificarAuth, (req, res, next) => {
-    if (!pode(req, 'CONTA_PAGAR', 'escrever')) return erro(res, 403, 'Sem permissão para anexar arquivos em contas a pagar.', 'SEM_PERMISSAO');
-    next();
-}, receberArquivos, async (req, res) => {
-    const arquivos = req.files || [];
-    const limpar = () => arquivos.forEach((f) => { try { require('fs').unlinkSync(f.path); } catch (_) { /* já movido */ } });
-    try {
-        if (!arquivos.length) return erro(res, 400, 'Nenhum arquivo enviado (campo "arquivos").', 'SEM_ARQUIVO');
-        const conta = await prisma.contaPagar.findUnique({ where: { id: req.params.id }, select: { id: true } });
-        if (!conta) { limpar(); return erro(res, 404, 'Conta não encontrada.', 'NAO_ENCONTRADO'); }
+    router.post(`/${caminho}/:id/anexos`, verificarAuth, (req, res, next) => {
+        if (!pode(req, entidadeTipo, 'escrever')) return erro(res, 403, `Sem permissão para anexar arquivos em ${nome}.`, 'SEM_PERMISSAO');
+        next();
+    }, receberArquivos, async (req, res) => {
+        const arquivos = req.files || [];
+        const limpar = () => arquivos.forEach((f) => { try { require('fs').unlinkSync(f.path); } catch (_) { /* já movido */ } });
+        try {
+            if (!arquivos.length) return erro(res, 400, 'Nenhum arquivo enviado (campo "arquivos").', 'SEM_ARQUIVO');
+            const conta = await buscarConta(req.params.id);
+            if (!conta) { limpar(); return erro(res, 404, 'Conta não encontrada.', 'NAO_ENCONTRADO'); }
 
-        const tipo = String(req.body?.tipo || 'OUTRO').toUpperCase();
-        if (!anexoService.TIPOS.includes(tipo)) { limpar(); return erro(res, 400, `Tipo de anexo inválido. Use: ${anexoService.TIPOS.join(', ')}.`, 'TIPO_INVALIDO'); }
+            const tipo = String(req.body?.tipo || 'OUTRO').toUpperCase();
+            if (!anexoService.TIPOS.includes(tipo)) { limpar(); return erro(res, 400, `Tipo de anexo inválido. Use: ${anexoService.TIPOS.join(', ')}.`, 'TIPO_INVALIDO'); }
 
-        const usuario = await usuarioDe(req);
-        const podeEscrever = true;
-        const criados = [];
-        const recusados = [];
-        const avisos = [];
-        for (const f of arquivos) {
-            try {
-                const r = await anexoService.salvar({ entidadeTipo: 'CONTA_PAGAR', entidadeId: conta.id, tipo, arquivo: f, usuario });
-                criados.push({ ...anexoService.formatar(r.anexo, { usuario, podeEscrever }), arquivoDisponivel: true });
-                r.avisos.forEach((a) => avisos.push({ ...a, arquivo: anexoService.corrigirNome(f.originalname) }));
-            } catch (e) {
-                if (e instanceof AnexoErro) recusados.push({ arquivo: anexoService.corrigirNome(f.originalname), erro: e.message, codigo: e.codigo });
-                else { console.error('[Anexos] salvar:', e); recusados.push({ arquivo: anexoService.corrigirNome(f.originalname), erro: 'Erro ao salvar o arquivo.', codigo: 'ERRO_INTERNO' }); }
+            const usuario = await usuarioDe(req);
+            const podeEscrever = true;
+            const criados = [];
+            const recusados = [];
+            const avisos = [];
+            for (const f of arquivos) {
+                try {
+                    const r = await anexoService.salvar({ entidadeTipo, entidadeId: conta.id, tipo, arquivo: f, usuario });
+                    criados.push({ ...anexoService.formatar(r.anexo, { usuario, podeEscrever }), arquivoDisponivel: true });
+                    r.avisos.forEach((a) => avisos.push({ ...a, arquivo: anexoService.corrigirNome(f.originalname) }));
+                } catch (e) {
+                    if (e instanceof AnexoErro) recusados.push({ arquivo: anexoService.corrigirNome(f.originalname), erro: e.message, codigo: e.codigo });
+                    else { console.error('[Anexos] salvar:', e); recusados.push({ arquivo: anexoService.corrigirNome(f.originalname), erro: 'Erro ao salvar o arquivo.', codigo: 'ERRO_INTERNO' }); }
+                }
             }
+            if (!criados.length) {
+                const primeiro = recusados[0];
+                return res.status(primeiro?.codigo === 'ARQUIVO_GRANDE' ? 413 : 400).json({ error: primeiro?.erro || 'Nenhum arquivo foi aceito.', codigo: primeiro?.codigo || 'ARQUIVO_INVALIDO', recusados });
+            }
+            res.status(201).json({ anexos: criados, recusados, avisos });
+        } catch (e) {
+            limpar();
+            console.error('[Anexos] POST:', e);
+            erro(res, 500, 'Erro ao salvar os anexos.', 'ERRO_INTERNO');
         }
-        if (!criados.length) {
-            const primeiro = recusados[0];
-            return res.status(primeiro?.codigo === 'ARQUIVO_GRANDE' ? 413 : 400).json({ error: primeiro?.erro || 'Nenhum arquivo foi aceito.', codigo: primeiro?.codigo || 'ARQUIVO_INVALIDO', recusados });
-        }
-        res.status(201).json({ anexos: criados, recusados, avisos });
-    } catch (e) {
-        limpar();
-        console.error('[Anexos] POST:', e);
-        erro(res, 500, 'Erro ao salvar os anexos.', 'ERRO_INTERNO');
-    }
+    });
+}
+
+rotasDoTitulo({
+    caminho: 'contas-pagar', entidadeTipo: 'CONTA_PAGAR', nome: 'contas a pagar',
+    buscarConta: (id) => prisma.contaPagar.findUnique({ where: { id }, select: { id: true } }),
+    antesDeListar: (id) => anexoService.garantirEspelhoDaConta(id) // PDF antigo aparece mesmo antes do backfill (só o a pagar tem)
+});
+rotasDoTitulo({
+    caminho: 'contas-receber', entidadeTipo: 'CONTA_RECEBER', nome: 'contas a receber',
+    buscarConta: (id) => prisma.contaReceber.findUnique({ where: { id }, select: { id: true } })
 });
 
 // ── GET /anexos/:id/arquivo ──

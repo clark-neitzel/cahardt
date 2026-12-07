@@ -107,11 +107,16 @@ const contasPagarService = {
 
 // ── Anexos múltiplos (PDF, fotos, XML) — mesma API serve qualquer entidade ──
 // Arquivo SEMPRE por blob na instância autenticada: nunca URL pública / <img src> direto.
+const BASE_ANEXOS = { CONTA_PAGAR: 'contas-pagar', CONTA_RECEBER: 'contas-receber' };
+const rotaAnexos = (entidadeTipo, entidadeId) => {
+    const base = BASE_ANEXOS[entidadeTipo];
+    if (!base) throw new Error('Tipo de anexo não suportado');
+    return `/${base}/${entidadeId}/anexos`;
+};
+
 export const anexosService = {
     listar: async (entidadeTipo, entidadeId) => {
-        const rota = entidadeTipo === 'CONTA_PAGAR' ? `/contas-pagar/${entidadeId}/anexos` : null;
-        if (!rota) throw new Error('Tipo de anexo não suportado');
-        const r = await api.get(rota);
+        const r = await api.get(rotaAnexos(entidadeTipo, entidadeId));
         // contrato real: { podeEscrever, anexos: [{..., podeRemover, arquivoDisponivel}] }
         return Array.isArray(r.data) ? { anexos: r.data } : { podeEscrever: r.data?.podeEscrever, anexos: r.data?.anexos || [] };
     },
@@ -119,7 +124,7 @@ export const anexosService = {
         const form = new FormData();
         arquivos.forEach((a) => form.append('arquivos', a));
         form.append('tipo', tipo || 'OUTRO');
-        const r = await api.post(`/contas-pagar/${entidadeId}/anexos`, form, {
+        const r = await api.post(rotaAnexos(entidadeTipo, entidadeId), form, {
             headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000,
         });
         return r.data;

@@ -877,7 +877,7 @@ const pedidoService = {
                         dataVenda: dataVenda || new Date()
                     });
 
-                    await tx.contaReceber.create({
+                    const contaNova = await tx.contaReceber.create({
                         data: {
                             pedidoId: id,
                             clienteId,
@@ -887,6 +887,14 @@ const pedidoService = {
                             parcelas: { create: parcelasData }
                         }
                     });
+                    // Anexo é do TÍTULO e o título acabou de renascer com outro id: os arquivos vão junto
+                    // (inclusive os removidos, pela trilha). Mesma transação — senão o anexo fica órfão e some da tela.
+                    if (crExistente) {
+                        await tx.anexo.updateMany({
+                            where: { entidadeTipo: 'CONTA_RECEBER', entidadeId: crExistente.id },
+                            data: { entidadeId: contaNova.id }
+                        });
+                    }
                 }
 
                 // 🟢 Async Detached Trigger para Etapa 2 Comercial Intelligence
