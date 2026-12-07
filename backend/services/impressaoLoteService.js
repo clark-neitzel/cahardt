@@ -49,6 +49,57 @@ async function pdfBoletoCA(idSolicitacao) {
     return pdf;
 }
 
+// PDF do boleto do ASAAS (link público www.asaas.com/b/pdf/...).
+// O Asaas devolve 403 para requisição "de robô" vinda de IP de servidor (o axios puro
+// se identifica como "axios/x" e cai nisso) — de navegador/máquina local abre normal.
+// Por isso: cabeçalhos de navegador de verdade, tenta perfis diferentes com pausa entre
+// as tentativas e só aceita resposta que seja PDF de fato. Cache em disco (reimpressão
+// não bate de novo no Asaas); a chave inclui vencimento+valor, que mudam o PDF.
+const PERFIS_DOWNLOAD_ASAAS = [
+    {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept': 'application/pdf,application/octet-stream;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+        'Referer': 'https://www.asaas.com/',
+    },
+    { 'User-Agent': 'curl/8.4.0', 'Accept': '*/*' },
+    { 'User-Agent': 'CA-Hardt-App', 'Accept': '*/*' },
+];
+const pausa = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function pdfBoletoAsaas(cob) {
+    const dia = cob.vencimento ? new Date(cob.vencimento).toISOString().slice(0, 10) : 'sv';
+    const nome = `boleto-asaas-${String(cob.asaasPaymentId || cob.id).replace(/[^\w-]/g, '')}-${dia}-${String(cob.valor).replace(/[^\d.]/g, '')}.pdf`;
+    const doCache = lerCache(nome);
+    if (doCache) return doCache;
+
+    let ultimoErro = null;
+    for (let rodada = 0; rodada < 2; rodada++) {
+        for (const headers of PERFIS_DOWNLOAD_ASAAS) {
+            try {
+                const resp = await axios.get(cob.boletoUrl, {
+                    responseType: 'arraybuffer', timeout: 30000, maxRedirects: 5, headers
+                });
+                const buf = Buffer.from(resp.data);
+                if (buf.slice(0, 5).toString() !== '%PDF-') {
+                    ultimoErro = new Error('o Asaas não devolveu um PDF');
+                    continue;
+                }
+                gravarCache(nome, buf);
+                return buf;
+            } catch (e) {
+                ultimoErro = e;
+                const st = e.response?.status;
+                if (st === 404 || st === 410) throw e; // boleto não existe mais — insistir não adianta
+            }
+        }
+        if (rodada === 0) await pausa(1500);
+    }
+    const st = ultimoErro?.response?.status;
+    console.error(`[Impressão] Asaas recusou o download do boleto ${cob.asaasPaymentId} (${st || ultimoErro?.code || ultimoErro?.message})`);
+    throw ultimoErro;
+}
+
 // PDF da DANFE — do cache se já geramos antes (a NF-e não muda)
 async function pdfDanfe(pedido) {
     const pedidoController = require('../controllers/pedidoController');
@@ -322,8 +373,7 @@ const impressaoLoteService = {
                     for (const cob of (boletos.get(pedido.id) || [])) {
                         if (!cob.boletoUrl) continue;
                         try {
-                            const resp = await axios.get(cob.boletoUrl, { responseType: 'arraybuffer', timeout: 30000 });
-                            await anexar(Buffer.from(resp.data), 1);
+                            await anexar(await pdfBoletoAsaas(cob), 1);
                         } catch (e) {
                             erros.push({ numero: rotulo, erro: `boleto Asaas não baixou (${e.message}) — imprima pelo botão do pedido` });
                         }
