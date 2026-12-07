@@ -1,5 +1,11 @@
 [
   {
+    "slug": "preco-proporcional",
+    "titulo": "Preço acompanha a tabela",
+    "resumo": "Quando a tabela de um produto sobe, o preço do cliente sobe junto e o desconto dele continua. Vale no pedido, no site e pela Ana no WhatsApp. Você ainda pode ajustar o preço no pedido, dentro do limite de desconto de sempre.",
+    "data": "2026-12-07"
+  },
+  {
     "slug": "anexos-receber",
     "titulo": "Anexos no Contas a Receber",
     "resumo": "Agora o título aceita arquivo, como a despesa no Contas a Pagar. Abra o detalhe da parcela e toque em \"Adicionar arquivos\": comprovante, nota, boleto ou contrato, em PDF, foto ou XML. Vale para todas as parcelas do título e o selo com o clipe mostra quem tem anexo. Anexar não dá baixa.",

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Preço acompanha a tabela — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem og:image de propósito: cartão compacto) -->
+<meta property="og:title" content="📈 Novidade no Hardt App: o preço do cliente acompanha a tabela">
+<meta property="og:description" content="Quando a tabela sobe, o preço do cliente sobe na mesma proporção e o desconto dele continua. Vale no pedido, no site e pela Ana no WhatsApp.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 40px 16px 96px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block; background: var(--gold); color: #2b230f;
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em;
+    padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+  }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.75); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  /* mock flutuando sobre o hero */
+  .mock {
+    max-width: 420px; margin: -68px auto 28px; background: #fff; border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28); overflow: hidden; text-align: left;
+  }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+  .mock-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-top: 1px solid #f0efe9; font-size: 13.5px; }
+  .mock-linha:first-of-type { border-top: none; }
+  .mock-linha small { display: block; font-size: 11px; color: var(--ink-soft); }
+  .mock-linha .valor { font-weight: 800; white-space: nowrap; }
+  .mock-linha.destaque { background: var(--mint); border-radius: 12px; border: none; padding: 11px 12px; margin-top: 6px; }
+  .mock-linha.destaque .valor { color: var(--primary-dark); font-size: 16px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-modal { background: #fff; border: 1px solid #e5e3dc; border-radius: 16px; overflow: hidden; }
+  .app-modal-head { padding: 12px 14px; border-bottom: 1px solid #f0efe9; }
+  .app-modal-head strong { display: block; font-size: 13.5px; }
+  .app-modal-head small { display: block; font-size: 10.5px; color: #9aa5a0; margin-top: 2px; }
+  .app-item-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid #f0efe9; }
+  .app-item-row:first-of-type { border-top: none; }
+  .app-item-row .nome { font-size: 12.5px; font-weight: 700; }
+  .app-item-row .info { font-size: 10.5px; color: var(--ink-soft); margin-top: 2px; }
+  .app-item-row .preco { font-size: 12.5px; font-weight: 800; color: var(--ink); flex-shrink: 0; white-space: nowrap; }
+  .app-modal-botoes { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid #f0efe9; }
+  .app-btn-sec { flex: 1; text-align: center; padding: 9px; border: 1.5px solid #d8d5cc; border-radius: 999px; font-size: 12px; font-weight: 700; color: #6b756f; }
+  .app-btn-prim { flex: 2; text-align: center; padding: 9px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; background: var(--primary); }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* exemplo de números */
+  .exemplo { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 6px 16px; }
+  .exemplo-linha { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px dashed #e3e1da; font-size: 14px; color: var(--ink-soft); }
+  .exemplo-linha:first-child { border-top: none; }
+  .exemplo-linha b { color: var(--ink); }
+  .exemplo-linha.fim b { color: var(--primary-dark); font-size: 16px; }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">Novidade no Hardt App</span>
+    <h1>Tabela subiu?<br>O preço do cliente sobe junto</h1>
+    <p>Quando a tabela de um produto aumenta, o preço do cliente sobe na mesma proporção. Quem tinha desconto continua com o mesmo desconto.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- mock do item no pedido -->
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">📈</span>
+      <div>
+        <small>Novo Pedido · Coxinha de Frango C/50</small>
+        <strong>Preço do cliente hoje</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="mock-linha">
+        <div>Tabela antes<small>cliente pagava com 10% de desconto</small></div>
+        <div class="valor">R$ 10,00 → R$ 9,00</div>
+      </div>
+      <div class="mock-linha">
+        <div>Tabela agora<small>subiu para</small></div>
+        <div class="valor">R$ 11,00</div>
+      </div>
+      <div class="mock-linha destaque">
+        <div>Preço do cliente<small>mesmo desconto de 10%</small></div>
+        <div class="valor">R$ 9,90</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📈</span>
+      <strong>Tabela sobe, o preço do cliente sobe junto</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>O app guarda o <b>desconto que o cliente tinha</b> no preço que pagou e aplica o mesmo percentual sobre a tabela nova.</p>
+      <div class="exemplo">
+        <div class="exemplo-linha"><span>Tabela de um produto era</span><b>R$ 10,00</b></div>
+        <div class="exemplo-linha"><span>Cliente pagava (10% de desconto)</span><b>R$ 9,00</b></div>
+        <div class="exemplo-linha"><span>Tabela subiu para</span><b>R$ 11,00</b></div>
+        <div class="exemplo-linha fim"><span>Cliente passa a pagar</span><b>R$ 9,90</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔁</span>
+      <strong>Aumento que não tinha chegado, agora chega</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>O reajuste de 16/09 não tinha chegado a alguns clientes. Agora ele passa a valer no preço deles, com o desconto de cada um.</p>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">⬇️</span>
+      <strong>Tabela que baixa não baixa o preço do cliente</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Se a tabela cair, o preço do cliente continua o mesmo. Só muda em dois casos:</p>
+      <ul>
+        <li>o vendedor ajustou o preço no último pedido dele;</li>
+        <li>o cliente já tem uma compra mais recente e mais barata. Nesse caso vale esse preço, mas <b>nunca abaixo da tabela nova</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🚫</span>
+      <strong>O que não conta como base</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Preço de <b>promoção</b>, <b>bonificação</b>, <b>pedido cancelado</b> e <b>Kit Festa</b> não servem de base para o aumento. Só contam num caso: se a tabela baixar e um deles for a compra mais recente e mais barata, o preço desce até ele, <b>nunca abaixo da tabela nova</b>.</p>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🛒</span>
+      <strong>Vale em todo lugar</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Vale no <b>pedido do vendedor</b>, no <b>site</b> e pela <b>Ana no WhatsApp</b>. Ninguém precisa fazer nada: o preço já chega ajustado.</p>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">✏️</span>
+      <strong>Você ainda pode mudar o preço no pedido</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>O valor que aparece no pedido é o <b>preço sugerido</b>. Você pode ajustar, dentro do <b>limite de desconto de sempre</b>. Se passar desse limite, o app ajusta sozinho para o mínimo permitido e avisa.</p>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app</div>
+
+  <div class="tela">
+    <div class="tela-titulo">📈 Tela 1 · Item já com o preço novo</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="app-modal">
+        <div class="app-modal-head">
+          <strong>Novo Pedido · Cliente Exemplo<span class="pin">1</span></strong>
+          <small>Itens do pedido<span class="pin">2</span></small>
+        </div>
+        <div class="app-item-row">
+          <div>
+            <div class="nome">Coxinha de Frango C/50 · 30GR</div>
+            <div class="info">2 PT · tabela hoje R$ 11,00</div>
+          </div>
+          <div class="preco">R$ 9,90<span class="pin">3</span></div>
+        </div>
+        <div class="app-item-row">
+          <div>
+            <div class="nome">Churros Doce de Leite C/50 · 30GR</div>
+            <div class="info">1 PT · tabela hoje R$ 26,87</div>
+          </div>
+          <div class="preco">R$ 26,87</div>
+        </div>
+        <div class="app-modal-botoes">
+          <span class="app-btn-sec">Cancelar</span>
+          <span class="app-btn-prim">Salvar<span class="pin">4</span></span>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Você abre o pedido normalmente, sem nenhum passo a mais.</span></div>
+      <div><span class="pin">2</span><span>Cada produto já vem com o preço do cliente, com o reajuste da tabela aplicado.</span></div>
+      <div><span class="pin">3</span><span>Esse é o <b>preço sugerido</b>. Se você mudar e passar do limite de desconto, o app avisa e ajusta para o mínimo permitido.</span></div>
+      <div><span class="pin">4</span><span>Salve como sempre. Nada muda no jeito de fechar o pedido.</span></div>
+    </div>
+  </div>
+
+  <!-- ══════════ PASSOS ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><div class="passo-n">1</div><div>Abra <b>Novo Pedido</b> normalmente, para o cliente que você atende.</div></div>
+    <div class="passo"><div class="passo-n">2</div><div>Confira o preço de cada produto: ele já vem com o reajuste da tabela e com o desconto do cliente.</div></div>
+    <div class="passo"><div class="passo-n">3</div><div>Se quiser mudar, ajuste dentro do limite de desconto. Se passar do limite, o app avisa e ajusta para o mínimo.</div></div>
+    <div class="passo"><div class="passo-n">4</div><div>Salve o pedido como de costume.</div></div>
+  </div>
+
+  <p class="rodape">Dúvida em alguma tela? Chame o <strong>Luke</strong> no canto da tela, ele já sabe explicar isso.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(botao) {
+    var acc = botao.parentElement;
+    var aberto = acc.classList.toggle('aberto');
+    botao.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>
