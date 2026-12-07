@@ -147,6 +147,8 @@ app.use('/uploads/anexos', (req, res) => res.status(403).json({ error: 'Acesso n
 app.use('/uploads/contas-pagar', (req, res) => res.status(403).json({ error: 'Acesso negado.' }));
 // Quarentena dos anexos do agente (exame/atestado aguardando o dono): só pela rota de admin, nunca por URL pública.
 app.use('/uploads/agente-solicitacoes', (req, res) => res.status(403).json({ error: 'Acesso negado.' }));
+// Retratos "antes" da correção de referências de compras (dado interno de estoque/custo): nunca por URL pública.
+app.use('/uploads/correcao-referencias', (req, res) => res.status(403).json({ error: 'Acesso negado.' }));
 // Documentos de funcionário (exceto foto-*): admin ou Ver/Editar Ponto; foto de currículo: admin ou Ver/Editar RH
 // (ou o próprio candidato); xml-nfe e backfill-cidades: nunca. TEM que ficar ANTES do express.static (o teste confere).
 app.use('/uploads', require('./middlewares/uploadsProtegidos'));

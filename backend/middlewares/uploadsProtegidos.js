@@ -2,7 +2,7 @@
 // Montado em index.js ANTES do express.static('/uploads').
 //
 //  - xml-nfe, backfill-cidades ........ 403 sempre (só leitura pelo servidor/rotas autenticadas)
-//  - certificado, notas-xml, cache-fiscal, anexos, contas-pagar, agente-solicitacoes
+//  - certificado, notas-xml, cache-fiscal, anexos, contas-pagar, agente-solicitacoes, correcao-referencias
 //    ................................... 403 sempre. REFORÇO: o index.js já barra essas pastas pelo texto da URL; aqui a
 //                                        mesma regra vale sobre o caminho normalizado, como o express.static o lê
 //                                        (em produção o atalho por endereço escrito de outro jeito não se reproduziu).
@@ -22,6 +22,7 @@ const JWT_SECRET = require('../config/jwtSecret');
 const PASTAS_BLOQUEADAS = new Set([
     'xml-nfe', 'backfill-cidades',
     'certificado', 'notas-xml', 'cache-fiscal', 'anexos', 'contas-pagar',
+    'correcao-referencias', // retratos "antes" da correção de compras/estoque (dado interno): só pelo servidor, nunca por URL
     'agente-solicitacoes', // quarentena dos anexos do agente (exame/atestado em análise): só pela rota de admin /api/agentes/solicitacoes/:id/arquivo
 ]);
 // Quem abre cada pasta protegida. MESMA expressão das rotas que servem essas telas em routes/rh.js

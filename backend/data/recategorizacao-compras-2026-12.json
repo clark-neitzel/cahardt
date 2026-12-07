@@ -1,0 +1,495 @@
+{
+ "_comentario": "Lista congelada (06/12/2026) de recategorizacao de produtos de compras. Fonte: docs/indicadores/sugestao-categorias-compras-2026-12.csv. Fora: itens PCP orfaos (D3 adiada) e CALABRESA PERDIGAO INTEIRA kg (sera inativada).",
+ "itens": [
+  {
+   "nome": "CARNE MOIDA PRIMEIRA ⭐ - KG",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "TROCADOR CALOR FILTRO",
+   "de": "Material de Uso e Consumo",
+   "para": "Imobilizado"
+  },
+  {
+   "nome": "TIRA MANCHAS LIQ OMO - LT",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "MARRECO TEMP RECH 3KG CG AHIGUARIA",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "CAFE TORRADO GRAOS SPRESSO 500G MELITTA",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "BV CUPIM RF MATABOI",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "BV PEITO GRANITO RF FRIBOI",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "RIBBON CERA 110X450 G50",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "PATO FILE PEITO 2X200G CG VILA GERMANIA",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Potenciometro 22mm Plastico, 10k, Linear",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Queijo Santa Clara Tipo Cheddar Fatiado 120G",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Queijo Santa Clara Gouda Fatiado 120G",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "AGUA MINERAL S/GAS 500ML SERRA DO TABULE",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "DETERG. LIQ.YPE 7L PRO NEUTRO 7L",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "CREAM CHEESE BS 1,5KG",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Tocha Mig 180a 3m Boxer Origin Bx15 15ak Profissional",
+   "de": "Outras",
+   "para": "Imobilizado"
+  },
+  {
+   "nome": "REQUEIJAO TRAD COPO 400G 3UN CX15UN PA PCT 3UN",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "CHOCOLEITE 880ML 12X880ML",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "PAPEL HIG F DUPLA NEUTRO 4UN 30M FOFINHO",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Choc. Ao Leite Gotas 33,6%  823 Callebaut 2,01kg (823-BR-25A",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Manteiga Santa Clara S/ Sal Tablete 200G",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "PILHA ALCALINA DURACELL 2A AA C/04 81901 LY00111",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Pallet De Plastico P/ Forracao Preto 2,5x25x50cm - Cor Preto",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Toalha Rosto Hotel Teka Profiline Toronto 48x85 Branco Toronto 500g/m2",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Batata IN natura",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "SOBRECOXA FGO CONG BDJ 1KG SADIA",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Whip Topping Base Richs 907g (03517)",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Balanca Comercial Digital 40kg Alta Precisao Bateria Bivolt Cor Branco",
+   "de": "Outras",
+   "para": "Imobilizado"
+  },
+  {
+   "nome": "CAFE GRAO ESPRESSO 500G PREM 3 CORACOES",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "SACO LIXO 75X90 0,10M 100L INDUPLAST",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "SHG420 SALSICHA HOT DOG PT 5KG PERDIGAO",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "LOMBO SUI S/O CONG SD PVAR",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "PRESUNTO FATIADO RESFRIADO 180G VC SADIA",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "BEBIDA LACTEA VD 200ML CHOCOLEITE",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "SACO LIXO 100L REFOR.NAVEPLAST 8 MICRAS C/100",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Queijo Santa Clara Coalho Fatiado 200G",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "CREME DE LEITE 25% TIROL 1,01KG 1,01KG",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "CREME LEITE (NATA) 45% GORD BLD 3,5KG P BLD 3,5KG",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "FRANGO INTEIRO S MIUDOS",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Pares Eletrônica Preto-Preto",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Calca Jeans Masculina Tradicional Corte Reto",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "ACUCAR REFINADO ALTO ALEGRE 6X5KG 6X5KG",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Arame Mig Inox 308L 0,8mm 1kg",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "AGUA SANITARIA 5L YPE",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "ARAME SOLIDO PARA SOLDA MIG 0.8MM - 5KG",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Capsula Cafe compativel nespresso orfeu Classico 20 Unidades 100% Arabica",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "ASA 1JTA DRUMETTE FGO CONG SADIA PT 1KG",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "MONIN XAROPE 700ML",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "MONIN XAROPE 700ML MARACUJA AZUL 700ML",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "PARAFUSO AUTO BROCANTE INOX SEXTAVADO 5,5MM X 25MM",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "CONEXAO RETA MACHO 12MMX1/2 BSP",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Queijo Santa Clara Mussarela Fatiado 150G",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "CAFE EXT FORTE VACUO 500G BOM JESUS",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "SARDINHA PESCADOR OLEO 125G 125G",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "MONIN LE FRUIT MIRTILO 1L 1L",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "MONIN LE FRUIT MORANGO 1L 1L",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Desmoldante Spray Eco Cera de Abelha Untafacil 400ml",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Dolce Gusto 10 AVULSA - Mochaccino Canela",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Pilha Alcalina AAA Palito Duracell com 16 unidades",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Enchimentos Recheio Almofadas Conforto Refil 45x45 - Branco",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "SABONETE ANTISSEPTICO - 5 LITROS",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "ALCOOL 70? HOSPITALAR ITAJA 12X1L 12X1L",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "CAFE EXT FORTE VACUO 500GR OURO",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "DECOR CRISTAL JATEADO 0,08X1,50X50",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "PASTA SAFONADA ECON. A4 31 DIVISORIAS",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Cobertura ao Leite Chipshow Top Harald 1,01kg",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Queijo Santa Clara Vaccino Romano Cunha Embalado",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Queijo Santa Clara Parmesao Cunha Embalado",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Gel decapante Limpa Solda Inox Nao Mancha Quimatic Tapmatic 850g",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Refil BY-C",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Tinta Epson Original T504 Preta 127ml Ecotank Preto",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Filtro Cafe Descartavel Drip Individual",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "TERMOMETRO CULINARIO MODELO TP300",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "MONIN XAROPE 700ML MORANGO 700ML",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Colher Balanca Digital Alta Precisao Pet Racao Caes Gatos Branco 5 Kg",
+   "de": "Outras",
+   "para": "Imobilizado"
+  },
+  {
+   "nome": "LEITE DE COCO SOCOCO 1L TP 1L",
+   "de": "Matéria-Prima",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "ESPONJA MULTIUSO NAO RISCA LARANJA LEVE 3 PAGUE 2 SCOTCH BRITE",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Peneira",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Odorização Secar Aerosol Odorizador p/ ambientes Chá Branco 360ml",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Lavanderia Spartan Finisherfresh Bouquet 6FB Facilitador p/ Passar Roupas 1L",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Nescafe Dolce Gusto Pingado 10 capsulas",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Caneta Identificadora de Notas Falsas",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "ratoeira adesiva (cola rato), sem composto ativo (veneno), nao considerado domissanitario",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "TILLIT - LAVA LOUCAS 5L (10252)",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Kit canetas detectoras de nota falsa",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Kit 12 Canetinhas Caneta Marcador Retroprojetor Permanente",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Filtro Linha 6 Tomadas Cabo 2 Metros",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "pilha moeda cr2032",
+   "de": "Categoria padrão",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Odorização Secar Limpador Perfumado Odorizador Concentrado p/ uso geral Chá Branco 120ml",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Kit 3 Ratoeira Armadilha De Ratos Camundongo E Roedores",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "ADESIVO DE SILICONE ACETICO PRETO ALTA TEMP. (50G) (BLISTER)",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Acendedor Eletrico Recarregavel com Arco Flexivel e USB",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "SACO LIXO 59X62 0,04M 40LT INDUPLAST",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "DESINF.GIRANDO SOL 5L EUCALIPTO 5L",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Capsula NESCAFE DOLCEGUSTO Latte Macchiato 112,5g",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Capsula Compativel Nespresso 3 Coracoes INTENSO",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Capsula Compativel Nespresso 3 Coracoes MOGIANA PAULISTA",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  },
+  {
+   "nome": "Capsula Compativel Nespresso 3 Coracoes CERRADO MINEIRO",
+   "de": "Outras",
+   "para": "Material de Uso e Consumo"
+  }
+ ]
+}

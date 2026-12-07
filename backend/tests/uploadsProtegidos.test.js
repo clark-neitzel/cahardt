@@ -60,6 +60,7 @@ const ARQUIVOS = [
     'xml-nfe/nota.xml', 'backfill-cidades/s.json', 'produtos/p1/img.jpg',
     'certificado/c.pfx', 'notas-xml/n.xml', 'cache-fiscal/d.pdf', 'anexos/a.pdf', 'contas-pagar/c.pdf',
     'agente-solicitacoes/3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d.pdf', // quarentena dos anexos do agente (exame/atestado em análise)
+    'correcao-referencias/notas/antes.json', // retratos "antes" da correção de compras (dado interno)
 ];
 
 let raiz; let server; let porta; let rotasRH;
@@ -226,6 +227,7 @@ test('pastas que nunca abrem por URL, nem com login — inclusive por caminho "t
         'xml-nfe': 'nota.xml', 'backfill-cidades': 's.json', certificado: 'c.pfx', 'notas-xml': 'n.xml',
         'cache-fiscal': 'd.pdf', anexos: 'a.pdf', 'contas-pagar': 'c.pdf',
         'agente-solicitacoes': '3f2b8a1c-9d4e-4b7a-8c11-5e6f7a8b9c0d.pdf',
+        'correcao-referencias': 'notas/antes.json',
     };
     for (const [pasta, arq] of Object.entries(alvos)) {
         const codificada = `%${pasta.charCodeAt(0).toString(16)}${pasta.slice(1)}`;

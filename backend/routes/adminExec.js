@@ -13061,6 +13061,48 @@ router.post('/indicadores-ajustes-dados', async (req, res) => {
     }
 });
 
+// GET /api/admin-exec/correcao-referencias-compras/baseline[?receitas=0] — retrato ANTES/DEPOIS (só leitura; salva em
+// backend/uploads/correcao-referencias/baseline_*.json): estoque/custo/compras dos insumos e origens, custo de todas as
+// receitas ativas, checksum dos snapshots de custo dos pedidos, do financeiro e das notas.
+router.get('/correcao-referencias-compras/baseline', async (req, res) => {
+    try {
+        const svc = require('../services/correcaoReferenciasComprasService');
+        res.json(await svc.baseline({ comReceitas: String(req.query.receitas ?? '1') !== '0', salvar: String(req.query.salvar ?? '1') !== '0' }));
+    } catch (err) {
+        console.error('[correcao-referencias-compras/baseline]', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// POST /api/admin-exec/correcao-referencias-compras?dry=1&passo=notas&grupo=calabresa[&nota=252383][&reverter=1][&usuarioId=..]
+// Plano de 06/12/2026 (docs/indicadores/PLANO-correcao-referencias-compras.md): move compras+estoque das referências erradas
+// para o insumo da receita, pelo fluxo OFICIAL de "corrigir entrada" da nota (nunca UPDATE direto), e demais ajustes.
+//   dry=1 é o PADRÃO (não grava). dry=0 EXIGE `passo` explícito e roda UM passo por vez (passo=todos com dry=0 → 400);
+//   passo=notas exige UM grupo (grupo=todos → 400); nota=<número|id> exige o grupo dela (número repetido entre fornecedores → 400, informar o id).
+//   passo: unidade-gordura | notas | vinculos | unidade-itempcp | espelho-custo | zerar-residuos | inativar-origens | recategorizar | todos(só dry/reverter)
+//   grupo (só notas): calabresa | gordura | leite | empanar | tipo1   (ordem segura: nessa sequência)
+//   reverter=1: só TUDO-OU-NADA (passo=todos&grupo=todos); parcial → 400. Usa o retrato "antes" de backend/uploads/correcao-referencias/.
+// Idempotente. NUNCA roda reestimar-snapshots. Não toca financeiro nem chama API externa.
+router.post('/correcao-referencias-compras', async (req, res) => {
+    try {
+        const svc = require('../services/correcaoReferenciasComprasService');
+        const q = { ...(req.body || {}), ...req.query };
+        const dry = String(q.dry ?? '1') !== '0';
+        const reverter = ['1', 'true', 'sim'].includes(String(q.reverter ?? '0').toLowerCase());
+        res.json(await svc.executar({
+            passo: q.passo ? String(q.passo) : null,
+            grupo: q.grupo ? String(q.grupo) : null,
+            nota: q.nota ? String(q.nota) : null,
+            usuarioId: q.usuarioId ? String(q.usuarioId) : null,
+            dry, reverter
+        }));
+    } catch (err) {
+        if (err.status) return res.status(err.status).json({ error: err.message });
+        console.error('[correcao-referencias-compras]', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // POST /api/admin-exec/contas-pagar-ajustar-competencia?categoria=Salários&vencimentoDe=2026-08-05&vencimentoAte=2026-08-05&novaCompetencia=2026-07-31[&descricaoContem=x][&dry=0]
 // Move a COMPETÊNCIA de contas a pagar em lote (ex.: folha paga no dia 05 que é do mês anterior). dry=1 é o PADRÃO
 // (só simula); dry=0 grava. Seleciona contas não canceladas da categoria cuja MENOR data de vencimento cai no intervalo
