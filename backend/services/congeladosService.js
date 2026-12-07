@@ -11,6 +11,7 @@ const promocaoService = require('./promocaoService');
 const iaProduto = require('./iaProdutoSerializer');
 const iaPedidoService = require('./iaPedidoService');
 const observacaoSvc = require('./pedidoObservacaoService'); // informações acrescentadas até a entrega
+const precoReajusteService = require('./precoReajusteService');
 const iaConsultaConfig = require('../config/iaConsultaConfig');
 
 const JWT_SECRET = require('../config/jwtSecret');
@@ -123,6 +124,8 @@ function precoVendedor({ base, acrescimoPct, ultimoPreco, maxDescontoPct }) {
 // Último preço real pago pelo cliente em cada produto (pedido mais recente, não excluído).
 async function precoUltimaCompraMap(clienteUuid, produtoIds) {
     if (!clienteUuid || !produtoIds.length) return {};
+    // Preço proporcional no reajuste (nasce desligado; desligado, segue o código abaixo).
+    if (await precoReajusteService.ativo()) return precoReajusteService.precosDePartida(clienteUuid, produtoIds);
     const itens = await prisma.pedidoItem.findMany({
         where: { produtoId: { in: produtoIds }, pedido: { clienteId: clienteUuid, statusEnvio: { not: 'EXCLUIDO' } } },
         select: { produtoId: true, valor: true },
@@ -1703,3 +1706,6 @@ const DEFAULT_CONFIG = {
 };
 
 module.exports = congeladosService;
+// Usados pela simulação do preço proporcional (precoReajusteService.simular).
+module.exports.precoVendedor = precoVendedor;
+module.exports.contextoPreco = contextoPreco;

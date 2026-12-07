@@ -13,6 +13,7 @@
 
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
 const prisma = require('../config/database');
+const precoReajusteService = require('./precoReajusteService');
 
 const pedidoRepetirService = {
     // Busca o último pedido "de verdade" do cliente, com itens e nome atual do produto.
@@ -51,6 +52,23 @@ const pedidoRepetirService = {
 
         if (!pedido) return null;
 
+        // Preço proporcional no reajuste: só com a regra ligada. Cada item sai com `precoSugerido`
+        // (há compra de referência) ou `semReferencia` — quem decide o preço é a tela. `promoSite`
+        // marca promoção comprada pelo site/Ana (nesses itens `emPromocao` é false).
+        const [partida, promoSite] = await precoReajusteService.ativo()
+            ? await Promise.all([
+                precoReajusteService.precosDePartida(clienteId, pedido.itens.map(i => i.produtoId)),
+                precoReajusteService.produtosEmPromocaoDoSite(pedido.id),
+            ])
+            : [null, null];
+        const reajuste = (produtoId) => {
+            if (!partida) return {};
+            return {
+                ...(partida[produtoId] != null ? { precoSugerido: partida[produtoId] } : { semReferencia: true }),
+                ...(promoSite.has(produtoId) ? { promoSite: true } : {}),
+            };
+        };
+
         return {
             id: pedido.id,
             numero: pedido.numero,
@@ -74,7 +92,8 @@ const pedidoRepetirService = {
                 valor: Number(item.valor),
                 valorBase: Number(item.valorBase),
                 emPromocao: item.emPromocao,
-                promocaoId: item.promocaoId
+                promocaoId: item.promocaoId,
+                ...reajuste(item.produtoId)
             }))
         };
     }

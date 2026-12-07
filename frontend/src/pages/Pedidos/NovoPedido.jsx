@@ -964,8 +964,8 @@ const NovoPedido = () => {
 
                 const hist = historicoMap.get(produtoId);
                 let usouHistorico = false;
-                if (hist && hist.ultimoPreco) {
-                    valorUnitario = hist.ultimoPreco; // puxa historico do cliente
+                if (hist && hist.ultimoPreco && !hist.semReferencia) {
+                    valorUnitario = hist.precoSugerido ?? hist.ultimoPreco; // puxa historico do cliente
                     usouHistorico = true;
                 }
 
@@ -975,7 +975,7 @@ const NovoPedido = () => {
                 // Exemplo Cliente Comprou a 42. Promo pede mínimo 39. Histórico 42 prevalece e o auto-atualizar ignora.
                 if (valorUnitario < valorMinimoRealPermitido && valorMinimoRealPermitido > 0) {
                     if (usouHistorico) {
-                        toast.error(`⚠️ O último preço pago (R$ ${valorUnitario.toFixed(2).replace('.', ',')}) excede o piso desta promoção/limite atual.\nO valor será ajustado para R$ ${valorMinimoRealPermitido.toFixed(2).replace('.', ',')}`, { duration: 6000, style: { maxWidth: "600px" } });
+                        toast.error(`⚠️ O ${hist.precoSugerido != null ? 'preço sugerido' : 'último preço pago'} (R$ ${valorUnitario.toFixed(2).replace('.', ',')}) excede o piso desta promoção/limite atual.\nO valor será ajustado para R$ ${valorMinimoRealPermitido.toFixed(2).replace('.', ',')}`, { duration: 6000, style: { maxWidth: "600px" } });
                     }
                     valorUnitario = valorMinimoRealPermitido; // Joga pro preço promo, ou pro limite normal.
                 }
@@ -991,12 +991,12 @@ const NovoPedido = () => {
                 // Buscar último preço real no backend silenciosamente se nao houver no historicoMap cacheado
                 if (!usouHistorico && clienteId) {
                     pedidoService.obterUltimoPreco(clienteId, produtoId).then(res => {
-                        if (res?.valor) {
+                        if (res?.valor && !res.semReferencia) {
                             setItensMap(prev2 => {
                                 const m2 = new Map(prev2);
                                 const it = m2.get(produtoId);
                                 if (it) {
-                                    let vp = Number(res.valor);
+                                    let vp = Number(res.precoSugerido ?? res.valor);
 
                                     const catSemLimite2 = clienteSelecionado?.categoriaCliente?.semLimiteDesconto || false;
                                     const limiteBasePerc = catSemLimite2 ? 100 : (vendedorSelecionado?.maxDescontoFlex !== undefined ? Number(vendedorSelecionado.maxDescontoFlex) : 100);
@@ -1004,7 +1004,7 @@ const NovoPedido = () => {
                                     const vMin = Number((it.valorBase * (1 - lPerc / 100)).toFixed(2));
 
                                     if (vp < vMin && vMin > 0) {
-                                        toast.error(`⚠️ O último preço pago (R$ ${vp.toFixed(2).replace('.', ',')}) excede o limite de desconto atual.\nO valor foi ajustado para R$ ${vMin.toFixed(2).replace('.', ',')}`, { duration: 6000, style: { maxWidth: "600px" } });
+                                        toast.error(`⚠️ O ${res.precoSugerido != null ? 'preço sugerido' : 'último preço pago'} (R$ ${vp.toFixed(2).replace('.', ',')}) excede o limite de desconto atual.\nO valor foi ajustado para R$ ${vMin.toFixed(2).replace('.', ',')}`, { duration: 6000, style: { maxWidth: "600px" } });
                                         vp = vMin;
                                     }
 
@@ -1071,6 +1071,27 @@ const NovoPedido = () => {
 
         // 3) Produto no catálogo + 4) estoque — por item
         const candidato = new Map();
+        // Preço de partida de cada linha. `precoSugerido`/`semReferencia`/`promoSite` só vêm do
+        // servidor com a regra do reajuste ligada; sem eles, é o preço do último pedido. Brinde (0)
+        // continua 0. Item comprado em promoção só mantém o preço antigo se a promoção de hoje
+        // estiver LIBERADA para este carrinho (conferido depois de montá-lo).
+        const partidas = new Map(); // linha do último pedido → { preco, sugerido }
+        let promoAConferir = [];
+        const precoReajuste = (item, valorBaseHoje) => {
+            if (item.precoSugerido != null) return { preco: Number(item.precoSugerido), sugerido: true };
+            if (item.semReferencia) return { preco: Number(valorBaseHoje.toFixed(2)), sugerido: false };
+            return { preco: Number(item.valor), sugerido: false };
+        };
+        const colocarNoCarrinho = (item, partida, valorBaseHoje) => {
+            partidas.set(item, partida);
+            candidato.set(item.produtoId, {
+                quantidade: Number(item.quantidade) || 0,
+                valorUnitario: partida.preco,
+                valorBase: Number(valorBaseHoje.toFixed(2)),
+                flexUnitario: Number((partida.preco - valorBaseHoje).toFixed(2)),
+                veioDeHistorico: true
+            });
+        };
         (ultimoPedido.itens || []).forEach(item => {
             const produto = produtos.find(p => p.id === item.produtoId);
             const nomeItem = item.nome || 'sem nome';
@@ -1085,14 +1106,26 @@ const NovoPedido = () => {
             const precoTabela = Number(produto.valorVenda || 0);
             const acrescimo = Number(condicaoUltimo.acrescimoPreco) || 0;
             const valorBaseHoje = precoTabela * (1 + acrescimo / 100);
-            candidato.set(item.produtoId, {
-                quantidade: Number(item.quantidade) || 0,
-                valorUnitario: Number(item.valor),
-                valorBase: Number(valorBaseHoje.toFixed(2)),
-                flexUnitario: Number((Number(item.valor) - valorBaseHoje).toFixed(2)),
-                veioDeHistorico: true
-            });
+            const brinde = Number(item.valor) <= 0;
+            const mantemPromo = (item.emPromocao || item.promoSite) && promocoesMap.has(item.produtoId);
+            if (!brinde && mantemPromo && (item.precoSugerido != null || item.semReferencia)) {
+                promoAConferir.push({ item, valorBaseHoje });
+            }
+            colocarNoCarrinho(item, brinde || mantemPromo ? { preco: Number(item.valor), sugerido: false } : precoReajuste(item, valorBaseHoje), valorBaseHoje);
         });
+
+        // Mesma avaliação de `liberada` do `reavaliarMapaItens`. Repete até estabilizar, porque
+        // trocar um preço muda o total que libera as outras promoções.
+        let trocou = true;
+        while (trocou) {
+            trocou = false;
+            promoAConferir = promoAConferir.filter(({ item, valorBaseHoje }) => {
+                if (checkPromoLiberada(promocoesMap.get(item.produtoId), candidato)) return true;
+                colocarNoCarrinho(item, precoReajuste(item, valorBaseHoje), valorBaseHoje);
+                trocou = true;
+                return false;
+            });
+        }
 
         // 5) Preço — roda a MESMA reavaliação usada em qualquer alteração do carrinho, com a
         // condição do ÚLTIMO pedido (é ela que será aplicada), e compara item a item.
@@ -1103,15 +1136,17 @@ const NovoPedido = () => {
                 if (!candidato.has(item.produtoId)) return; // já sinalizado (fora do catálogo)
                 const recalculado = reavaliado.get(item.produtoId);
                 if (!recalculado) return;
-                const diff = Math.abs(Number(recalculado.valorUnitario) - Number(item.valor));
-                if (diff > 0.005) {
+                const partida = partidas.get(item);
+                const diff = Math.abs(Number(recalculado.valorUnitario) - partida.preco);
+                // Preço sugerido x piso: até 1 centavo é só arredondamento (fica o valor do piso).
+                if (diff > (partida.sugerido ? 0.015 : 0.005)) {
                     divergencias.push(`Produto ${item.nome || 'sem nome'}: no último pedido R$ ${Number(item.valor).toFixed(2).replace('.', ',')}, hoje só é possível R$ ${Number(recalculado.valorUnitario).toFixed(2).replace('.', ',')}.`);
                 }
             });
         }
 
         return { divergencias, candidato: reavaliado, condicaoUltimo };
-    }, [ultimoPedido, tipoPedido, condicoesPermitidas, produtos, promocoesMap, reavaliarMapaItens]);
+    }, [ultimoPedido, tipoPedido, condicoesPermitidas, produtos, promocoesMap, reavaliarMapaItens, checkPromoLiberada]);
 
     const abrirModalRepetirPedido = useCallback(() => {
         if (!ultimoPedido) return;

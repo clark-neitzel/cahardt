@@ -13580,4 +13580,44 @@ router.post('/chat-luke-config', async (req, res) => {
     }
 });
 
+// Preço proporcional no reajuste de tabela (services/precoReajusteService.js). Nasce desligado.
+// GET  /preco-reajuste                  -> { ativo }
+// POST /preco-reajuste { ativo: bool }  -> liga/desliga e devolve { ativo }
+// GET  /preco-reajuste/simular?meses=6  -> SOMENTE LEITURA (funciona desligado): o que mudaria por cliente/produto
+router.get('/preco-reajuste', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const svc = require('../services/precoReajusteService');
+        res.json({ ativo: await svc.ativo() });
+    } catch (err) {
+        console.error('[admin-exec] preco-reajuste:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+router.post('/preco-reajuste', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const ativo = req.body?.ativo;
+        if (typeof ativo !== 'boolean') return res.status(400).json({ error: 'Informe { "ativo": true } ou { "ativo": false }.' });
+        const svc = require('../services/precoReajusteService');
+        res.json({ ativo: await svc.definirAtivo(ativo) });
+    } catch (err) {
+        console.error('[admin-exec] preco-reajuste (gravar):', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
+router.get('/preco-reajuste/simular', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+        const meses = Math.min(Math.max(parseInt(req.query.meses, 10) || 6, 1), 60);
+        const svc = require('../services/precoReajusteService');
+        res.json(await svc.simular({ meses }));
+    } catch (err) {
+        console.error('[admin-exec] preco-reajuste/simular:', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
 module.exports = router;

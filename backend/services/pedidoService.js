@@ -9,6 +9,7 @@ const { camposFaltandoParaNota } = require('../utils/cadastroFiscal');
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
 const { resumoKitFesta } = require('../utils/enderecoEntrega');
 const pedidoReenvioService = require('./pedidoReenvioService');
+const precoReajusteService = require('./precoReajusteService');
 
 // ── Horário de entrega (11/2026) ─────────────────────────────────────────────
 // Opcional, "HH:MM". null/""/undefined → sem horário (null). Formato inválido → erro 400.
@@ -949,6 +950,14 @@ const pedidoService = {
             }
         });
 
+        // Preço proporcional no reajuste: só acrescenta campo com a regra ligada.
+        // semReferencia = tem histórico, mas só de promoção/bonificação/cancelado: vale a tabela.
+        if (ultimoItem && await precoReajusteService.ativo()) {
+            const partida = await precoReajusteService.precosDePartida(clienteId, [produtoId]);
+            if (partida[produtoId] != null) return { ...ultimoItem, precoSugerido: partida[produtoId] };
+            return { ...ultimoItem, semReferencia: true };
+        }
+
         return ultimoItem;
     },
 
@@ -994,6 +1003,17 @@ const pedidoService = {
                     quantidade: Number(item.quantidade),
                     valor: Number(item.valor)
                 });
+            }
+        }
+
+        // Preço proporcional no reajuste: só acrescenta campo com a regra ligada
+        // (ultimoPreco e compras continuam com os valores reais pagos).
+        // semReferencia = tem histórico, mas só de promoção/bonificação/cancelado: vale a tabela.
+        if (porProduto.size && await precoReajusteService.ativo()) {
+            const partida = await precoReajusteService.precosDePartida(clienteId, [...porProduto.keys()]);
+            for (const [produtoId, entry] of porProduto) {
+                if (partida[produtoId] != null) entry.precoSugerido = partida[produtoId];
+                else entry.semReferencia = true;
             }
         }
 
