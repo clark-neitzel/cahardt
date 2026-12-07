@@ -22,6 +22,8 @@ const prisma = require('../config/database');
 const contasPagarCaSyncService = require('./contasPagarCaSyncService');
 const contaAzulService = require('./contaAzulService');
 const categoriaDespesaService = require('./categoriaDespesaService');
+const categoriaReceitaService = require('./categoriaReceitaService');
+const { ORIGEM_RECEITA_AVULSA, ehReceitaAvulsa, cancelarReceitaAvulsaTx } = require('./receitaAvulsaService');
 
 const BASE = 'https://api-v2.contaazul.com';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -361,6 +363,12 @@ function candidatosPara(lanc, pools, usados, janelaDias = 3) {
         .slice(0, 5);
 }
 
+/** O que identifica um recebível nas listas: o pedido; na receita avulsa (sem pedido), o histórico. */
+const _descricaoDoRecebivel = (conta) => {
+    if (conta?.pedido?.numero) return `Pedido ${conta.pedido.numero}`;
+    return ehReceitaAvulsa(conta) ? conta.descricao || null : null;
+};
+
 // ─────────────────────────────────────────────────────────────
 // Pools de baixas do app (mesma conta, período ± janela)
 // ─────────────────────────────────────────────────────────────
@@ -378,7 +386,7 @@ async function carregarPools(contaFinanceiraCaId, deYmd, ateYmd) {
                     select: {
                         numeroParcela: true, valor: true, dataVencimento: true,
                         // ContaReceber NÃO tem numeroNota (só ContaPagar) — não adicionar aqui
-                        contaReceber: { select: { pedidoId: true, pedido: { select: { numero: true, nfeNumero: true } }, cliente: { select: { Nome: true, NomeFantasia: true } } } }
+                        contaReceber: { select: { origem: true, descricao: true, pedidoId: true, pedido: { select: { numero: true, nfeNumero: true } }, cliente: { select: { Nome: true, NomeFantasia: true } } } }
                     }
                 }
             }
@@ -408,7 +416,7 @@ async function carregarPools(contaFinanceiraCaId, deYmd, ateYmd) {
             // Dados para o usuário conferir "no que estou mexendo" antes de conciliar:
             detalhe: {
                 nome,
-                descricao: r.parcela?.contaReceber?.pedido?.numero ? `Pedido ${r.parcela.contaReceber.pedido.numero}` : null,
+                descricao: _descricaoDoRecebivel(r.parcela?.contaReceber),
                 nf: r.parcela?.contaReceber?.pedido?.nfeNumero || null,
                 parcela: r.parcela?.numeroParcela ?? null,
                 vencimento: r.parcela?.dataVencimento ? ymd(r.parcela.dataVencimento) : null,
@@ -2299,6 +2307,16 @@ async function desfazer({ lancamentoId, user = null, acao = null, motivo = null 
         });
     }
 
+    // Entrada conciliada com uma RECEITA AVULSA (nascida na conciliação): mesma pergunta do débito
+    // (manter ou estornar), só que estornar CANCELA a receita. Os demais créditos seguem intocados.
+    if (linhaAtual?.status === 'CONCILIADO' && linhaAtual.tipo === 'CREDITO' && linhaAtual.pagamentoParcelaId) {
+        const baixa = await _baixaDeReceitaAvulsa(linhaAtual.pagamentoParcelaId);
+        if (baixa) {
+            if (acaoNorm && !motivoTxt) throw erro('Informe o motivo para desfazer a conciliação.');
+            return _desfazerReceitaAvulsa({ lancamentoId, baixa, acao: acaoNorm, motivo: motivoTxt || null, user });
+        }
+    }
+
     // Transferência entre contas: apaga o registro da transferência junto
     const transfs = await prisma.transferenciaConta.deleteMany({ where: { extratoLancamentoId: lancamentoId } });
 
@@ -2423,6 +2441,82 @@ async function _desfazerDebitoSimples({ lancamentoId, pagamentoId, acao, motivo,
     };
 }
 
+/** A baixa, quando ela pertence a uma receita avulsa; senão null (recebimento de venda: segue o fluxo antigo). */
+async function _baixaDeReceitaAvulsa(pagamentoId) {
+    const p = await prisma.pagamentoParcela.findUnique({
+        where: { id: pagamentoId },
+        select: {
+            id: true, parcelaId: true, valorRecebido: true,
+            parcela: {
+                select: {
+                    contaReceberId: true,
+                    contaReceber: {
+                        select: {
+                            origem: true, descricao: true,
+                            cliente: { select: { Nome: true, NomeFantasia: true } },
+                            categoriaReceita: { select: { nome: true } }
+                        }
+                    }
+                }
+            }
+        }
+    });
+    return ehReceitaAvulsa(p?.parcela?.contaReceber) ? p : null;
+}
+
+/**
+ * Desfaz a conciliação de uma ENTRADA ligada a uma receita avulsa.
+ *  - MANTER_BAIXA (ou `acao` ausente — app antigo/agente): só solta a linha; a receita continua recebida;
+ *  - ESTORNAR_BAIXA: solta a linha, estorna a baixa e CANCELA parcela e conta (nunca reabre:
+ *    receita avulsa em aberto viraria inadimplência/cobrança de quem não deve).
+ * Ordem de locks igual à do débito: parcela primeiro, depois a linha.
+ */
+async function _desfazerReceitaAvulsa({ lancamentoId, baixa, acao, motivo, user }) {
+    const pagamentoId = baixa.id;
+    const contaReceberId = baixa.parcela.contaReceberId;
+    const valor = round2(num(baixa.valorRecebido));
+    const soltar = { status: 'PENDENTE', pagamentoParcelaId: null, pagamentoParcelaPagarId: null, conciliadoAuto: false, conciliadoPorId: null, conciliadoEm: null, obs: null };
+    const registro = { tipoBaixa: ORIGEM_RECEITA_AVULSA, pagamentoId, parcelaId: baixa.parcelaId, contaReceberId, valor };
+
+    if (acao !== 'ESTORNAR_BAIXA') {
+        const r = await prisma.extratoLancamento.updateMany({
+            where: { id: lancamentoId, status: 'CONCILIADO', pagamentoParcelaId: pagamentoId },
+            data: soltar
+        });
+        if (r.count === 0) throw erro('Nada para desfazer neste lançamento (ele mudou — recarregue a tela).');
+        await _audit('CONCILIACAO_DESFEITA', 'ExtratoLancamento', lancamentoId, {
+            acao: 'MANTER_BAIXA', semEscolha: !acao, motivo: motivo || (acao ? null : 'sem escolha (app antigo ou agente)'),
+            ...registro, baixaEstornada: false
+        }, user);
+        return {
+            ok: true,
+            message: acao ? 'Lançamento voltou para pendente; a receita continua lançada como recebida.' : 'Lançamento voltou para pendente.',
+            estornadas: 0
+        };
+    }
+
+    let estornadas = [];
+    await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM parcelas WHERE conta_receber_id = ${contaReceberId} FOR UPDATE`; // 1º a parcela…
+        await _travarLinha(tx, lancamentoId);                                                              // …depois a linha
+        const l = await tx.extratoLancamento.findUnique({ where: { id: lancamentoId }, select: { status: true, pagamentoParcelaId: true } });
+        if (!l || l.status !== 'CONCILIADO' || l.pagamentoParcelaId !== pagamentoId) {
+            throw erro('Esta linha mudou enquanto você decidia (outra pessoa desfez?) — recarregue a tela e confira.', 409);
+        }
+        await tx.extratoLancamento.update({ where: { id: lancamentoId }, data: soltar });
+        estornadas = await cancelarReceitaAvulsaTx(tx, contaReceberId, user?.id || null);
+    }, { timeout: 20000, maxWait: 10000 });
+
+    await _audit('CONCILIACAO_DESFEITA', 'ExtratoLancamento', lancamentoId, {
+        acao: 'ESTORNAR_BAIXA', motivo, ...registro, baixaEstornada: estornadas.length > 0, receitaCancelada: true
+    }, user);
+    return {
+        ok: true,
+        message: `Conciliação desfeita: a receita de R$ ${brl(valor)} foi estornada e cancelada; o lançamento voltou para pendente.`,
+        estornadas: estornadas.length
+    };
+}
+
 /**
  * O que a janela "Desfazer" precisa saber antes de perguntar (E6/G4).
  *  regra ESCOLHER   = saída conciliada 1↔1 com uma baixa (manter ou estornar);
@@ -2432,7 +2526,7 @@ async function _desfazerDebitoSimples({ lancamentoId, pagamentoId, acao, motivo,
 async function desfazerInfo(lancamentoId) {
     const l = await prisma.extratoLancamento.findUnique({
         where: { id: lancamentoId },
-        select: { id: true, tipo: true, status: true, pagamentoParcelaPagarId: true }
+        select: { id: true, tipo: true, status: true, pagamentoParcelaPagarId: true, pagamentoParcelaId: true }
     });
     if (!l) throw erro('Lançamento do extrato não encontrado.', 404);
 
@@ -2444,6 +2538,34 @@ async function desfazerInfo(lancamentoId) {
     const itemGrupo = grupos.length === 0
         ? await prisma.conciliacaoGrupoItem.findUnique({ where: { extratoLancamentoId: lancamentoId }, select: { id: true, grupoId: true } })
         : null;
+
+    // Entrada ligada a uma receita avulsa: também pergunta "manter ou estornar" (estornar = cancelar).
+    if (l.tipo === 'CREDITO' && l.status === 'CONCILIADO' && l.pagamentoParcelaId && !itemGrupo) {
+        const b = await _baixaDeReceitaAvulsa(l.pagamentoParcelaId);
+        if (b) {
+            const conta = b.parcela.contaReceber;
+            return {
+                lancamentoId: l.id, tipo: l.tipo, status: l.status, regra: 'ESCOLHER', tipoBaixa: ORIGEM_RECEITA_AVULSA,
+                emGrupo: false,
+                efeito: 'Manter a baixa: a linha volta a pendente e a receita continua recebida. Estornar a baixa: a receita é cancelada (não fica em aberto nem vira cobrança) e a linha volta a pendente.',
+                motivoBloqueio: null,
+                baixas: [{
+                    pagamentoId: b.id,
+                    contaReceberId: b.parcela.contaReceberId,
+                    parcelaId: b.parcelaId,
+                    valor: num(b.valorRecebido),
+                    juros: 0,
+                    multa: 0,
+                    cliente: conta.cliente?.NomeFantasia || conta.cliente?.Nome || null,
+                    descricao: conta.descricao || null,
+                    categoria: conta.categoriaReceita?.nome || null,
+                    criadaPelaConciliacao: true,
+                    podeEstornar: true,
+                    motivoBloqueio: null
+                }]
+            };
+        }
+    }
 
     let regra = 'SIMPLES';
     let ids = [];
@@ -3160,7 +3282,7 @@ async function baixasDisponiveis({ contaFinanceiraCaId, de, ate, tipo, busca }) 
                 parcela: {
                     select: {
                         numeroParcela: true, valor: true, dataVencimento: true,
-                        contaReceber: { select: { pedido: { select: { numero: true } }, cliente: { select: { Nome: true, NomeFantasia: true } } } }
+                        contaReceber: { select: { origem: true, descricao: true, pedido: { select: { numero: true } }, cliente: { select: { Nome: true, NomeFantasia: true } } } }
                     }
                 }
             },
@@ -3184,7 +3306,7 @@ async function baixasDisponiveis({ contaFinanceiraCaId, de, ate, tipo, busca }) 
                 outraConta: { id: r.contaFinanceiraCaId, nome: r.contaFinanceiraCaId ? (nomesContas.get(r.contaFinanceiraCaId) || 'conta desconhecida') : rotuloSemConta, tipo: 'RECEBER' },
                 detalhe: {
                     nome,
-                    descricao: r.parcela?.contaReceber?.pedido?.numero ? `Pedido ${r.parcela.contaReceber.pedido.numero}` : null,
+                    descricao: _descricaoDoRecebivel(r.parcela?.contaReceber),
                     parcela: r.parcela?.numeroParcela ?? null,
                     vencimento: r.parcela?.dataVencimento ? ymd(r.parcela.dataVencimento) : null,
                     valorParcela: num(r.parcela?.valor),
@@ -3255,9 +3377,15 @@ async function corrigirContaBaixa({ tipo, pagamentoId, novaContaId, userId }) {
     // RECEBER: o ledger não guarda o id da baixa no CA — corrige o app e avisa
     const pg = await prisma.pagamentoParcela.findUnique({
         where: { id: pagamentoId },
-        select: { id: true, estornado: true, confirmado: true, parcelaId: true }
+        select: {
+            id: true, estornado: true, confirmado: true, parcelaId: true,
+            parcela: { select: { contaReceber: { select: { origem: true } } } }
+        }
     });
     if (!pg || pg.estornado) throw erro('Baixa não encontrada (ou estornada).');
+    // Receita avulsa: o banco também está gravado na parcela (é dela que o saldo por conta lê) e só
+    // existe esta baixa — move os dois. Nos demais recebimentos a parcela fica como sempre ficou.
+    const moverParcela = ehReceitaAvulsa(pg.parcela?.contaReceber);
 
     // Linha "aguardando conciliação" (Pix comum/cartão informado no Caixa, confirmado:false,
     // sem conta): dar a ela a conta do extrato é a PRÓPRIA confirmação — a partir daqui ela
@@ -3271,6 +3399,7 @@ async function corrigirContaBaixa({ tipo, pagamentoId, novaContaId, userId }) {
             data: { contaFinanceiraCaId: novaContaId, ...(eraAguardando ? { confirmado: true } : {}) }
         });
         if (eraAguardando) await recalcularParcelaReceber(tx, pg.parcelaId);
+        if (moverParcela) await tx.parcela.update({ where: { id: pg.parcelaId }, data: { contaFinanceiraCaId: novaContaId } });
     }, { timeout: 20000, maxWait: 10000 });
 
     // Confirmar o Pix/cartão informado pode QUITAR a parcela → cancela boleto/PIX aberto no
@@ -4338,6 +4467,175 @@ async function _categoriaCaIdSeguro(categoriaCaId) {
     return local ? null : categoriaCaId;
 }
 
+// ─────────────────────────────────────────────────────────────
+// Cadastrar RECEITA direto do extrato (entrada sem venda no app)
+// ─────────────────────────────────────────────────────────────
+
+const _semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+const _APELIDOS_METODO = {
+    'pix': 'PIX_PAGAMENTO_INSTANTANEO',
+    'boleto': 'BOLETO_BANCARIO',
+    'transferencia': 'TRANSFERENCIA_BANCARIA',
+    'ted': 'TRANSFERENCIA_BANCARIA',
+    'doc': 'TRANSFERENCIA_BANCARIA',
+    'transferencia/ted': 'TRANSFERENCIA_BANCARIA',
+    'deposito': 'DEPOSITO_BANCARIO',
+    'cartao credito': 'CARTAO_CREDITO',
+    'cartao debito': 'CARTAO_DEBITO'
+};
+
+/**
+ * Forma de pagamento da receita → código canônico (o mesmo vocabulário de criar-despesa), aceitando
+ * o código, o rótulo da tela ("Pix", "Boleto bancário") ou o apelido do dia a dia. Desconhecida = null.
+ */
+function normalizarMetodoReceita(valor) {
+    const bruto = String(valor || '').trim();
+    if (!bruto) return null;
+    const codigo = bruto.toUpperCase();
+    if (contasPagarCaSyncService.METODOS_BAIXA_VALIDOS.has(codigo)) return codigo;
+    const chave = _semAcento(bruto);
+    const peloRotulo = contasPagarCaSyncService.METODOS_PAGAMENTO_BAIXA.find((m) => _semAcento(m.label) === chave);
+    if (peloRotulo) return peloRotulo.value;
+    return Object.prototype.hasOwnProperty.call(_APELIDOS_METODO, chave) ? _APELIDOS_METODO[chave] : null;
+}
+
+/** Clientes (inclusive inativos) + categorias de receita + formas de pagamento para "Cadastrar receita". */
+async function opcoesReceita() {
+    await categoriaReceitaService.garantirSeed();
+    const [clientes, categorias] = await Promise.all([
+        prisma.cliente.findMany({
+            select: { UUID: true, Nome: true, NomeFantasia: true, Documento: true, Ativo: true },
+            orderBy: { Nome: 'asc' }
+        }),
+        prisma.categoriaReceita.findMany({
+            where: { ativo: true },
+            select: { id: true, nome: true, entraNoResultado: true },
+            orderBy: { nome: 'asc' }
+        })
+    ]);
+    return {
+        clientes: clientes.map((c) => ({ id: c.UUID, nome: c.Nome, nomeFantasia: c.NomeFantasia, documento: c.Documento, ativo: c.Ativo })),
+        categorias,
+        metodosPagamento: contasPagarCaSyncService.METODOS_PAGAMENTO_BAIXA
+    };
+}
+
+/**
+ * CADASTRAR RECEITA E CONCILIAR — espelho de criarDespesaDoLancamento para uma ENTRADA do extrato que
+ * não é venda do app (ressarcimento, recebimento de saldo do sistema antigo). Numa transação: conta a
+ * receber AVULSA (sem pedido, sem venda, sem NF) já QUITADA, com data/valor/banco da linha, e a linha
+ * conciliada com a baixa. Não entra no Caixa de ninguém (`caixaDiarioId` vazio: o dinheiro já está no
+ * banco) e não chama nada externo.
+ *
+ * Anti-duplicidade igual à da despesa: linha travada e RELIDA dentro da transação + `updateMany where
+ * status='PENDENTE'` no fim. Duplo clique / duas pessoas → 1× cria, os demais 409 LINHA_JA_TRATADA.
+ */
+async function criarReceitaDoLancamento({
+    lancamentoId, clienteId, descricao, categoriaReceitaId, competencia, metodoPagamento,
+    observacoes, documentoBanco, userId, user = null
+}) {
+    const desc = String(descricao || '').trim().slice(0, 500);
+    if (!desc) throw erro('Informe o histórico (a descrição da receita).');
+    const idCliente = String(clienteId || '').trim();
+    if (!idCliente) throw erro('Escolha o cliente da receita.');
+    const idCategoria = String(categoriaReceitaId || '').trim();
+    if (!idCategoria) throw erro('Escolha a categoria da receita.');
+    const compYmd = _competenciaDia1(competencia);
+    if (!compYmd) throw erro('Informe a competência: o mês a que a receita pertence (ex.: 2026-11).');
+    if (!String(metodoPagamento || '').trim()) throw erro('Escolha a forma de pagamento.');
+    const metodo = normalizarMetodoReceita(metodoPagamento);
+    if (!metodo) throw erro('Forma de pagamento inválida.');
+    const docBanco = String(documentoBanco || '').trim().slice(0, 120) || null;
+
+    const [cliente, categoria] = await Promise.all([
+        prisma.cliente.findUnique({ where: { UUID: idCliente }, select: { UUID: true } }),
+        prisma.categoriaReceita.findUnique({ where: { id: idCategoria }, select: { id: true, nome: true, ativo: true } })
+    ]);
+    if (!cliente) throw erro('Cliente não encontrado — escolha outro.');
+    if (!categoria || !categoria.ativo) throw erro('Categoria de receita inválida — escolha uma da lista.');
+    const labelMetodo = contasPagarCaSyncService.METODOS_PAGAMENTO_BAIXA.find((m) => m.value === metodo)?.label || metodo;
+
+    let r = null;
+    await prisma.$transaction(async (tx) => {
+        await _travarLinha(tx, lancamentoId);
+        const l = await tx.extratoLancamento.findUnique({ where: { id: lancamentoId } });
+        if (!l) throw erro('Lançamento do extrato não encontrado.', 404);
+        if (l.tipo !== 'CREDITO') {
+            throw Object.assign(erro('Só dá para cadastrar receita a partir de uma ENTRADA do extrato.'), { codigo: 'LINHA_NAO_E_CREDITO' });
+        }
+        if (l.status !== 'PENDENTE') throw erroLinhaJaTratada('Esta linha do extrato já foi conciliada, ignorada ou transferida (talvez outra pessoa, ou um clique repetido) — recarregue a tela.');
+
+        const total = round2(num(l.valor));
+        if (total <= 0) throw erro('O valor desta linha do extrato é inválido.');
+        const data = new Date(l.data);
+        const docDoBanco = docBanco || String(l.checkNum || l.refNum || '').trim() || null;
+
+        const conta = await tx.contaReceber.create({
+            data: {
+                clienteId: cliente.UUID,
+                origem: ORIGEM_RECEITA_AVULSA,
+                descricao: desc,
+                competencia: dataSP(compYmd),
+                categoriaReceitaId: categoria.id,
+                valorTotal: total,
+                status: 'ABERTO',
+                observacao: [String(observacoes || '').trim(), `Cadastrada pela conciliação bancária (extrato: ${l.descricao || 'sem descrição'}).`]
+                    .filter(Boolean).join(' · '),
+                parcelas: { create: [{ numeroParcela: 1, valor: total, dataVencimento: data }] }
+            },
+            include: { parcelas: true }
+        });
+        const parcela = conta.parcelas[0];
+        const pag = await tx.pagamentoParcela.create({
+            data: {
+                parcelaId: parcela.id,
+                valorRecebido: total,
+                formaPagamento: metodo,
+                contaFinanceiraCaId: l.contaFinanceiraCaId,
+                dataPagamento: data,
+                origem: 'CONCILIACAO',
+                observacao: `Baixa criada pela conciliação bancária (${labelMetodo}).${docDoBanco ? ` Doc. do banco: ${docDoBanco}.` : ''}`,
+                registradoPorId: userId
+            }
+        });
+        await recalcularParcelaReceber(tx, parcela.id);
+        // recalcularParcelaReceber grava a data de AGORA e não grava a conta — o saldo por banco lê da
+        // parcela, então vale a data e o banco da linha do extrato.
+        await tx.parcela.update({
+            where: { id: parcela.id },
+            data: { dataPagamento: data, formaPagamento: metodo, contaFinanceiraCaId: l.contaFinanceiraCaId, baixadoPorId: userId }
+        });
+
+        const upd = await tx.extratoLancamento.updateMany({
+            where: { id: l.id, status: 'PENDENTE' },
+            data: {
+                status: 'CONCILIADO', conciliadoAuto: false, conciliadoPorId: userId || null,
+                conciliadoEm: new Date(), pagamentoParcelaId: pag.id
+            }
+        });
+        if (upd.count === 0) throw erroLinhaJaTratada('A linha do extrato mudou durante o cadastro — recarregue a tela.');
+
+        r = { contaReceberId: conta.id, parcelaId: parcela.id, pagamentoId: pag.id, total, documentoBanco: docDoBanco };
+    }, { timeout: 20000, maxWait: 10000 });
+
+    await _audit('CADASTRAR_RECEITA_E_CONCILIAR', 'ExtratoLancamento', lancamentoId, {
+        contaReceberId: r.contaReceberId, parcelaId: r.parcelaId, pagamentoId: r.pagamentoId, clienteId: cliente.UUID,
+        valor: r.total, formaPagamento: metodo, categoria: categoria.nome, competencia: compYmd, documentoBanco: r.documentoBanco
+    }, user || (userId ? { id: userId } : null));
+
+    return {
+        message: `Receita cadastrada e conciliada (R$ ${brl(r.total)}).`,
+        contaReceberId: r.contaReceberId,
+        parcelaId: r.parcelaId,
+        pagamentoParcelaId: r.pagamentoId,
+        lancamentoId,
+        status: 'CONCILIADO',
+        clienteId: cliente.UUID
+    };
+}
+
 async function listarImportacoes(contaFinanceiraCaId) {
     const imps = await prisma.extratoImportacao.findMany({
         where: { contaFinanceiraCaId },
@@ -4406,6 +4704,9 @@ module.exports = {
     criarDespesaDoLancamento,
     criarDespesasLoteEConciliar,
     opcoesDespesa,
+    criarReceitaDoLancamento,
+    opcoesReceita,
+    normalizarMetodoReceita,
     parcelasPagarEmAberto,
     parcelasReceberEmAberto,
     conciliarUnificado,

@@ -251,6 +251,8 @@ async function fluxoCaixa(de, ate, granularidade = 'dia') {
  * @param {Object} opcoes
  *   - grupos:        [{ id, nome, ordem }] — blocos da DRE, na ordem de exibição
  *   - infoCategoria: (nome) => { grupoId, natureza } — bloco e FIXA/VARIAVEL/A_DEFINIR
+ *   - outrasReceitas: [{ mes, categoriaId, nome, entraNoResultado, valor }] — receita avulsa (não é venda):
+ *     fica FORA de receita.* e da margem de contribuição; só as `entraNoResultado` somam no resultado.
  */
 function montarDre(meses, receitas, devolucoes, despesas, classif = () => 'A_CLASSIFICAR', opcoes = {}) {
     const gruposDef = Array.isArray(opcoes.grupos) ? opcoes.grupos : [];
@@ -301,18 +303,38 @@ function montarDre(meses, receitas, devolucoes, despesas, classif = () => 'A_CLA
         })
         .sort((a, b) => b.total - a.total);
 
-    const receitaLiquida = meses.map((_, i) => round2(recFaturada[i] + recEspecial[i] - devol[i]));
-    const totalDespesas = meses.map((_, i) => round2(categorias.reduce((s, c) => s + c.valores[i], 0)));
-    const resultado = meses.map((_, i) => round2(receitaLiquida[i] - totalDespesas[i]));
-    const margem = meses.map((_, i) => (receitaLiquida[i] > 0 ? round2((resultado[i] / receitaLiquida[i]) * 100) : null));
-
     const totalLinha = (arr) => round2(arr.reduce((a, b) => a + b, 0));
-
-    // ── Blocos (grupos): subtotal por bloco na ordem definida; sem bloco vai para o fim ──
     const somaLinhas = (lista) => {
         const valores = meses.map((_, i) => round2(lista.reduce((s, c) => s + c.valores[i], 0)));
         return { valores, total: totalLinha(valores) };
     };
+
+    // ── Outras receitas (não operacionais), por categoria ──
+    const porReceita = new Map();
+    for (const r of Array.isArray(opcoes.outrasReceitas) ? opcoes.outrasReceitas : []) {
+        const i = idx.get(r.mes);
+        if (i === undefined) continue;
+        const chave = r.categoriaId || null;
+        if (!porReceita.has(chave)) {
+            porReceita.set(chave, { id: chave, nome: r.nome || 'Sem categoria', entraNoResultado: r.entraNoResultado !== false, valores: zeros() });
+        }
+        porReceita.get(chave).valores[i] += num(r.valor);
+    }
+    const categoriasReceita = [...porReceita.values()]
+        .map((c) => ({ ...c, valores: c.valores.map(round2), total: totalLinha(c.valores) }))
+        .sort((a, b) => b.total - a.total);
+    const outrasReceitas = {
+        categorias: categoriasReceita,
+        total: somaLinhas(categoriasReceita),
+        totalNoResultado: somaLinhas(categoriasReceita.filter((c) => c.entraNoResultado))
+    };
+
+    const receitaLiquida = meses.map((_, i) => round2(recFaturada[i] + recEspecial[i] - devol[i]));
+    const totalDespesas = meses.map((_, i) => round2(categorias.reduce((s, c) => s + c.valores[i], 0)));
+    const resultado = meses.map((_, i) => round2(receitaLiquida[i] - totalDespesas[i] + outrasReceitas.totalNoResultado.valores[i]));
+    const margem = meses.map((_, i) => (receitaLiquida[i] > 0 ? round2((resultado[i] / receitaLiquida[i]) * 100) : null));
+
+    // ── Blocos (grupos): subtotal por bloco na ordem definida; sem bloco vai para o fim ──
     const grupos = [];
     for (const g of gruposDef) {
         const doGrupo = categorias.filter((c) => c.grupoId === g.id);
@@ -356,6 +378,7 @@ function montarDre(meses, receitas, devolucoes, despesas, classif = () => 'A_CLA
             total: { valores: totalDespesas, total: totalLinha(totalDespesas) }
         },
         fixoVariavel,
+        outrasReceitas,
         // Saídas que NÃO são resultado (retirada de lucros, empréstimos, compra de bens).
         // Ficam fora do lucro/prejuízo — mostradas só para o caixa fechar.
         foraDre: { valores: foraDre.map(round2), total: totalLinha(foraDre) },
@@ -473,13 +496,33 @@ async function dre(deMes, ateMes) {
 
     const { despesas, classif, infoCategoria, gruposDb } = await carregarDespesasClassificadas(gte, lte);
 
+    // Receitas avulsas (cadastradas pela conciliação): por COMPETÊNCIA; estornada = cancelada = fora.
+    // `status` é obrigatório no schema, então o `not` não esconde linha nula.
+    const avulsas = await prisma.contaReceber.findMany({
+        where: { origem: 'RECEITA_AVULSA', status: { not: 'CANCELADO' }, competencia: { gte, lte } },
+        select: {
+            competencia: true, valorTotal: true,
+            categoriaReceita: { select: { id: true, nome: true, entraNoResultado: true } }
+        }
+    });
+
     return montarDre(
         meses,
         receitasRaw.map((r) => ({ mes: r.mes, origem: r.origem, total: num(r.total) })),
         devolucoesRaw.map((d) => ({ mes: d.mes, total: num(d.total) })),
         despesas,
         classif,
-        { grupos: gruposDb, infoCategoria }
+        {
+            grupos: gruposDb,
+            infoCategoria,
+            outrasReceitas: avulsas.map((a) => ({
+                mes: ymSP(a.competencia),
+                categoriaId: a.categoriaReceita?.id || null,
+                nome: a.categoriaReceita?.nome || null,
+                entraNoResultado: a.categoriaReceita?.entraNoResultado,
+                valor: num(a.valorTotal)
+            }))
+        }
     );
 }
 
@@ -616,7 +659,12 @@ async function extratoPorConta(contaId, de, ate) {
             where: { status: 'PAGO', contaFinanceiraCaId: filtroConta, dataPagamento: { gte: ini, lte: fim } },
             select: {
                 id: true, numeroParcela: true, valorPago: true, dataPagamento: true, formaPagamento: true,
-                contaReceber: { select: { cliente: { select: { NomeFantasia: true, Nome: true } }, pedido: { select: { numero: true } } } }
+                contaReceber: {
+                    select: {
+                        origem: true, descricao: true, categoriaReceita: { select: { nome: true } },
+                        cliente: { select: { NomeFantasia: true, Nome: true } }, pedido: { select: { numero: true } }
+                    }
+                }
             }
         }),
         prisma.pagamentoParcelaPagar.findMany({
@@ -649,7 +697,10 @@ async function extratoPorConta(contaId, de, ate) {
             data: e.dataPagamento,
             valor: round2(num(e.valorPago)),
             quem: e.contaReceber?.cliente?.NomeFantasia || e.contaReceber?.cliente?.Nome || 'Cliente',
-            descricao: `Recebimento${e.contaReceber?.pedido?.numero ? ` · pedido ${e.contaReceber.pedido.numero}` : ''}${e.numeroParcela ? ` · parcela ${e.numeroParcela}` : ''}`,
+            // Receita avulsa não tem pedido: quem identifica é o histórico e a categoria.
+            descricao: e.contaReceber?.origem === 'RECEITA_AVULSA'
+                ? ['Receita avulsa', e.contaReceber.descricao, e.contaReceber.categoriaReceita?.nome].filter(Boolean).join(' · ')
+                : `Recebimento${e.contaReceber?.pedido?.numero ? ` · pedido ${e.contaReceber.pedido.numero}` : ''}${e.numeroParcela ? ` · parcela ${e.numeroParcela}` : ''}`,
             formaPagamento: e.formaPagamento || null
         })),
         ...sais.map((s) => ({

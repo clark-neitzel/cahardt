@@ -62,7 +62,7 @@ test('só-admin (grupo A do plano) e funções que sempre pedem estão marcadas'
         'POST /api/estoque/produto/:p/recalcular', 'POST /api/pedidos/avisos-pagamento-apos-quitacao/:p/ciente',
         'PUT /api/caixa/conferencia-dinheiro/config', 'PUT /api/indicadores-gestao/config', 'PUT /api/indicadores-gestao/metas',
     ].sort());
-    for (const k of ['POST /api/notas-entrada/:p/registrar-entrada', 'POST /api/conciliacao-bancaria/despesas-lote',
+    for (const k of ['POST /api/notas-entrada/:p/registrar-entrada', 'POST /api/conciliacao-bancaria/despesas-lote', 'POST /api/conciliacao-bancaria/:p/criar-receita',
         'POST /api/financeiro-gerencial/por-conta/ajuste', 'POST /api/financeiro-gerencial/grupos-dre']) {
         assert.ok(classificacao.CLASSIFICACAO[k].semprePede, `${k} deveria sempre pedir`);
         assert.equal(classificacao.CLASSIFICACAO[k].acao, 'criar');

@@ -53,6 +53,7 @@ const DOC_BADGE = {
     ESPECIAL: { label: 'Especial — sem nota', cls: 'bg-purple-100 text-purple-700' },
     IMPORTADA: { label: 'Importada (antiga)', cls: 'bg-gray-100 text-gray-700' },
     SEM_NF: { label: 'Sem NF registrada', cls: 'bg-amber-100 text-amber-700' },
+    RECEITA_AVULSA: { label: 'Receita avulsa — sem nota', cls: 'bg-gray-100 text-gray-700' },
 };
 const STATUS_BADGE = {
     PAGO: 'bg-green-100 text-green-800',
@@ -436,6 +437,7 @@ export default function ContabilidadePage() {
                                 <option value="ESPECIAL">Especial — sem nota</option>
                                 <option value="IMPORTADA">Importada (antiga)</option>
                                 <option value="SEM_NF">Sem NF registrada</option>
+                                <option value="RECEITA_AVULSA">Receita avulsa — sem nota</option>
                             </SelectBusca>
                         </div>
                         <div>
@@ -472,6 +474,7 @@ export default function ContabilidadePage() {
                                     <option value="FATURADO_CA">Faturada (com pedido)</option>
                                     <option value="ESPECIAL">Especial</option>
                                     <option value="IMPORTADO_CA">Importada (antiga)</option>
+                                    <option value="RECEITA_AVULSA">Receita avulsa</option>
                                 </SelectBusca>
                             </div>
                         </div>

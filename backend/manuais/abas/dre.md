@@ -21,7 +21,8 @@ A **demonstração de resultado** mês a mês: faturamento − custos e despesas
 | (−) Blocos de despesa | **Contas a Pagar** por competência (data da nota; sem ela, o 1º vencimento), agrupadas nos **blocos da DRE** (Impostos sobre vendas, Custos variáveis, Pessoal, Veículos e entregas, Administrativas, Financeiras, Sócios — e os que o usuário criar). Cada bloco mostra o **subtotal** e **abre ao clicar**, revelando as categorias (ordenadas da maior para a menor, com etiqueta **V**=variável, **F**=fixa, **?**=sem definição). O rateio da nota divide sozinho quando a nota tem mais de uma categoria |
 | (−) Sem bloco | Categorias que entram na DRE mas ainda **sem bloco definido** (fundo âmbar) — classificar em Categorias de Despesa |
 | = Total de despesas | Soma dos blocos (só o que **entra na DRE**) |
-| = Resultado | Receita líquida − despesas (verde = lucro, vermelho = prejuízo) |
+| (+) Outras receitas | Entradas que **não são venda**, cadastradas pela Conciliação Bancária ("Cadastrar receita"), pelo mês de **competência**. O valor do bloco é só o que **soma no resultado** (ex.: Ressarcimentos e Indenizações). Categoria marcada **"não soma"** (Recebimento de Saldo Anterior do sistema antigo) aparece só como informação. Nunca entra em vendas faturadas/especiais nem na receita líquida. Só aparece quando há valor |
+| = Resultado | Receita líquida − despesas + outras receitas que somam (verde = lucro, vermelho = prejuízo) |
 | Margem | Resultado ÷ receita líquida |
 | Fora da DRE (não é resultado) | Linha **informativa** (cinza, itálico) com o que saiu do caixa mas **não é despesa de resultado**: retirada de lucros, empréstimos, compra de bens. Não entra no resultado |
 
@@ -36,6 +37,7 @@ Abaixo da matriz principal (desktop) há um segundo quadro que separa as despesa
 | = Margem de contribuição | O que sobra da venda para pagar a estrutura (+ linha com o **% da receita**) |
 | (−) Despesas fixas | Tudo marcado como **Fixa** (custo de existir: salários, contador, aluguel...) |
 | (−) Sem definição | Categorias ainda sem fixa/variável (aparece só se houver) |
+| (+) Outras receitas | Só o que soma no resultado (aparece quando há valor). Não altera a margem de contribuição |
 | = Resultado | Igual ao da matriz principal |
 
 No celular, a linha **Margem de contribuição** aparece dentro do cartão do mês. No topo da tela há um KPI dedicado à margem de contribuição do período.
@@ -76,6 +78,7 @@ Isso evita que a DRE mostre "prejuízo" falso por causa de retiradas de lucro ou
 
 - **Pedidos** (faturamento) e **Devoluções** — receita
 - **Contas a Pagar** (com categorias/rateio) — despesas
+- **[Conciliação Bancária](conciliacao-bancaria.md)** — "Cadastrar receita" alimenta "Outras receitas"; receita estornada sai da DRE
 - **Fluxo de Caixa** — visão complementar (caixa, não competência)
 
 ## Arquivos no código

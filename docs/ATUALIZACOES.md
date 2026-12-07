@@ -2,6 +2,22 @@
 
 Registro de cada mudança relevante (mais recente primeiro). Cada PR acrescenta a sua entrada aqui, no mesmo PR.
 
+## 07/12/2026 — Cadastrar receita pela Conciliação Bancária (entrada que não é venda)
+
+**Por quê:** dinheiro que entra no banco sem venda no app (ressarcimento, indenização, saldo do sistema antigo) não tinha como ser registrado nem conciliado.
+
+**O que mudou (tudo aditivo)**
+- `GET /api/conciliacao-bancaria/opcoes-receita` e `POST /api/conciliacao-bancaria/:id/criar-receita` (espelho de `criar-despesa`): só linha de **entrada** pendente (saída = 400 `LINHA_NAO_E_CREDITO`); cria conta a receber **avulsa já recebida** (sem pedido, venda ou NF) com data, valor e banco da linha e já concilia, numa transação só. Repetição/concorrência = 409. Permissão: a mesma de hoje (`admin` ou `Pode_Acessar_Financeiro_Gerencial`). Para o agente (Luke) **sempre pede autorização** e é executado pelo mesmo loopback do `criar-despesa`.
+- Banco: tabela `categorias_receita` (nasce com "Ressarcimentos e Indenizações", que soma no resultado, e "Recebimento de Saldo Anterior (sistema antigo)", só informativa — decisão do dono em 07/12) e colunas `descricao`, `competencia`, `categoria_receita_id` em contas a receber. `origem` nova: `RECEITA_AVULSA`.
+- **DRE:** bloco "Outras receitas" (campo `outrasReceitas`), fora de faturada/especial e da receita líquida; **Resultado e margem %** passam a somar as outras receitas marcadas para somar. Dashboard: `dre.outrasReceitas`.
+- **Desfazer** da linha de receita avulsa: manter a receita ou estornar (com motivo). **Estornar sempre CANCELA** a receita — também pelo Contas a Receber; ela nunca volta a ficar em aberto e não pode ser reaberta.
+- Contas a Receber (rótulo/filtro "Avulsa"), Contabilidade (documento "Receita avulsa — sem nota") e Saldos por Conta identificam a receita.
+- Receita avulsa fica fora de inadimplência, régua de cobrança e classificação do cliente.
+
+**O que foi removido:** nada (nenhum campo, rota ou tela).
+
+**O que ficou igual:** `criar-despesa` e o lote de despesas; desfazer de recebimento de venda, grupo, transferência, ignorada e saída; vendas faturadas/especiais, receita líquida, margem de contribuição, metas e comissões; Caixa Diário; API da IA (`/api/ia-consulta/v1`); permissões.
+
 ## 06/12/2026 — Luke lê ficha técnica e necessidade de matéria-prima, e PEDE acerto/baixa/inventário de estoque
 
 **Por quê:** o Luke precisa acertar o estoque de matéria-prima depois da produção (saldo dos acabados × ficha técnica) e fazer inventário. Decisão do dono: **"aumentar e baixar sempre por solicitação"** — nada de escrita de estoque liberada direto; um lote de inventário = **um** cartão de solicitação com resumo legível.

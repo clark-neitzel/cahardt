@@ -58,7 +58,7 @@ test('selects do agenteDescricaoService existem no schema do Prisma (campo inexi
     const paraModelo = {
         contaFinanceira: 'ContaFinanceira', fornecedor: 'Fornecedor', extratoLancamento: 'ExtratoLancamento', contaPagar: 'ContaPagar', parcelaPagar: 'ParcelaPagar',
         pagamentoParcelaPagar: 'PagamentoParcelaPagar', parcela: 'Parcela', pagamentoParcela: 'PagamentoParcela', contaReceber: 'ContaReceber', notaEntrada: 'NotaEntrada',
-        cliente: 'Cliente', vendedor: 'Vendedor', caixaDiario: 'CaixaDiario', categoriaDespesa: 'CategoriaDespesa', ajusteSaldoConta: 'AjusteSaldoConta',
+        cliente: 'Cliente', vendedor: 'Vendedor', caixaDiario: 'CaixaDiario', categoriaDespesa: 'CategoriaDespesa', categoriaReceita: 'CategoriaReceita', ajusteSaldoConta: 'AjusteSaldoConta',
         produto: 'Produto', itemPcp: 'ItemPcp', funcionario: 'Funcionario', pontoRegistro: 'PontoRegistro', pontoAcerto: 'PontoAcerto', curriculo: 'Curriculo',
     };
     const conferir = (nomeModelo, sel, trilha) => {
@@ -399,6 +399,7 @@ test('ids por posição do caminho: cada resolvedor consulta o id certo (teste-t
     const tabela = [
         ['POST /api/conciliacao-bancaria/:p/transferencia', '/api/conciliacao-bancaria/ID1/transferencia', {}, 'lanc:ID1'],
         ['POST /api/conciliacao-bancaria/:p/criar-despesa', '/api/conciliacao-bancaria/ID1/criar-despesa', {}, 'lanc:ID1'],
+        ['POST /api/conciliacao-bancaria/:p/criar-receita', '/api/conciliacao-bancaria/ID1/criar-receita', {}, 'lanc:ID1'],
         ['POST /api/conciliacao-bancaria/:p/conciliar', '/api/conciliacao-bancaria/ID1/conciliar', {}, 'lanc:ID1'],
         ['POST /api/conciliacao-bancaria/:p/conciliar-varios', '/api/conciliacao-bancaria/ID1/conciliar-varios', { parcelaPagarIds: ['P1', 'P2'] }, 'lanc:ID1'],
         ['POST /api/conciliacao-bancaria/:p/desfazer', '/api/conciliacao-bancaria/ID1/desfazer', {}, 'lanc:ID1'],
@@ -509,4 +510,34 @@ test('RH importar ponto: mostra só "N batidas" (sem CPF/identificação das lin
     assert.equal(um.resumoCurto, '1 batida');
     const vazio = await desc.montar({ chave: 'POST /api/rh/ponto/importar', caminho: '/api/rh/ponto/importar', db, body: {} });
     assert.equal(vazio.resumoCurto, '0 batidas');
+});
+
+test('estorno de receita AVULSA: os cartões avisam que ela é CANCELADA e sai da DRE; venda continua como antes', async () => {
+    const db = (origem) => ({
+        extratoLancamento: { findMany: async () => [{ id: 'L1', data: new Date('2026-09-17T15:00:00Z'), valor: dec(300), tipo: 'CREDITO', descricao: 'Pix recebido', contaFinanceiraCaId: 'c', pagamentoParcelaId: 'PG1' }] },
+        pagamentoParcela: { findUnique: async () => ({ valorRecebido: dec(300), dataPagamento: new Date('2026-09-17T15:00:00Z'), parcela: { contaReceber: { origem } } }) },
+        parcela: { findUnique: async () => ({ id: 'P1', numeroParcela: 1, valor: dec(300), dataVencimento: new Date('2026-09-17T15:00:00Z'), contaReceber: { origem, cliente: { Nome: 'Seguradora' } } }) },
+        contaReceber: { findUnique: async () => ({ origem, valorTotal: dec(300), status: 'QUITADO', cliente: { Nome: 'Seguradora' } }) },
+    });
+    const casos = [
+        ['POST /api/conciliacao-bancaria/:p/desfazer', '/api/conciliacao-bancaria/L1/desfazer', { acao: 'ESTORNAR_BAIXA', motivo: 'era venda' }],
+        ['DELETE /api/contas-receber/:p/baixa', '/api/contas-receber/P1/baixa', {}],
+        ['DELETE /api/contas-receber/:p/pagamentos/:p', '/api/contas-receber/P1/pagamentos/PG1', {}],
+        ['PUT /api/contas-receber/:p/reverter-quitacao', '/api/contas-receber/C1/reverter-quitacao', {}],
+    ];
+    for (const [chave, caminho, body] of casos) {
+        const avulsa = await desc.montar({ chave, caminho, body, db: db('RECEITA_AVULSA') });
+        assert.equal(avulsa.origem, 'especifica', chave);
+        assert.match(avulsa.alerta, /CANCELA a receita/, chave);
+        assert.match(avulsa.alerta, /sai de Outras receitas na DRE/, chave);
+        assert.ok(!avulsa.alerta.endsWith('…'), `${chave}: aviso cortado`);
+        const venda = await desc.montar({ chave, caminho, body, db: db('ESPECIAL') });
+        assert.ok(!/CANCELA|DRE/.test(String(venda.alerta)), `${chave}: venda não muda`);
+    }
+    // manter a baixa (ou sem escolha) não cancela nada: aviso de sempre
+    for (const body of [{ acao: 'MANTER_BAIXA' }, {}]) {
+        const d = await desc.montar({ chave: casos[0][0], caminho: casos[0][1], body, db: db('RECEITA_AVULSA') });
+        assert.match(d.alerta, /volta a ficar pendente/);
+        assert.ok(!/CANCELA/.test(d.alerta));
+    }
 });

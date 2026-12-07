@@ -105,6 +105,17 @@ const conciliacaoBancariaService = {
         const response = await api.post('/conciliacao-bancaria/despesas-lote', dados);
         return response.data;
     },
+    // Clientes + categorias de receita + formas de recebimento (janela "Cadastrar receita")
+    opcoesReceita: async () => {
+        const response = await api.get('/conciliacao-bancaria/opcoes-receita');
+        return response.data;
+    },
+    // Entrada que não é venda: cria a conta a receber já quitada (data/valor/conta do extrato) e concilia.
+    // dados: { clienteId, descricao, categoriaReceitaId, competencia, metodoPagamento, observacoes? }
+    criarReceita: async (lancamentoId, dados) => {
+        const response = await api.post(`/conciliacao-bancaria/${lancamentoId}/criar-receita`, dados);
+        return response.data;
+    },
     // Boletos EM ABERTO, com janela de vencimento de/ate (±15 dias do débito por padrão)
     parcelasPagarAbertas: async (valor, busca, de, ate) => {
         const response = await api.get('/conciliacao-bancaria/parcelas-pagar-abertas', { params: { valor, busca, de, ate } });

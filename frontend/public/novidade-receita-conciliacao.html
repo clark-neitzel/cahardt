@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Cadastrar receita pela Conciliação — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem de propósito: o cartão sai compacto) -->
+<meta property="og:title" content="Novidade no Hardt App: cadastrar receita direto pelo extrato do banco">
+<meta property="og:description" content="Entrou dinheiro que não é venda? Um clique cadastra a receita já recebida e concilia a linha. Na DRE ela aparece em Outras receitas, sem inflar o faturamento.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #55615b;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 40px 16px 44px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow { display: inline-block; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; padding: 6px 14px; border-radius: 999px; margin-bottom: 18px; }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.8); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #8a968f; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* mockups das telas do app (dados fictícios) */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; }
+  .tela-corpo { padding: 14px; background: #f7f6f2; display: grid; gap: 10px; }
+  .app-barra { background: #f2f8f5; border: 1px solid #dfece6; border-radius: 12px; padding: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .app-extrato { background: #f1f0ec; border: 1px solid #e0ded6; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .app-extrato .l1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .app-extrato .val { color: #15803d; font-weight: 800; white-space: nowrap; }
+  .app-extrato small { display: block; color: var(--ink-soft); font-size: 11.5px; margin-top: 2px; }
+  .app-campo { background: #fff; border: 1px solid #d8d5cc; border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
+  .app-campo small { display: block; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #6b756f; margin-bottom: 2px; }
+  .app-campo.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-campo.erro { border-color: #f87171; }
+  .app-grade { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .app-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--primary); color: #fff; font-size: 12.5px; font-weight: 700; padding: 9px 16px; border-radius: 999px; }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-btn.perigo { background: #dc2626; }
+  .tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--mint); color: var(--primary-dark); }
+  .aviso { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #78350f; }
+  .opcao { background: #fff; border: 1px solid #d8d5cc; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .opcao b { display: block; font-size: 13px; }
+  .opcao.marcada { border-color: #f87171; background: #fef2f2; }
+  .opcao.travada { background: #f4f3ef; color: #7a847e; }
+  .opcao small { color: var(--ink-soft); display: block; margin-top: 2px; }
+  .linha-tit { display: flex; justify-content: space-between; gap: 8px; background: #fff; border: 1px solid #e5e3dc; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
+  .linha-tit small { display: block; color: var(--ink-soft); font-size: 11.5px; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Cadastrar a receita pelo extrato do banco</h1>
+    <p>Entrou dinheiro que não é venda (um ressarcimento, um saldo do sistema antigo)? A Conciliação Bancária agora cadastra a receita já recebida e concilia a linha na mesma hora.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">💰</span>
+      <strong>"Cadastrar receita" nas entradas pendentes</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Numa <b>entrada</b> pendente, toque em <b>Buscar…</b> e depois em <b>Cadastrar receita</b>.</li>
+        <li>Você escolhe o <b>cliente</b>, escreve o que foi recebido, a <b>categoria</b>, a forma e o <b>mês</b>. A data, o valor e o banco vêm do extrato.</li>
+        <li>A conta nasce <b>já recebida</b> e conciliada. <b>Não cria pedido nem nota fiscal.</b></li>
+        <li>Se o cliente pagou um <b>título em aberto</b>, não use este botão: marque o título no <b>Buscar…</b>, como sempre.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📊</span>
+      <strong>Na DRE: "Outras receitas", fora das vendas</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Ressarcimentos e Indenizações</b> aparece em Outras receitas e <b>soma</b> no resultado.</li>
+        <li><b>Recebimento de Saldo Anterior (sistema antigo)</b> aparece com a marca <b>"não soma"</b>: é só informação.</li>
+        <li>Nenhuma das duas conta como venda: <b>faturamento, metas e estatísticas de vendas não mudam</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">↩️</span>
+      <strong>Errou? Desfazer pergunta o que fazer</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Manter a receita e soltar</b>: só desliga a linha do extrato.</li>
+        <li><b>Cancelar a receita</b>: ela é cancelada e <b>não volta a ficar em aberto</b>. O motivo é obrigatório.</li>
+        <li>No Contas a Receber ela aparece como <b>Avulsa</b>, e estornar por lá também cancela.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><span class="passo-n">1</span><div>Abra <b>Financeiro → Conciliação Bancária</b> e escolha o banco e o período.</div></div>
+    <div class="passo"><span class="passo-n">2</span><div>Numa entrada <b>pendente</b>, toque em <b>Buscar…</b> e confira se não existe um título em aberto para ela.</div></div>
+    <div class="passo"><span class="passo-n">3</span><div>Não existe? Toque em <b>Cadastrar receita</b>, preencha e toque em <b>Cadastrar e conciliar</b>.</div></div>
+    <div class="passo"><span class="passo-n">4</span><div>Confira na <b>DRE</b>, no bloco <b>Outras receitas</b>, no mês que você escolheu.</div></div>
+  </div>
+
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Cadastrar receita (dados fictícios)</div>
+    <div class="tela-corpo">
+      <div class="app-extrato">
+        <div class="l1"><span>07/12/2026 · Banco Exemplo</span><span class="val">+ R$ 850,00</span></div>
+        <div>PIX RECEBIDO · Transportadora Exemplo Ltda<span class="pin">1</span></div>
+      </div>
+      <div class="app-campo"><small>Cliente *</small>Transportadora Exemplo<span class="pin">2</span></div>
+      <div class="app-campo"><small>Histórico (o que foi recebido) *</small>Ressarcimento de avaria no transporte</div>
+      <div class="app-campo"><small>Categoria da receita *</small>Ressarcimentos e Indenizações<span class="pin">3</span></div>
+      <div class="app-grade">
+        <div class="app-campo"><small>Forma de recebimento *</small>Pix</div>
+        <div class="app-campo"><small>Competência *</small>Dezembro/2026<span class="pin">4</span></div>
+      </div>
+      <div class="app-barra" style="justify-content:flex-end">
+        <span class="app-btn claro">Cancelar</span>
+        <span class="app-btn">✓ Cadastrar e conciliar<span class="pin">5</span></span>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Data, valor e banco</b> vêm do extrato e não se editam.</span></div>
+      <div><span class="pin">2</span><span>Busque pelo nome ou CNPJ. Cliente <b>desativado</b> também aparece, marcado. Cliente novo é cadastrado antes, em Clientes.</span></div>
+      <div><span class="pin">3</span><span>Embaixo da categoria o app diz se ela <b>soma ou não</b> no resultado.</span></div>
+      <div><span class="pin">4</span><span>O <b>mês</b> que a receita vai aparecer na DRE.</span></div>
+      <div><span class="pin">5</span><span>Fica sempre no rodapé da janela. O <b>Enter</b> também envia, e clicar duas vezes não cria duas receitas.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · DRE com Outras receitas (dados fictícios)</div>
+    <div class="tela-corpo" style="gap:6px">
+      <div class="linha-tit"><span><b>= Receita líquida</b></span><b>100.000</b></div>
+      <div class="linha-tit"><span><b>= Total de despesas</b></span><b>80.000</b></div>
+      <div class="linha-tit"><span><b>(+) Outras receitas<span class="pin">1</span></b></span><b>850</b></div>
+      <div class="linha-tit"><span>Ressarcimentos e Indenizações</span><span>850</span></div>
+      <div class="linha-tit"><span>Recebimento de Saldo Anterior <span class="tag" style="background:#f3f4f6;color:#374151">não soma</span><span class="pin">2</span></span><span><i>1.200</i></span></div>
+      <div class="linha-tit"><span><b>= Resultado<span class="pin">3</span></b></span><b>+20.850</b></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O valor do bloco é só o que <b>soma</b>.</span></div>
+      <div><span class="pin">2</span><span><b>Não soma</b>: aparece para você saber que entrou, sem mexer no resultado.</span></div>
+      <div><span class="pin">3</span><span>100.000 − 80.000 + 850 = 20.850. A conta fecha de cima para baixo.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Desfazer (dados fictícios)</div>
+    <div class="tela-corpo">
+      <div class="linha-tit"><span><b>Transportadora Exemplo</b><small>Ressarcimento de avaria · Ressarcimentos e Indenizações</small></span><b>R$ 850,00</b></div>
+      <div class="opcao"><b>Manter a receita, só soltar do extrato<span class="pin">1</span></b><small>Continua recebida no Contas a Receber.</small></div>
+      <div class="opcao marcada"><b>Estornar e cancelar a receita<span class="pin">2</span></b><small>Sai de Outras receitas e não volta a ficar em aberto.</small></div>
+      <div class="app-campo"><small>Motivo *</small>Linha escolhida errada</div>
+      <div class="app-barra"><span class="app-btn perigo">↩ Cancelar a receita</span><span class="app-btn claro">Voltar</span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Use quando a receita está certa, mas foi ligada à <b>linha errada</b>.</span></div>
+      <div><span class="pin">2</span><span>Use quando a receita <b>não devia existir</b>.</span></div>
+    </div>
+  </div>
+
+  <div class="rodape">
+    <p>Dúvida? Pergunte ao <strong>Luke</strong>, o cachorro no canto da tela. Ele já conhece essas telas.</p>
+  </div>
+</div>
+
+<script>
+  function alternar(btn) {
+    var acc = btn.parentElement;
+    var aberto = acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

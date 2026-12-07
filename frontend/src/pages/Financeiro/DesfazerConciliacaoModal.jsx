@@ -10,6 +10,8 @@ import { useAuth } from '../../contexts/AuthContext';
  *  - Saída parcial / em vários títulos: só estornar (as baixas dadas pela conciliação voltam a ficar em aberto).
  *  - Qualquer outro caso (o backend diz "SIMPLES": entrada, ignorada, transferência, grupo): mostra o que
  *    vai acontecer (frase do servidor) e pede só a confirmação — nada é desfeito sem a pessoa saber.
+ *  - Entrada que virou "receita avulsa" (tipoBaixa RECEITA_AVULSA): mesma pergunta, mas estornar CANCELA
+ *    a receita — ela nunca volta a ficar em aberto.
  * O que o desfazer mexe vem de GET /:id/desfazer-info — a tela não adivinha.
  * Clicar fora NÃO fecha (o motivo digitado não se perde).
  */
@@ -58,6 +60,7 @@ const DesfazerConciliacaoModal = ({ lancamento, onClose, onSuccess }) => {
     const efeitoDoServidor = typeof info?.efeito === 'string' ? info.efeito : '';
     const destaqueAmbar = !!info?.emGrupo || /cancelad/i.test(efeitoDoServidor);
     const baixas = info?.baixas || [];
+    const receitaAvulsa = info?.tipoBaixa === 'RECEITA_AVULSA';
     const podeEstornarTodas = baixas.length > 0 && baixas.every((b) => b.podeEstornar);
     const bloqueio = baixas.find((b) => !b.podeEstornar);
     const precisaMotivo = regra === 'ESCOLHER' || regra === 'SO_ESTORNAR';
@@ -123,7 +126,8 @@ const DesfazerConciliacaoModal = ({ lancamento, onClose, onSuccess }) => {
     };
 
     const rotuloBotao = regra === 'ESCOLHER'
-        ? (acao === 'ESTORNAR_BAIXA' ? 'Estornar e reabrir' : acao === 'MANTER_BAIXA' ? 'Manter o pagamento e soltar' : 'Desfazer conciliação')
+        ? (acao === 'ESTORNAR_BAIXA' ? (receitaAvulsa ? 'Cancelar a receita' : 'Estornar e reabrir')
+            : acao === 'MANTER_BAIXA' ? (receitaAvulsa ? 'Manter a receita e soltar' : 'Manter o pagamento e soltar') : 'Desfazer conciliação')
         : regra === 'SO_ESTORNAR' ? 'Estornar e desfazer' : 'Desfazer conciliação';
     const botaoPerigo = estorna;
 
@@ -203,9 +207,12 @@ const DesfazerConciliacaoModal = ({ lancamento, onClose, onSuccess }) => {
                                             {baixas.map((b) => (
                                                 <li key={b.pagamentoId} className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm flex items-start justify-between gap-3">
                                                     <div className="min-w-0">
-                                                        <div className="font-semibold text-gray-900 break-words">{b.fornecedor || b.descricao || 'Despesa'}</div>
+                                                        <div className="font-semibold text-gray-900 break-words">{receitaAvulsa ? (b.cliente || 'Receita avulsa') : (b.fornecedor || b.descricao || 'Despesa')}</div>
                                                         <div className="text-xs text-gray-600 break-words">
-                                                            {[b.fornecedor && b.descricao ? b.descricao : null, b.numeroNota ? `NF ${b.numeroNota}` : null, b.parcela ? `parcela ${b.parcela}` : null].filter(Boolean).join(' · ') || ' '}
+                                                            {(receitaAvulsa
+                                                                ? [b.descricao, b.categoria]
+                                                                : [b.fornecedor && b.descricao ? b.descricao : null, b.numeroNota ? `NF ${b.numeroNota}` : null, b.parcela ? `parcela ${b.parcela}` : null]
+                                                            ).filter(Boolean).join(' · ') || ' '}
                                                         </div>
                                                         {b.criadaPelaConciliacao && <div className="text-xs text-primaryDark font-semibold mt-0.5">Lançada por esta conciliação</div>}
                                                     </div>
@@ -221,14 +228,18 @@ const DesfazerConciliacaoModal = ({ lancamento, onClose, onSuccess }) => {
 
                                 {regra === 'ESCOLHER' && (
                                     <div data-erro={tentou && erros.acao ? 'true' : undefined}>
-                                        <p className="text-sm font-semibold text-gray-800 mb-2">O que fazer com o pagamento?</p>
+                                        <p className="text-sm font-semibold text-gray-800 mb-2">O que fazer com {receitaAvulsa ? 'a receita' : 'o pagamento'}?</p>
                                         <div className="space-y-2">
-                                            {opcao('MANTER_BAIXA', 'Manter o pagamento, só soltar do extrato',
-                                                'A conta continua Paga no Contas a Pagar. Só desliga esta linha do extrato — depois você liga de novo à linha certa.')}
-                                            {opcao('ESTORNAR_BAIXA', 'Estornar também o pagamento e reabrir a conta',
-                                                baixas.some((b) => b.criadaPelaConciliacao)
-                                                    ? 'O pagamento é desfeito e a conta volta a ficar em aberto no Contas a Pagar. A despesa continua cadastrada.'
-                                                    : 'O pagamento é desfeito e a conta volta a ficar em aberto no Contas a Pagar.',
+                                            {opcao('MANTER_BAIXA', receitaAvulsa ? 'Manter a receita, só soltar do extrato' : 'Manter o pagamento, só soltar do extrato',
+                                                receitaAvulsa
+                                                    ? 'A receita continua recebida no Contas a Receber. Só desliga esta linha do extrato — depois você liga de novo à linha certa.'
+                                                    : 'A conta continua Paga no Contas a Pagar. Só desliga esta linha do extrato — depois você liga de novo à linha certa.')}
+                                            {opcao('ESTORNAR_BAIXA', receitaAvulsa ? 'Estornar e cancelar a receita' : 'Estornar também o pagamento e reabrir a conta',
+                                                receitaAvulsa
+                                                    ? 'A receita é cancelada e sai de Outras receitas na DRE. Ela não volta a ficar em aberto e a linha volta para Pendente.'
+                                                    : baixas.some((b) => b.criadaPelaConciliacao)
+                                                        ? 'O pagamento é desfeito e a conta volta a ficar em aberto no Contas a Pagar. A despesa continua cadastrada.'
+                                                        : 'O pagamento é desfeito e a conta volta a ficar em aberto no Contas a Pagar.',
                                                 {
                                                     desabilitada: !podeEstornarTodas,
                                                     perigo: true,

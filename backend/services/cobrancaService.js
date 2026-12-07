@@ -241,6 +241,8 @@ async function montarGrupos({ incluirEspecial = false } = {}) {
                     //    aqui — e o Prisma nem aceita `{ origem: null }` num campo obrigatório.
                     //  • `pedidoId` É nullable: por isso o OR explícito cobrindo null, senão
                     //    toda conta sem pedido (importada/avulsa) sumiria da régua.
+                    // Receita avulsa já nasce recebida e estornar a cancela — nunca é cobrada (cinto de segurança).
+                    { origem: { not: 'RECEITA_AVULSA' } },
                     ...(incluirEspecial ? [] : [
                         { origem: { not: 'ESPECIAL' } },
                         { OR: [{ pedidoId: null }, { pedido: { especial: false } }] }

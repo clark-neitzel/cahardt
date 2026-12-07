@@ -41,6 +41,11 @@ const TagNatureza = ({ natureza }) => {
     return <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-700 shrink-0" title="Sem definição fixa/variável">?</span>;
 };
 
+// Categoria de "Outras receitas" que aparece só como informação (fora da soma do resultado)
+const TagNaoSoma = () => (
+    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-gray-100 text-gray-700 shrink-0 whitespace-nowrap not-italic" title="Só informação: não entra no resultado">não soma</span>
+);
+
 const DrePage = () => {
     const opcoesPeriodo = useMemo(periodos, []);
     // Do período persiste só a CHAVE ('ANO' etc.) — os meses são recalculados a
@@ -55,6 +60,7 @@ const DrePage = () => {
     const [loading, setLoading] = useState(false);
     const [mesMobile, setMesMobile] = useState(null); // 'YYYY-MM' selecionado na visão mobile
     const [abertos, setAbertos] = useState(() => new Set()); // blocos expandidos (por id/nome)
+    const [outrasAbertas, setOutrasAbertas] = useState(true); // "Outras receitas" já nasce aberto
 
     const carregar = useCallback(async (p) => {
         setLoading(true);
@@ -81,6 +87,10 @@ const DrePage = () => {
         return [{ id: null, nome: 'Despesas', categorias: dados.despesas?.categorias || [], valores: dados.despesas?.total?.valores || [], total: dados.despesas?.total?.total || 0 }];
     }, [dados]);
     const fv = dados?.fixoVariavel || null;
+    // Outras receitas (não são venda). O cabeçalho do bloco mostra só o que SOMA no resultado.
+    const outrasCats = (dados?.outrasReceitas?.categorias || []).filter((c) => c.valores.some((v) => Number(v) !== 0));
+    const outrasSoma = dados?.outrasReceitas?.totalNoResultado || null;
+    const outrasCatsMes = outrasCats.filter((c) => Number(c.valores[iMobile]) !== 0);
     const temPendencia = !!dados?.temAClassificar
         || grupos.some((g) => g.id === null && g.nome === 'Sem bloco')
         || Number(fv?.indefinidas?.total || 0) !== 0;
@@ -249,6 +259,34 @@ const DrePage = () => {
                                         {dados.despesas.total.valores.map((v, i) => <Cel key={i} v={v} className="text-red-700" />)}
                                         <Cel v={dados.despesas.total.total} className="text-red-700 bg-red-50" />
                                     </tr>
+                                    {outrasCats.length > 0 && outrasSoma && (
+                                        <React.Fragment>
+                                            <tr className="bg-gray-50 font-semibold cursor-pointer hover:bg-gray-100" onClick={() => setOutrasAbertas((v) => !v)}>
+                                                <td className="px-5 py-2.5 text-gray-800 sticky left-0 bg-gray-50 whitespace-nowrap">
+                                                    <button type="button" aria-expanded={outrasAbertas} className="raio-proprio inline-flex items-center gap-1.5 font-semibold">
+                                                        <ChevronRight className={`h-3.5 w-3.5 text-gray-400 transition-transform ${outrasAbertas ? 'rotate-90' : ''}`} />
+                                                        (+) Outras receitas
+                                                        <span className="text-xs font-normal text-gray-500">({outrasCats.length})</span>
+                                                    </button>
+                                                </td>
+                                                {outrasSoma.valores.map((v, i) => <Cel key={i} v={v} className="text-gray-800" />)}
+                                                <Cel v={outrasSoma.total} className="bg-gray-100" />
+                                            </tr>
+                                            {outrasAbertas && outrasCats.map((cat) => (
+                                                <tr key={cat.id || cat.nome} className="bg-white">
+                                                    <td className="px-5 py-2 pl-12 text-gray-600 sticky left-0 bg-white">
+                                                        {/* w-0 + min-w-full: o nome comprido não conta na largura da coluna (não alarga a tabela), só quebra linha */}
+                                                        <div className="w-0 min-w-full break-words">
+                                                            {cat.nome}
+                                                            {!cat.entraNoResultado && <> <TagNaoSoma /></>}
+                                                        </div>
+                                                    </td>
+                                                    {cat.valores.map((v, i) => <Cel key={i} v={v} className={cat.entraNoResultado ? 'text-gray-600' : 'text-gray-500 italic'} />)}
+                                                    <Cel v={cat.total} className={`bg-gray-50 ${cat.entraNoResultado ? '' : 'text-gray-500 italic'}`} />
+                                                </tr>
+                                            ))}
+                                        </React.Fragment>
+                                    )}
                                     <tr className="bg-green-50/60 font-bold">
                                         <td className="px-5 py-3 text-gray-900 sticky left-0 bg-green-50/60 whitespace-nowrap">= Resultado</td>
                                         {dados.resultado.valores.map((v, i) => (
@@ -333,6 +371,13 @@ const DrePage = () => {
                                             <td className="px-5 py-2.5 text-amber-700 sticky left-0 bg-white whitespace-nowrap">(−) Sem definição (fixa ou variável?)</td>
                                             {fv.indefinidas.valores.map((v, i) => <Cel key={i} v={v} className="text-amber-700" />)}
                                             <Cel v={fv.indefinidas.total} className="text-amber-700 bg-gray-50" />
+                                        </tr>
+                                    )}
+                                    {outrasSoma && outrasSoma.valores.some((v) => Number(v) !== 0) && (
+                                        <tr>
+                                            <td className="px-5 py-2.5 text-gray-600 sticky left-0 bg-white whitespace-nowrap">(+) Outras receitas</td>
+                                            {outrasSoma.valores.map((v, i) => <Cel key={i} v={v} className="text-gray-600" />)}
+                                            <Cel v={outrasSoma.total} className="bg-gray-50" />
                                         </tr>
                                     )}
                                     <tr className="bg-green-50/60 font-bold">
@@ -426,6 +471,30 @@ const DrePage = () => {
                                     </span>
                                 </div>
                             )}
+                            {outrasCatsMes.length > 0 && outrasSoma && (
+                                <React.Fragment>
+                                    <button
+                                        onClick={() => setOutrasAbertas((v) => !v)}
+                                        aria-expanded={outrasAbertas}
+                                        className="raio-proprio w-full flex justify-between items-center gap-3 px-4 py-2.5 text-sm font-semibold text-left min-h-[44px] bg-gray-50"
+                                    >
+                                        <span className="inline-flex items-center gap-1.5 text-gray-800">
+                                            <ChevronRight className={`h-3.5 w-3.5 text-gray-400 transition-transform ${outrasAbertas ? 'rotate-90' : ''}`} />
+                                            (+) Outras receitas
+                                        </span>
+                                        <span className="text-gray-800 shrink-0">{fmt0(outrasSoma.valores[iMobile])}</span>
+                                    </button>
+                                    {outrasAbertas && outrasCatsMes.map((cat) => (
+                                        <div key={cat.id || cat.nome} className="flex justify-between px-4 py-2.5 text-sm gap-3">
+                                            <span className="text-gray-600 pl-5 min-w-0 break-words">
+                                                {cat.nome}
+                                                {!cat.entraNoResultado && <> <TagNaoSoma /></>}
+                                            </span>
+                                            <span className={`shrink-0 ${cat.entraNoResultado ? 'text-gray-600' : 'text-gray-500 italic'}`}>{fmt0(cat.valores[iMobile])}</span>
+                                        </div>
+                                    ))}
+                                </React.Fragment>
+                            )}
                             <div className="flex justify-between px-4 py-3 text-sm font-bold bg-green-50/60">
                                 <span>= Resultado</span>
                                 <span className={dados.resultado.valores[iMobile] < 0 ? 'text-red-700' : 'text-green-700'}>
@@ -457,6 +526,7 @@ const DrePage = () => {
                     <span className="font-semibold">De onde vêm os números:</span>{' '}
                     receita = pedidos <span className="font-semibold">faturados</span> + <span className="font-semibold">especiais</span> (mesma regra do Dashboard), menos devoluções;
                     despesas = <span className="font-semibold">Contas a Pagar por competência</span>, agrupadas nos blocos que você define em Categorias de Despesa (o rateio da nota divide sozinho).
+                    {' '}<span className="font-semibold">Outras receitas</span> = entradas que não são venda, cadastradas pela Conciliação Bancária (as marcadas “não soma” ficam só como informação).{' '}
                     Despesa que ainda não está no app não aparece — quanto mais contas entrarem pelo app, mais completa fica a DRE.
                 </div>
             </div>
