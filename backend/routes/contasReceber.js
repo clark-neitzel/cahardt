@@ -8,6 +8,7 @@ const contasReceberSyncService = require('../services/contasReceberSyncService')
 const { papelResponsavel, PAPEIS_RESPONSAVEL } = require('../services/recebimentoEntregaService');
 const { mapaFormaContaEfetiva } = require('../services/parcelaEfetivaService');
 const anexoService = require('../services/anexoService');
+const { CONTA_LISTAVEL } = require('../utils/pedidoCancelado');
 // Receita avulsa (cadastrada pela conciliação): todo estorno aqui CANCELA em vez de reabrir.
 const { ehReceitaAvulsa, cancelarReceitaAvulsaTx } = require('../services/receitaAvulsaService');
 
@@ -424,6 +425,7 @@ router.get('/por-responsavel', verificarAuth, checkAcesso, async (req, res) => {
                 // Mesmas exclusões da listagem: pedido excluído/cancelado no CA e bonificação
                 // não são cobrança de ninguém. `notIn` do Prisma EXCLUI null — daí o OR explícito.
                 pedido: {
+                    cancelado: false, // pedido cancelado (flag do app) nunca aparece, mesmo que sobre conta/parcela em aberto
                     statusEnvio: { notIn: ['EXCLUIDO'] },
                     bonificacao: false,
                     OR: [
@@ -773,6 +775,8 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
                 }
             }
         ];
+        // Pedido cancelado no app: só some o que é saldo em aberto; conta com dinheiro continua.
+        where.AND = [...(where.AND || []), CONTA_LISTAVEL];
 
         // Filtros via pedido (vendedor, condição de pagamento, condição na entrega e responsável)
         // Tipo inválido é ERRO, não filtro ignorado: numa tela financeira, devolver a lista
@@ -856,7 +860,7 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
                     select: {
                         id: true, numero: true, especial: true, nomeCondicaoPagamento: true,
                         statusEntrega: true, devolucaoFinalizada: true, dataVenda: true,
-                        idVendaContaAzul: true,
+                        idVendaContaAzul: true, cancelado: true,
                         vendedor: { select: { id: true, nome: true } },
                         usuarioLancamento: { select: { id: true, nome: true } },
                         itensDevolvidos: { select: { valorBaseItem: true, quantidade: true } },
@@ -878,6 +882,20 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
             orderBy: ordenarPor === 'vencimento' ? { createdAt: 'asc' } : { createdAt: 'desc' }
         });
 
+        // Conta de pedido cancelado está aqui só pelo dinheiro: a parcela sem pagamento nenhum sai.
+        const idsCanceladas = contas.filter(c => c.pedido?.cancelado).map(c => c.id);
+        if (idsCanceladas.length > 0) {
+            const baixas = await prisma.pagamentoParcela.findMany({
+                where: { estornado: false, parcela: { contaReceberId: { in: idsCanceladas } } },
+                select: { parcelaId: true }
+            });
+            const comBaixa = new Set(baixas.map(b => b.parcelaId));
+            contas.filter(c => c.pedido?.cancelado).forEach(c => {
+                c.totalParcelas = c.parcelas.length;
+                c.parcelas = c.parcelas.filter(p => !['PENDENTE', 'VENCIDO'].includes(p.status) || comBaixa.has(p.id));
+            });
+        }
+
         // Calcular indicadores
         const hoje = new Date();
         hoje.setHours(0, 0, 0, 0);
@@ -893,6 +911,7 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
         let totalQuitadasMes = 0;
 
         contas.forEach(conta => {
+            if (conta.pedido?.cancelado) return; // saldo de pedido cancelado não é dinheiro a receber
             conta.parcelas.forEach(p => {
                 const venc = new Date(p.dataVencimento);
                 venc.setHours(0, 0, 0, 0);
@@ -986,7 +1005,7 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
                 aguardandoConciliacao: c.aguardandoConciliacao || false,
                 observacao: c.observacao,
                 qtdAnexos: anexosResumo.get(c.id)?.qtd || 0,
-                parcelasTotal: c.parcelas.length,
+                parcelasTotal: c.totalParcelas ?? c.parcelas.length,
                 parcelasPagas,
                 proximoVencimento: proximaVencimento?.dataVencimento || null,
                 parcelas: c.parcelas.map(p => ({
@@ -1064,6 +1083,8 @@ router.get('/relatorio-itens', verificarAuth, checkAcesso, async (req, res) => {
                 }
             }
         ];
+        // Pedido cancelado no app: só some o que é saldo em aberto; conta com dinheiro continua.
+        where.AND = [...(where.AND || []), CONTA_LISTAVEL];
         if (vendedorId || condicaoPagamento) {
             where.pedido = {};
             if (vendedorId) where.pedido.vendedorId = igual(vendedorId);
@@ -1825,6 +1846,7 @@ router.post('/admin/sincronizar', verificarAuth, async (req, res) => {
         const pedidosSemConta = await prisma.pedido.findMany({
             where: {
                 statusEnvio: 'ENVIAR',
+                cancelado: false, // pedido cancelado nunca ganha título de volta
                 contaReceber: null
             },
             include: {

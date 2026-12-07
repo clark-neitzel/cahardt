@@ -146,6 +146,14 @@ function recusarDevolvidoPorInteiro(pedido) {
     throw err;
 }
 
+// Pedido cancelado não se cobra (o cancelamento já derrubou os QR/boletos em aberto).
+function recusarCancelado(pedido) {
+    if (!pedido?.cancelado) return;
+    const err = new Error('Este pedido está cancelado — não dá para gerar cobrança.');
+    err.statusCode = 400;
+    throw err;
+}
+
 // ── Criar PIX do pedido: implementação (ver comentário em asaasService.criarPixPedido) ──
 const pixEmAndamento = new Map(); // pedidoId → Promise (camada 1 da trava de concorrência)
 
@@ -171,6 +179,7 @@ async function criarPixPedidoInterno({ pedidoId, valor, descricao, criadoPorId, 
         }
     });
     if (!pedido) throw new Error('Pedido não encontrado.');
+    recusarCancelado(pedido);
     recusarDevolvidoPorInteiro(pedido);
     if (pedido.bonificacao) {
         const err = new Error('Bonificação não gera cobrança.');
@@ -655,12 +664,13 @@ const asaasService = {
                 contaReceber: {
                     include: {
                         cliente: { select: { UUID: true, Nome: true } },
-                        pedido: { select: { id: true, numero: true, especial: true, idVendaContaAzul: true, dataVenda: true, situacaoCA: true, nfeChave: true, devolucoes: SELECT_DEVOLUCAO_TOTAL } }
+                        pedido: { select: { id: true, numero: true, especial: true, idVendaContaAzul: true, dataVenda: true, situacaoCA: true, nfeChave: true, cancelado: true, devolucoes: SELECT_DEVOLUCAO_TOTAL } }
                     }
                 }
             }
         });
         if (!parcela) throw new Error('Parcela não encontrada.');
+        recusarCancelado(parcela.contaReceber?.pedido);
         recusarDevolvidoPorInteiro(parcela.contaReceber?.pedido);
         // Regra do dono: pedido especial (sem nota) não emite boleto Asaas
         if (parcela.contaReceber?.pedido?.especial) {

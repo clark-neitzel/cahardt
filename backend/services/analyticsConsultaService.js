@@ -6,6 +6,7 @@ const prisma = require('../config/database');
 const carteiraService = require('./carteiraService');
 const { WHERE_PEDIDO_RECEITA } = require('./projecaoVendasService');
 const inadimplenciaService = require('./inadimplenciaService');
+const { CONTA_SEM_PEDIDO_CANCELADO, PARCELA_SEM_PEDIDO_CANCELADO } = require('../utils/pedidoCancelado');
 const produtoMargemService = require('./produtoMargemService');
 const atendimentoService = require('./atendimentoService');
 const leadService = require('./leadService');
@@ -667,8 +668,10 @@ function diasAtrasoDe(parcela, hoje) {
 
 async function receber(query) {
     const pg = pagina(query);
-    const where = {};
     const status = String(query.status || 'ABERTAS').toUpperCase();
+    // pedido cancelado: pedindo o que está em aberto, não entra; nos demais, só o que tem dinheiro ou está cancelado
+    const pedeEmAberto = ['ABERTAS', 'PENDENTE', 'VENCIDO'].includes(status);
+    const where = { AND: [pedeEmAberto ? { contaReceber: CONTA_SEM_PEDIDO_CANCELADO } : PARCELA_SEM_PEDIDO_CANCELADO] };
     if (status === 'ABERTAS') where.status = { in: ABERTAS };
     else if (status === 'PAGO' || status === 'PAGAS') where.status = 'PAGO';
     else if (status === 'CANCELADO' || status === 'CANCELADAS') where.status = 'CANCELADO';
@@ -718,6 +721,7 @@ async function receber(query) {
                 contaReceber: {
                     select: {
                         id: true, status: true, origem: true, valorTotal: true, aguardandoConciliacao: true, pedidoId: true,
+                        pedido: { select: { cancelado: true } },
                         cliente: {
                             select: {
                                 UUID: true, Nome: true, NomeFantasia: true, End_Cidade: true, idVendedor: true,
@@ -734,7 +738,8 @@ async function receber(query) {
     const hoje = isoNowTZ();
     const data = rows.map((p) => {
         const cli = p.contaReceber?.cliente;
-        const saldo = dec(num(p.valor) - num(p.valorPago) - num(p.valorDescontoTotal));
+        const cancelado = !!p.contaReceber?.pedido?.cancelado;
+        const saldo = cancelado ? 0 : dec(num(p.valor) - num(p.valorPago) - num(p.valorDescontoTotal));
         return {
             id: p.id,
             numeroParcela: p.numeroParcela,
@@ -746,7 +751,7 @@ async function receber(query) {
             dataVencimento: p.dataVencimento,
             dataPagamento: p.dataPagamento,
             formaPagamento: p.formaPagamento || null,
-            diasAtraso: diasAtrasoDe(p, hoje),
+            diasAtraso: cancelado ? null : diasAtrasoDe(p, hoje),
             conta: p.contaReceber ? {
                 id: p.contaReceber.id,
                 status: p.contaReceber.status,

@@ -24,6 +24,7 @@
 
 const prisma = require('../config/database');
 const { normalizar } = require('./importacaoCaService');
+const { CONTA_SEM_PEDIDO_CANCELADO, PARCELA_SEM_PEDIDO_CANCELADO, valorVigente } = require('../utils/pedidoCancelado');
 
 const TZ = 'America/Sao_Paulo';
 
@@ -145,8 +146,11 @@ async function fluxoCaixa(de, ate, granularidade = 'dia') {
         abertoReceber, abertoPagar, vencidoReceber, vencidoPagar] = await Promise.all([
         // previstos: parcelas pelo vencimento (inclui as já pagas — previsto é o que VENCE no período)
         prisma.parcela.findMany({
-            where: { dataVencimento: { gte, lte }, status: { not: 'CANCELADO' }, contaReceber: { status: { not: 'CANCELADO' } } },
-            select: { dataVencimento: true, valor: true }
+            where: { dataVencimento: { gte, lte }, status: { not: 'CANCELADO' }, contaReceber: { status: { not: 'CANCELADO' } }, AND: [PARCELA_SEM_PEDIDO_CANCELADO] },
+            select: {
+                dataVencimento: true, valor: true, status: true, valorPago: true, valorDescontoTotal: true,
+                contaReceber: { select: { pedido: { select: { cancelado: true } } } }
+            }
         }),
         prisma.pagamentoParcela.findMany({
             // confirmado:true — Pix comum/cartão informado no Caixa (09/2026) ainda não é
@@ -166,7 +170,7 @@ async function fluxoCaixa(de, ate, granularidade = 'dia') {
         // KPIs de aberto (independem do período): tudo que ainda não foi quitado
         prisma.parcela.aggregate({
             _sum: { valor: true, valorPago: true, valorDescontoTotal: true },
-            where: { status: { in: ['PENDENTE', 'PARCIAL', 'VENCIDO'] }, contaReceber: { status: { not: 'CANCELADO' } } }
+            where: { status: { in: ['PENDENTE', 'PARCIAL', 'VENCIDO'] }, contaReceber: { status: { not: 'CANCELADO' }, AND: [CONTA_SEM_PEDIDO_CANCELADO] } }
         }),
         prisma.parcelaPagar.aggregate({
             _sum: { valor: true, valorPago: true },
@@ -179,7 +183,7 @@ async function fluxoCaixa(de, ate, granularidade = 'dia') {
                 dataVencimento: { lt: inicioDiaSP(ymdSP(new Date())) },
                 // KPI de VENCIDO: fora a janela "pago, esperando conferência do Caixa".
                 // O KPI de "em aberto" (acima) continua contando — o título existe mesmo.
-                contaReceber: { status: { not: 'CANCELADO' }, id: { notIn: await idsEmEsperaConferencia() } }
+                contaReceber: { status: { not: 'CANCELADO' }, id: { notIn: await idsEmEsperaConferencia() }, AND: [CONTA_SEM_PEDIDO_CANCELADO] }
             }
         }),
         prisma.parcelaPagar.aggregate({
@@ -200,7 +204,7 @@ async function fluxoCaixa(de, ate, granularidade = 'dia') {
     const linhas = agregarFluxo(
         buckets,
         granularidade,
-        parcelasReceber.map((p) => ({ data: p.dataVencimento, valor: p.valor })),
+        parcelasReceber.map((p) => ({ data: p.dataVencimento, valor: valorVigente(p, p.contaReceber?.pedido?.cancelado) })),
         pagamentosReceber.map((p) => ({ data: p.dataPagamento, valor: p.valorRecebido })),
         parcelasPagar.map((p) => ({ data: p.dataVencimento, valor: p.valor })),
         // saída de caixa = principal + juros + multa (o que realmente saiu do banco)
@@ -941,7 +945,7 @@ async function agingRecebiveis() {
     const parcelas = await prisma.parcela.findMany({
         where: {
             status: { in: ['PENDENTE', 'VENCIDO', 'PARCIAL'] },
-            contaReceber: { status: { not: 'CANCELADO' }, id: { notIn: emEspera } }
+            contaReceber: { status: { not: 'CANCELADO' }, id: { notIn: emEspera }, AND: [CONTA_SEM_PEDIDO_CANCELADO] }
         },
         select: { valor: true, valorPago: true, valorDescontoTotal: true, dataVencimento: true }
     });

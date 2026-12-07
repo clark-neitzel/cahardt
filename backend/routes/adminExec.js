@@ -103,7 +103,7 @@ router.get('/ping', (req, res) => {
         ok: true,
         // Marcador de deploy: bumpar a cada mudança de backend que precise de confirmação
         // em produção (não há outro jeito de saber de fora qual versão está no ar).
-        deployMarker: 'agente-anexos-2026-12-02-c',
+        deployMarker: 'titulo-cancelado-2026-12-07',
         uptimeSegundos: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
         openaiConfigurada: !!process.env.OPENAI_API_KEY,
@@ -4682,42 +4682,111 @@ router.get('/debug-contas-receber-abertas', async (req, res) => {
     }
 });
 
-// POST /api/admin-exec/cancelar-contas-pedido-excluido — cancela contas cujo pedido foi excluído/cancelado no CA
+// POST /api/admin-exec/cancelar-contas-pedido-excluido[?executar=1][&contaId=<id>]
+// Cancela contas em aberto cujo pedido foi cancelado no app, excluído, ou excluído/cancelado no CA.
+// SEM ?executar=1 só lista (não grava nada). ?contaId age em UMA conta só. Conta com QUALQUER sinal de
+// dinheiro (ver `sinaisDeDinheiro`) fica intocada, em `ignoradas`, com o motivo.
 router.post('/cancelar-contas-pedido-excluido', async (req, res) => {
     try {
-        const contas = await prisma.contaReceber.findMany({
-            where: {
-                status: { in: ['ABERTO', 'PARCIAL'] },
-                pedido: {
-                    OR: [
-                        { statusEnvio: 'EXCLUIDO' },
-                        { situacaoCA: { in: ['CANCELADO', 'EXCLUIDO'] } }
-                    ]
+        const { executar, contaId, simular, ...desconhecidos } = req.query;
+        // parâmetro escrito errado (ex.: contaid) não pode virar "cancelar todas"
+        if (Object.keys(desconhecidos).length > 0) {
+            return res.status(400).json({ error: `Parâmetro desconhecido: ${Object.keys(desconhecidos).join(', ')}. Use executar=1 e/ou contaId=<id>.` });
+        }
+        if (contaId !== undefined && (typeof contaId !== 'string' || !contaId.trim())) {
+            return res.status(400).json({ error: 'contaId precisa ser o id de uma conta.' });
+        }
+        const simulacao = executar !== '1' || simular !== undefined;
+
+        const { ehRecebimentoProprio, formaExigeBaixaNoCaixa } = require('../services/recebimentoEntregaService');
+        const WHERE = {
+            status: { in: ['ABERTO', 'PARCIAL'] },
+            pedido: {
+                OR: [
+                    { cancelado: true },
+                    { statusEnvio: 'EXCLUIDO' },
+                    { situacaoCA: { in: ['CANCELADO', 'EXCLUIDO'] } }
+                ]
+            }
+        };
+        const SELECT = {
+            id: true, status: true,
+            cliente: { select: { Nome: true } },
+            pedido: {
+                select: {
+                    id: true, numero: true, cancelado: true, motivoCancelamento: true, statusEnvio: true, situacaoCA: true, bonificacao: true,
+                    // Pix/boleto emitido só no PEDIDO (parcelaId nulo) não aparece pela parcela
+                    cobrancasAsaas: { select: { status: true } },
+                    pagamentosReais: { select: { valor: true, formaPagamentoNome: true, responsavelPapel: true, vendedorResponsavelId: true, escritorioResponsavel: true } }
                 }
             },
-            select: { id: true, pedido: { select: { numero: true, statusEnvio: true, situacaoCA: true, bonificacao: true } } }
+            parcelas: {
+                select: {
+                    status: true, valor: true, valorPago: true, valorDescontoTotal: true,
+                    pagamentos: { where: { estornado: false }, select: { id: true } },
+                    cobrancasAsaas: { select: { status: true } },
+                    cobrancasRota: { select: { status: true } }
+                }
+            }
+        };
+
+        const cobrancasAsaasDe = (c) => [...(c.pedido?.cobrancasAsaas || []), ...c.parcelas.flatMap(p => p.cobrancasAsaas)];
+        const sinaisDeDinheiro = (c) => [
+            c.parcelas.some(p => ['PAGO', 'PARCIAL'].includes(p.status) || Number(p.valorPago || 0) > 0) && 'parcela paga ou parcial',
+            c.parcelas.some(p => p.pagamentos.length > 0) && 'baixa ou Pix/cartão informado',
+            cobrancasAsaasDe(c).some(x => x.status === 'RECEBIDO') && 'Pix/boleto recebido no Asaas',
+            c.parcelas.some(p => p.cobrancasRota.some(x => ['COBRADA', 'BAIXADA'].includes(x.status))) && 'cobrado na rota',
+            (c.pedido?.pagamentosReais || []).some(l => Number(l.valor) > 0 && ehRecebimentoProprio(l) && formaExigeBaixaNoCaixa(l)) && 'recebimento apontado na entrega'
+        ].filter(Boolean);
+        const resumo = (c) => ({
+            contaId: c.id,
+            cliente: c.cliente?.Nome || null,
+            pedidoId: c.pedido?.id,
+            pedidoNumero: c.pedido?.numero,
+            cancelado: c.pedido?.cancelado,
+            motivoCancelamento: c.pedido?.motivoCancelamento,
+            statusEnvio: c.pedido?.statusEnvio,
+            situacaoCA: c.pedido?.situacaoCA,
+            bonificacao: c.pedido?.bonificacao,
+            valorEmAberto: Math.round(c.parcelas
+                .filter(p => ['PENDENTE', 'VENCIDO', 'PARCIAL'].includes(p.status))
+                .reduce((s, p) => s + Number(p.valor) - Number(p.valorPago || 0) - Number(p.valorDescontoTotal || 0), 0) * 100) / 100,
+            // Cobrança ainda viva no Asaas: esta rota não a cancela (só mexe no banco)
+            cobrancaAsaasAberta: cobrancasAsaasDe(c).some(x => ['PENDENTE', 'EXPIRADO'].includes(x.status))
         });
 
-        let canceladas = 0;
-        for (const c of contas) {
-            await prisma.$transaction([
-                prisma.parcela.updateMany({
-                    where: { contaReceberId: c.id, status: { notIn: ['PAGO'] } },
-                    data: { status: 'CANCELADO' }
-                }),
-                prisma.contaReceber.update({
-                    where: { id: c.id },
-                    data: { status: 'CANCELADO' }
-                })
-            ]);
-            canceladas++;
+        const contas = await prisma.contaReceber.findMany({
+            where: { ...WHERE, ...(contaId ? { id: contaId } : {}) },
+            select: SELECT
+        });
+        if (contaId && contas.length === 0) {
+            return res.status(404).json({ error: 'Esta conta não está entre as candidatas (não existe, já foi cancelada/quitada ou o pedido não está cancelado/excluído).' });
         }
 
-        res.json({
-            ok: true,
-            canceladas,
-            detalhes: contas.map(c => ({ pedidoNumero: c.pedido?.numero, statusEnvio: c.pedido?.statusEnvio, situacaoCA: c.pedido?.situacaoCA, bonificacao: c.pedido?.bonificacao }))
-        });
+        let canceladas = 0;
+        const detalhes = [];
+        const ignoradas = [];
+        const ignorar = (c, motivos) => ignoradas.push({ ...resumo(c), motivos });
+        for (const c of contas) {
+            const motivos = sinaisDeDinheiro(c);
+            if (motivos.length > 0) { ignorar(c, motivos); continue; }
+            if (simulacao) { detalhes.push(resumo(c)); continue; }
+            const mudou = await prisma.$transaction(async (tx) => {
+                // trava as parcelas e relê TUDO: uma baixa/cobrança pode ter entrado depois da lista acima
+                await tx.$queryRaw`SELECT id FROM parcelas WHERE conta_receber_id = ${c.id} FOR UPDATE`;
+                const agora = await tx.contaReceber.findFirst({ where: { ...WHERE, id: c.id }, select: SELECT });
+                if (!agora) return ['a conta mudou durante a execução'];
+                const sinais = sinaisDeDinheiro(agora);
+                if (sinais.length > 0) return sinais;
+                await tx.parcela.updateMany({ where: { contaReceberId: c.id }, data: { status: 'CANCELADO' } });
+                await tx.contaReceber.update({ where: { id: c.id }, data: { status: 'CANCELADO' } });
+                return null;
+            }, { timeout: 20000, maxWait: 10000 });
+            if (mudou) ignorar(c, mudou);
+            else { canceladas++; detalhes.push(resumo(c)); }
+        }
+
+        res.json({ ok: true, simulacao, canceladas, detalhes, ignoradas });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
@@ -4768,13 +4837,13 @@ router.post('/cancelar-contas-bonificacao', async (req, res) => {
 
         let canceladas = 0;
         for (const c of contas) {
-            await prisma.$transaction([
-                prisma.parcela.updateMany({
+            await prisma.$transaction(async (tx) => {
+                await tx.parcela.updateMany({
                     where: { contaReceberId: c.id, status: { notIn: ['PAGO'] } },
                     data: { status: 'CANCELADO' }
-                }),
-                prisma.contaReceber.update({ where: { id: c.id }, data: { status: 'CANCELADO' } })
-            ]);
+                });
+                await tx.contaReceber.update({ where: { id: c.id }, data: { status: 'CANCELADO' } });
+            }, { timeout: 20000, maxWait: 10000 });
             canceladas++;
         }
 
@@ -4818,10 +4887,10 @@ router.post('/deletar-contas-ids', async (req, res) => {
                 select: { id: true, status: true, cliente: { select: { Nome: true } }, pedidoId: true }
             });
             if (!conta) { deletadas.push({ id, status: 'não encontrada' }); continue; }
-            await prisma.$transaction([
-                prisma.parcela.deleteMany({ where: { contaReceberId: id } }),
-                prisma.contaReceber.delete({ where: { id } })
-            ]);
+            await prisma.$transaction(async (tx) => {
+                await tx.parcela.deleteMany({ where: { contaReceberId: id } });
+                await tx.contaReceber.delete({ where: { id } });
+            }, { timeout: 20000, maxWait: 10000 });
             deletadas.push({ id, cliente: conta.cliente?.Nome, status: 'deletada' });
         }
         res.json({ ok: true, deletadas });
@@ -7395,10 +7464,10 @@ router.post('/estornar-baixa-pagar/:pagamentoId', async (req, res) => {
             if (ativos > 0) {
                 cancelamento = { ok: false, motivo: `${ativos} pagamento(s) ativo(s) — não cancelada` };
             } else {
-                await prisma.$transaction([
-                    prisma.parcelaPagar.updateMany({ where: { contaPagarId: contaId, status: { not: 'PAGO' } }, data: { status: 'CANCELADO' } }),
-                    prisma.contaPagar.update({ where: { id: contaId }, data: { status: 'CANCELADO' } })
-                ]);
+                await prisma.$transaction(async (tx) => {
+                    await tx.parcelaPagar.updateMany({ where: { contaPagarId: contaId, status: { not: 'PAGO' } }, data: { status: 'CANCELADO' } });
+                    await tx.contaPagar.update({ where: { id: contaId }, data: { status: 'CANCELADO' } });
+                }, { timeout: 20000, maxWait: 10000 });
                 cancelamento = { ok: true };
             }
         }

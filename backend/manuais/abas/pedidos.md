@@ -181,6 +181,7 @@ O que o cancelamento faz:
 - **Devolve o estoque** que o pedido tinha baixado
 - **Cancela a conta a receber** e as parcelas em aberto
 - **Cancela cobranças PIX/boleto do Asaas** que ainda estavam em aberto (para o cliente não pagar um pedido cancelado)
+- **Congela o pedido**: depois de cancelado ele **não pode ser editado, aprovado (especial ou bonificação) nem convertido** (especial para pedido com nota), **não baixa estoque** e **não gera boleto nem PIX** novo; se a venda voltar, faça um pedido novo
 
 Quando **não** é possível cancelar (o app avisa e explica):
 - A **NF-e já foi emitida** (autorizada ou em processamento na SEFAZ) → o caminho é cancelar a nota na SEFAZ ou registrar uma **devolução**
@@ -606,7 +607,7 @@ A confirmação do pedido que o cliente recebe no WhatsApp traz **todos os itens
 - **Quem tem a permissão `Pode_Vender_Inadimplente` (ou é admin)** libera a venda e fica registrado como **responsável** na observação do pedido ("se responsabiliza pela venda"). Quem não tem só consegue vender **à vista** (também fica como responsável). Especial e bonificação não são barrados ao criar.
 - **Onde ajustar:** só o administrador ajusta essas regras (carência, valor mínimo, prazo do "a confirmar", funcionário fora, aviso ao motorista), e fica registrado quem mudou e quando. O administrador ajusta em Configurações › card "Venda a inadimplente", com registro de quem mudou e quando.
 - A mesma regra alimenta o selo da lista de Clientes, a ficha/popup, a trava de venda, a Régua de Cobrança e a Cobrança em Rota.
-- Os dashboards e o aging usam a mesma regra de classificação, mas somam todos os títulos vencidos (inclusive de pedidos excluídos/cancelados e sem a tolerância de R$ 1), por isso o total deles pode ser maior que a soma dos selos por cliente.
+- Os dashboards e o aging usam a mesma regra de classificação, mas somam todos os títulos vencidos (inclusive de pedidos excluídos ou cancelados no sistema antigo, e sem a tolerância de R$ 1; pedido **cancelado no app** não entra em nenhum deles), por isso o total deles pode ser maior que a soma dos selos por cliente.
 
 ---
 

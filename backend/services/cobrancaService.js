@@ -214,6 +214,7 @@ async function montarGrupos({ incluirEspecial = false } = {}) {
                             { pedidoId: null },
                             {
                                 pedido: {
+                                    cancelado: false,
                                     statusEnvio: { notIn: ['EXCLUIDO'] },
                                     bonificacao: false,
                                     // ⚠️ `notIn` do Prisma EXCLUI linha null: pedido faturado

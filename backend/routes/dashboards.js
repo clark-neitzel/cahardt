@@ -18,6 +18,7 @@ const prisma = require('../config/database');
 const verificarAuth = require('../middlewares/authMiddleware');
 const financeiroGerencialService = require('../services/financeiroGerencialService');
 const projecaoVendasService = require('../services/projecaoVendasService');
+const { CONTA_SEM_PEDIDO_CANCELADO } = require('../utils/pedidoCancelado');
 
 // Especial entregue já pago em dinheiro, esperando só a conferência do Caixa, não é
 // inadimplência (regra do dono, 08/2026). Ponto único em recebimentoEntregaService.
@@ -220,7 +221,7 @@ router.get('/geral/visao-geral', verificarAuth, checkGestor, async (req, res) =>
                         status: { in: ['PENDENTE', 'VENCIDO', 'PARCIAL'] },
                         dataVencimento: { lt: inicioHoje },
                         // fora a janela "pago na entrega, esperando conferência do Caixa"
-                        contaReceber: { status: { not: 'CANCELADO' }, id: { notIn: await idsEmEsperaConferencia() } }
+                        contaReceber: { status: { not: 'CANCELADO' }, id: { notIn: await idsEmEsperaConferencia() }, AND: [CONTA_SEM_PEDIDO_CANCELADO] }
                     },
                     select: { contaReceber: { select: { clienteId: true } } }
                 }),
@@ -910,7 +911,8 @@ router.get('/vendedor', verificarAuth, async (req, res) => {
                         status: { not: 'CANCELADO' },
                         cliente: { idVendedor: vendedorId },
                         // fora a janela "pago na entrega, esperando conferência do Caixa"
-                        id: { notIn: await idsEmEsperaConferencia() }
+                        id: { notIn: await idsEmEsperaConferencia() },
+                        AND: [CONTA_SEM_PEDIDO_CANCELADO]
                     }
                 },
                 select: {

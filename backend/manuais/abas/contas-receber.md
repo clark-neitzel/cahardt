@@ -266,6 +266,14 @@ Cada baixa daqui (manual ou em lote), estorno e desconto aparece no **histórico
 | `backend/routes/anexos.js` | Rotas dos anexos |
 | `backend/routes/contasReceber.js` | Rotas do backend |
 
+## Pedido cancelado não é cobrança (12/2026)
+
+O **saldo em aberto** de um pedido **cancelado** não é cobrança: não aparece nesta tela (nem filtrando por status "Cancelado"), não vira selo de atraso, não trava venda, não entra na Régua de Cobrança nem na Cobrança em Rota, não é somado nos painéis nem nos totais do topo e não aparece para dar baixa na Conciliação.
+
+**Dinheiro que já entrou continua aparecendo.** Se o título de um pedido cancelado tem pagamento (quitado, parcial, parcela paga ou Pix/cartão aguardando a conciliação), ele segue nesta tela, no relatório de itens e no histórico de pagamentos, e pode ser **estornado**. Parcelas do mesmo pedido que não têm pagamento nenhum ficam escondidas. Depois de estornar tudo, o título some, porque não sobra nada a receber. Para achar um título **quitado**, filtre a situação "Quitado". Um título **parcial** aparece na visão normal, mas o resto que faltava não entra nos totais.
+
+Pedido cancelado também não pode ser editado, aprovado nem convertido de especial para pedido com nota (era a edição que recriava a conta). Contas sem pedido (antigas importadas e receitas avulsas) continuam aparecendo normalmente.
+
 ## Regra de inadimplência (atualizada em 10/2026)
 
 O selo de atraso por cliente (Clientes, Rota, Cobrança) segue a regra abaixo. **Esta tela continua mostrando todos os títulos** com seu status; o total de **vencidos** do topo é a soma bruta dos títulos vencidos e por isso pode ser **maior** que o total do selo por cliente.
@@ -279,7 +287,7 @@ O selo de atraso por cliente (Clientes, Rota, Cobrança) segue a regra abaixo. *
 - **Quem tem a permissão `Pode_Vender_Inadimplente` (ou é admin)** libera a venda e fica registrado como **responsável** na observação do pedido ("se responsabiliza pela venda"). Quem não tem só consegue vender **à vista** (também fica como responsável). Especial e bonificação não são barrados ao criar.
 - **Onde ajustar:** só o administrador ajusta essas regras (carência, valor mínimo, prazo do "a confirmar", funcionário fora, aviso ao motorista), e fica registrado quem mudou e quando. O administrador ajusta em Configurações › card "Venda a inadimplente", com registro de quem mudou e quando.
 - A mesma regra alimenta o selo da lista de Clientes, a ficha/popup, a trava de venda, a Régua de Cobrança e a Cobrança em Rota.
-- Os dashboards e o aging usam a mesma regra de classificação, mas somam todos os títulos vencidos (inclusive de pedidos excluídos/cancelados e sem a tolerância de R$ 1), por isso o total deles pode ser maior que a soma dos selos por cliente.
+- Os dashboards e o aging usam a mesma regra de classificação, mas somam todos os títulos vencidos (inclusive de pedidos excluídos ou cancelados no sistema antigo, e sem a tolerância de R$ 1; pedido **cancelado no app** não entra em nenhum deles), por isso o total deles pode ser maior que a soma dos selos por cliente.
 
 ## Selo do cliente e filtro por cliente
 - Cada linha mostra, depois do nome do cliente, o selo com o **total do cliente** (não só da parcela). Clicar abre o popup Contas em aberto.

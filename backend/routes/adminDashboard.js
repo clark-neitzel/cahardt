@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../config/database');
 const verificarAuth = require('../middlewares/authMiddleware');
+const { CONTA_SEM_PEDIDO_CANCELADO } = require('../utils/pedidoCancelado');
 
 // Especial entregue já pago em dinheiro, esperando só a conferência do Caixa, não é
 // inadimplência (regra do dono, 08/2026). Ponto único em recebimentoEntregaService.
@@ -244,6 +245,7 @@ router.get('/weekly-brief', verificarAuth, async (req, res) => {
                     dataVencimento: { lt: dateFromISOStart(isoNowTZ()) },
                     contaReceber: {
                         id: { notIn: await idsEmEsperaConferencia() },
+                        AND: [CONTA_SEM_PEDIDO_CANCELADO],
                         ...(vendedorIdFiltro ? { pedido: { vendedorId: vendedorIdFiltro } } : {})
                     },
                 },
@@ -1044,7 +1046,7 @@ router.get('/', verificarAuth, async (req, res) => {
             where: {
                 status: { in: ['PENDENTE', 'PARCIAL', 'VENCIDO'] },
                 dataVencimento: { lt: startOfDay },
-                contaReceber: { id: { notIn: await idsEmEsperaConferencia() } }
+                contaReceber: { id: { notIn: await idsEmEsperaConferencia() }, AND: [CONTA_SEM_PEDIDO_CANCELADO] }
             },
         });
 

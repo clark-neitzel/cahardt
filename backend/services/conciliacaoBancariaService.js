@@ -30,6 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // CNPJ ALFANUMÉRICO: validar candidato extraído do extrato (evita falso-positivo em texto livre).
 const { validarCnpj, validarDoc, normalizarDoc } = require('../utils/documento');
 const { montarFiltroMetodo } = require('../utils/filtroMetodoPagamento');
+const { CONTA_SEM_PEDIDO_CANCELADO } = require('../utils/pedidoCancelado');
 const { Prisma } = require('@prisma/client');
 
 const TZ_OFFSET = '-03:00';
@@ -3637,7 +3638,7 @@ async function parcelasReceberEmAberto({ valor, busca, de, ate }) {
     const parcelas = await prisma.parcela.findMany({
         where: {
             status: { in: ['PENDENTE', 'PARCIAL', 'ABERTO'] },
-            contaReceber: { status: { notIn: ['CANCELADO'] } },
+            contaReceber: { status: { notIn: ['CANCELADO'] }, AND: [CONTA_SEM_PEDIDO_CANCELADO] },
             // Com busca por pedido/NF/valor/venc o usuário quer ACHAR — a janela não corta
             ...(temJanela && !termo ? { dataVencimento: { gte: dataSP(String(de)), lte: dataSP(String(ate)) } } : {}),
             ...(orBusca.length > 0 ? { OR: orBusca } : {})

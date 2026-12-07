@@ -928,6 +928,7 @@ const pedidoController = {
             if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.' });
             if (!pedido.especial) return res.status(400).json({ error: 'Este pedido não é especial.' });
             if (pedido.statusEnvio === 'RECEBIDO') return res.status(400).json({ error: 'Este pedido já foi aprovado.' });
+            if (pedido.cancelado) return res.status(400).json({ error: 'Este pedido está cancelado e não pode ser aprovado.' });
 
             // Cadastro a corrigir (11/2026): aprovação HUMANA do especial não passa com CPF de nome único
             // (chave ligada; fail-open). Antes de qualquer escrita. A conversão automática por PIX recebido
@@ -1182,10 +1183,11 @@ const pedidoController = {
                 return res.status(403).json({ error: 'Você não tem permissão para aprovar pedidos de bonificação.' });
             }
 
-            const pedido = await prisma.pedido.findUnique({ where: { id }, select: { bonificacao: true, statusEnvio: true, clienteId: true } });
+            const pedido = await prisma.pedido.findUnique({ where: { id }, select: { bonificacao: true, statusEnvio: true, clienteId: true, cancelado: true } });
             if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.' });
             if (!pedido.bonificacao) return res.status(400).json({ error: 'Este pedido não é uma bonificação.' });
             if (pedido.statusEnvio === 'RECEBIDO') return res.status(400).json({ error: 'Este pedido já foi aprovado.' });
+            if (pedido.cancelado) return res.status(400).json({ error: 'Este pedido está cancelado e não pode ser aprovado.' });
 
             // Cadastro a corrigir (11/2026): aprovar a bonificação (que também libera a NF-e da BN# "com nota")
             // não passa com CPF de nome único (chave ligada; fail-open). Antes de qualquer escrita.

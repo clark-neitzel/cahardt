@@ -1394,6 +1394,7 @@ const clienteController = {
                         { pedidoId: null },
                         {
                             pedido: {
+                                cancelado: false,
                                 statusEnvio: { not: 'EXCLUIDO' },
                                 OR: [{ situacaoCA: null }, { situacaoCA: { not: 'CANCELADO' } }]
                             }

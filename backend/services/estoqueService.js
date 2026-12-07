@@ -282,6 +282,8 @@ const estoqueService = {
             }
         });
         if (!pedido) throw new Error('Pedido não encontrado');
+        // Pedido cancelado não sai do estoque, venha a chamada de onde vier (o cancelamento já estornou).
+        if (pedido.cancelado) return [];
 
         const motivo = pedido.bonificacao ? 'PEDIDO_BONIFICACAO' : (pedido.especial ? 'PEDIDO_ESPECIAL' : 'FATURAMENTO');
         const produtosAfetados = new Set();

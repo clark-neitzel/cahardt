@@ -216,6 +216,7 @@ async function carregarContas({ clienteIds = null, contaIds = null, ignorarPedid
                 { pedidoId: null },
                 {
                     pedido: {
+                        cancelado: false,
                         statusEnvio: { not: 'EXCLUIDO' },
                         OR: [{ situacaoCA: null }, { situacaoCA: { not: 'CANCELADO' } }],
                     },
@@ -454,7 +455,7 @@ async function saldoVencidoPorPedidos(pedidoIds) {
     if (!ids.length) return mapa;
     const hoje = new Date(`${hojeSPStr()}T00:00:00.000Z`);
     const parcelas = await prisma.parcela.findMany({
-        where: { status: { in: STATUS_ABERTO_PARCELA }, dataVencimento: { lt: hoje }, contaReceber: { pedidoId: { in: ids } } },
+        where: { status: { in: STATUS_ABERTO_PARCELA }, dataVencimento: { lt: hoje }, contaReceber: { pedidoId: { in: ids }, pedido: { cancelado: false } } },
         select: { valor: true, valorPago: true, valorDescontoTotal: true, contaReceber: { select: { pedidoId: true } } },
     });
     for (const pc of parcelas) {

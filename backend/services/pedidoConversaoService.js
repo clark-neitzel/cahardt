@@ -429,6 +429,8 @@ const pedidoConversaoService = {
             }
         });
         if (!pedido) throw new Error('Pedido não encontrado.');
+        // Converter grava statusEnvio ENVIAR e cria/reabre a conta: ressuscitaria o pedido cancelado.
+        if (pedido.cancelado) throw new Error('Este pedido está cancelado e não pode ser convertido.');
         if (!pedido.especial) throw new Error('Este pedido não é especial (talvez já tenha sido convertido).');
         if (pedido.bonificacao) throw new Error('Pedido de bonificação não pode ser convertido.');
 

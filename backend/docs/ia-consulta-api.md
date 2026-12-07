@@ -511,7 +511,7 @@ Mesma regra de `/cliente/buscar` e `/cliente/ficha`: **não entra nas tools da I
 cobrança nem muda o atendimento; o backend do bot usa isso só para avisar a equipe quando um pedido
 da Ana entra para um cliente inadimplente. Mesma conta do selo "inadimplente" do cadastro no app:
 parcelas em aberto vencidas antes de hoje (meia-noite em São Paulo), descontando o que já foi pago
-ou descontado, ignorando pedido excluído/cancelado no CA.
+ou descontado, ignorando pedido cancelado no app e pedido excluído/cancelado no CA.
 **Regra de cálculo atualizada em 10/2026 (SEM mudança de formato — nenhum campo novo, removido ou
 renomeado):** a conta agora vem da fonte única `services/inadimplenciaService`, a mesma do selo do app.
 Boleto apontado na entrega **conta como dívida** (antes sumia); Pix/dinheiro/cartão apontado cobrindo o
@@ -903,6 +903,7 @@ curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
 - **(2026-11-19, sem mudança de versão)** Datas de promoção: quem cria a promoção na tela digita "AAAA-MM-DD" e agora ela vale da 0h do dia de início até 23:59:59 do dia final (Brasília). Nenhum campo mudou; só o VALOR de `validoDe`/`validoAte` (e `dataInicio`/`dataFim`) das promoções criadas a partir de agora passa a ser o dia digitado (antes saía um dia antes). `validoAte` continua `AAAA-MM-DD` em America/Sao_Paulo.
 - **(2026-11-30, sem mudança de versão)** Pedido devolvido pela tela de Pedidos ANTES da entrega (continua com `statusEntrega:"PENDENTE"`) passa a vir com `emAberto:false` e deixa de aparecer em `pedidosEmAberto[]`. Nenhum campo mudou de nome ou tipo — só o VALOR de `emAberto` nesse caso novo.
 - **(2026-12-01, sem mudança de versão)** Pedido entregue pelo quadro Delivery ou no balcão (sem carga) passa a ser gravado como entregue: vem com `statusEntrega:"ENTREGUE"`, `entregueEm`/`dataEntrega` preenchidos, `entregador:null` e `emAberto:false` (antes continuava `PENDENTE`). Nenhum campo mudou de nome ou tipo — só os VALORES nesse caso.
+- **(2026-12-07, sem mudança de versão)** `POST /cliente/situacao` deixa de contar título de pedido **cancelado no app** (havia conta recriada em pedido cancelado). Nenhum campo mudou de nome ou tipo — só os VALORES (`inadimplente`, `valorVencido`, `titulos*`) nesse caso.
 
 - **1.9.0** (2026-12-02) — Endereço de entrega e link da localização do PEDIDO, gravados pela Ana. Endpoint novo `POST /cliente/pedido/endereco-entrega` (seção "Endereço de entrega e link da localização (v1.9.0)"). Em `POST /kitfesta/pedido/:id/dados-cadastro` a resposta ganha o campo novo `enderecoMantido:true` (só quando a equipe já tinha corrigido o endereço na tela: o `enderecoEntrega` devolvido é o da equipe, não o enviado). Tudo aditivo — nenhum campo existente mudou de nome/tipo; aviso informativo em `meta.avisos` (desde 2026-12-02).
 - **1.10.0** (2026-12-03) — Informações acrescentadas ao pedido até a entrega. Endpoint novo `POST /cliente/pedido/observacao` e campo novo `observacoesAdicionais[]` no objeto único de pedido (só as de origem ANA), nas duas fontes. Tudo aditivo — nenhum campo existente mudou de nome/tipo; sem aviso.

@@ -31,6 +31,7 @@ const prisma = require('../config/database');
 const verificarAuth = require('../middlewares/authMiddleware');
 const anexoService = require('../services/anexoService');
 const relatorioService = require('../services/contabilidadeRelatorioService');
+const { PARCELA_SEM_PEDIDO_CANCELADO, valorVigente } = require('../utils/pedidoCancelado');
 
 const getPerms = async (userId) => {
     const vendedor = await prisma.vendedor.findUnique({
@@ -88,7 +89,7 @@ const SELECT_CONTA = {
     pedido: {
         select: {
             id: true, numero: true, especial: true, nomeCondicaoPagamento: true,
-            nfeNumero: true, nfeChave: true, situacaoCA: true,
+            nfeNumero: true, nfeChave: true, situacaoCA: true, cancelado: true,
             vendedor: { select: { nome: true } },
             notasFiscaisApp: {
                 where: { tipo: 'VENDA', status: 'AUTORIZADO' },
@@ -267,7 +268,7 @@ router.get('/relatorio-receber', verificarAuth, checkAcesso, async (req, res) =>
             }
         } else {
             // ── Competência: 1 linha por parcela ──
-            const where = { contaReceber: { OR: SEM_RUIDO_OR } };
+            const where = { contaReceber: { OR: SEM_RUIDO_OR }, AND: [PARCELA_SEM_PEDIDO_CANCELADO] };
             if (diaIni(criacaoDe) || diaFim(criacaoAte)) {
                 where.contaReceber.createdAt = {};
                 if (diaIni(criacaoDe)) where.contaReceber.createdAt.gte = diaIni(criacaoDe);
@@ -329,7 +330,7 @@ router.get('/relatorio-receber', verificarAuth, checkAcesso, async (req, res) =>
                     documento: doc,
                     numeroParcela: par.numeroParcela,
                     vencimento: par.dataVencimento,
-                    valor: round2(par.valor),
+                    valor: round2(valorVigente(par, conta.pedido?.cancelado)),
                     valorRecebido: round2(par.valorPago),
                     desconto: round2(par.valorDescontoTotal),
                     motivoDesconto: null,
@@ -1020,12 +1021,12 @@ router.get('/pacote-mes', verificarAuth, checkAcesso, async (req, res) => {
 
         // 1) Receber — títulos criados no mês
         const parcelasRec = await prisma.parcela.findMany({
-            where: { contaReceber: { createdAt: { gte: diaIni(de), lte: diaFim(ate) }, OR: SEM_RUIDO_OR } },
+            where: { contaReceber: { createdAt: { gte: diaIni(de), lte: diaFim(ate) }, OR: SEM_RUIDO_OR }, AND: [PARCELA_SEM_PEDIDO_CANCELADO] },
             take: LIMITE_LINHAS,
             orderBy: { dataVencimento: 'asc' },
             select: {
                 numeroParcela: true, valor: true, dataVencimento: true, status: true, valorPago: true,
-                formaPagamento: true, contaFinanceiraCaId: true, dataPagamento: true,
+                valorDescontoTotal: true, formaPagamento: true, contaFinanceiraCaId: true, dataPagamento: true,
                 contaReceber: { select: SELECT_CONTA }
             }
         });
@@ -1040,7 +1041,7 @@ router.get('/pacote-mes', verificarAuth, checkAcesso, async (req, res) => {
                 return [
                     conta.pedido?.numero ? `#${conta.pedido.numero}` : (extra?.numeroVendaCA ? `#${extra.numeroVendaCA}` : ''),
                     cData(conta.createdAt), cCampo(conta.cliente?.Nome), cCampo(conta.cliente?.Documento),
-                    doc.tipo, doc.numero || '', p.numeroParcela, cData(p.dataVencimento), cNum(p.valor), cNum(p.valorPago),
+                    doc.tipo, doc.numero || '', p.numeroParcela, cData(p.dataVencimento), cNum(valorVigente(p, conta.pedido?.cancelado)), cNum(p.valorPago),
                     cCampo(p.formaPagamento), cCampo(p.contaFinanceiraCaId ? nomeBanco.get(p.contaFinanceiraCaId) : ''), cData(p.dataPagamento), p.status
                 ];
             })
