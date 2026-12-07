@@ -162,6 +162,7 @@ test('simular: funciona desligada e lista só as linhas em que o preço muda', a
         clienteUuid: 'c1', cliente: 'Padaria', vendedor: null, produto: 'Coxinha',
         tabelaRef: 10, tabelaHoje: 11, ultimoPreco: 9, precoHoje: 9, precoNovo: 9.9, diferenca: 0.9,
         jaComprouDepoisDoAumento: false,
+        ultimaCompra: { valor: 9, data: dia(1), tipo: 'normal' },
     });
     assert.equal(r.mudancasDeTabela.length, 1);
 });
@@ -200,6 +201,7 @@ test('simular: precoHoje continua sem filtro; precoNovo ignora bonificação e c
     assert.equal(r.linhas[0].precoHoje, 3);
     assert.equal(r.linhas[0].precoNovo, 9.9);
     assert.equal(r.linhas[0].ultimoPreco, 9);
+    assert.deepEqual(r.linhas[0].ultimaCompra, { valor: 3, data: dia(4), tipo: 'bonificacao' });
     assert.equal(selectHistorico.pedido.select.bonificacao, true);
     assert.equal(selectHistorico.pedido.select.cancelado, true);
 });
@@ -362,5 +364,89 @@ test('repetir último pedido: promoção comprada pelo site/Ana sai com promoSit
         assert.equal(porId.p2.promoSite, ligada ? true : undefined);
         assert.equal('promoSite' in porId.p1, false);
         assert.equal(porId.p2.emPromocao, false);
+    }
+});
+
+// ───────── Tabela baixou: a compra mais recente mais barata segura o preço ─────────
+
+// Tabela 39,90 → 30,00; referência 39,90 (dia 1) e uma compra recente (dia 8) que não é referência.
+const TIPOS_FORA = [
+    ['promocao', { emPromocao: true }],
+    ['promocao', { pedidoId: 'promo-site' }],
+    ['bonificacao', pedidoDe(8, { bonificacao: true })],
+    ['cancelado', pedidoDe(8, { cancelado: true })],
+    ['kit_festa', { descricao: 'KIT_FESTA_PRECO_FIXO' }],
+];
+function bancoBaixa(recente, extra, { de = '39,90', para = '30,00', tabelaHoje = 30, referencia = 39.9 } = {}) {
+    const banco = bancoFake(LIGADA);
+    banco.pedidoItem.findMany = async () => [item('recente', 8, recente, extra), item('normal', 1, referencia)];
+    banco.auditLog.findMany = async () => [{ entidadeId: 'p1', detalhes: textoLog(de, para), createdAt: dia(5) }];
+    banco.produto.findMany = async () => [{ id: 'p1', nome: 'Coxinha', valorVenda: tabelaHoje }];
+    return banco;
+}
+async function precoDe(banco) {
+    const c = carregar(banco);
+    const r = await c.svc.precosDePartida('c1', ['p1']);
+    c.fim();
+    return r.p1;
+}
+
+test('tabela 39,9→30, referência 39,9, compra recente fora da referência a 30,9 → 30,9', async () => {
+    for (const [, extra] of TIPOS_FORA) assert.equal(await precoDe(bancoBaixa(30.9, extra)), 30.9);
+});
+
+test('tabela baixou: compra recente mais cara que o calculado não muda o preço', async () => {
+    assert.equal(await precoDe(bancoBaixa(45, { emPromocao: true })), 39.9);
+});
+
+test('tabela baixou: compra muito barata só desce até a tabela nova', async () => {
+    for (const [, extra] of TIPOS_FORA) assert.equal(await precoDe(bancoBaixa(3.99, extra)), 30);
+    assert.equal(await precoDe(bancoBaixa(25, { emPromocao: true })), 30);
+});
+
+test('tabela baixou: brinde a 0,00 é pulado, vale a compra anterior com valor', async () => {
+    const banco = bancoBaixa(30.9, { emPromocao: true });
+    const itens = await banco.pedidoItem.findMany();
+    banco.pedidoItem.findMany = async () => [item('brinde', 9, 0, pedidoDe(9, { bonificacao: true })), ...itens];
+    assert.equal(await precoDe(banco), 30.9);
+});
+
+test('tabela baixou: só brinde a 0,00 depois da referência não muda o preço', async () => {
+    assert.equal(await precoDe(bancoBaixa(0, { emPromocao: true })), 39.9);
+});
+
+test('tabela baixou: quem pagava menos que a tabela nova continua no preço dele', async () => {
+    assert.equal(await precoDe(bancoBaixa(3.99, { emPromocao: true }, { referencia: 25 })), 25);
+});
+
+test('tabela igual ou maior com promoção recente: continua ignorando a promoção', async () => {
+    const maior = { de: '10,00', para: '11,00', tabelaHoje: 11, referencia: 9 };
+    const igual = { de: '10,00', para: '10,00', tabelaHoje: 10, referencia: 9 };
+    for (const [, extra] of TIPOS_FORA) {
+        assert.equal(await precoDe(bancoBaixa(7, extra, maior)), 9.9);
+        assert.equal(await precoDe(bancoBaixa(7, extra, igual)), 9);
+    }
+});
+
+test('simular: usa a mesma exceção (linha some) e informa o tipo da última compra', async () => {
+    const simular = async (banco) => {
+        banco.cliente = { findMany: async () => [{ UUID: 'c1', Nome: 'Padaria', Condicao_de_pagamento: null, idVendedor: null }] };
+        banco.tabelaPreco = { findFirst: async () => null };
+        banco.congeladosProduto = { findMany: async () => [] };
+        const c = carregar(banco);
+        const r = await c.svc.simular();
+        c.fim();
+        return r;
+    };
+    // Tabela baixou e a última compra foi 30,90: preço novo = preço de hoje, não lista.
+    assert.equal((await simular(bancoBaixa(30.9, { emPromocao: true }))).linhas.length, 0);
+    // Tabela subiu: a linha aparece, com o tipo de cada compra recente.
+    for (const [tipo, extra] of TIPOS_FORA) {
+        const banco = bancoBaixa(7, extra, { de: '10,00', para: '11,00', tabelaHoje: 11, referencia: 9 });
+        if (extra.pedidoId !== 'promo-site') banco.congeladosPedidoItem.findMany = async () => [];
+        const [l] = (await simular(banco)).linhas;
+        assert.equal(l.ultimaCompra.tipo, tipo);
+        assert.equal(l.ultimaCompra.valor, 7);
+        assert.equal(l.precoNovo, 9.9);
     }
 });

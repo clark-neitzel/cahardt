@@ -11,6 +11,10 @@
 // Aumento antigo que o sistema nunca repassou (repetia o preço sozinho) é aplicado; já depois
 // de ligada, repetir o valor antigo é decisão do vendedor e vale.
 //
+// Exceção quando a tabela BAIXOU (tabelaHoje < tabelaRef): se a compra mais recente com valor > 0,
+// de qualquer tipo, foi mais barata que o preço calculado, o preço desce até ela — mas nunca abaixo
+// da tabela nova (e quem já pagava menos que a tabela nova continua no preço dele).
+//
 // É só o PREÇO DE PARTIDA: o piso de desconto e o acréscimo da condição continuam sendo
 // aplicados por quem consome (congeladosService.precoVendedor e a tela Novo Pedido).
 //
@@ -90,28 +94,53 @@ function compraKitFesta(item) {
     return item.descricao === 'KIT_FESTA_PRECO_FIXO' || item.pedido.canalOrigem === 'KIT_FESTA' || !!item.pedido.kitFestaPedido;
 }
 
+// 'normal' | 'promocao' | 'bonificacao' | 'cancelado' | 'kit_festa'
+function tipoDaCompra(item, promosSite) {
+    if (item.pedido.cancelado) return 'cancelado';
+    if (item.pedido.bonificacao) return 'bonificacao';
+    if (compraKitFesta(item)) return 'kit_festa';
+    if (item.emPromocao || promosSite.has(chavePar(item.pedidoId, item.produtoId))) return 'promocao';
+    return 'normal';
+}
+
 // Compra que vale como referência: venda de verdade (nem bonificação, nem pedido cancelado, nem
 // Kit Festa), preço > 0 e fora de promoção (do vendedor ou do site/Ana).
 function compraConta(item, promosSite) {
-    if (item.pedido.bonificacao || item.pedido.cancelado || compraKitFesta(item)) return false;
-    return Number(item.valor) > 0 && !item.emPromocao && !promosSite.has(chavePar(item.pedidoId, item.produtoId));
+    return Number(item.valor) > 0 && tipoDaCompra(item, promosSite) === 'normal';
 }
 
-// `itens` de um cliente, em ordem do pedido mais recente → Map produtoId → referência + preço.
+// Pedido do site/Ana: o preço foi calculado quando o cliente pediu, não na aprovação.
+const dataDaCompra = (item) => item.pedido.congeladosPedido?.createdAt || item.pedido.createdAt;
+
+// Primeiro item de cada produto (a lista vem do pedido mais recente para o mais antigo).
+function ultimaPorProduto(itens) {
+    const mapa = new Map();
+    for (const it of itens) if (!mapa.has(it.produtoId)) mapa.set(it.produtoId, it);
+    return mapa;
+}
+
+// `itens` de um cliente (TODOS os tipos), em ordem do pedido mais recente
+// → Map produtoId → referência + preço.
 function referenciasPorProduto(itens, tabela, promosSite, ligadoEm) {
     const compras = new Map();
     for (const it of itens) {
         if (!compraConta(it, promosSite)) continue;
         if (!compras.has(it.produtoId)) compras.set(it.produtoId, []);
-        // Pedido do site/Ana: o preço foi calculado quando o cliente pediu, não na aprovação.
-        compras.get(it.produtoId).push({ valor: Number(it.valor), data: it.pedido.congeladosPedido?.createdAt || it.pedido.createdAt });
+        compras.get(it.produtoId).push({ valor: Number(it.valor), data: dataDaCompra(it) });
     }
+    const recentes = ultimaPorProduto(itens.filter((it) => Number(it.valor) > 0));
     const refs = new Map();
     for (const [produtoId, lista] of compras) {
         const produto = tabela.get(produtoId);
         if (!produto) continue;
         const ref = referenciaDoHistorico(lista, produto.logs, produto.tabelaHoje, ligadoEm);
-        refs.set(produtoId, { ...ref, preco: calcularPrecoReajustado({ ...ref, tabelaHoje: produto.tabelaHoje }) });
+        let preco = calcularPrecoReajustado({ ...ref, tabelaHoje: produto.tabelaHoje });
+        // Tabela baixou e a compra mais recente foi mais barata: desce, no máximo até a tabela nova.
+        const recente = Number(recentes.get(produtoId).valor);
+        if (centavos(produto.tabelaHoje) < centavos(ref.tabelaRef) && recente < preco) {
+            preco = Math.max(recente, Math.min(produto.tabelaHoje, preco));
+        }
+        refs.set(produtoId, { ...ref, preco });
     }
     return refs;
 }
@@ -202,12 +231,7 @@ async function precosDePartida(clienteUuid, produtoIds) {
     const ids = [...new Set((produtoIds || []).filter(Boolean))];
     if (!clienteUuid || !ids.length) return {};
     const itens = await prisma.pedidoItem.findMany({
-        where: {
-            produtoId: { in: ids },
-            valor: { gt: 0 },
-            emPromocao: false,
-            pedido: { clienteId: clienteUuid, statusEnvio: { not: 'EXCLUIDO' } },
-        },
+        where: { produtoId: { in: ids }, pedido: { clienteId: clienteUuid, statusEnvio: { not: 'EXCLUIDO' } } },
         select: { ...SELECT_COMPRA, pedido: { select: SELECT_PEDIDO } },
         orderBy: { pedido: { createdAt: 'desc' } }, // "último" = pedido FEITO por último
     });
@@ -282,8 +306,7 @@ async function simular({ meses = 6 } = {}) {
             const ctx = contextos.get(chaveCtx);
 
             const itens = porCliente.get(cliente.UUID) || [];
-            const ultimoHoje = new Map(); // como hoje: o item mais recente, sem filtro
-            for (const it of itens) if (!ultimoHoje.has(it.produtoId)) ultimoHoje.set(it.produtoId, Number(it.valor));
+            const ultimas = ultimaPorProduto(itens); // como hoje: o item mais recente, sem filtro
             const refs = referenciasPorProduto(itens, tabela, promos, config.ligadoEm);
 
             for (const produtoId of comprados.get(cliente.UUID)) {
@@ -291,7 +314,8 @@ async function simular({ meses = 6 } = {}) {
                 if (!produto) continue;
                 const ref = refs.get(produtoId);
                 const preco = (ultimoPreco) => precoVendedor({ base: produto.tabelaHoje, acrescimoPct: ctx.acrescimoPct, ultimoPreco, maxDescontoPct: ctx.maxDescontoPct });
-                const precoHoje = preco(ultimoHoje.get(produtoId));
+                const ultima = ultimas.get(produtoId);
+                const precoHoje = preco(ultima && Number(ultima.valor));
                 const precoNovo = preco(ref?.preco);
                 if (centavos(precoHoje) === centavos(precoNovo)) continue;
                 linhas.push({
@@ -306,6 +330,7 @@ async function simular({ meses = 6 } = {}) {
                     precoNovo,
                     diferenca: (centavos(precoNovo) - centavos(precoHoje)) / 100,
                     jaComprouDepoisDoAumento: ref?.jaComprouDepoisDoAumento ?? false,
+                    ultimaCompra: ultima ? { valor: Number(ultima.valor), data: dataDaCompra(ultima), tipo: tipoDaCompra(ultima, promos) } : null,
                 });
             }
         }
