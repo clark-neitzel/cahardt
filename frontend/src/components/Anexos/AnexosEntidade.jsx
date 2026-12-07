@@ -40,6 +40,29 @@ const fmtQuando = (iso) => {
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 
+// Altura livre acima e abaixo de `el` dentro da área que rola, descontando o que está preso
+// no topo e no pé dela (cabeçalho e rodapé da janela) e a barra "Site agora" (--topo-extra).
+const espacoVisivel = (el) => {
+    let area = el.parentElement;
+    while (area && !(/(auto|scroll)/.test(getComputedStyle(area).overflowY) && area.scrollHeight > area.clientHeight)) area = area.parentElement;
+    const eu = el.getBoundingClientRect();
+    const a = area?.getBoundingClientRect();
+    const barraDoApp = parseFloat(getComputedStyle(el).getPropertyValue('--topo-extra')) || 0;
+    const limiteTopo = Math.max(a?.top ?? 0, barraDoApp);
+    const limitePe = Math.min(a?.bottom ?? window.innerHeight, window.innerHeight);
+    let topo = limiteTopo;
+    let pe = limitePe;
+    area?.querySelectorAll('*').forEach((x) => {
+        const s = getComputedStyle(x);
+        if (s.position !== 'sticky') return;
+        const r = x.getBoundingClientRect();
+        if (r.right <= eu.left || r.left >= eu.right) return;
+        if (s.top !== 'auto' && r.top <= limiteTopo + parseFloat(s.top) + 1) topo = Math.max(topo, r.bottom);
+        if (s.bottom !== 'auto' && r.bottom >= limitePe - parseFloat(s.bottom) - 1) pe = Math.min(pe, r.top);
+    });
+    return { acima: eu.top - topo, abaixo: pe - eu.bottom };
+};
+
 // Visualizador interno de PDF/XML (blob em iframe / texto) — sem abrir janela externa.
 export const VisualizadorDocumento = ({ anexo, onClose }) => {
     const [url, setUrl] = useState(null);
@@ -121,6 +144,8 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
     const [tipoNovo, setTipoNovo] = useState('COMPROVANTE');
     const [enviando, setEnviando] = useState(false);
     const [confirmando, setConfirmando] = useState(null);
+    const [paraBaixo, setParaBaixo] = useState(false);  // lado em que o quadro de confirmação abre
+    const quadroRef = useRef(null);
     const [avisos, setAvisos] = useState([]);
     const [permServidor, setPermServidor] = useState(null); // o servidor tem a palavra final
     const [verFoto, setVerFoto] = useState(null);   // índice nos slides
@@ -133,6 +158,7 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
     const caixaRef = useRef(null);
     const botaoAddRef = useRef(null);
     const removendoRef = useRef(false);
+    const abertoEmRef = useRef(0);                  // quando a confirmação de remover abriu
     const origemRef = useRef(null);                 // quem abriu o visualizador
 
     // O cursor nunca some: quando o botão focado vai sair da tela (confirmação abre/fecha, card
@@ -145,6 +171,14 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
         destino()?.focus({ preventScroll: true });
     });
     const marcado = (nome) => caixaRef.current?.querySelector(`[data-foco="${nome}"]`);
+
+    // O quadro abre para cima; se não couber ali, para baixo (decidido antes de pintar).
+    useLayoutEffect(() => {
+        const quadro = quadroRef.current;
+        if (!quadro) return;
+        const { acima, abaixo } = espacoVisivel(quadro.parentElement);
+        setParaBaixo(quadro.offsetHeight > acima && abaixo > acima);
+    }, [confirmando]);
 
     const carregar = useCallback(async () => {
         setErroLista(false);
@@ -220,8 +254,13 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
 
     const pedirConfirmacao = (a) => {
         focoRef.current = () => marcado(`nao-${a.id}`);   // começa no "Não": Enter repetido não apaga
+        abertoEmRef.current = performance.now();
+        setParaBaixo(false);
         setConfirmando(a.id);
     };
+
+    // Sobra de duplo/triplo clique ou toque duplo não responde à confirmação (teclado: detail 0).
+    const cliqueRepetido = (e) => e.detail !== 0 && (e.detail > 1 || performance.now() - abertoEmRef.current < 500);
 
     const cancelarConfirmacao = () => {
         if (removendoRef.current) return;
@@ -342,15 +381,16 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
             ) : lista.length === 0 ? (
                 <div className="flex items-center gap-2 text-sm text-gray-500 py-3"><Paperclip className="h-4 w-4" />Nenhum anexo ainda.</div>
             ) : (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                // z-0 prende o z-index do quadro aqui dentro: cabeçalho e rodapé continuam por cima.
+                <div className={`grid grid-cols-2 md:grid-cols-3 gap-3 ${confirmando != null && paraBaixo ? 'relative z-0' : ''}`}>
                     {lista.map((a) => {
                         const img = ehImagem(a);
                         const perdido = a.arquivoDisponivel === false;
                         const t = thumbs[a.id];
                         return (
-                            <div key={a.id} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col min-w-0">
+                            <div key={a.id} className={`bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col min-w-0 ${confirmando === a.id && paraBaixo ? '' : 'overflow-hidden'}`}>
                                 <button type="button" onClick={() => abrir(a)} aria-label={`Abrir ${a.nomeOriginal}`} data-foco="abrir"
-                                    className="relative w-full aspect-[4/3] bg-gray-50 flex items-center justify-center overflow-hidden min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+                                    className="relative w-full rounded-t-xl aspect-[4/3] bg-gray-50 flex items-center justify-center overflow-hidden min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
                                     {perdido ? (
                                         <span className="flex flex-col items-center text-gray-500 text-center px-2">
                                             <ImageOff className="h-6 w-6 text-gray-400 mb-1" /><span className="text-[11px]">{MSG_PERDIDO}</span>
@@ -390,9 +430,17 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
                                         </div>
                                     )}
                                     {escreve && a.podeRemover !== false && (confirmando === a.id ? (
-                                        <div className="flex gap-1.5">
-                                            <button type="button" onClick={() => remover(a)} className="flex-1 min-h-[44px] bg-red-600 hover:bg-red-700 text-white rounded-full text-xs font-semibold">Remover</button>
-                                            <button type="button" data-foco={`nao-${a.id}`} onClick={cancelarConfirmacao} className="flex-1 min-h-[44px] border border-gray-300 text-gray-700 rounded-full text-xs font-medium">Não</button>
+                                        // "Não" fica onde estava "Remover" e o vermelho abre ao lado (acima ou abaixo): clicar
+                                        // de novo no mesmo ponto nunca apaga. Flutuante para nada mudar de lugar na janela.
+                                        <div className="relative">
+                                            <div ref={quadroRef} className={`absolute inset-x-0 bg-white ${paraBaixo ? 'top-full pt-2 z-[1]' : 'bottom-full pb-2'}`}>
+                                                <div className="bg-white rounded-xl border border-red-200 shadow-md p-1.5 space-y-1.5">
+                                                    <p className="text-xs font-semibold text-gray-700 text-center">Apagar o arquivo?</p>
+                                                    <p className="text-[11px] text-gray-600 text-center leading-snug line-clamp-2 break-all">{a.nomeOriginal}</p>
+                                                    <button type="button" onClick={(e) => { if (!cliqueRepetido(e)) remover(a); }} className="w-full min-h-[44px] bg-red-600 hover:bg-red-700 text-white rounded-full text-xs font-semibold">Remover</button>
+                                                </div>
+                                            </div>
+                                            <button type="button" data-foco={`nao-${a.id}`} onClick={(e) => { if (!cliqueRepetido(e)) cancelarConfirmacao(); }} className="w-full min-h-[44px] border border-gray-300 text-gray-700 rounded-full text-xs font-medium">Não</button>
                                         </div>
                                     ) : (
                                         <button type="button" data-foco={`lixo-${a.id}`} onClick={() => pedirConfirmacao(a)}
