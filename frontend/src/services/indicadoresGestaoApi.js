@@ -29,6 +29,12 @@ export async function buscarIndicador(rota, params) {
     }
 }
 
+// Ficha do produto para a "receita sugerida" (sem mock: erro vira mensagem na própria seção).
+export async function buscarFichaMargem(produtoId) {
+    const resp = await api.get(`${BASE}/produtos/${encodeURIComponent(produtoId)}/ficha-margem`);
+    return resp.data;
+}
+
 export async function salvarAliquota(aliquotaImpostoVenda) {
     const resp = await api.put(`${BASE}/config`, { aliquotaImpostoVenda });
     return resp.data;

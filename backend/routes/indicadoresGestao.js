@@ -15,6 +15,7 @@ const verificarAuth = require('../middlewares/authMiddleware');
 const gestao = require('../services/indicadoresGestaoService');
 const configService = require('../services/indicadoresConfigService');
 const metasService = require('../services/indicadoresMetasService');
+const margemFicha = require('../services/indicadoresMargemFichaService');
 
 const lerPerms = async (userId) => {
     const v = await prisma.vendedor.findUnique({ where: { id: userId }, select: { permissoes: true } });
@@ -29,6 +30,7 @@ const exigir = (nivel, msgAdmin) => async (req, res, next) => {
         const completo = admin || perms.Pode_Ver_Indicadores_Gestao === true;
         const producao = completo || perms.Pode_Ver_Indicadores_Producao === true;
         req._nivelIndicadores = { admin, completo, producao };
+        req._podeVerReceita = admin || !!perms.pcp?.receitas; // mesmo critério de pcpReceitaRoutes
         if (nivel === 'admin' && !admin) return res.status(403).json({ error: msgAdmin || 'Só administrador pode alterar esta configuração.' });
         if (nivel === 'completo' && !completo) return res.status(403).json({ error: 'Sem permissão para ver os indicadores de gestão.' });
         if (nivel === 'producao' && !producao) return res.status(403).json({ error: 'Sem permissão para ver os indicadores de produção.' });
@@ -70,6 +72,9 @@ router.get('/produtos', verificarAuth, exigir('producao'), rota((req) =>
 router.get('/produtos/:produtoId/causas', verificarAuth, exigir('producao'), rota((req) =>
     gestao.causasProduto({ produtoId: req.params.produtoId, de: req.query.de, ate: req.query.ate,
         visao: req._nivelIndicadores.completo ? 'completa' : 'producao' })));
+// Ficha do produto para a "receita sugerida" — a composição só sai para quem pode ver Receitas.
+router.get('/produtos/:produtoId/ficha-margem', verificarAuth, exigir('completo'), rota((req) =>
+    margemFicha.fichaMargem(req.params.produtoId, { podeVerReceita: req._podeVerReceita })));
 router.get('/producao', verificarAuth, exigir('producao'), rota((req) => gestao.producao({ ...req.query, completo: completoEfetivo(req) })));
 router.get('/alertas', verificarAuth, exigir('producao'), rota((req) =>
     gestao.alertas({ de: req.query.de, ate: req.query.ate, completo: req._nivelIndicadores.completo, foco: foco(req) })));

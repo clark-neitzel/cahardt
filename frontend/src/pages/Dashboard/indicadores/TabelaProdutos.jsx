@@ -123,7 +123,9 @@ function ParaChegar({ l }) {
     }
     if (m.status === 'sem_alvo') return <span className="text-xs text-gray-600">defina a margem alvo</span>;
     if (m.status === 'no_alvo') {
-        return <span className="inline-flex items-center gap-1 text-green-700 font-bold text-xs">✓ folga de {fmtNum(Math.abs(m.diferencaAlvoPt), 1)} pt</span>;
+        // menos de 0,05 pt aparece como "0,0": diz só que está no alvo
+        const folga = Math.abs(Number(m.diferencaAlvoPt));
+        return <span className="inline-flex items-center gap-1 text-green-700 font-bold text-xs">✓ {folga >= 0.05 ? `folga de ${fmtNum(folga, 1)} pt` : 'no alvo'}</span>;
     }
     // abaixo
     if (m.custoIncompleto) return <span className="text-xs font-semibold text-amber-800">Custo incompleto — acerte o custo antes de ver o caminho</span>;

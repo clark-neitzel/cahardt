@@ -128,7 +128,8 @@ router.post('/importar-lote', async (req, res) => {
     }
 });
 
-// PUT /api/pcp/itens/:id — atualizar (órfão pode mudar `tipo` — D3, ver pcpItemService.atualizar)
+// PUT /api/pcp/itens/:id — atualizar. `tipo`: órfão pode mudar (D3); item ligado a Produto só entre
+// MP e EMB (ver pcpItemService.atualizar)
 router.put('/:id', async (req, res) => {
     try {
         const permissoes = await getPermsFromDB(req.user.id);

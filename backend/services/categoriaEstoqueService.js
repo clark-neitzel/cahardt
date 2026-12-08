@@ -39,7 +39,8 @@ const normalizarNomeCategoria = (s) => String(s || '')
     .replace(/[-_]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-const CATEGORIA_NORMALIZADA_PARA_TIPO_PCP = { 'materia prima': 'MP', 'embalagem': 'EMB' };
+// 'embalagens' (plural) é o nome real da categoria em produção.
+const CATEGORIA_NORMALIZADA_PARA_TIPO_PCP = { 'materia prima': 'MP', 'embalagem': 'EMB', 'embalagens': 'EMB' };
 const tipoPcpDaCategoria = (nomeCategoria) => CATEGORIA_NORMALIZADA_PARA_TIPO_PCP[normalizarNomeCategoria(nomeCategoria)] || null;
 
 const categoriaEstoqueService = {

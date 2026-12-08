@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Margem alvo e receita sugerida — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem de propósito: o cartão sai compacto) -->
+<meta property="og:title" content="Novidade no Hardt App: margem alvo e receita sugerida">
+<meta property="og:description" content="Veja quais produtos estão abaixo da margem alvo e simule o caminho: preço, receita ou um pouco de cada.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #55615b;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 40px 16px 44px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow { display: inline-block; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; padding: 6px 14px; border-radius: 999px; margin-bottom: 18px; }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.8); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #8a968f; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* mockups das telas do app (dados fictícios) */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; }
+  .tela-corpo { padding: 14px; background: #f7f6f2; display: grid; gap: 10px; }
+  .app-barra { background: #f2f8f5; border: 1px solid #dfece6; border-radius: 12px; padding: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .app-extrato { background: #f1f0ec; border: 1px solid #e0ded6; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .app-extrato .l1 { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .app-extrato .val { color: #15803d; font-weight: 800; white-space: nowrap; }
+  .app-extrato small { display: block; color: var(--ink-soft); font-size: 11.5px; margin-top: 2px; }
+  .app-campo { background: #fff; border: 1px solid #d8d5cc; border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
+  .app-campo small { display: block; font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #6b756f; margin-bottom: 2px; }
+  .app-campo.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-campo.erro { border-color: #f87171; }
+  .app-grade { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .app-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--primary); color: #fff; font-size: 12.5px; font-weight: 700; padding: 9px 16px; border-radius: 999px; }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-btn.perigo { background: #dc2626; }
+  .tag { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--mint); color: var(--primary-dark); }
+  .aviso { background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #78350f; }
+  .opcao { background: #fff; border: 1px solid #d8d5cc; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .opcao b { display: block; font-size: 13px; }
+  .opcao.marcada { border-color: #f87171; background: #fef2f2; }
+  .opcao.travada { background: #f4f3ef; color: #7a847e; }
+  .opcao small { color: var(--ink-soft); display: block; margin-top: 2px; }
+  .linha-tit { display: flex; justify-content: space-between; gap: 8px; background: #fff; border: 1px solid #e5e3dc; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
+  .linha-tit small { display: block; color: var(--ink-soft); font-size: 11.5px; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+  .selo { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #fff; border: 1px solid #d1d5db; color: #374151; }
+  .status { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #dbeafe; color: #1e40af; }
+  .arqs { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .arq { background: #fff; border: 1px solid #e5e3dc; border-radius: 12px; overflow: hidden; font-size: 12px; }
+  .arq .capa { background: #f4f3ef; text-align: center; font-weight: 800; padding: 18px 6px; color: #dc2626; }
+  .arq .capa.foto { background: var(--mint); color: var(--primary-dark); }
+  .arq .info { padding: 8px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+  .arq .rem { display: block; text-align: center; border: 1px solid #fecaca; color: #dc2626; border-radius: 999px; padding: 6px; font-weight: 600; }
+
+  .kv { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .kv > div { background: #fff; border: 1px solid #e5e3dc; border-radius: 10px; padding: 8px 10px; font-size: 11.5px; color: var(--ink-soft); min-width: 0; }
+  .kv b { display: block; font-size: 17px; color: var(--ink); }
+  .barra { height: 8px; border-radius: 99px; background: #e5e3dc; position: relative; margin: 6px 0; }
+  .barra i { display: block; height: 100%; width: 52%; border-radius: 99px; background: #ef4444; }
+  .barra u { position: absolute; left: 68%; top: -3px; width: 2px; height: 14px; background: #111; }
+  .regua { height: 8px; border-radius: 99px; background: var(--primary); position: relative; margin: 10px 0 6px; }
+  .regua i { position: absolute; left: 50%; top: -6px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; border: 3px solid var(--primary); }
+  .ing { background: #fff; border: 1px solid #e5e3dc; border-radius: 10px; overflow: hidden; font-size: 12.5px; }
+  .ing h4 { margin: 0; padding: 8px 10px; background: #f4f3ef; font-size: 13px; }
+  .ing h4 small { font-weight: 600; color: var(--ink-soft); }
+  .ing .li { padding: 7px 10px; border-top: 1px solid #eeede8; }
+  .ing .li span { display: flex; flex-wrap: wrap; gap: 6px; color: var(--ink-soft); }
+  .ing .li span b { color: var(--ink); }
+  .ing .li em { margin-left: auto; font-style: normal; font-weight: 700; color: #b91c1c; }
+  .frase { font-size: 15px; font-weight: 800; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Margem alvo e receita sugerida</h1>
+    <p>Os Indicadores de Gestão agora mostram quem está abaixo da margem alvo e simulam como chegar lá. Os números desta página são inventados, só para exemplo.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🎯</span>
+      <strong>Uma margem alvo para a tela toda</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo"><ul><li>O administrador define a <b>margem alvo</b> no topo (é a mesma meta de margem do botão <b>Metas</b>).</li><li>A tabela abre em <b>Abaixo do alvo</b> e diz quanto falta em cada produto.</li><li>A coluna de margem agora desconta <b>imposto e despesas variáveis</b>, igual ao cartão lá de cima. Por isso os números ficaram menores que antes.</li></ul></div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🎚️</span>
+      <strong>Como chegar: preço, receita ou os dois</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo"><ul><li>O botão <b>Como chegar</b> abre uma régua: de "tudo no custo" até "tudo no preço".</li><li>Ele mostra o preço necessário e quanto a receita precisa custar.</li></ul></div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">👩‍🍳</span>
+      <strong>Receita sugerida</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo"><ul><li>Um <b>mesmo percentual</b> de redução em todos os ingredientes.</li><li><b>Embalagem não muda</b> e o pacote continua com o <b>mesmo número de peças</b>.</li><li>Para ver a receita é preciso ter acesso às <b>Receitas do PCP</b>.</li><li><b>Imprimir</b> gera uma folha para a cozinha, <b>sem nenhum preço</b>.</li><li>É <b>simulação</b>: a ficha oficial e o preço não mudam. Testar em lote pequeno.</li></ul></div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📦</span>
+      <strong>Marcar o que é embalagem</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo"><ul><li>Em <b>PCP → Itens</b>, um item que veio do cadastro de produtos pode ser trocado entre <b>Matéria-Prima</b> e <b>Embalagem</b>.</li><li>Saco, caixa, bolsa e etiqueta devem ficar como <b>Embalagem</b>; senão entram na redução.</li></ul></div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><span class="passo-n">1</span><div>Abra <b>Financeiro → Indicadores de Gestão</b> e defina a <b>margem alvo</b>.</div></div>
+    <div class="passo"><span class="passo-n">2</span><div>Na tabela de produtos, toque em <b>Como chegar</b>.</div></div>
+    <div class="passo"><span class="passo-n">3</span><div>Mexa na régua, confira a <b>receita sugerida</b> e, se quiser testar, <b>imprima</b>.</div></div>
+  </div>
+
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Produtos e margem alvo (dados fictícios)</div>
+    <div class="tela-corpo">
+      <div class="app-campo"><small>Margem alvo</small>30%<span class="pin">1</span></div>
+      <div class="app-barra"><span class="app-btn">Abaixo do alvo 2</span><span class="app-btn claro">No alvo 5</span><span class="app-btn claro">Todos 7</span><span class="pin">2</span></div>
+      <div class="opcao">
+        <b>Salgado Exemplo — pacote com 20</b>
+        <div class="barra"><i></i><u></u></div>
+        <small>margem 23,0% · alvo 30%<span class="pin">3</span></small>
+        <small>Preço +R$ 1,40 &nbsp;ou&nbsp; Receita −R$ 0,90<span class="pin">4</span></small>
+        <p style="margin:8px 0 0"><span class="app-btn">Como chegar</span><span class="pin">5</span></p>
+      </div>
+    </div>
+    <div class="legenda"><div><span class="pin">1</span><span>A margem que cada produto deve atingir. Só o administrador altera.</span></div><div><span class="pin">2</span><span>Escolha ver quem está abaixo, quem está no alvo ou todos.</span></div><div><span class="pin">3</span><span>A barra mostra a margem de hoje; o risco preto é o alvo.</span></div><div><span class="pin">4</span><span>Os dois caminhos para fechar a diferença.</span></div><div><span class="pin">5</span><span>Abre o painel de simulação do produto.</span></div></div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Como chegar (dados fictícios)</div>
+    <div class="tela-corpo">
+      <div class="opcao"><b>Quanto no preço e quanto na receita?<span class="pin">1</span></b><div class="regua"><i></i></div><small style="display:flex;justify-content:space-between"><span>Tudo no custo</span><span>Tudo no preço</span></small></div>
+      <div class="kv">
+        <div>No preço<b>R$ 20,70</b>hoje R$ 20,00<span class="pin">2</span></div>
+        <div>Na receita<b>R$ 11,55</b>custo ideal<span class="pin">3</span></div>
+      </div>
+    </div>
+    <div class="legenda"><div><span class="pin">1</span><span>Arraste a régua: tudo muda na hora.</span></div><div><span class="pin">2</span><span>O preço que fecha a conta neste ponto da régua.</span></div><div><span class="pin">3</span><span>Quanto a receita precisa custar neste ponto da régua.</span></div></div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Receita sugerida (dados fictícios)</div>
+    <div class="tela-corpo">
+      <div class="frase">Reduza 5,0% em cada ingrediente. Embalagem não muda. O pacote continua com 20 peças.<span class="pin">1</span></div>
+      <div class="ing">
+        <h4>Salgado <small>· quantidades para 1 peça</small><span class="pin">2</span></h4>
+        <div class="li"><b>Massa</b><span>hoje 40 g → <b>38 g</b><em>−2 g</em></span></div>
+        <div class="li"><b>Recheio</b><span>hoje 20 g → <b>19 g</b><em>−1 g</em></span></div>
+        <div class="li" style="background:#e9f4ef;font-weight:700">Peso por peça: 60 g hoje → 57 g sugerido<span class="pin">3</span></div>
+      </div>
+      <div class="ing">
+        <h4>Direto no pacote <small>· quantidades por pacote</small></h4>
+        <div class="li"><b>Saco</b><span>hoje 1 un · <b>não muda</b><span class="pin">4</span></span></div>
+      </div>
+      <div class="app-barra" style="justify-content:center"><span class="app-btn">🖨 Imprimir receita sugerida</span><span class="pin">5</span></div>
+    </div>
+    <div class="legenda"><div><span class="pin">1</span><span>O resumo: um percentual só, igual para todos os ingredientes.</span></div><div><span class="pin">2</span><span>Um bloco para cada peça, com o que vai em uma unidade.</span></div><div><span class="pin">3</span><span>O peso da peça antes e depois (quando tudo é medido em peso ou volume).</span></div><div><span class="pin">4</span><span>Embalagem fica igual.</span></div><div><span class="pin">5</span><span>Folha para a cozinha, com o aviso de simulação e <b>sem preços</b>.</span></div></div>
+  </div>
+
+  <div class="rodape">
+    <p>Dúvida? Pergunte ao <strong>Luke</strong>, o cachorro no canto da tela. Ele já conhece essa tela.</p>
+  </div>
+</div>
+
+<script>
+  function alternar(btn) {
+    var acc = btn.parentElement;
+    var aberto = acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

@@ -230,6 +230,12 @@ const pcpItemService = {
             if (data.estoqueMinimo !== undefined) updateData.estoqueMinimo = parseFloat(data.estoqueMinimo);
             if (data.custoUnitario !== undefined) updateData.custoUnitario = data.custoUnitario ? parseFloat(data.custoUnitario) : null;
             if (data.descricao !== undefined) updateData.descricao = data.descricao;
+            // Única troca de tipo em item ligado a Produto: MP <-> EMB (marcar o que é embalagem).
+            // Não mexe na categoria do produto; qualquer outro tipo é ignorado, como antes.
+            const MP_EMB = ['MP', 'EMB'];
+            if (data.tipo !== item.tipo && MP_EMB.includes(item.tipo) && MP_EMB.includes(data.tipo)) {
+                updateData.tipo = data.tipo;
+            }
         } else {
             // Órfão (produtoId nulo): pode editar tudo, INCLUSIVE o tipo (D3, plano Etapa 1
             // 09/2026 — "mudar a categoria/tipo" sem precisar promover a produto) — exceto
@@ -249,7 +255,10 @@ const pcpItemService = {
             }
         }
 
-        return prisma.itemPcp.update({ where: { id }, data: updateData });
+        const atualizado = await prisma.itemPcp.update({ where: { id }, data: updateData });
+        // Tipo/unidade mudam a receita sugerida (embalagem, peça): vale na hora, sem esperar o cache.
+        if (updateData.tipo || updateData.unidade) require('./indicadoresCustoService').limparCache();
+        return atualizado;
     },
 
     toggleAtivo: async (id) => {

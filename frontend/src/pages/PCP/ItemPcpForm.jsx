@@ -84,6 +84,9 @@ export default function ItemPcpForm() {
         return Number.isFinite(n) && n > 0 ? n : null;
     };
 
+    // Item importado: a única troca de tipo permitida é Matéria-Prima <-> Embalagem (o servidor só aceita essa).
+    const podeTrocarTipo = isImportado && (form.tipo === 'MP' || form.tipo === 'EMB');
+
     const handleSubmit = async (e) => {
         e.preventDefault();
 
@@ -109,7 +112,7 @@ export default function ItemPcpForm() {
         try {
             if (isEdicao) {
                 const dados = isImportado
-                    ? { estoqueMinimo: parseFloat(form.estoqueMinimo || 0), custoUnitario: form.custoUnitario ? parseFloat(form.custoUnitario) : null, descricao: form.descricao, ...cozinha }
+                    ? { estoqueMinimo: parseFloat(form.estoqueMinimo || 0), custoUnitario: form.custoUnitario ? parseFloat(form.custoUnitario) : null, descricao: form.descricao, ...(podeTrocarTipo ? { tipo: form.tipo } : {}), ...cozinha }
                     : { ...form, ...cozinha, custoUnitario: form.custoUnitario ? parseFloat(form.custoUnitario) : null, estoqueMinimo: parseFloat(form.estoqueMinimo || 0) };
                 await pcpItemService.atualizar(id, dados);
                 toast.success('Item atualizado');
@@ -171,14 +174,24 @@ export default function ItemPcpForm() {
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
-                        <input
-                            type="text"
-                            value={form.tipo === 'MP' ? 'Materia-Prima' : form.tipo === 'SUB' ? 'Subproduto' : form.tipo === 'PA' ? 'Produto Acabado' : 'Embalagem'}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-100 text-gray-500"
-                            disabled
-                        />
+                        {podeTrocarTipo ? (
+                            <SelectBusca value={form.tipo} onChange={e => handleChange('tipo', e.target.value)} className="w-full">
+                                <option value="MP">Matéria-Prima</option>
+                                <option value="EMB">Embalagem</option>
+                            </SelectBusca>
+                        ) : (
+                            <input
+                                type="text"
+                                value={form.tipo === 'MP' ? 'Materia-Prima' : form.tipo === 'SUB' ? 'Subproduto' : form.tipo === 'PA' ? 'Produto Acabado' : 'Embalagem'}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-100 text-gray-500"
+                                disabled
+                            />
+                        )}
                     </div>
                 </div>
+                {podeTrocarTipo && (
+                    <p className="text-xs text-gray-600 -mt-2">Marque como <b>Embalagem</b> o que é saco, caixa ou etiqueta: embalagem não é reduzida na receita sugerida dos Indicadores.</p>
+                )}
 
                 <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Nome *</label>
@@ -192,7 +205,7 @@ export default function ItemPcpForm() {
                     />
                 </div>
 
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Unidade *</label>
                         {isImportado ? (

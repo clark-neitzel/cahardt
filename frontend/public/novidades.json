@@ -1,5 +1,12 @@
 [
   {
+    "slug": "margem-alvo",
+    "titulo": "Margem alvo e receita sugerida",
+    "resumo": "Nos Indicadores de Gestão, veja quais produtos estão abaixo da margem alvo e simule como chegar: preço, receita ou os dois. A receita sugerida reduz o mesmo percentual em cada ingrediente (embalagem e número de peças não mudam) e pode ser impressa para a cozinha, sem preços.",
+    "data": "2026-12-08",
+    "soAdmin": true
+  },
+  {
     "slug": "preco-proporcional",
     "titulo": "Preço acompanha a tabela",
     "resumo": "Quando a tabela de um produto sobe, o preço do cliente sobe junto e o desconto dele continua. Vale no pedido, no site e pela Ana no WhatsApp. Você ainda pode ajustar o preço no pedido, dentro do limite de desconto de sempre.",

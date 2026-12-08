@@ -47,8 +47,10 @@ const ModalPromoverProduto = ({ item, onCancelar, onConfirmado }) => {
     }, []);
 
     const categoriaEscolhida = categoriasEstoque.find(c => c.nome === categoria);
-    const ehProducao = categoriaEscolhida && /materia.?prima|embalagem/i.test(
-        categoriaEscolhida.nome.normalize('NFD').replace(/[̀-ͯ]/g, '')
+    // Mesmo mapa do servidor (categoriaEstoqueService.tipoPcpDaCategoria): mexeu lá, mexa aqui.
+    const ehProducao = categoriaEscolhida && ['materia prima', 'embalagem', 'embalagens'].includes(
+        categoriaEscolhida.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim()
     );
 
     const confirmar = async () => {

@@ -59,7 +59,7 @@ export default function ResumoFrase({ kpis, margemAlvo, abaixoInfo, periodo, onV
             fatos.push(
                 <div key="falta" className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm bg-white/10 min-h-[44px]">
                     <b className="text-lg font-extrabold min-w-[2rem] flex-none tabular-nums whitespace-nowrap">{fmtRSk(falta)}</b>
-                    <span>de margem a recuperar no período se {inviaveis > 0 ? (viaveis === 1 ? 'o 1 que tem caminho' : `os ${viaveis} que têm caminho`) : 'todos'} {inviaveis > 0 && viaveis === 1 ? 'chegar' : 'chegarem'} no alvo{inviaveis > 0 ? ` (${inviaveis} ${inviaveis === 1 ? 'tem alvo inviável' : 'têm alvo inviável'} com as despesas de hoje)` : ''}</span>
+                    <span>de margem a recuperar no período se {inviaveis > 0 ? (viaveis === 1 ? 'o 1 que tem caminho' : `os ${viaveis} que têm caminho`) : (viaveis === 1 ? 'ele' : 'todos')} {viaveis === 1 ? 'chegar' : 'chegarem'} no alvo{inviaveis > 0 ? ` (${inviaveis} ${inviaveis === 1 ? 'tem alvo inviável' : 'têm alvo inviável'} com as despesas de hoje)` : ''}</span>
                 </div>
             );
         }

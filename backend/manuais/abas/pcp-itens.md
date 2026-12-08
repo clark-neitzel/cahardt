@@ -49,7 +49,15 @@ Matérias-primas (MP), Produtos Acabados (PA) e Embalagens (EMB) **não são cri
 2. Altere os campos desejados.
 3. Clique em **Salvar**.
 
-> Se o item foi importado do cadastro de Produtos (tipos MP, PA ou EMB), os campos código, nome e unidade ficam bloqueados — só é possível editar estoque mínimo, custo unitário e descrição.
+> Se o item foi importado do cadastro de Produtos (tipos MP, PA ou EMB), os campos código, nome e unidade ficam bloqueados — dá para editar estoque mínimo, custo unitário, descrição, os dados da etiqueta da cozinha e, só em Matéria-Prima ou Embalagem, o **tipo** (ver abaixo).
+
+### Trocar um item importado entre Matéria-Prima e Embalagem
+
+1. Na lista, abra o item (ícone de lápis).
+2. No campo **Tipo**, escolha **Matéria-Prima** ou **Embalagem**.
+3. Clique em **Salvar**.
+
+Vale só entre esses dois tipos: Produto Acabado e Subproduto continuam bloqueados. A troca **não muda a categoria do produto** no cadastro. Para que serve: o que está como **Embalagem** (saco, caixa, etiqueta, bolsa) **não é reduzido** na "receita sugerida" dos [Indicadores de Gestão](indicadores-gestao.md); o que está como Matéria-Prima entra na redução.
 
 ### Ativar ou desativar um subproduto
 

@@ -1,11 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Tag, ChefHat, PackageCheck, Info, AlertTriangle, Check } from 'lucide-react';
+import { X, Tag, ChefHat, PackageCheck, Info, AlertTriangle, Check, Printer } from 'lucide-react';
 import { Chip } from './Bloco';
 import { fmtNum, fmtPct, fmtRS, fmtRSk, fmtInt, temValor } from './formatos';
 import { margemDe, temCaminho, caminhoConfiavel, ehFabricado, misturar, fichaJaNoIdeal, fichaDifere, MOTIVO_LONGO } from './margemAlvo';
+import ReceitaSugerida, { useFichaMargem } from './ReceitaSugerida';
+import { useAuth } from '../../../contexts/AuthContext';
+import { calcularReceitaSugerida } from '../../../utils/receitaSugerida';
+import { montarFolhaReceita } from '../../../utils/receitaSugeridaFolha';
+import { imprimirNaPagina } from '../../../utils/imprimirNaPagina';
 
-// Painel "Como chegar" (E1): a conta de hoje + a régua preço × custo. SÓ SIMULA — nada grava preço nem ficha.
+// Painel "Como chegar": a conta de hoje + a régua preço × custo + a receita sugerida. SÓ SIMULA — nada grava preço nem ficha.
 // Os números vêm do servidor (`linha.margem`); aqui só a interpolação linear da régua (ver margemAlvo.js).
 const ATALHOS = [[0, 'Só custo'], [25, '25% preço'], [50, 'Meio a meio'], [75, '75% preço'], [100, 'Só preço']];
 const ceil2 = (v) => Math.ceil(v * 100 - 1e-6) / 100;
@@ -54,6 +59,21 @@ export default function ComoChegarModal({ linha, onFechar }) {
 
     const pt = useMemo(() => (confiavel && abaixo ? misturar(linha, fabricado ? mix / 100 : 1) : null), [linha, confiavel, abaixo, fabricado, mix]);
     const soCusto = useMemo(() => (confiavel && abaixo ? misturar(linha, 0) : null), [linha, confiavel, abaixo]);
+
+    // Receita sugerida: só para produto fabricado com caminho; mesma expressão de permissão do servidor.
+    const { user } = useAuth();
+    const podeVerReceita = !!user?.permissoes?.admin || !!user?.permissoes?.pcp?.receitas;
+    const mostrarReceita = abaixo && fabricado && !!pt;
+    const fichaEstado = useFichaMargem(linha.produtoId, mostrarReceita && podeVerReceita);
+    const ficha = fichaEstado.dados?.fichaBloqueada ? null : (fichaEstado.dados?.ficha || null);
+    const receita = useMemo(() => (mostrarReceita && ficha ? calcularReceitaSugerida(ficha, pt.custoIdeal) : null), [mostrarReceita, ficha, pt]);
+    const podeImprimir = receita?.status === 'ok';
+    // síncrono no clique (o iOS bloqueia impressão fora do toque)
+    const imprimir = () => {
+        if (!podeImprimir || !receita.fecha) return;
+        const { estilos, corpo } = montarFolhaReceita({ nome: linha.nome, receita, ficha });
+        imprimirNaPagina(estilos, corpo);
+    };
 
     const titulo = alvo != null ? `Como chegar em ${pctAlvo(alvo)} de margem` : 'Conta do produto';
     const chipStatus = !m ? null
@@ -131,7 +151,11 @@ export default function ComoChegarModal({ linha, onFechar }) {
                         <Aviso tom="amber" icon={AlertTriangle}><b>A margem alvo ainda não foi definida.</b> Peça ao administrador para definir no topo da tela; depois o painel mostra o caminho até ela.</Aviso>
                     )}
                     {m?.status === 'no_alvo' && alvo != null && (
-                        <Aviso icon={Check}>Este produto já está <b>{fmtNum(Math.abs(m.diferencaAlvoPt), 1)} pt acima</b> do alvo de {pctAlvo(alvo)}. Nada a ajustar.</Aviso>
+                        <Aviso icon={Check}>
+                            {temValor(m.diferencaAlvoPt) && Math.abs(Number(m.diferencaAlvoPt)) >= 0.05
+                                ? <>Este produto já está <b>{fmtNum(Math.abs(m.diferencaAlvoPt), 1)} pt acima</b> do alvo de {pctAlvo(alvo)}.</>
+                                : <>Este produto já está <b>no alvo</b> de {pctAlvo(alvo)}.</>} Nada a ajustar.
+                        </Aviso>
                     )}
                     {abaixo && m.custoIncompleto && (
                         <Aviso tom="amber" icon={AlertTriangle}><b>Custo incompleto — sem sugestão de preço ou custo.</b> {MOTIVO_LONGO.custo_incompleto} Com o custo errado, o preço e o custo ideal calculados não seriam confiáveis: acerte o custo primeiro.</Aviso>
@@ -212,6 +236,10 @@ export default function ComoChegarModal({ linha, onFechar }) {
                         </>
                     )}
 
+                    {mostrarReceita && (
+                        <ReceitaSugerida estado={fichaEstado} bloqueada={!podeVerReceita} receita={receita} custoPeriodo={C} />
+                    )}
+
                     {/* 4. Conta antiga (as colunas que saíram da tabela) */}
                     {(temValor(linha.markup) || temValor(linha.mcUn) || temValor(linha.mcPct) || temValor(linha.custoVariavelUn)) && (
                         <div className="rounded-xl border border-gray-200 p-3">
@@ -226,6 +254,16 @@ export default function ComoChegarModal({ linha, onFechar }) {
                         </div>
                     )}
                 </div>
+
+                {podeImprimir && (
+                    <div className="flex-none border-t border-gray-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col md:flex-row md:items-center md:justify-end gap-1.5 md:gap-3">
+                        {!receita.fecha && <span className="text-xs font-semibold text-amber-800 text-center">Impressão bloqueada: a conta não bate com a ficha.</span>}
+                        <button type="button" onClick={imprimir} disabled={!receita.fecha}
+                            className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 min-h-[44px] rounded-full bg-primary hover:bg-primaryDark text-white text-sm font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            <Printer className="h-4 w-4" /> Imprimir receita sugerida
+                        </button>
+                    </div>
+                )}
             </div>
         </div>,
         document.body
