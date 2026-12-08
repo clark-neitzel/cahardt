@@ -13689,4 +13689,171 @@ router.get('/preco-reajuste/simular', async (req, res) => {
     }
 });
 
+// POST /api/admin-exec/pcp-ajuste-embalagens   body { aplicar?: boolean, reverter?: boolean }
+// Ajuste pontual de cadastro (12/2026) para a "receita sugerida" parar de reduzir embalagem: 6 itens
+// MP -> EMB e a unidade do subproduto "UN-ME-TRAVESSEIRO PIZZA 60GR" KG -> UN. Lista FIXA.
+// Sem aplicar:true só SIMULA. reverter:true faz o caminho inverso com as mesmas travas. Idempotente:
+// só mexe em item que está exatamente no estado de partida. Grava por pcpItemService.atualizar (mesma
+// regra da tela, já limpa o cache). A resposta traz a prova de que nenhum custo de produto mudou.
+const AJUSTE_EMBALAGENS = [
+    ...[
+        ['1c3826d8-ac4f-4a13-849a-44fe694cb0c6', 'SACO 27X38 HARDT UN'],
+        ['0d97616f-7ae9-4064-ad53-cc4ca990f468', 'ETIQUETA ADESIVA BOPP CONGELADO 100X80'],
+        ['e7dc10b9-af90-437d-b444-9e81d8ca5c78', 'CAIXA TORTINHAS GENERICA UN'],
+        ['79d46080-ce60-4ab5-8f15-35fe43364768', 'Bolsa Kit Festa'],
+        ['0328bd3a-d778-4e02-ad53-82726a03bc6d', 'SACO PLASTICO PE 17X25 - MERCADO'],
+        ['71b9ccb4-b1fa-476f-8502-e0c6af8b5523', 'ETIQUETA COMESTIVEL 20x20mm']
+    ].map(([id, nome]) => ({ id, nome, campo: 'tipo', de: 'MP', para: 'EMB' })),
+    { id: 'fd12e2db-401c-4827-8cbe-8879796da313', nome: 'UN-ME-TRAVESSEIRO PIZZA 60GR', campo: 'unidade', de: 'KG', para: 'UN', subSemProduto: true }
+];
+
+// Trava da troca de unidade: com estoque, movimento ou ordem, o número gravado mudaria de significado.
+async function travasUnidadeItemPcp(item) {
+    const where = { itemPcpId: item.id };
+    const [movimentos, consumos, ordens, notas, compras] = await Promise.all([
+        prisma.movimentacaoPcp.count({ where }),
+        prisma.ordemConsumo.count({ where }),
+        prisma.ordemProducao.count({ where: { receita: { itemPcpId: item.id } } }),
+        prisma.notaEntradaEstoqueMov.count({ where }),
+        prisma.compraItem.count({ where })
+    ]);
+    const motivos = [];
+    if (Number(item.estoqueAtual) !== 0) motivos.push(`estoque atual ${Number(item.estoqueAtual)}`);
+    if (Number(item.estoqueReservado) !== 0) motivos.push(`estoque reservado ${Number(item.estoqueReservado)}`);
+    if (movimentos) motivos.push(`${movimentos} movimentação(ões) no PCP`);
+    if (consumos) motivos.push(`${consumos} consumo(s) em ordem`);
+    if (ordens) motivos.push(`${ordens} ordem(ns) de produção dele`);
+    if (notas) motivos.push(`${notas} entrada(s) por nota`);
+    if (compras) motivos.push(`${compras} compra(s)`);
+    return motivos;
+}
+
+// Retrato para a prova: custo de todo produto com ficha (mesmo serviço dos Indicadores de Gestão) e a
+// ficha de margem do 4824. Só leitura; limpa o cache antes para não medir número guardado.
+async function retratoCustosEmbalagens() {
+    const custo = require('../services/indicadoresCustoService');
+    const { fichaMargem } = require('../services/indicadoresMargemFichaService');
+    custo.limparCache();
+    const ctx = await custo.carregarFichasVigentes();
+    const ids = [...new Set([...ctx.itemPcpPorProduto.keys(), ...ctx.referenciaPorProduto.keys()])];
+    const mapa = await custo.custoAgora(ids, ctx);
+    const produtos = await prisma.produto.findMany({ where: { id: { in: ids } }, select: { id: true, codigo: true, nome: true } });
+    const custos = new Map(produtos.map((p) => {
+        const c = mapa.get(p.id) || {};
+        return [p.id, { codigo: p.codigo, nome: p.nome, custo: c.custo ?? null, fonte: c.fonte || null, temCustoFaltando: !!c.temCustoFaltando }];
+    }));
+
+    let ficha4824 = { erro: 'produto 4824 não encontrado' };
+    const p = await prisma.produto.findFirst({ where: { codigo: '4824' }, select: { id: true } });
+    if (p) {
+        const r = await fichaMargem(p.id, { podeVerReceita: true });
+        const linhas = (r.ficha?.grupos || []).flatMap((g) => g.linhas);
+        // mesma regra da tela (frontend/src/utils/receitaSugerida.js, ehPecaForaDeUn)
+        const pecasForaDeUn = [...new Set(linhas
+            .filter((l) => l.tipo === 'SUB' && /^\s*UN-/i.test(String(l.nome || '')) && String(l.unidade || '').trim().toUpperCase() !== 'UN')
+            .map((l) => l.nome))];
+        ficha4824 = {
+            nome: r.nome,
+            receitaSugeridaBloqueada: pecasForaDeUn.length > 0,
+            pecasForaDeUn,
+            pecasNoPacote: r.ficha?.pecasNoPacote ?? null,
+            custoFichaUn: r.ficha?.custoFichaUn ?? null,
+            fecha: r.ficha?.fecha ?? null,
+            embalagens: linhas.filter((l) => l.tipo === 'EMB').map((l) => l.nome)
+        };
+    }
+    return { custos, ficha4824 };
+}
+
+router.post('/pcp-ajuste-embalagens', async (req, res) => {
+    try {
+        const { aplicar, reverter } = req.body || {};
+        // "true" em texto não vale: um reverter:"true" ignorado aplicaria no sentido contrário ao pedido
+        for (const [k, v] of Object.entries({ aplicar, reverter })) {
+            if (v !== undefined && typeof v !== 'boolean') return res.status(400).json({ error: `"${k}" deve ser true ou false (sem aspas).` });
+        }
+        const gravar = aplicar === true;
+        const pcpItemService = require('../services/pcpItemService');
+        const antes = await retratoCustosEmbalagens();
+
+        const itens = [];
+        for (const alvo of AJUSTE_EMBALAGENS) {
+            const de = reverter ? alvo.para : alvo.de;
+            const para = reverter ? alvo.de : alvo.para;
+            const linha = { id: alvo.id, nome: alvo.nome, campo: alvo.campo, antes: null, depois: null, resultado: null };
+            itens.push(linha);
+            try {
+                const item = await prisma.itemPcp.findUnique({
+                    where: { id: alvo.id },
+                    select: { id: true, nome: true, tipo: true, unidade: true, produtoId: true, estoqueAtual: true, estoqueReservado: true }
+                });
+                if (!item) { linha.resultado = 'NAO_ENCONTRADO'; continue; }
+                linha.nome = item.nome;
+                linha.antes = item[alvo.campo];
+                linha.depois = item[alvo.campo];
+                if (alvo.subSemProduto && (item.tipo !== 'SUB' || item.produtoId)) {
+                    linha.resultado = 'NAO_ALTERADO_ESTADO_DIFERENTE';
+                    linha.motivo = `esperado subproduto sem produto; está tipo ${item.tipo}${item.produtoId ? ' ligado a produto' : ''}`;
+                    continue;
+                }
+                if (item[alvo.campo] === para) { linha.resultado = 'JA_ESTAVA'; continue; }
+                if (item[alvo.campo] !== de) {
+                    linha.resultado = 'NAO_ALTERADO_ESTADO_DIFERENTE';
+                    linha.motivo = `esperado ${alvo.campo} "${de}"; está "${item[alvo.campo]}"`;
+                    continue;
+                }
+                if (alvo.campo === 'unidade') {
+                    const motivos = await travasUnidadeItemPcp(item);
+                    if (motivos.length) { linha.resultado = 'NAO_ALTERADO_TRAVADO'; linha.motivo = motivos.join('; '); continue; }
+                }
+                if (!gravar) { linha.depois = para; linha.resultado = 'SIMULADO_ALTERARIA'; continue; }
+                const salvo = await pcpItemService.atualizar(item.id, { [alvo.campo]: para });
+                linha.depois = salvo[alvo.campo];
+                linha.resultado = salvo[alvo.campo] === para ? 'ALTERADO' : 'NAO_ALTERADO';
+            } catch (e) {
+                console.error('[pcp-ajuste-embalagens]', alvo.id, e);
+                linha.resultado = 'ERRO';
+                linha.motivo = e.message;
+            }
+        }
+        if (gravar) console.log('[pcp-ajuste-embalagens]', reverter ? 'REVERTER' : 'APLICAR', itens.map((i) => `${i.nome}: ${i.resultado}`).join(' | '));
+
+        // A prova do DEPOIS não pode esconder o que já foi gravado se falhar
+        let depois = null;
+        let erroProva = null;
+        if (gravar) {
+            try { depois = await retratoCustosEmbalagens(); }
+            catch (e) { console.error('[pcp-ajuste-embalagens] prova', e); erroProva = e.message; }
+        }
+
+        const produtos = [];
+        const mudaram = [];
+        for (const id of new Set([...antes.custos.keys(), ...(depois ? depois.custos.keys() : [])])) {
+            const a = antes.custos.get(id) || null;
+            const d = depois ? depois.custos.get(id) || null : null;
+            const ref = a || d;
+            const resumo = (x) => (x ? { custo: x.custo, fonte: x.fonte, temCustoFaltando: x.temCustoFaltando } : null);
+            const linha = { codigo: ref.codigo, nome: ref.nome, antes: resumo(a), depois: resumo(d) };
+            produtos.push(linha);
+            if (depois && JSON.stringify(linha.antes) !== JSON.stringify(linha.depois)) mudaram.push(linha);
+        }
+
+        res.json({
+            simulacao: !gravar,
+            sentido: reverter ? 'REVERTER' : 'APLICAR',
+            itens,
+            prova: {
+                totalProdutosComFicha: { antes: antes.custos.size, depois: depois ? depois.custos.size : null },
+                mudaram: depois ? mudaram : null,
+                ficha4824: { antes: antes.ficha4824, depois: depois ? depois.ficha4824 : null },
+                ...(erroProva ? { erro: erroProva } : {}),
+                produtos
+            }
+        });
+    } catch (err) {
+        console.error('[pcp-ajuste-embalagens]', err);
+        res.status(500).json({ error: err.message });
+    }
+});
+
 module.exports = router;
