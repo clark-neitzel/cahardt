@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia · Entrega em outra loja</title>
+<style>
+:root{--primary:#00754A;--dark:#006241;--creme:#f2f0eb;--house:#1E3932;--mint:#d4e9e2;--ouro:#cba258;
+--g50:#f9fafb;--g100:#f3f4f6;--g200:#e5e7eb;--g300:#d1d5db;--g500:#6b7280;--g600:#4b5563;--g700:#374151;--g900:#111827}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Manrope,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;background:#e4e1da;color:var(--g900);letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.4;overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer;color:inherit}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+
+/* ===== moldura da prévia ===== */
+.topo{position:sticky;top:0;z-index:50;background:var(--house);color:#fff;padding:10px 10px 8px}
+.topo-in{max-width:1100px;margin:0 auto}
+.topo-l1{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.topo h1{font-size:15px;font-weight:800}
+.topo p{font-size:11.5px;color:#cfe3da}
+.seg{display:flex;background:rgba(255,255,255,.14);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;color:#fff;border-radius:999px;min-height:44px;padding:0 16px;font-size:13px;font-weight:700}
+.seg button.on{background:#fff;color:var(--house)}
+.nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:8px}
+@media (max-width:350px){.nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.nav button{border:1px solid rgba(255,255,255,.25);background:none;color:#fff;border-radius:12px;min-height:46px;font-size:10.5px;font-weight:700;padding:3px 0;line-height:1.2}
+.nav button b{display:block;font-size:15px}
+.nav button.on{background:var(--mint);color:var(--house);border-color:var(--mint)}
+
+main{padding:14px 10px 40px}
+.palco{container-type:inline-size;max-width:1100px;margin:0 auto;background:var(--creme);border-radius:16px;padding:14px}
+body.cel .palco{max-width:375px;border-radius:30px;outline:8px solid #111;padding:12px;margin-top:8px}
+@media (max-width:430px){
+  main{padding:0 0 30px}
+  .palco,body.cel .palco{max-width:100%;border-radius:0;outline:0;margin:0;padding:10px}
+}
+.tela{display:none}
+.tela.on{display:block}
+.tela>h2{font-size:18px;font-weight:800;color:var(--dark);margin-bottom:2px}
+.sub{font-size:13px;color:var(--g700);margin-bottom:14px}
+.blocos{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+@container (min-width:760px){.blocos.dois{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bloco{min-width:0}
+.rot{display:inline-block;background:var(--house);color:#fff;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;margin-bottom:8px}
+.mock{border:2px dashed #c9c4b8;border-radius:16px;padding:8px;background:var(--creme);min-width:0}
+.legenda{list-style:none;margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.legenda li{display:flex;gap:8px;font-size:13px;color:var(--g900);background:#fff;border-radius:10px;padding:8px 10px;border:1px solid var(--g200)}
+.legenda li>span:last-child{min-width:0}
+.pin{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--ouro);color:#1b1305;font-size:11px;font-weight:900;flex:none;vertical-align:middle;letter-spacing:0;text-transform:none}
+.prox{display:flex;justify-content:flex-end;margin-top:20px}
+
+/* ===== peças do app ===== */
+.card{background:#fff;border:1px solid var(--g200);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.06);min-width:0}
+.card+.card,.mt{margin-top:10px}
+.card-h{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--g100)}
+.card-h .i{color:var(--primary)}
+.card-h .t{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--g600);min-width:0}
+.card-h .fim{margin-left:auto}
+.card-b{padding:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;font-size:13.5px;font-weight:700;border:1px solid transparent;text-align:center}
+.btn.p{background:var(--primary);color:#fff}
+.btn.s{background:#fff;color:var(--primary);border-color:var(--primary)}
+.btn.n{background:#fff;color:var(--g700);border-color:var(--g300)}
+.btn.r{background:#fff;color:#b91c1c;border-color:#fca5a5}
+.btn.mini{min-height:44px;padding:0 14px;font-size:12px}
+.linha{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cheio{width:100%}
+.bd{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.bd.verde{background:#dcfce7;color:#166534}.bd.cinza{background:var(--g100);color:var(--g700)}.bd.amar{background:#fef3c7;color:#92400e}.bd.verm{background:#fee2e2;color:#b91c1c}.bd.mint{background:var(--house);color:#fff}
+.lbl{display:block;font-size:12px;color:var(--g600);font-weight:600;margin-bottom:3px}
+.inp{border:1px solid var(--g300);border-radius:8px;background:#fff;min-height:42px;padding:9px 12px;font-size:13.5px;min-width:0}
+.inp.ph{color:var(--g500)}
+.nota{font-size:12px;color:var(--g600)}
+.trava{display:flex;gap:8px;align-items:flex-start;background:var(--g50);border:1px solid var(--g200);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--g700)}
+.aviso{display:flex;gap:8px;align-items:flex-start;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;border-radius:10px;padding:8px 10px;font-size:12px}
+.erro{display:flex;gap:8px;align-items:flex-start;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:10px;padding:8px 10px;font-size:12.5px;font-weight:700}
+.ok{background:var(--mint);color:var(--dark);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:700}
+
+/* ficha do cliente */
+.voltar{font-size:13px;color:var(--g600);padding:2px 0 8px}
+.cab{background:#fff;border-radius:8px;border-left:4px solid var(--primary);box-shadow:0 1px 3px rgba(0,0,0,.1);padding:14px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.cab>div{min-width:0}
+.abas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.abas span{border:1px solid var(--g200);background:#fff;border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:700;color:var(--g600)}
+.abas span.on{background:var(--house);border-color:var(--house);color:#fff}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.g>.t2{grid-column:span 2}
+@container (min-width:760px){.g.largo{grid-template-columns:repeat(6,minmax(0,1fr))}.g.largo>.c4{grid-column:span 4}.g.largo>.c3{grid-column:span 3}.g.largo>.c2{grid-column:span 2}.g.largo>.c1{grid-column:span 1}.g.largo>.c6{grid-column:span 6}}
+.loja{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@container (min-width:760px){.loja{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+.mapa{position:relative;height:130px;border-radius:10px;overflow:hidden;border:1px solid var(--g200);background:
+ linear-gradient(28deg,transparent 46%,#fff 47%,#fff 53%,transparent 54%),
+ linear-gradient(115deg,transparent 62%,#fff 63%,#fff 67%,transparent 68%),
+ linear-gradient(0deg,transparent 30%,#fff 31%,#fff 35%,transparent 36%),#dfe8dc}
+.mapa svg{position:absolute;left:50%;top:50%;transform:translate(-50%,-90%);width:34px;height:34px;fill:#dc2626;stroke:#fff;stroke-width:1.5}
+
+/* novo pedido */
+.np{background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--g200)}
+.np-top{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--g200)}
+.np-top b{font-size:14px}
+.np-top .sal{margin-left:auto;border:1px solid rgba(0,117,74,.35);color:var(--primary);border-radius:999px;font-size:12px;font-weight:800;padding:7px 14px}
+.np-flex{display:flex;justify-content:space-between;gap:8px;background:#16a34a;color:#fff;font-size:11.5px;font-weight:700;padding:4px 12px}
+.np-b{padding:12px;display:flex;flex-direction:column;gap:10px}
+.np-b>.sec{border-top:1px solid var(--g100);padding-top:9px}
+.op{display:flex;gap:10px;align-items:flex-start;width:100%;border:2px solid var(--g200);border-radius:12px;padding:10px 12px;background:#fff;min-height:60px;margin-top:6px}
+.op>div{min-width:0}
+.op .bol{width:20px;height:20px;border-radius:50%;border:2px solid var(--g300);flex:none;margin-top:1px}
+.op b{display:block;font-size:13.5px}
+.op small{display:block;font-size:11.5px;color:var(--g600);line-height:1.35}
+.op.sel{border-color:var(--primary);background:#ecf7f2}
+.op.sel .bol{border:6px solid var(--primary)}
+.comerro{border:2px solid #ef4444;background:#fef2f2;border-radius:14px;padding:8px}
+.toast{margin:8px auto;width:fit-content;max-width:100%;background:#fff;border:1px solid var(--g200);box-shadow:0 4px 14px rgba(0,0,0,.16);border-radius:10px;padding:8px 14px;font-size:12.5px;font-weight:700;display:flex;gap:8px;align-items:center}
+.toast .i{color:#dc2626}
+
+/* lista de pedidos / delivery */
+.ped{padding:12px}
+.ped.alerta{border-left:4px solid #dc2626}
+.ped-l1{display:flex;gap:6px;align-items:flex-start}
+.ped-l1 .nome{flex:1;min-width:0;font-size:13.5px;font-weight:800}
+.ped-l1 .val{font-size:13.5px;font-weight:900;white-space:nowrap}
+.novo{font-size:9px;font-weight:900;background:var(--ouro);color:#fff;border-radius:999px;padding:2px 6px;margin-top:2px}
+.num{font-size:10px;font-weight:800;background:#eff6ff;border:1px solid #dbeafe;color:var(--dark);border-radius:4px;padding:2px 5px;margin-top:1px}
+.meta{font-size:11px;color:var(--g500);margin-top:3px}
+.falta{border:2px solid #dc2626;background:#fef2f2;border-radius:12px;padding:10px 11px;margin-top:8px;color:#991b1b}
+.falta .h{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:900}
+.falta p{font-size:12px;margin:3px 0 8px}
+/* a faixa laranja: cheia, sem piscar, igual em todo lugar */
+.ol{display:flex;gap:7px;align-items:center;background:#f97316;color:#1c0a00;border-radius:8px;padding:9px 10px;margin-top:8px;font-size:13px;font-weight:900;letter-spacing:.02em}
+.ol .pin{margin-left:auto}
+.end{font-size:12.5px;font-weight:700;margin-top:6px}
+.end+.linha{margin-top:7px}
+/* faixa âmbar que o app já tem */
+.obsa{border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;padding:8px 10px;margin-top:8px}
+.obsa b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#92400e}
+.obsa span{font-size:12.5px}
+.btn.off{background:var(--g200);color:var(--g500)}
+.modal{background:rgba(0,0,0,.5);border-radius:12px;padding:30px 8px 0;display:flex;justify-content:center}
+.folha{background:#fff;width:100%;max-width:440px;border-radius:16px 16px 0 0;overflow:hidden}
+.folha-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--g100)}
+.folha-h .ico{background:var(--mint);color:var(--primary);border-radius:8px;padding:6px;display:flex}
+.folha-h b{font-size:13.5px;display:block}
+.folha-h small{font-size:11px;color:var(--g500)}
+.folha-h>.x{margin-left:auto;color:var(--g500)}
+.folha-b{padding:12px 14px 14px}
+.dupla{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+.kb{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:12px;font-size:12px}
+.data{display:inline-flex;gap:4px;align-items:center;margin-top:4px;font-size:11px;font-weight:700;border:1px solid #93c5fd;background:#dbeafe;color:#1e40af;border-radius:4px;padding:2px 6px}
+.kb .rod{border-top:1px solid var(--g200);margin-top:9px;padding-top:9px}
+
+/* motorista */
+.mot{max-width:420px;margin:0 auto;background:var(--g100);border-radius:12px;overflow:hidden;padding-bottom:12px}
+.mot-h{background:var(--house);color:#fff;padding:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mot-h b{font-size:19px;display:flex;gap:8px;align-items:center}
+.mot-h span{font-size:11.5px;background:rgba(255,255,255,.15);border-radius:4px;padding:3px 8px;font-weight:700}
+.mot-abas{display:grid;grid-template-columns:1fr 1fr;background:#fff;text-align:center;font-size:13.5px;font-weight:800;color:var(--g500)}
+.mot-abas div{padding:11px;border-bottom:2px solid transparent}
+.mot-abas div.on{color:var(--primary);border-color:var(--primary)}
+.mc{margin:12px 12px 0;overflow:hidden}
+.mc-b{padding:14px;border-bottom:1px solid var(--g100)}
+.mc-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.mc-top>div{min-width:0}
+.mc h4{font-size:17px}
+.emb{font-size:10px;font-weight:800;background:var(--g100);border:1px solid var(--g200);border-radius:4px;padding:3px 7px;white-space:nowrap;flex:none}
+.acoes{display:flex;gap:8px;padding:10px;background:var(--g50)}
+.acoes div{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;border-radius:8px;font-size:13px;font-weight:800;text-align:center;padding:4px 6px}
+.acoes .maps{flex:1;background:#eff6ff;color:var(--dark)}
+.acoes .chk{flex:2;background:var(--primary);color:#fff}
+
+/* mapa da carga */
+.mexp{position:relative;height:290px;border-radius:12px;overflow:hidden;border:1px solid var(--g200);background:
+ linear-gradient(72deg,transparent 48%,#fff 49%,#fff 52%,transparent 53%),
+ linear-gradient(160deg,transparent 58%,#fff 59%,#fff 61%,transparent 62%),
+ linear-gradient(8deg,transparent 40%,#fff 41%,#fff 43%,transparent 44%),#dfe8dc}
+.cid{position:absolute;font-size:11px;font-weight:900;letter-spacing:.14em;color:#5b6b58}
+.pm{position:absolute;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,0)}
+.pm i{width:26px;height:26px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);background:#2563eb}
+.pm i.v{background:#7c3aed}
+.pm i.o{border:4px solid #f97316;width:32px;height:32px}
+.pm em{font-style:normal;white-space:nowrap;font-size:10.5px;font-weight:900;background:#f97316;color:#1c0a00;border-radius:999px;padding:3px 8px;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.pm small{white-space:nowrap;font-size:10px;font-weight:800;background:#fff;border-radius:999px;padding:1px 6px}
+.par{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--g100)}
+.par:first-child{border-top:0;padding-top:0}
+.par>.n{width:26px;height:26px;border-radius:50%;background:var(--house);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;flex:none}
+.par>div{min-width:0;flex:1}
+.par b{display:block;font-size:13.5px}
+.par small{display:block;font-size:11.5px;color:var(--g600)}
+.cx{width:22px;height:22px;border-radius:6px;border:2px solid var(--g300);flex:none}
+.cx.on{background:var(--primary);border-color:var(--primary)}
+.janela{background:rgba(0,0,0,.55);border-radius:12px;padding:44px 14px}
+.janela>div{background:#fff;border-radius:16px;max-width:320px;margin:0 auto;padding:14px 16px 16px;text-align:center}
+.janela .x{display:block;text-align:right;color:var(--g500)}
+.janela p{font-size:17px;font-weight:800;margin:6px 0 14px}
+
+/* whatsapp */
+.zap{max-width:420px;margin:0 auto;background:#e7ddd3;border-radius:14px;overflow:hidden}
+.zap-h{background:#075e54;color:#fff;padding:10px 12px;display:flex;gap:10px;align-items:center}
+.zap-h .av{width:34px;height:34px;border-radius:50%;background:var(--mint);color:var(--house);display:flex;align-items:center;justify-content:center;font-weight:900;flex:none}
+.zap-h b{display:block;font-size:14px}
+.zap-h small{font-size:11px;opacity:.85}
+.zap-b{padding:12px 10px;display:flex;flex-direction:column;gap:7px}
+.m{max-width:86%;background:#fff;border-radius:10px;border-top-left-radius:2px;padding:7px 10px;font-size:13px;box-shadow:0 1px 1px rgba(0,0,0,.14)}
+.m.eu{align-self:flex-end;background:#d9fdd3;border-radius:10px;border-top-right-radius:2px}
+.m.ana{align-self:flex-start}
+.m .quem{display:block;font-size:10.5px;font-weight:900;color:var(--primary)}
+.m .pin{margin-right:2px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="loja" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/><path d="M3 9h18"/></symbol>
+  <symbol id="lapis" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="lixo" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="mapa" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></symbol>
+  <symbol id="cad" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="alerta" viewBox="0 0 24 24"><path d="M12 3L2 20h20zM12 10v4M12 17h.01"/></symbol>
+  <symbol id="caminhao" viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="nav" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></symbol>
+  <symbol id="predio" viewBox="0 0 24 24"><path d="M5 21V4h10v17M15 9h4v12M3 21h18M8 8h4M8 12h4M8 16h4"/></symbol>
+  <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+</svg>
+
+<header class="topo">
+  <div class="topo-in">
+    <div class="topo-l1">
+      <div>
+        <h1>Entrega em outra loja</h1>
+        <p>Só um desenho para você aprovar. Nada mudou no app.</p>
+      </div>
+      <div class="seg">
+        <button type="button" data-modo="pc">Computador</button>
+        <button type="button" data-modo="cel">Celular</button>
+      </div>
+    </div>
+    <nav class="nav">
+      <button type="button" data-ir="1"><b>1</b>Cliente</button>
+      <button type="button" data-ir="2"><b>2</b>Pedido</button>
+      <button type="button" data-ir="3"><b>3</b>Listas</button>
+      <button type="button" data-ir="4"><b>4</b>Mapa</button>
+      <button type="button" data-ir="5"><b>5</b>Motorista</button>
+      <button type="button" data-ir="6"><b>6</b>Ana</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="palco">
+
+<!-- ============ TELA 1 — FICHA DO CLIENTE ============ -->
+<section class="tela" id="t1">
+  <h2>1. Ficha do cliente</h2>
+  <p class="sub">É aqui que a outra loja fica guardada. Uma por cliente.</p>
+  <div class="blocos">
+
+    <div class="bloco">
+      <span class="rot">Antes de cadastrar</span>
+      <div class="mock">
+        <div class="voltar">&larr; Voltar</div>
+        <div class="cab">
+          <div>
+            <div class="nota">Razão Social</div>
+            <div style="font-size:20px;font-weight:800">Jeff Café Ltda</div>
+            <div class="nota">Fantasia: Jeff Café &middot; CNPJ 00.000.000/0001-00</div>
+          </div>
+          <span class="bd verde">ATIVO</span>
+        </div>
+        <div class="abas"><span class="on">Cadastro</span><span>Qualidade dos dados</span><span>Financeiro</span><span>Histórico</span></div>
+        <div class="card">
+          <div class="card-h"><svg class="i"><use href="#predio"/></svg><span class="t">Informações do Cadastro</span></div>
+          <div class="card-b">
+            <div class="nota" style="text-transform:uppercase;margin-bottom:4px">Endereço (obrigatório p/ emitir NF-e) <span class="pin">1</span></div>
+            <div style="font-size:13.5px">Rua das Palmeiras, 120 &middot; Itinga &middot; Araquari/SC &middot; CEP 89000-000</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><svg class="i"><use href="#loja"/></svg><span class="t">Outra loja para entrega</span><span class="fim pin">2</span></div>
+          <div class="card-b" style="text-align:center">
+            <p class="nota" style="margin-bottom:10px">Nenhuma outra loja cadastrada.</p>
+            <span class="btn p">+ Adicionar outra loja</span>
+          </div>
+        </div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">1</span><span>Endereço da <b>nota fiscal</b>. Não muda.</span></li>
+        <li><span class="pin">2</span><span>Quadro novo, logo abaixo. Sem loja cadastrada, <b>nada muda</b>: o pedido não pergunta nada.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Preenchendo</span>
+      <div class="mock">
+        <div class="card">
+          <div class="card-h"><svg class="i"><use href="#loja"/></svg><span class="t">Outra loja para entrega</span></div>
+          <div class="card-b">
+            <div class="trava" style="margin-bottom:10px"><svg class="i"><use href="#cad"/></svg><span>Só para entrega. A nota fiscal não é alterada.</span></div>
+            <div class="g largo">
+              <div class="t2 c4"><span class="lbl">Rua</span><div class="inp">Rua dos Ipês</div></div>
+              <div class="c2"><span class="lbl">Número</span><div class="inp">450</div></div>
+              <div class="c3"><span class="lbl">Bairro</span><div class="inp">América</div></div>
+              <div class="c3"><span class="lbl">Complemento</span><div class="inp ph">&mdash;</div></div>
+              <div class="t2 c3"><span class="lbl">Cidade <span class="pin">3</span></span><div class="inp">Joinville</div></div>
+              <div class="c1"><span class="lbl">UF</span><div class="inp">SC</div></div>
+              <div class="c2"><span class="lbl">CEP</span><div class="inp">89200000</div></div>
+              <div class="t2 c6"><span class="lbl">Ponto de referência</span><div class="inp">Ao lado da farmácia</div></div>
+            </div>
+            <div class="mt"><span class="btn s cheio"><svg class="i"><use href="#mapa"/></svg>Marcar o ponto no mapa (recomendado) <span class="pin">4</span></span></div>
+            <div class="linha mt" style="justify-content:flex-end">
+              <span class="btn n">Cancelar</span>
+              <span class="btn p">Salvar loja</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">3</span><span>A <b>cidade</b> vira o nome da loja no app: "Outra loja (Joinville)".</span></li>
+        <li><span class="pin">4</span><span>Com o ponto, o mapa e o motorista vão no lugar certo.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Depois de cadastrada</span>
+      <div class="mock">
+        <div class="card">
+          <div class="card-h"><svg class="i"><use href="#loja"/></svg><span class="t">Outra loja para entrega</span><span class="fim bd verde">Ponto marcado</span></div>
+          <div class="card-b">
+            <div class="loja">
+              <div>
+                <div style="font-size:15px;font-weight:800">Outra loja (Joinville)</div>
+                <div style="font-size:13.5px">Rua dos Ipês, 450 &middot; América &middot; Joinville/SC &middot; CEP 89200-000</div>
+                <div class="nota">Referência: ao lado da farmácia</div>
+                <div class="linha mt">
+                  <span class="btn s mini"><svg class="i"><use href="#lapis"/></svg>Editar</span>
+                  <span class="btn r mini"><svg class="i"><use href="#lixo"/></svg>Remover</span>
+                  <span class="pin">5</span>
+                </div>
+              </div>
+              <div>
+                <div class="mapa"><svg viewBox="0 0 24 24"><use href="#pin"/></svg></div>
+                <div class="linha mt"><span class="btn s mini"><svg class="i"><use href="#mapa"/></svg>Ajustar ponto no mapa</span><span class="pin">6</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">5</span><span><b>Remover</b> pede confirmação. Pedido ainda não entregue volta para o endereço do cadastro.</span></li>
+        <li><span class="pin">6</span><span>O motorista e o mapa usam <b>este ponto</b>.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Guardada, mas sem ponto</span>
+      <div class="mock">
+        <div class="card">
+          <div class="card-h"><svg class="i"><use href="#loja"/></svg><span class="t">Outra loja para entrega</span><span class="fim bd verm">Sem ponto no mapa</span></div>
+          <div class="card-b">
+            <div style="font-size:15px;font-weight:800">Outra loja (Joinville)</div>
+            <div style="font-size:13.5px">Rua dos Ipês, 450 &middot; América &middot; Joinville/SC</div>
+            <div class="trava mt"><svg class="i"><use href="#alerta"/></svg><span>Sem o ponto, a entrega aparece como <b>"sem localização"</b> no mapa.</span></div>
+            <div class="mt"><span class="btn p cheio"><svg class="i"><use href="#pin"/></svg>Marcar o ponto agora <span class="pin">7</span></span></div>
+          </div>
+        </div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">7</span><span>Botão grande até alguém marcar. O app <b>nunca</b> usa o ponto de Araquari no lugar.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TELA 2 — NOVO PEDIDO ============ -->
+<section class="tela" id="t2">
+  <h2>2. Novo pedido</h2>
+  <p class="sub">Só pergunta quando o cliente tem outra loja guardada.</p>
+  <div class="blocos dois">
+
+    <div class="bloco">
+      <span class="rot">A. Nada vem marcado</span>
+      <div class="mock">
+<div class="np">
+  <div class="np-top"><span>&larr;</span><b>Novo Pedido</b><span class="sal">Salvar</span></div>
+  <div class="np-flex"><span>Flex: 0,00</span><span>3 itens &middot; R$ 240,00</span></div>
+  <div class="np-b">
+    <div><span class="lbl">Cliente</span><div class="inp"><b>Jeff Café</b></div></div>
+    <div class="g">
+      <div><span class="lbl">Data de Entrega *</span><div class="inp">10/12/2026</div></div>
+      <div><span class="lbl">Horário (opcional)</span><div class="inp ph">--:--</div></div>
+    </div>
+    <div class="sec"><span class="lbl">Entregar em * <span class="pin">1</span></span><div class="op"><span class="bol"></span><div><b>Outra loja (Joinville)</b><small>Rua dos Ipês, 450 &middot; América</small></div></div><div class="op"><span class="bol"></span><div><b>Endereço do cadastro (Araquari)</b><small>Rua das Palmeiras, 120 &middot; Itinga</small></div></div><div class="op"><span class="bol"></span><div><b>Outro endereço</b><small>Vale só para este pedido</small></div></div></div>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">1</span><span>Você <b>precisa tocar</b> em uma opção. Cliente só com o cadastro: este bloco nem aparece.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">B. Tentou salvar sem escolher</span>
+      <div class="mock">
+<div class="np">
+  <div class="np-top"><span>&larr;</span><b>Novo Pedido</b><span class="sal">Salvar</span></div>
+  <div class="np-b">
+    <div class="toast"><svg class="i"><use href="#alerta"/></svg>Escolha onde entregar</div>
+    <div class="comerro">
+      <span class="lbl" style="color:#b91c1c">Entregar em * <span class="pin">2</span></span><div class="op"><span class="bol"></span><div><b>Outra loja (Joinville)</b><small>Rua dos Ipês, 450 &middot; América</small></div></div><div class="op"><span class="bol"></span><div><b>Endereço do cadastro (Araquari)</b><small>Rua das Palmeiras, 120 &middot; Itinga</small></div></div><div class="op"><span class="bol"></span><div><b>Outro endereço</b><small>Vale só para este pedido</small></div></div>
+      <div class="erro mt"><svg class="i"><use href="#alerta"/></svg><span>Escolha onde entregar para salvar o pedido.</span></div>
+    </div>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">2</span><span><b>Não salva.</b> A tela rola até aqui e fica vermelha.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">C. Escolheu a outra loja</span>
+      <div class="mock">
+<div class="np"><div class="np-b"><div>
+  <span class="lbl">Entregar em *</span><div class="op sel"><span class="bol"></span><div><b>Outra loja (Joinville)</b><small>Rua dos Ipês, 450 &middot; América</small></div></div><div class="op"><span class="bol"></span><div><b>Endereço do cadastro (Araquari)</b><small>Rua das Palmeiras, 120 &middot; Itinga</small></div></div><div class="op"><span class="bol"></span><div><b>Outro endereço</b><small>Vale só para este pedido</small></div></div>
+  <div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE <span class="pin">3</span></div>
+  <div class="nota mt">A nota fiscal sai com Araquari.</div>
+</div></div></div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">3</span><span>A <b>faixa laranja</b>. Se escolher o cadastro, não aparece faixa nenhuma.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">D. Escolheu outro endereço</span>
+      <div class="mock">
+<div class="np"><div class="np-b"><div>
+  <span class="lbl">Entregar em *</span><div class="op"><span class="bol"></span><div><b>Outra loja (Joinville)</b></div></div><div class="op"><span class="bol"></span><div><b>Endereço do cadastro (Araquari)</b></div></div><div class="op sel"><span class="bol"></span><div><b>Outro endereço</b><small>Vale só para este pedido</small></div></div>
+  <div class="mt"><span class="lbl">Endereço de entrega *</span><div class="inp ph" style="min-height:62px">Rua, número, bairro e referência</div></div>
+  <div class="mt"><span class="lbl">Cidade * <span class="pin">4</span></span><div class="inp">Joinville</div></div>
+  <div class="mt"><span class="lbl">Link da localização (opcional)</span><div class="inp ph">Cole o link do Google Maps ou WhatsApp</div></div>
+  <div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE</div>
+  <div class="trava mt"><svg class="i"><use href="#alerta"/></svg><span>Se o mapa não achar o lugar, mostra "sem localização". <span class="pin">5</span></span></div>
+</div></div></div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">4</span><span>Campo novo. É ele que escreve a cidade na faixa.</span></li>
+        <li><span class="pin">5</span><span>O app nunca "chuta" o ponto do cadastro.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TELA 3 — PEDIDOS E DELIVERY ============ -->
+<section class="tela" id="t3">
+  <h2>3. Pedidos e Delivery</h2>
+  <p class="sub">A faixa laranja se vê de longe. A cidade que vale é a da entrega.</p>
+  <div class="blocos dois">
+
+    <div class="bloco">
+      <span class="rot">Pedidos: entrega em outra loja</span>
+      <div class="mock">
+<div class="inp" style="margin-bottom:8px">Joinville <span class="pin">1</span></div>
+<div class="card ped">
+  <div class="ped-l1"><span class="novo">NOVO</span><span class="num">#1234</span><span class="nome">Jeff Café</span><span class="val">R$ 240,00</span></div>
+  <div class="meta"><b style="color:#111">Entrega: 10/12/2026</b> | por: Marina</div>
+  <div class="meta"><b style="color:#111">JOINVILLE - AMÉRICA</b> <span class="pin">2</span></div>
+  <div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE <span class="pin">3</span></div>
+  <p class="end">Rua dos Ipês, 450 &mdash; América</p>
+  <div class="linha"><span class="btn s mini"><svg class="i"><use href="#mapa"/></svg>Abrir no mapa</span><span class="btn s mini"><svg class="i"><use href="#lapis"/></svg>Alterar local</span></div>
+  <div class="obsa"><b>Informação acrescentada <span class="pin">4</span></b><span>Mandar 2 pacotes a mais de guardanapo.</span></div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">1</span><span>Busca por cidade: este pedido aparece em <b>Joinville</b>.</span></li>
+        <li><span class="pin">2</span><span>A linha da cidade mostra a cidade <b>da entrega</b>.</span></li>
+        <li><span class="pin">3</span><span><b>Laranja cheio</b> = outro lugar.</span></li>
+        <li><span class="pin">4</span><span><b>Amarelo claro</b> = recado, como já é hoje.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Pedidos: escolheu o cadastro</span>
+      <div class="mock">
+<div class="card ped">
+  <div class="ped-l1"><span class="novo">NOVO</span><span class="num">#1236</span><span class="nome">Jeff Café</span><span class="val">R$ 95,00</span></div>
+  <div class="meta"><b style="color:#111">Entrega: 10/12/2026</b> | por: Marina</div>
+  <div class="meta">ARAQUARI - ITINGA <span class="pin">5</span></div>
+
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">5</span><span>Fica <b>igual a hoje</b>. Sem faixa.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Pedidos: chegou sem escolha</span>
+      <div class="mock">
+<div class="card ped alerta">
+  <div class="ped-l1"><span class="novo">NOVO</span><span class="num">#1235</span><span class="nome">Jeff Café</span><span class="val">R$ 180,00</span></div>
+  <div class="meta"><b style="color:#111">Entrega: 10/12/2026</b> | pela Ana (WhatsApp)</div>
+  <div class="meta">ARAQUARI - ITINGA</div>
+  <div class="falta">
+    <div class="h"><svg class="i"><use href="#alerta"/></svg>Falta escolher o local <span class="pin">6</span></div>
+    <p>Não entra na carga até escolher.</p>
+    <span class="btn p cheio">Escolher local</span>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">6</span><span>Pedido da Ana ou do site, de cliente com outra loja. <b>Não entra na carga.</b></span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Janela "Escolher local"</span>
+      <div class="mock">
+<div class="modal"><div class="folha">
+  <div class="folha-h"><span class="ico"><svg class="i"><use href="#pin"/></svg></span><div><b>Local de entrega</b><small>Pedido #1235 &middot; Jeff Café</small></div><span class="x">&#10005;</span></div>
+  <div class="folha-b"><div class="op"><span class="bol"></span><div><b>Outra loja (Joinville)</b><small>Rua dos Ipês, 450 &middot; América</small></div></div><div class="op"><span class="bol"></span><div><b>Endereço do cadastro (Araquari)</b><small>Rua das Palmeiras, 120 &middot; Itinga</small></div></div><div class="op"><span class="bol"></span><div><b>Outro endereço</b><small>Vale só para este pedido</small></div></div>
+    <div class="dupla"><span class="btn n">Cancelar</span><span class="btn off">Salvar <span class="pin">7</span></span></div>
+    <div class="nota mt">Quem mudou e quando fica registrado.</div>
+  </div>
+</div></div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">7</span><span>Nada marcado. <b>Salvar</b> só acende depois de escolher. "Alterar local" abre esta mesma janela, até a entrega ser feita.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Delivery (cartões)</span>
+      <div class="mock">
+<div class="kb">
+  <div style="font-size:14px;font-weight:800">Jeff Café</div><div class="nota">Pedido #1234</div>
+  <span class="data"><svg class="i"><use href="#cal"/></svg>10/12 &middot; Amanhã</span>
+  <div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE <span class="pin">8</span></div>
+  <p class="end">Rua dos Ipês, 450 &mdash; América</p>
+  <div class="linha"><span class="btn s mini"><svg class="i"><use href="#mapa"/></svg>Abrir no mapa</span><span class="btn s mini"><svg class="i"><use href="#lapis"/></svg>Alterar local</span></div>
+  <div class="rod linha" style="justify-content:space-between"><b>3 itens &middot; R$ 240,00</b><span class="bd verm">Em aberto</span></div>
+  <div class="mt"><span class="btn p cheio">Mover para Produção</span></div>
+</div>
+<div class="kb mt">
+  <div style="font-size:14px;font-weight:800">Jeff Café</div><div class="nota">Pedido #1235</div>
+  <span class="data"><svg class="i"><use href="#cal"/></svg>11/12</span>
+  <div class="falta">
+    <div class="h"><svg class="i"><use href="#alerta"/></svg>Falta escolher o local</div>
+    <p>Não entra na carga até escolher.</p>
+    <span class="btn p cheio">Escolher local</span>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">8</span><span>Mesma faixa, mesmo texto.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TELA 4 — CARGA, MAPA E ORDEM ============ -->
+<section class="tela" id="t4">
+  <h2>4. Carga, mapa e ordem</h2>
+  <p class="sub">Tudo usa o endereço escolhido no pedido.</p>
+  <div class="blocos dois">
+
+    <div class="bloco">
+      <span class="rot">Mapa da expedição</span>
+      <div class="mock">
+<div class="mexp">
+  <span class="cid" style="left:10px;top:10px">JOINVILLE</span>
+  <span class="cid" style="left:10px;bottom:10px">ARAQUARI</span>
+  <div class="pm" style="left:62%;top:34px"><em>OUTRA LOJA: JOINVILLE</em><i class="o"></i><small>Jeff Café <span class="pin">1</span></small></div>
+  <div class="pm" style="left:28%;top:96px"><i></i><small>Mercado Norte</small></div>
+  <div class="pm" style="left:48%;top:205px"><i></i><small>Padaria Modelo</small></div>
+  <div class="pm" style="left:76%;top:180px"><i class="v"></i><small>Lanche Sul</small></div>
+</div>
+<div class="card mt"><div class="card-b">
+  <div class="linha" style="justify-content:space-between"><b>Jeff Café</b><span class="bd cinza">Carga #123</span></div>
+  <div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE</div>
+  <p class="end">Rua dos Ipês, 450 &mdash; América</p>
+</div></div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">1</span><span>O pino fica em <b>Joinville</b>, com a marca laranja. Em Araquari não aparece pino dele.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Ordem das entregas</span>
+      <div class="mock">
+<div class="card">
+  <div class="card-h"><svg class="i"><use href="#nav"/></svg><span class="t">Rota organizada</span></div>
+  <div class="card-b">
+    <div class="par"><span class="n">1</span><div><b>Padaria Modelo</b><small>Araquari</small></div></div>
+    <div class="par"><span class="n">2</span><div><b>Mercado Norte</b><small>Joinville</small></div></div>
+    <div class="par"><span class="n">3</span><div><b>Jeff Café <span class="pin">2</span></b><small>Rua dos Ipês, 450 &middot; Joinville</small><div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE</div></div></div>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">2</span><span>A ordem é calculada com o ponto de <b>Joinville</b>.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Loja sem ponto no mapa</span>
+      <div class="mock">
+<div class="card">
+  <div class="card-h"><svg class="i"><use href="#pin"/></svg><span class="t">Sem localização</span></div>
+  <div class="card-b">
+    <b>Jeff Café &middot; Joinville</b>
+    <div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE</div>
+    <div class="nota mt">Loja sem ponto no mapa. <span class="pin">3</span></div>
+    <div class="mt"><span class="btn p cheio"><svg class="i"><use href="#pin"/></svg>Marcar o ponto da loja</span></div>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">3</span><span>Vai para esta lista. <b>Nunca</b> cai no endereço de Araquari. Dá para pôr na carga mesmo assim.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Montando a carga</span>
+      <div class="mock">
+<div class="card">
+  <div class="card-h"><svg class="i"><use href="#caminhao"/></svg><span class="t">Pedidos para a carga</span></div>
+  <div class="card-b">
+    <div class="par"><span class="cx on"></span><div><b>Jeff Café &middot; #1234</b><small>Joinville</small><div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE <span class="pin">4</span></div></div></div>
+    <div class="par"><span class="cx" style="background:var(--g200)"></span><div><b>Jeff Café &middot; #1235</b><div class="falta">
+    <div class="h"><svg class="i"><use href="#alerta"/></svg>Falta escolher o local <span class="pin">5</span></div>
+    <p>Não entra na carga até escolher.</p>
+    <span class="btn p cheio">Escolher local</span>
+  </div></div></div>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">4</span><span>Na carga e na expedição, a mesma faixa.</span></li>
+        <li><span class="pin">5</span><span>Não dá para marcar. Escolhido o local, ele libera.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TELA 5 — MOTORISTA ============ -->
+<section class="tela" id="t5">
+  <h2>5. Motorista</h2>
+  <p class="sub">Ele não escolhe nada. Só vê para onde ir.</p>
+  <div class="blocos dois">
+
+    <div class="bloco">
+      <span class="rot">Card da entrega</span>
+      <div class="mock">
+<div class="mot">
+<div class="mot-h"><b><svg class="i" style="width:22px;height:22px"><use href="#caminhao"/></svg>Meu Roteiro</b><span>2 Restantes</span></div>
+<div class="mot-abas"><div class="on">A Entregar</div><div>Já Finalizadas</div></div>
+<div class="card mc">
+  <div class="mc-b">
+    <div class="mc-top"><div><h4>Jeff Café</h4></div><span class="emb">Embarque #123</span></div>
+    <div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE <span class="pin">1</span></div>
+    <p class="end">Rua dos Ipês, 450 - América</p>
+    <div class="nota">Ao lado da farmácia</div>
+  </div>
+  <div class="acoes"><div class="maps"><svg class="i"><use href="#nav"/></svg>Maps <span class="pin">2</span></div><div class="chk"><svg class="i"><use href="#check"/></svg>Fazer Check-in (Entregar)</div></div>
+</div>
+<div class="card mc">
+  <div class="mc-b">
+    <div class="mc-top"><div><h4>Padaria Modelo</h4><div class="nota"><svg class="i"><use href="#pin"/></svg> Rua Central 10 - Centro (Araquari)</div></div><span class="emb">Embarque #123</span></div>
+
+  </div>
+  <div class="acoes"><div class="maps"><svg class="i"><use href="#nav"/></svg>Maps</div><div class="chk"><svg class="i"><use href="#check"/></svg>Fazer Check-in (Entregar)</div></div>
+</div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">1</span><span>Faixa laranja, parada. Os outros clientes ficam como hoje.</span></li>
+        <li><span class="pin">2</span><span>Tocou no mapa: aparece a janela "Atenção".</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Tocou em "Maps"</span>
+      <div class="mock">
+<div class="janela"><div>
+  <span class="x">&#10005;</span>
+  <p>Atenção: esta entrega é em Joinville, não em Araquari <span class="pin">3</span></p>
+  <span class="btn p cheio"><svg class="i"><use href="#nav"/></svg>Abrir mapa <span class="pin">4</span></span>
+</div></div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">3</span><span>É a <b>única janela</b>. Ao finalizar a entrega não aparece aviso.</span></li>
+        <li><span class="pin">4</span><span>Abre direto em Joinville. Entregar lá não mexe no ponto de Araquari.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Loja sem ponto no mapa</span>
+      <div class="mock">
+<div class="mot"><div class="card mc">
+  <div class="mc-b">
+    <div class="mc-top"><div><h4>Jeff Café</h4></div><span class="emb">Embarque #123</span></div>
+    <div class="ol"><svg class="i"><use href="#loja"/></svg>OUTRA LOJA: JOINVILLE</div>
+    <p class="end">Rua dos Ipês, 450 - América</p>
+    <div class="trava mt"><svg class="i"><use href="#alerta"/></svg><span>Sem localização. O mapa procura o endereço de Joinville. <span class="pin">5</span></span></div>
+  </div>
+  <div class="acoes"><div class="maps"><svg class="i"><use href="#nav"/></svg>Maps</div><div class="chk"><svg class="i"><use href="#check"/></svg>Fazer Check-in (Entregar)</div></div>
+</div></div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">5</span><span>Mesma janela, e o mapa busca pela rua de Joinville.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TELA 6 — WHATSAPP / ANA ============ -->
+<section class="tela" id="t6">
+  <h2>6. Conversa com a Ana</h2>
+  <p class="sub">Exemplos. A Ana pergunta, confirma e só depois anota.</p>
+  <div class="blocos dois">
+
+    <div class="bloco">
+      <span class="rot">Já tem outra loja</span>
+      <div class="mock">
+<div class="zap">
+  <div class="zap-h"><span class="av">A</span><div><b>Ana &middot; Hardt</b><small>(47) 90000-0000</small></div></div>
+  <div class="zap-b">
+    <div class="m eu">Oi! Quero 10 pacotes de coxinha pra quinta</div>
+    <div class="m ana"><span class="quem">Ana</span><span class="pin">1</span> Oi, Jeff Café! Onde entrego dessa vez? <span class="pin">2</span><br>1. Loja de Joinville (Rua dos Ipês, 450)<br>2. Araquari (Rua das Palmeiras, 120)<br>3. Outro endereço</div>
+    <div class="m eu">Joinville</div>
+    <div class="m ana"><span class="quem">Ana</span>Confere: 10 pacotes de coxinha, quinta, na loja de <b>Joinville</b>. Posso fechar?</div>
+    <div class="m eu">Pode</div>
+    <div class="m ana"><span class="quem">Ana</span><span class="pin">3</span> Pedido anotado para Joinville.</div>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">1</span><span>Reconhece o cliente <b>pelo telefone</b>. Número desconhecido não vê endereço nenhum.</span></li>
+        <li><span class="pin">2</span><span>Ela pergunta. Não escolhe sozinha.</span></li>
+        <li><span class="pin">3</span><span>Se ficar sem resposta, o pedido chega como "Falta escolher o local".</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Não tem nenhuma loja</span>
+      <div class="mock">
+<div class="zap">
+  <div class="zap-h"><span class="av">A</span><div><b>Ana &middot; Hardt</b><small>(47) 90000-0000</small></div></div>
+  <div class="zap-b">
+    <div class="m eu">Dessa vez entrega na nossa outra loja, em Joinville</div>
+    <div class="m ana"><span class="quem">Ana</span>Claro! Me passa rua, número e bairro? Se puder, mande a localização também. <span class="pin">4</span></div>
+    <div class="m eu">Rua dos Ipês, 450, América</div>
+    <div class="m eu"><svg class="i"><use href="#pin"/></svg> Localização enviada</div>
+    <div class="m ana"><span class="quem">Ana</span>Confere: <b>Rua dos Ipês, 450, América, Joinville</b>. Entrego este pedido aí e guardo como sua outra loja?</div>
+    <div class="m eu">Sim, pode guardar</div>
+    <div class="m ana"><span class="quem">Ana</span><span class="pin">5</span> Feito! Nas próximas eu pergunto onde entregar.</div>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">4</span><span>A localização vira o ponto da loja no mapa.</span></li>
+        <li><span class="pin">5</span><span>Só aqui ela guarda: o cliente <b>não tinha nenhuma</b>. O cadastro não muda.</span></li>
+      </ul>
+    </div>
+
+    <div class="bloco">
+      <span class="rot">Já tem loja e manda outro endereço</span>
+      <div class="mock">
+<div class="zap">
+  <div class="zap-h"><span class="av">A</span><div><b>Ana &middot; Hardt</b><small>(47) 90000-0000</small></div></div>
+  <div class="zap-b">
+    <div class="m eu">Hoje entrega na Rua XV, 80, centro de Joinville</div>
+    <div class="m ana"><span class="quem">Ana</span>Anoto <b>Rua XV, 80, Centro, Joinville</b> só para este pedido. Confere?</div>
+    <div class="m eu">Isso</div>
+    <div class="m ana"><span class="quem">Ana</span><span class="pin">6</span> Pronto! Sua loja guardada continua a mesma.</div>
+  </div>
+</div>
+      </div>
+      <ul class="legenda">
+        <li><span class="pin">6</span><span>A Ana <b>não troca</b> a loja guardada. Trocar é com a equipe.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div class="prox"><button type="button" class="btn p" id="prox">Próxima tela &rarr;</button></div>
+</div>
+</main>
+
+<script>
+(function () {
+  var atual = 1;
+  var botoesModo = document.querySelectorAll('[data-modo]');
+  function modo(m) {
+    document.body.classList.toggle('cel', m === 'cel');
+    botoesModo.forEach(function (b) { b.classList.toggle('on', b.dataset.modo === m); });
+  }
+  function ir(n) {
+    atual = n;
+    document.querySelectorAll('.tela').forEach(function (s) { s.classList.toggle('on', s.id === 't' + n); });
+    document.querySelectorAll('[data-ir]').forEach(function (b) { b.classList.toggle('on', Number(b.dataset.ir) === n); });
+    document.getElementById('prox').textContent = n === 6 ? 'Voltar para a tela 1' : 'Próxima tela →';
+    window.scrollTo(0, 0);
+  }
+  botoesModo.forEach(function (b) { b.addEventListener('click', function () { modo(b.dataset.modo); }); });
+  document.querySelectorAll('[data-ir]').forEach(function (b) { b.addEventListener('click', function () { ir(Number(b.dataset.ir)); }); });
+  document.getElementById('prox').addEventListener('click', function () { ir(atual === 6 ? 1 : atual + 1); });
+  // No celular só os 6 botões das telas ficam presos no alto; título e troca de visão rolam junto
+  var topo = document.querySelector('.topo');
+  function prender() {
+    topo.style.top = window.innerWidth <= 430 ? -(document.querySelector('.nav').offsetTop - 8) + 'px' : '0px';
+  }
+  window.addEventListener('resize', prender);
+  modo(window.innerWidth < 700 ? 'cel' : 'pc');
+  prender();
+  ir(1);
+})();
+</script>
+</body>
+</html>
