@@ -3,7 +3,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import contasPagarService from '../../services/contasPagarService';
 import fornecedorService from '../../services/fornecedorService';
 import {
-    Wallet, X, Trash2, FileText, RefreshCw, MoreVertical, Loader2, Undo2, Filter, Package, Printer, Copy, Pencil
+    Wallet, X, Trash2, FileText, RefreshCw, MoreVertical, Loader2, Undo2, Filter, Package, Printer, Copy, Pencil,
+    Calendar, Paperclip, History, MessageSquare, Ban, CheckCircle2, MoreHorizontal, ChevronRight, FileCheck, PenLine
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ComboBusca from '../../components/ComboBusca';
@@ -3237,15 +3238,132 @@ const EditarPagamentoModal = ({ conta, parcela, pagamento, onClose, onSuccess })
 
 // ═══════════════════════════════════════════════════════════
 // MODAL DETALHES DA CONTA (cancelar / reenviar CA / estornar)
+// Layout (12/2026): janela larga em 3 colunas [Origem e registro + Observação] |
+// [Itens da nota] | [Parcelas + Anexos]; 2 colunas na janela média; 1 coluna (bottom-sheet)
+// no celular. Só apresentação — handlers, permissões e travas são os mesmos de antes.
 // ═══════════════════════════════════════════════════════════
+const BTN_DET = 'inline-flex items-center justify-center gap-1.5 min-h-[44px] md:[@media(hover:hover)_and_(pointer:fine)]:min-h-[38px] px-5 rounded-full text-[13px] font-bold whitespace-nowrap disabled:opacity-50';
+const BTN_DET_P = `${BTN_DET} bg-primary hover:bg-primaryDark text-white shadow-sm`;
+const BTN_DET_O = `${BTN_DET} bg-white border border-primary text-primary hover:bg-mint/40`;
+const BTN_DET_G = `${BTN_DET} bg-white border border-gray-300 text-gray-700 hover:bg-gray-50`;
+const BTN_PARC = 'inline-flex items-center justify-center gap-1.5 min-h-[44px] md:[@media(hover:hover)_and_(pointer:fine)]:min-h-[32px] px-3 rounded-full text-xs font-bold whitespace-nowrap disabled:opacity-50';
+
+// Dias entre duas datas 'YYYY-MM-DD' (b - a), sem depender de fuso
+const diasEntreYMD = (a, b) => {
+    const [ya, ma, da] = a.split('-').map(Number);
+    const [yb, mb, db] = b.split('-').map(Number);
+    return Math.round((Date.UTC(yb, mb - 1, db) - Date.UTC(ya, ma - 1, da)) / 86400000);
+};
+// "vence amanhã" / "em 14 dias" / "venceu há 3 dias" — só para parcela ainda em aberto
+const dicaVencimento = (p) => {
+    const ymd = toYMD(p?.dataVencimento);
+    if (!ymd) return null;
+    const d = diasEntreYMD(hojeYMD(), ymd);
+    if (d < 0) return { txt: `venceu há ${-d} ${-d === 1 ? 'dia' : 'dias'}`, cls: 'text-red-600' };
+    if (d === 0) return { txt: 'vence hoje', cls: 'text-amber-700' };
+    if (d === 1) return { txt: 'vence amanhã', cls: 'text-amber-700' };
+    if (d <= 30) return { txt: `em ${d} dias`, cls: 'text-amber-700' };
+    return null;
+};
+const saldoParcela = (p) => Math.max(0, Number(p?.valor || 0) - Number(p?.valorPago || 0));
+
+// Linha do tempo: SÓ eventos que o sistema realmente guarda (nada inventado).
+const montarHistorico = (r, totalParcelas) => {
+    if (!r) return [];
+    const ts = (d) => { const t = new Date(d).getTime(); return Number.isNaN(t) ? 0 : t; };
+    const forte = (u) => (u?.nome ? <> por <strong className="font-bold">{u.nome}</strong></> : null);
+    const nota = r.nota || null;
+    const origem = String(r.origem || '').toUpperCase();
+    const ev = [];
+
+    const emissao = nota ? fmtDia(nota.emissao) : null;
+    if (emissao) ev.push({ k: 'emissao', prio: 0, ord: ts(nota.emissao), t1: 'Nota emitida pelo fornecedor', t2: emissao });
+
+    const captura = nota ? fmtInstante(nota.capturadaEm) : null;
+    if (captura) ev.push({ k: 'captura', prio: 1, ord: ts(nota.capturadaEm), t1: 'Nota capturada no sistema', t2: captura });
+
+    const criado = fmtInstante(r.criadoEm);
+    if (criado) {
+        const rotulo = origem === 'IMPORTADO_CA' ? 'Despesa importada do Conta Azul'
+            : (nota || origem === 'NFE' || origem === 'NFSE') ? 'Despesa lançada' : 'Despesa lançada manualmente';
+        ev.push({
+            k: 'criada', prio: 2, ord: ts(r.criadoEm), ok: true,
+            t1: <>{rotulo}{forte(r.criadoPor)}</>,
+            t2: `${criado}${r.criadoPor?.nome ? '' : ' · quem lançou não foi registrado'}`
+        });
+    }
+
+    const entradaQuando = nota ? fmtInstante(nota.entradaRegistradaEm) : null;
+    if (nota && (entradaQuando || nota.entradaRegistradaPor?.nome)) {
+        ev.push({
+            k: 'entrada', prio: 3, ok: true,
+            ord: ts(nota.entradaRegistradaEm) || ts(nota.capturadaEm),
+            t1: <>Entrada da nota registrada{forte(nota.entradaRegistradaPor)}</>,
+            t2: [entradaQuando, nota.motivoEntrada ? `Motivo: ${nota.motivoEntrada}` : null].filter(Boolean).join(' · ')
+        });
+    }
+
+    (Array.isArray(r.pagamentos) ? r.pagamentos : []).forEach((p, i) => {
+        const forma = labelFormaPgto(p.formaPagamento);
+        const pagoEm = fmtDia(p.dataPagamento);
+        const reg = fmtInstante(p.criadoEm);
+        const parc = p.numeroParcela != null ? `${p.numeroParcela}/${totalParcelas}` : '—';
+        ev.push({
+            k: `pag${i}`, prio: 4, ord: ts(p.criadoEm), ok: true,
+            t1: <>Parcela {parc} paga — R$ {fmt(p.valorPago)}{forma ? ` (${forma})` : ''}{forte(p.registradoPor)}</>,
+            t2: [pagoEm ? `pago em ${pagoEm}` : null, reg ? `registrado em ${reg}` : null].filter(Boolean).join(' · ')
+        });
+        if (p.estornado) {
+            const estEm = fmtInstante(p.estornadoEm);
+            ev.push({
+                k: `est${i}`, prio: 5, ord: ts(p.estornadoEm) || (ts(p.criadoEm) + 1),
+                t1: `Pagamento da parcela ${parc} estornado — R$ ${fmt(p.valorPago)}`, t2: estEm || ''
+            });
+        }
+    });
+
+    const atualizado = fmtInstante(r.atualizadoEm);
+    if (atualizado && r.criadoEm && Math.abs(new Date(r.atualizadoEm) - new Date(r.criadoEm)) > 60000) {
+        ev.push({ k: 'alterada', prio: 6, ord: ts(r.atualizadoEm), t1: 'Última alteração', t2: atualizado });
+    }
+    // Eventos no mesmo minuto seguem a ordem natural (emitida → capturada → lançada → …).
+    // Chave determinística (minuto, prioridade, posição original) — um comparador por "distância
+    // menor que 1 min" não é transitivo e podia embaralhar a linha do tempo.
+    return ev
+        .map((e, i) => ({ e, i, min: Math.floor(e.ord / 60000) }))
+        .sort((a, b) => (a.min - b.min) || (a.e.prio - b.e.prio) || (a.i - b.i))
+        .map((x) => x.e);
+};
+
+const CartaoDetalhe = ({ icone: Icone, titulo, contador, className = '', children }) => (
+    <section className={`bg-white rounded-xl border border-gray-200 shadow-sm min-w-0 ${className}`}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-3 border-b border-gray-100">
+            <Icone className="h-4 w-4 text-primary shrink-0" />
+            <span className="text-xs font-bold uppercase tracking-widest text-gray-600 whitespace-nowrap">{titulo}</span>
+            {contador ? <span className="ml-auto text-xs font-semibold text-gray-600 text-right">{contador}</span> : null}
+        </div>
+        {children}
+    </section>
+);
+
+const LinhaResumo = ({ rotulo, children }) => (
+    <>
+        <dt className="text-gray-500">{rotulo}</dt>
+        <dd className="m-0 text-gray-900 font-semibold text-right break-words min-w-0">{children}</dd>
+    </>
+);
+
 const DetalheContaModal = ({ conta: contaInicial, podeBaixar, onClose, onEditar, onDuplicar, onBaixar, onChanged, onAnexosMudaram }) => {
     // Anexos mudaram dentro do modal -> recarrega a lista (selo e aviso da baixa); a 1ª carga só fixa a base
     const qtdAnexosRef = useRef(null);
+    const [qtdAnexos, setQtdAnexos] = useState(null);
     const aoMudarAnexos = useCallback((l) => {
         if (qtdAnexosRef.current !== null && qtdAnexosRef.current !== l.length) onAnexosMudaram?.();
         qtdAnexosRef.current = l.length;
+        setQtdAnexos(l.length);
     }, [onAnexosMudaram]);
     const [executando, setExecutando] = useState(null); // 'cancelar' | 'reenviar' | pagamentoId
+    const [menuAberto, setMenuAberto] = useState(false); // menu "⋯" da barra inferior (celular)
     const { hasPermission } = useAuth();
     // Espelha o backend (checkEscrita + checkEditarPagamento)
     const podeEditarPagamento = hasPermission('Pode_Baixar_Contas_Pagar') && hasPermission('Pode_Editar_Pagamento_Pagar');
@@ -3256,23 +3374,57 @@ const DetalheContaModal = ({ conta: contaInicial, podeBaixar, onClose, onEditar,
     // Objeto conta local (PDF legado ainda espelhado no estado)
     const conta = { ...contaInicial, temPdf, pdfNome };
 
-    // Detalhe completo (nota fiscal + itens/produtos) — carregado sob demanda ao abrir
+    // Detalhe completo (nota fiscal + itens/produtos + registro de origem) — carregado sob demanda ao abrir
     const [detalhe, setDetalhe] = useState(null);
     const [carregandoDet, setCarregandoDet] = useState(true);
+    const [erroDet, setErroDet] = useState(false);
     useEffect(() => {
         let vivo = true;
         setCarregandoDet(true);
+        setErroDet(false);
         contasPagarService.detalhe(conta.id)
             .then(d => { if (vivo) setDetalhe(d); })
-            .catch(() => { if (vivo) setDetalhe(null); })
+            .catch(() => { if (vivo) { setDetalhe(null); setErroDet(true); } })
             .finally(() => { if (vivo) setCarregandoDet(false); });
         return () => { vivo = false; };
     }, [conta.id]);
 
+    // Esc fecha a janela — sem atropelar o que está aberto por cima (edição de pagamento,
+    // menu de seleção, visualizador de anexo, confirmação de remover anexo, menu "⋯").
+    // Ouvido na CAPTURA da window (roda antes de qualquer outro ouvinte, qualquer que seja a
+    // ordem de registro) e decide só pelo que está no DOM naquele instante; os valores que
+    // mudam a cada render ficam em refs, então o ouvinte é registrado uma única vez.
+    const painelRef = useRef(null);
+    const aoFecharRef = useRef(onClose);
+    aoFecharRef.current = onClose;
+    const estadoEscRef = useRef({});
+    estadoEscRef.current = { editandoPag, menuAberto };
+    useEffect(() => {
+        const tecla = (e) => {
+            if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;   // segurar Esc não pode cancelar a confirmação E fechar a janela
+            const { editandoPag: editando, menuAberto: menu } = estadoEscRef.current;
+            if (editando) return;
+            if (document.querySelector('[data-menu-select] [aria-expanded="true"]')) return;      // menu de seleção aberto
+            if (document.querySelector('[data-foco^="nao-"]')) return;                              // "Apagar este arquivo?" aberto
+            if (Array.from(document.querySelectorAll('[aria-modal="true"]')).some((m) => m !== painelRef.current)) return; // camada por cima
+            if (menu) { setMenuAberto(false); return; }
+            aoFecharRef.current?.();
+        };
+        window.addEventListener('keydown', tecla, true);
+        return () => window.removeEventListener('keydown', tecla, true);
+    }, []);
+
+    // Foco: ao abrir vai para o próprio painel; ao fechar volta a quem abriu a janela
+    useEffect(() => {
+        const origem = document.activeElement;
+        painelRef.current?.focus({ preventScroll: true });
+        return () => { if (origem && origem !== document.body && origem.isConnected) origem.focus?.({ preventScroll: true }); };
+    }, []);
+
     const totalParcelas = (conta.parcelas || []).length;
-    const statusEnvio = String(conta.statusEnvioCA || '').toUpperCase();
     const nota = detalhe?.nota;
     const itens = detalhe?.itens || [];
+    const registro = detalhe?.registro || null;
 
     // Produtos lançados NA PRÓPRIA despesa (não os que vieram de nota fiscal): são estes
     // que voltam do estoque no cancelamento — por isso o aviso do confirm muda.
@@ -3322,171 +3474,455 @@ const DetalheContaModal = ({ conta: contaInicial, podeBaixar, onClose, onEditar,
         return true;
     };
 
-    return (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-end md:items-center justify-center md:p-4" onClick={onClose}>
-      <div className="bg-white rounded-t-2xl md:rounded-2xl shadow-xl max-w-lg w-full max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-                    <div className="min-w-0">
-                        <p className="text-xs text-gray-500">Despesa{conta.numeroNota ? ` · Nota ${conta.numeroNota}` : ''}</p>
-                        <h2 className="font-bold text-gray-900 truncate">{nomeFornecedor(conta.fornecedor)}</h2>
-                    </div>
-                    <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-600 rounded hover:bg-gray-100 shrink-0"><X className="w-5 h-5" /></button>
-                </div>
+    // ── Apresentação ──
+    const cancelada = conta.status === 'CANCELADO';
+    const parcelasLista = conta.parcelas || [];
+    const abertas = parcelasLista
+        .filter(p => p.status !== 'PAGO' && p.status !== 'CANCELADO')
+        .sort((a, b) => String(a.dataVencimento || '').localeCompare(String(b.dataVencimento || '')) || (a.numeroParcela - b.numeroParcela));
+    const proxima = abertas[0] || null;
+    const podeAgir = podeBaixar && !cancelada;       // Baixar / Editar (mesma regra de antes)
+    const pagas = parcelasLista.filter(p => p.status === 'PAGO').length;
+    const pagoNominal = cancelada ? 0 : parcelasLista
+        .filter(p => p.status !== 'CANCELADO')
+        .reduce((s, p) => s + (p.status === 'PAGO' ? Number(p.valor || 0) : Math.min(Number(p.valor || 0), Number(p.valorPago || 0))), 0);
+    const totalNum = Number(conta.valorTotal || 0);
+    // Parcela CANCELADA dentro de despesa ativa não é "em aberto" nem entra na conta das pagas
+    const parcelasValidas = parcelasLista.filter(p => p.status !== 'CANCELADO');
+    const totalValidas = parcelasValidas.length;
+    const emAbertoTotal = totalValidas > 0
+        ? parcelasValidas.filter(p => p.status !== 'PAGO').reduce((s, p) => s + saldoParcela(p), 0)
+        : Math.max(0, totalNum - pagoNominal);
+    const baseParcelas = totalValidas > 0 ? pagoNominal + emAbertoTotal : totalNum;   // sem a parcela cancelada
+    // Com saldo em aberto nunca mostra 100% (arredondar 99,6 para 100 enganaria)
+    const pctPago = baseParcelas > 0 ? Math.max(0, Math.min(emAbertoTotal > 0 ? 99 : 100, Math.round((pagoNominal / baseParcelas) * 100))) : 0;
 
-                <div className="p-5 space-y-4">
-                    <div className="text-sm text-gray-600">
-                        {conta.descricao || 'Sem descrição'}
-                        {conta.categoria ? <span className="text-gray-500"> · {conta.categoria}</span> : null}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="text-gray-500">Total:</span>
-                        <span className="font-bold text-gray-900">R$ {fmt(conta.valorTotal)}</span>
-                        {conta.status === 'CANCELADO' && (
-                            <span className="px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-700">Cancelado</span>
-                        )}
-                    </div>
-                    {conta.observacoes && (
-                        <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs text-gray-600">
-                            <span className="font-semibold text-gray-500">Observação: </span>{conta.observacoes}
-                        </div>
-                    )}
+    const seloConta = cancelada ? { t: 'Cancelado', c: 'bg-gray-100 text-gray-700' }
+        : String(conta.status || '').toUpperCase() === 'QUITADO' ? { t: 'Pago', c: 'bg-green-100 text-green-800' }
+            : String(conta.status || '').toUpperCase() === 'PARCIAL' ? { t: 'Parcial', c: 'bg-yellow-100 text-yellow-800' }
+                : abertas.some(parcelaVencida) ? { t: 'Vencido', c: 'bg-red-100 text-red-700' }
+                    : { t: 'Aberto', c: 'bg-blue-100 text-blue-800' };
 
-                    {/* O que é esta despesa — nota fiscal + itens/produtos comprados */}
-                    {carregandoDet ? (
-                        <div className="flex items-center gap-2 text-sm text-gray-500 py-1">
-                            <Loader2 className="h-4 w-4 animate-spin" /> Carregando itens da nota…
-                        </div>
-                    ) : (nota || itens.length > 0) ? (
-                        <div>
-                            <div className="flex items-center gap-2 mb-2">
-                                <Package className="h-4 w-4 text-blue-600" />
-                                <span className="text-xs font-bold uppercase tracking-widest text-gray-600">{nota ? 'Itens da nota' : 'Produtos da despesa'}</span>
+    const rotuloParcelas = `${totalParcelas} ${totalParcelas === 1 ? 'parcela' : 'parcelas'}`;
+    const dicaUnica = totalParcelas === 1 && proxima ? dicaVencimento(proxima) : null;
+    const subTotal = cancelada ? `${rotuloParcelas} · cancelada`
+        : totalParcelas === 0 ? ''
+            : !proxima ? (totalValidas > 0 ? `${rotuloParcelas} · quitada` : rotuloParcelas)
+                : `${rotuloParcelas} · ${totalParcelas > 1 ? 'próx. vencimento' : 'vence'} ${fmtData(proxima.dataVencimento)}`;
+    const subTotalJsx = <>{subTotal}{dicaUnica ? <span className={`font-bold ${dicaUnica.cls}`}> · {dicaUnica.txt}</span> : null}</>;
+
+    const baixarProxima = () => { if (proxima) onBaixar(conta, proxima); };
+    const rotuloBaixar = proxima
+        ? `Baixar parcela ${proxima.numeroParcela}/${totalParcelas} · R$ ${fmt(saldoParcela(proxima))}`
+        : '';
+
+    // Origem e registro
+    const origemChave = String(registro?.nota?.chave || detalhe?.chaveNfe || '').trim();
+    const origemCod = String(registro?.origem || '').toUpperCase();
+    const notasVinculadas = Array.isArray(registro?.notasVinculadas) ? registro.notasVinculadas.filter(Boolean) : [];
+    const historico = montarHistorico(registro, totalParcelas);
+    const origemTxt = ORIGEM_DESPESA_LABEL[origemCod] || (registro?.origem ? String(registro.origem) : null);
+    const origemSub = (registro?.nota || origemCod === 'NFE' || origemCod === 'NFSE') ? 'Veio da nota do fornecedor'
+        : origemCod === 'IMPORTADO_CA' ? 'Veio do Conta Azul'
+            : 'Digitada no app, sem nota fiscal';
+    const notaReg = registro?.nota || null;
+    const stNota = notaReg?.status ? (STATUS_NOTA_ORIGEM[String(notaReg.status).toUpperCase()] || { label: String(notaReg.status), cls: 'bg-gray-100 text-gray-700' }) : null;
+    const manifTxt = notaReg?.manifestacaoTipo ? (MANIFESTACAO_LABEL[String(notaReg.manifestacaoTipo).toUpperCase()] || String(notaReg.manifestacaoTipo)) : null;
+    const manifQuando = fmtInstante(notaReg?.manifestacaoEm);
+    const envioTxt = registro?.statusEnvioCA ? (ENVIO_CA_LABEL[String(registro.statusEnvioCA).toUpperCase()] || String(registro.statusEnvioCA)) : null;
+    const emissaoNota = fmtDia(notaReg?.emissao || nota?.emissao);
+    const numeroSerie = (nota?.numero || notaReg?.numero)
+        ? `${nota?.numero || notaReg?.numero}${(nota?.serie || notaReg?.serie) ? ` · série ${nota?.serie || notaReg?.serie}` : ''}` : null;
+    const semNota = !notaReg && !nota && notasVinculadas.length === 0 && !origemChave;
+
+    const cardOrigem = (
+        <CartaoDetalhe key="origem" icone={History} titulo="Origem e registro" className="order-5 md:order-none">
+            <div className="p-4">
+                {carregandoDet ? (
+                    <div className="space-y-3" aria-busy="true">
+                        {[0, 1, 2].map(i => <div key={i} className="h-8 rounded bg-gray-100 animate-pulse" />)}
+                        <p className="text-xs text-gray-500">Carregando origem da despesa…</p>
+                    </div>
+                ) : (erroDet || !registro) ? (
+                    <p className="text-sm text-gray-600">Não foi possível carregar a origem desta despesa.</p>
+                ) : (
+                    <>
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-mint text-primaryDark flex items-center justify-center shrink-0">
+                                {(notaReg || origemCod === 'NFE' || origemCod === 'NFSE') ? <FileCheck className="h-5 w-5" /> : <PenLine className="h-5 w-5" />}
                             </div>
+                            <div className="min-w-0">
+                                <div className="text-sm font-extrabold text-gray-900 break-words">{origemTxt || 'Origem não informada'}</div>
+                                <div className="text-xs text-gray-500">{origemSub}</div>
+                            </div>
+                        </div>
 
-                            {nota && (
-                                <div className="text-xs text-gray-500 mb-2">
-                                    {nota.tipo || 'NF-e'}{nota.numero ? ` ${nota.numero}` : ''}{nota.serie ? ` · série ${nota.serie}` : ''}
-                                    {nota.emissao ? ` · emitida ${fmtData(nota.emissao)}` : ''}
-                                    {nota.valorTotal != null ? ` · total R$ ${fmt(nota.valorTotal)}` : ''}
-                                </div>
+                        <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-2 text-[13px]">
+                            {numeroSerie && <LinhaResumo rotulo="Nota nº">{numeroSerie}</LinhaResumo>}
+                            {emissaoNota && <LinhaResumo rotulo="Emissão">{emissaoNota}</LinhaResumo>}
+                            {nota?.valorTotal != null && <LinhaResumo rotulo="Valor da nota">R$ {fmt(nota.valorTotal)}</LinhaResumo>}
+                            {notaReg?.naturezaOperacao && <LinhaResumo rotulo="Natureza">{notaReg.naturezaOperacao}</LinhaResumo>}
+                            {notaReg?.fornecedorCnpj && <LinhaResumo rotulo="CNPJ emitente">{formatarDoc(notaReg.fornecedorCnpj)}</LinhaResumo>}
+                            {stNota && (
+                                <LinhaResumo rotulo="Situação da nota">
+                                    <span className={`inline-block px-2 py-1 text-xs font-semibold rounded-full ${stNota.cls}`}>{stNota.label}</span>
+                                </LinhaResumo>
                             )}
+                            {manifTxt && <LinhaResumo rotulo="Manifestação">{manifTxt}{manifQuando ? ` · ${manifQuando}` : ''}</LinhaResumo>}
+                            {conta.numeroNota && !numeroSerie && <LinhaResumo rotulo="Documento nº">{conta.numeroNota}</LinhaResumo>}
+                            {semNota && <LinhaResumo rotulo="Documento">Sem nota fiscal vinculada</LinhaResumo>}
+                            {envioTxt && <LinhaResumo rotulo="Conta Azul">{envioTxt}</LinhaResumo>}
+                        </dl>
 
-                            {itens.length > 0 ? (
-                                <div className="border border-gray-200 rounded-lg divide-y divide-gray-100 overflow-hidden">
+                        {origemChave && <div className="mt-3"><ChaveAcesso chave={origemChave} /></div>}
+
+                        {notasVinculadas.length > 0 && (
+                            <div className="mt-4 space-y-3">
+                                <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Notas vinculadas às parcelas</div>
+                                {notasVinculadas.map((n, i) => (
+                                    <BlocoNota key={n.chave || n.numero || i} nota={n} chaveDentro vinculo={textoVinculo(n)} />
+                                ))}
+                            </div>
+                        )}
+
+                        {historico.length > 0 && (
+                            <>
+                                <div className="border-t border-gray-100 my-4" />
+                                <div className="text-xs font-bold uppercase tracking-widest text-gray-500 mb-3">Histórico</div>
+                                <ol className="m-0 p-0 list-none">
+                                    {historico.map((h, i) => {
+                                        const ultimo = i === historico.length - 1;
+                                        return (
+                                            <li key={h.k} className="flex gap-3">
+                                                <div className="flex flex-col items-center shrink-0 w-3">
+                                                    <span className={`mt-1 h-2.5 w-2.5 rounded-full border-2 border-primary ${h.ok ? 'bg-primary' : 'bg-white'}`} />
+                                                    {!ultimo && <span className="flex-1 w-0.5 bg-gray-200 mt-1" />}
+                                                </div>
+                                                <div className={`min-w-0 ${ultimo ? '' : 'pb-3.5'}`}>
+                                                    <div className="text-[13px] text-gray-800 leading-snug break-words">{h.t1}</div>
+                                                    {h.t2 ? <div className="text-xs text-gray-500 mt-0.5 break-words">{h.t2}</div> : null}
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ol>
+                            </>
+                        )}
+
+                        {podeAgir && (
+                            <div className="mt-4 pt-3 border-t border-gray-100">
+                                <button type="button" onClick={() => onEditar(conta)}
+                                    className="inline-flex items-center gap-1 min-h-[44px] md:[@media(hover:hover)_and_(pointer:fine)]:min-h-[32px] text-[13px] font-bold text-primary hover:text-primaryDark hover:underline">
+                                    Ver todos os dados no Editar <ChevronRight className="h-4 w-4" />
+                                </button>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+        </CartaoDetalhe>
+    );
+
+    const cardObs = conta.observacoes ? (
+        <CartaoDetalhe key="obs" icone={MessageSquare} titulo="Observação" className="order-6 md:order-none">
+            <p className="p-4 m-0 text-sm text-gray-700 leading-relaxed whitespace-pre-wrap break-words">{conta.observacoes}</p>
+        </CartaoDetalhe>
+    ) : null;
+
+    // Itens da nota / produtos da despesa
+    const temItens = !carregandoDet && !erroDet && (!!nota || itens.length > 0);
+    const totalItens = itens.reduce((s, i) => s + Number(i.valorTotal || 0), 0);
+    const comEstoque = itens.filter(i => i.produtoVinculado).length;
+    const chipEstoque = (it) => it.produtoVinculado ? (
+        <div className="inline-flex items-start gap-1.5 mt-1.5 bg-mint text-primaryDark rounded-lg px-2 py-1 text-[11px] font-bold leading-snug">
+            <Package className="h-3 w-3 mt-px shrink-0" /><span className="break-words">no estoque como “{it.produtoVinculado}”</span>
+        </div>
+    ) : null;
+    const metaItem = (it) => [it.codigo ? `cód. ${it.codigo}` : null, it.categoria || null, it.infAdProd || null].filter(Boolean).join(' · ');
+
+    let cardItens;
+    if (carregandoDet) {
+        cardItens = (
+            <div key="itens" className="order-3 md:order-none flex items-center gap-2 text-sm text-gray-500 py-2">
+                <Loader2 className="h-4 w-4 animate-spin" /> Carregando itens da nota…
+            </div>
+        );
+    } else if (temItens) {
+        cardItens = (
+            <CartaoDetalhe key="itens" icone={Package} titulo={nota ? 'Itens da nota' : 'Produtos da despesa'}
+                contador={itens.length > 0 ? `${itens.length} ${itens.length === 1 ? 'item' : 'itens'} · ${comEstoque} com entrada no estoque` : null}
+                className="order-3 md:order-none">
+                {itens.length > 0 ? (
+                    <>
+                        {/* Computador (≥1024px): tabela */}
+                        <div className="hidden lg:block">
+                            <table className="w-full text-[13px]">
+                                <thead>
+                                    <tr className="bg-gray-50 text-[11px] font-bold uppercase tracking-wide text-gray-500 border-b border-gray-200">
+                                        <th className="text-left font-bold py-2.5 pl-4 pr-3">Descrição</th>
+                                        <th className="text-right font-bold py-2.5 px-3">Qtd</th>
+                                        <th className="text-right font-bold py-2.5 px-3">Unitário</th>
+                                        <th className="text-right font-bold py-2.5 pl-3 pr-4">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
                                     {itens.map((it, idx) => (
-                                        <div key={idx} className="p-3">
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="min-w-0">
-                                                    <div className="text-sm font-medium text-gray-900">{it.descricao}</div>
-                                                    <div className="text-xs text-gray-500 mt-0.5">
-                                                        {fmt(it.quantidade)} {it.unidade} × R$ {fmt(it.valorUnitario)}
-                                                        {it.codigo ? ` · cód. ${it.codigo}` : ''}
-                                                        {it.categoria ? ` · ${it.categoria}` : ''}
-                                                    </div>
-                                                    {it.produtoVinculado && (
-                                                        <div className="text-xs text-green-700 mt-0.5">→ entrou como “{it.produtoVinculado}” no estoque</div>
-                                                    )}
-                                                    {it.infAdProd && (
-                                                        <div className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap">{it.infAdProd}</div>
-                                                    )}
-                                                </div>
-                                                <div className="text-sm font-semibold text-gray-900 whitespace-nowrap">R$ {fmt(it.valorTotal)}</div>
-                                            </div>
-                                        </div>
+                                        <tr key={idx} className="align-top">
+                                            <td className="py-3 pl-4 pr-3 min-w-0">
+                                                <div className="font-bold text-gray-900 leading-snug break-words">{it.descricao}</div>
+                                                {metaItem(it) && <div className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap break-words">{metaItem(it)}</div>}
+                                                {chipEstoque(it)}
+                                            </td>
+                                            <td className="py-3 px-3 text-right whitespace-nowrap tabular-nums">{fmtQtd(it.quantidade)}{it.unidade ? ` ${it.unidade}` : ''}</td>
+                                            <td className="py-3 px-3 text-right whitespace-nowrap tabular-nums">R$ {fmtUnit(it.valorUnitario)}</td>
+                                            <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap tabular-nums font-extrabold text-gray-900">R$ {fmt(it.valorTotal)}</td>
+                                        </tr>
                                     ))}
-                                </div>
-                            ) : (
-                                <p className="text-xs text-gray-500">Esta nota não tem itens detalhados guardados.</p>
-                            )}
-
-                            {nota?.observacoes && (
-                                <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 whitespace-pre-wrap">
-                                    <span className="font-semibold">Observações da nota: </span>{nota.observacoes}
-                                </div>
-                            )}
+                                </tbody>
+                                <tfoot>
+                                    <tr className="bg-gray-50 border-t border-gray-200 font-extrabold">
+                                        <td colSpan={3} className="py-3 pl-4 pr-3 text-right">Total dos itens</td>
+                                        <td className="py-3 pl-3 pr-4 text-right whitespace-nowrap tabular-nums">R$ {fmt(totalItens)}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
                         </div>
-                    ) : (
-                        <p className="text-xs text-gray-500">
-                            Despesa lançada manualmente — sem nota fiscal vinculada com itens.
-                        </p>
-                    )}
-
-                    {/* ── Anexos múltiplos (PDF, fotos, XML) ── */}
-                    <div>
-                        <div className="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2 flex items-center gap-2">
-                            <FileText className="h-3.5 w-3.5 text-gray-400" />Anexos
-                        </div>
-                        <AnexosEntidade entidadeTipo="CONTA_PAGAR" entidadeId={conta.id} podeEscrever={!!podeBaixar} onMudou={aoMudarAnexos} />
-                    </div>
-
-                    {/* Parcelas + pagamentos */}
-                    <div>
-                        <div className="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">Parcelas</div>
-                        <div className="space-y-2">
-                            {(conta.parcelas || []).map(p => (
-                                <div key={p.id} className="border border-gray-200 rounded-lg p-3">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="text-sm text-gray-700">
-                                            <span className="font-medium text-gray-900">Parcela {p.numeroParcela}/{totalParcelas}</span>
-                                            <span className="text-gray-500"> · vence {fmtData(p.dataVencimento)}</span>
+                        {/* Celular / janela média: cards */}
+                        <div className="lg:hidden divide-y divide-gray-100">
+                            {itens.map((it, idx) => (
+                                <div key={idx} className="flex items-start justify-between gap-3 px-4 py-3">
+                                    <div className="min-w-0">
+                                        <div className="text-[13px] font-bold text-gray-900 leading-snug break-words">{it.descricao}</div>
+                                        <div className="text-xs text-gray-500 mt-0.5 break-words">
+                                            {fmtQtd(it.quantidade)}{it.unidade ? ` ${it.unidade}` : ''} × R$ {fmtUnit(it.valorUnitario)}
+                                            {it.codigo ? ` · cód. ${it.codigo}` : ''}{it.categoria ? ` · ${it.categoria}` : ''}
                                         </div>
-                                        <div className="flex items-center gap-2">
-                                            <span className="font-semibold text-gray-900 text-sm">R$ {fmt(p.valor)}</span>
-                                            <BadgeStatusParcela parcela={p} />
-                                            <button
-                                                onClick={() => imprimirRecibo(conta, p, totalParcelas)}
-                                                title="Imprimir recibo desta parcela (folha A4)"
-                                                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-600 border border-gray-300 rounded-full hover:bg-gray-50"
-                                            >
-                                                <Printer className="h-3 w-3" /> Recibo
-                                            </button>
-                                        </div>
+                                        {it.infAdProd && <div className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap break-words">{it.infAdProd}</div>}
+                                        {chipEstoque(it)}
                                     </div>
-                                    {(p.pagamentos || []).filter(pg => !pg.estornado).length > 0 && (
-                                        <div className="mt-2 space-y-1.5 border-t border-gray-100 pt-2">
-                                            {(p.pagamentos || []).filter(pg => !pg.estornado).map(pg => (
-                                                <div key={pg.id} className="flex items-start justify-between text-xs text-gray-600 gap-2">
-                                                    <span className="min-w-0">
-                                                        Pago R$ {fmt(pg.valorPago)} em {fmtData(pg.dataPagamento)}
-                                                        {pg.formaPagamento ? ` · ${labelFormaPgto(pg.formaPagamento)}` : ''}
-                                                        {pg.banco ? ` · ${pg.banco}` : ''}
-                                                    </span>
-                                                    <div className="shrink-0 flex flex-wrap justify-end gap-1.5">
-                                                    {podeEditarPagamento && !pg.estornado && conta.status !== 'CANCELADO' && (
-                                                        <button
-                                                            onClick={() => setEditandoPag({ parcela: p, pagamento: pg })}
-                                                            className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] md:min-h-[36px] text-xs text-primaryDark border border-primary rounded-full hover:bg-mint/40"
-                                                        >
-                                                            <Pencil className="h-3 w-3" /> Editar
-                                                        </button>
-                                                    )}
-                                                    {podeBaixar && podeEstornarPag(pg) && (
-                                                        <button
-                                                            onClick={() => estornar(p, pg)}
-                                                            disabled={executando === pg.id}
-                                                            className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] md:min-h-0 text-xs text-amber-700 border border-amber-300 rounded-full hover:bg-amber-50 disabled:opacity-50"
-                                                        >
-                                                            <Undo2 className="h-3 w-3" /> Estornar
-                                                        </button>
-                                                    )}
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                    {podeBaixar && conta.status !== 'CANCELADO' && p.status !== 'PAGO' && p.status !== 'CANCELADO' && (
-                                        <div className="mt-2">
-                                            <button
-                                                onClick={() => onBaixar(conta, p)}
-                                                className="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md font-medium text-xs"
-                                            >
-                                                Baixar parcela
-                                            </button>
+                                    <div className="text-sm font-extrabold text-gray-900 whitespace-nowrap tabular-nums">R$ {fmt(it.valorTotal)}</div>
+                                </div>
+                            ))}
+                            <div className="flex justify-between gap-3 px-4 py-3 bg-gray-50 font-extrabold text-sm">
+                                <span>Total dos itens</span><span className="tabular-nums">R$ {fmt(totalItens)}</span>
+                            </div>
+                        </div>
+                    </>
+                ) : (
+                    <p className="p-4 m-0 text-xs text-gray-500">Esta nota não tem itens detalhados guardados.</p>
+                )}
+                {nota?.observacoes && (
+                    <div className="m-3 bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 whitespace-pre-wrap break-words">
+                        <span className="font-semibold">Observações da nota: </span>{nota.observacoes}
+                    </div>
+                )}
+            </CartaoDetalhe>
+        );
+    } else {
+        cardItens = (
+            <div key="itens" className="order-2 md:order-none flex items-center gap-2.5 border border-dashed border-gray-300 rounded-xl bg-white/60 px-3.5 py-3 text-[13px] text-gray-500">
+                <Package className="h-5 w-5 shrink-0" />
+                <span>{erroDet
+                    ? 'Não foi possível carregar os itens desta despesa.'
+                    : 'Despesa lançada manualmente — sem nota fiscal vinculada com itens.'}</span>
+            </div>
+        );
+    }
+
+    // Parcelas + pagamentos
+    const contadorParcelas = cancelada ? 'canceladas'
+        : totalValidas === 0 ? null
+            : pagas === totalValidas ? 'todas pagas'
+                : `${pagas} de ${totalValidas} pagas · R$ ${fmt(abertas.reduce((s, p) => s + saldoParcela(p), 0))} em aberto`;
+    const cardParcelas = (
+        <CartaoDetalhe key="parcelas" icone={Calendar} titulo="Parcelas" contador={contadorParcelas} className="order-1 md:order-none">
+            <div className="divide-y divide-gray-100">
+                {parcelasLista.map(p => {
+                    const dica = (p.status !== 'PAGO' && p.status !== 'CANCELADO' && !cancelada) ? dicaVencimento(p) : null;
+                    const pagamentosOk = (p.pagamentos || []).filter(pg => !pg.estornado);
+                    return (
+                        <div key={p.id} className="px-4 py-3.5">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <div className="text-sm font-extrabold text-gray-900">Parcela {p.numeroParcela}/{totalParcelas}</div>
+                                    <div className="text-xs text-gray-600 mt-0.5">
+                                        vence {fmtData(p.dataVencimento)}
+                                        {dica ? <span className={`font-bold ${dica.cls}`}> · {dica.txt}</span> : null}
+                                    </div>
+                                </div>
+                                <div className="shrink-0 text-right">
+                                    <div className={`text-[15px] font-extrabold tabular-nums ${cancelada ? 'text-gray-500 line-through' : 'text-gray-900'}`}>R$ {fmt(p.valor)}</div>
+                                    <div className="mt-1"><BadgeStatusParcela parcela={p} /></div>
+                                </div>
+                            </div>
+                            <div className="mt-2.5 flex flex-wrap gap-2">
+                                {podeBaixar && !cancelada && p.status !== 'PAGO' && p.status !== 'CANCELADO' && (
+                                    <button type="button" onClick={() => onBaixar(conta, p)}
+                                        className={`${BTN_PARC} flex-1 md:flex-none bg-white border border-primary text-primary hover:bg-mint/40`}>
+                                        <Wallet className="h-3.5 w-3.5" /> Baixar parcela
+                                    </button>
+                                )}
+                                <button type="button" onClick={() => imprimirRecibo(conta, p, totalParcelas)}
+                                    title="Imprimir recibo desta parcela (folha A4)"
+                                    className={`${BTN_PARC} flex-1 md:flex-none bg-white border border-gray-300 text-gray-700 hover:bg-gray-50`}>
+                                    <Printer className="h-3.5 w-3.5" /> Recibo
+                                </button>
+                            </div>
+                            {pagamentosOk.map(pg => (
+                                <div key={pg.id} className="mt-2.5 rounded-[10px] bg-mint/40 px-3 py-2 text-xs text-gray-800">
+                                    <div className="flex items-start gap-1.5 min-w-0">
+                                        <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+                                        <span className="min-w-0 break-words">
+                                            Pago <strong className="font-bold">R$ {fmt(pg.valorPago)}</strong> em {fmtDia(pg.dataPagamento) || '—'}
+                                            {pg.formaPagamento ? ` · ${labelFormaPgto(pg.formaPagamento)}` : ''}
+                                            {pg.banco ? ` · ${pg.banco}` : ''}
+                                        </span>
+                                    </div>
+                                    {((podeEditarPagamento && !cancelada) || (podeBaixar && podeEstornarPag(pg))) && (
+                                        <div className="mt-2 flex flex-wrap gap-1.5">
+                                            {podeEditarPagamento && !cancelada && (
+                                                <button type="button" onClick={() => setEditandoPag({ parcela: p, pagamento: pg })}
+                                                    className={`${BTN_PARC} bg-white border border-primary text-primaryDark hover:bg-mint/40`}>
+                                                    <Pencil className="h-3 w-3" /> Editar
+                                                </button>
+                                            )}
+                                            {podeBaixar && podeEstornarPag(pg) && (
+                                                <button type="button" onClick={() => estornar(p, pg)} disabled={executando === pg.id}
+                                                    className={`${BTN_PARC} bg-white border border-amber-300 text-amber-700 hover:bg-amber-50`}>
+                                                    <Undo2 className="h-3 w-3" /> Estornar
+                                                </button>
+                                            )}
                                         </div>
                                     )}
                                 </div>
                             ))}
                         </div>
+                    );
+                })}
+            </div>
+        </CartaoDetalhe>
+    );
+
+    // ── Anexos múltiplos (PDF, fotos, XML) — variante em lista ──
+    const cardAnexos = (
+        <CartaoDetalhe key="anexos" icone={Paperclip} titulo="Anexos" contador={qtdAnexos != null ? String(qtdAnexos) : null} className="order-4 md:order-none">
+            <AnexosEntidade layout="lista" entidadeTipo="CONTA_PAGAR" entidadeId={conta.id} podeEscrever={!!podeBaixar} onMudou={aoMudarAnexos} />
+        </CartaoDetalhe>
+    );
+
+    // Despesa manual (sem itens): Parcelas sobem para a coluna do meio
+    const itensNoMeio = carregandoDet || temItens;
+    const colunaMeio = itensNoMeio ? [cardItens] : [cardItens, cardParcelas];
+    const colunaDireita = itensNoMeio ? [cardParcelas, cardAnexos] : [cardAnexos];
+
+    const subtotalMobile = (
+        <div className="min-w-0 md:hidden">
+            <div className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-gray-500">Total</div>
+            <div className="text-[13px] text-gray-600 mt-0.5">{subTotalJsx}</div>
+        </div>
+    );
+
+    return (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-end md:items-center justify-center md:px-4 md:pb-3 md:pt-[calc(var(--topo-extra,0px)+0.75rem)]" onClick={onClose}>
+            <div
+                ref={painelRef} tabIndex={-1}
+                role="dialog" aria-modal="true" aria-labelledby="titulo-detalhe-despesa"
+                className="outline-none bg-white rounded-t-2xl md:rounded-2xl shadow-xl w-full max-w-[1560px] flex flex-col overflow-y-auto overflow-x-hidden md:overflow-hidden max-h-[92vh] supports-[height:100dvh]:max-h-[96dvh] md:max-h-[calc(92vh-var(--topo-extra,0px))] md:supports-[height:100dvh]:max-h-[calc(100dvh-var(--topo-extra,0px)-1.5rem)]"
+                onClick={e => e.stopPropagation()}
+            >
+                {/* Cabeçalho: fornecedor + status + chips; total à direita */}
+                <header className="shrink-0 bg-white px-4 pt-2 pb-4 md:px-6 md:pt-4">
+                    <div className="md:hidden mx-auto mb-1 h-1 w-10 rounded-full bg-gray-300" aria-hidden="true" />
+                    <div className="flex items-start justify-between gap-3">
+                        <p className="m-0 pt-1.5 text-xs font-bold uppercase tracking-widest text-gray-500 break-words min-w-0">
+                            Despesa{conta.numeroNota ? ` · Nota ${conta.numeroNota}` : ''}
+                        </p>
+                        <button type="button" onClick={onClose} aria-label="Fechar"
+                            className="shrink-0 -mr-2 -mt-1 min-h-[44px] min-w-[44px] md:[@media(hover:hover)_and_(pointer:fine)]:min-h-[40px] md:[@media(hover:hover)_and_(pointer:fine)]:min-w-[40px] inline-flex items-center justify-center text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-full">
+                            <X className="w-5 h-5" />
+                        </button>
+                    </div>
+                    <div className="mt-1 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:gap-8 md:items-end">
+                        <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                                <h2 id="titulo-detalhe-despesa" className="m-0 text-xl md:text-[1.65rem] leading-tight font-extrabold text-gray-900 break-words min-w-0">{nomeFornecedor(conta.fornecedor)}</h2>
+                                <span className={`px-2 py-1 text-xs font-semibold rounded-full ${seloConta.c}`}>{seloConta.t}</span>
+                            </div>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                                <span className="inline-flex items-center gap-1.5 max-w-full rounded-full bg-[#eceae3] text-gray-800 px-3 py-1 text-[13px] font-semibold">
+                                    <FileText className="h-4 w-4 shrink-0 text-gray-500" />
+                                    <span className="min-w-0 break-words">{conta.descricao || 'Sem descrição'}</span>
+                                </span>
+                                {conta.categoria ? (
+                                    <span className="inline-flex items-center max-w-full rounded-full bg-mint text-primaryDark px-3 py-1 text-[13px] font-semibold break-words">{conta.categoria}</span>
+                                ) : null}
+                            </div>
+                        </div>
+                        <div className="rounded-xl bg-[#f6f5f0] px-3.5 py-2.5 md:bg-transparent md:p-0 md:min-w-[260px] md:text-right">
+                            <div className="flex items-center justify-between gap-3 md:block">
+                                {subtotalMobile}
+                                <div className="hidden md:block text-[11px] font-extrabold uppercase tracking-[0.12em] text-gray-500">Total</div>
+                                <div className={`font-extrabold tabular-nums leading-none text-[1.8rem] md:text-[2.4rem] ${cancelada ? 'text-gray-500 line-through decoration-2' : 'text-house'}`}>
+                                    <small className="text-[0.55em] font-bold text-gray-600 mr-1">R$</small>{fmt(conta.valorTotal)}
+                                </div>
+                                <div className="hidden md:block text-[13px] text-gray-600 mt-1">{subTotalJsx}</div>
+                            </div>
+                            {pagoNominal > 0 && !cancelada && (
+                                <div className="mt-2">
+                                    <div className="h-1.5 rounded-full bg-gray-200 overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pctPago} aria-label="Parte já paga">
+                                        <div className="h-full rounded-full bg-primary" style={{ width: `${pctPago}%` }} />
+                                    </div>
+                                    <div className="mt-1 flex justify-between gap-2 text-[11px] text-gray-600 text-left">
+                                        <span>R$ {fmt(pagoNominal)} pago</span><span>R$ {fmt(emAbertoTotal)} em aberto</span>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </header>
+
+                {/* Barra de ações FIXA no topo (computador/iPad) */}
+                {podeBaixar && (
+                    <div className="hidden md:flex shrink-0 items-center gap-2 px-6 py-2.5 border-y border-gray-200 bg-[#fbfaf7]">
+                        {!cancelada && (
+                            <button type="button" onClick={cancelarConta} disabled={executando === 'cancelar'}
+                                className="inline-flex items-center gap-1.5 min-h-[44px] md:[@media(hover:hover)_and_(pointer:fine)]:min-h-[38px] px-3.5 rounded-full text-[13px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                                <Ban className="h-4 w-4" /> {executando === 'cancelar' ? 'Cancelando…' : 'Cancelar despesa'}
+                            </button>
+                        )}
+                        <span className="flex-1" />
+                        <button type="button" onClick={() => onDuplicar(conta)}
+                            title="Criar uma nova despesa já preenchida com os dados desta" className={BTN_DET_G}>
+                            <Copy className="h-4 w-4" /> Duplicar
+                        </button>
+                        {!cancelada && (
+                            <button type="button" onClick={() => onEditar(conta)} className={BTN_DET_O}>
+                                <Pencil className="h-4 w-4" /> Editar
+                            </button>
+                        )}
+                        {podeAgir && proxima && (
+                            <button type="button" onClick={baixarProxima} className={BTN_DET_P}>
+                                <Wallet className="h-4 w-4" /> {rotuloBaixar}
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {/* Corpo: 1 coluna (celular) · 2 (janela média) · 3 (janela larga) */}
+                <div className="bg-secondary p-3 md:p-5 md:flex-1 md:min-h-0 md:overflow-y-auto md:overflow-x-hidden">
+                    {cancelada && (
+                        <div className="flex items-start gap-2.5 bg-gray-100 border border-gray-200 rounded-xl p-3 text-sm text-gray-700 mb-3 md:mb-4">
+                            <Ban className="h-5 w-5 shrink-0 text-gray-500" />
+                            <div><strong>Despesa cancelada.</strong> As parcelas não podem mais ser baixadas.{podeBaixar ? ' Dá para duplicar os dados em uma nova despesa.' : ''}</div>
+                        </div>
+                    )}
+                    <div className="flex flex-col gap-3 md:grid md:gap-4 md:items-start md:grid-cols-[300px_minmax(0,1fr)] md:grid-rows-[auto_1fr] min-[1280px]:grid-cols-[minmax(250px,300px)_minmax(0,1fr)_minmax(340px,390px)] min-[1280px]:grid-rows-none">
+                        <div className="contents md:flex md:flex-col md:gap-4 md:min-w-0 md:row-span-2 min-[1280px]:row-span-1">
+                            {cardOrigem}
+                            {cardObs}
+                        </div>
+                        <div className="contents md:flex md:flex-col md:gap-4 md:min-w-0">{colunaMeio}</div>
+                        <div className="contents md:flex md:flex-col md:gap-4 md:min-w-0">{colunaDireita}</div>
                     </div>
                 </div>
 
@@ -3500,30 +3936,45 @@ const DetalheContaModal = ({ conta: contaInicial, podeBaixar, onClose, onEditar,
                     />
                 )}
 
+                {/* Barra inferior (celular): Baixar · valor, Editar e menu "⋯" */}
                 {podeBaixar && (
-                    <div className="px-5 py-4 border-t border-gray-100 flex flex-col md:flex-row gap-2">
-                        {conta.status !== 'CANCELADO' && (
-                            <button
-                                onClick={() => onEditar(conta)}
-                className="w-full md:w-auto px-4 py-2 min-h-[44px] md:min-h-0 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md font-medium text-sm"
-                            >
-                                Editar
+                    <div className="md:hidden sticky bottom-0 z-10 flex gap-2 border-t border-gray-200 bg-white px-3 pt-2.5"
+                        style={{ paddingBottom: 'calc(0.625rem + env(safe-area-inset-bottom))' }}>
+                        {menuAberto && (
+                            <>
+                                <button type="button" aria-hidden="true" tabIndex={-1} onClick={() => setMenuAberto(false)} className="fixed inset-0 z-10 cursor-default" />
+                                <div className="absolute right-3 bottom-full mb-1 z-20 min-w-[220px] rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+                                    <button type="button" onClick={() => { setMenuAberto(false); onDuplicar(conta); }}
+                                        className="flex w-full items-center gap-2 min-h-[44px] rounded-lg px-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 text-left">
+                                        <Copy className="h-4 w-4" /> Duplicar despesa
+                                    </button>
+                                    {!cancelada && (
+                                        <button type="button" onClick={() => { setMenuAberto(false); cancelarConta(); }} disabled={executando === 'cancelar'}
+                                            className="flex w-full items-center gap-2 min-h-[44px] rounded-lg px-3 text-sm font-semibold text-red-700 hover:bg-red-50 text-left disabled:opacity-50">
+                                            <Ban className="h-4 w-4" /> {executando === 'cancelar' ? 'Cancelando…' : 'Cancelar despesa'}
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                        {podeAgir && proxima && (
+                            <button type="button" onClick={baixarProxima} className={`${BTN_DET_P} flex-[2] min-w-0 px-3`}>
+                                <Wallet className="h-4 w-4 shrink-0 hidden min-[400px]:block" /> <span className="truncate">Baixar · R$ {fmt(saldoParcela(proxima))}</span>
                             </button>
                         )}
-                        <button
-                            onClick={() => onDuplicar(conta)}
-                            title="Criar uma nova despesa já preenchida com os dados desta"
-                className="w-full md:w-auto px-4 py-2 min-h-[44px] md:min-h-0 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md font-medium text-sm inline-flex items-center justify-center gap-1.5"
-                        >
-                            <Copy className="h-4 w-4" /> Duplicar
-                        </button>
-                        {conta.status !== 'CANCELADO' && (
-                            <button
-                                onClick={cancelarConta}
-                                disabled={executando === 'cancelar'}
-                className="w-full md:w-auto md:ml-auto px-4 py-2 min-h-[44px] md:min-h-0 bg-red-600 hover:bg-red-700 text-white rounded-md font-semibold text-sm disabled:opacity-50"
-                            >
-                                {executando === 'cancelar' ? 'Cancelando…' : 'Cancelar despesa'}
+                        {!cancelada ? (
+                            <>
+                                <button type="button" onClick={() => onEditar(conta)} className={`${BTN_DET_O} flex-1 min-w-0 px-3`}>
+                                    <Pencil className="h-4 w-4 shrink-0 hidden min-[400px]:block" /> Editar
+                                </button>
+                                <button type="button" onClick={() => setMenuAberto(m => !m)} aria-label="Mais ações" aria-expanded={menuAberto}
+                                    className="shrink-0 inline-flex items-center justify-center h-11 w-11 rounded-full border border-gray-300 bg-white text-gray-600">
+                                    <MoreHorizontal className="h-5 w-5" />
+                                </button>
+                            </>
+                        ) : (
+                            <button type="button" onClick={() => onDuplicar(conta)} className={`${BTN_DET_G} flex-1 min-w-0 px-3`}>
+                                <Copy className="h-4 w-4 shrink-0" /> Duplicar
                             </button>
                         )}
                     </div>

@@ -6,12 +6,15 @@ import SelectBusca from '../SelectBusca';
 import VisualizadorFotos from '../ChecklistVeiculo/VisualizadorFotos';
 import { anexosService } from '../../services/contasPagarService';
 import comprimirFoto from '../../utils/comprimirFoto';
+import { baixarBlob } from '../../utils/baixarBlob';
 
 /**
  * Anexos múltiplos de uma entidade: CONTA_PAGAR (despesa) ou CONTA_RECEBER (título; o anexo
  * é do título inteiro, não da parcela). As rotas de cada tipo ficam em anexosService.
  * Props: entidadeTipo, entidadeId, podeEscrever (anexar/remover/mudar tipo), onMudou?(lista),
- * botaoSecundario ("Adicionar arquivos" em contorno, quando a janela já tem a sua ação principal)
+ * botaoSecundario ("Adicionar arquivos" em contorno, quando a janela já tem a sua ação principal),
+ * layout ('grade' = padrão, cartões com miniatura | 'lista' = linhas compactas + zona tracejada
+ * "Adicionar arquivos", usada no detalhe da despesa; neste modo o cartão/título fica por conta de quem chama)
  * Arquivos sempre buscados como blob pela instância autenticada (nada de URL pública).
  */
 
@@ -33,6 +36,16 @@ const fmtTam = (n) => {
     if (n == null || !Number.isFinite(Number(n))) return '';
     const v = Number(n);
     return v >= 1048576 ? `${(v / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(v / 1024))} KB`;
+};
+// Nome longo cortado NO MEIO preservando o final (extensão): [início que encolhe, final fixo].
+// Corta por caractere visível (Array.from), nunca no meio de um emoji/par substituto.
+const partirNome = (nome) => {
+    const letras = Array.from(String(nome || 'arquivo'));
+    // A extensão (ex.: ".pdf") fica SEMPRE no final fixo, mesmo em nome curto numa coluna estreita
+    const pt = letras.lastIndexOf('.');
+    const ext = pt > 0 && letras.length - pt <= 6 ? letras.length - pt : 0;
+    const fimLen = letras.length > 28 ? Math.max(12, ext) : ext;
+    return fimLen ? [letras.slice(0, -fimLen).join(''), letras.slice(-fimLen).join('')] : [letras.join(''), ''];
 };
 const fmtQuando = (iso) => {
     if (!iso) return '';
@@ -137,12 +150,16 @@ export const VisualizadorDocumento = ({ anexo, onClose }) => {
     );
 };
 
-const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudou, abrirPrimeiro = false, botaoSecundario = false }) => {
+const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudou, abrirPrimeiro = false, botaoSecundario = false, layout = 'grade' }) => {
     const [lista, setLista] = useState(null);       // null = carregando
     const [erroLista, setErroLista] = useState(false);
     const [thumbs, setThumbs] = useState({});       // { id: blobUrl | 'ERRO' }
     const [tipoNovo, setTipoNovo] = useState('COMPROVANTE');
     const [enviando, setEnviando] = useState(false);
+    const [arrastando, setArrastando] = useState(false); // layout lista: arquivo sobre a zona tracejada
+    const arrasteRef = useRef(0);                   // entradas/saídas de filhos durante o arrasto (evita piscar)
+    const [baixando, setBaixando] = useState({});    // { anexoId: true } enquanto baixa
+    const baixandoRef = useRef({});
     const [confirmando, setConfirmando] = useState(null);
     const [paraBaixo, setParaBaixo] = useState(false);  // lado em que o quadro de confirmação abre
     const quadroRef = useRef(null);
@@ -227,9 +244,13 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
         if (ehImagem(a) && thumbs[a.id]?.startsWith?.('blob:')) { jaAbriuRef.current = true; setVerFoto(0); }
     }, [abrirPrimeiro, lista, thumbs]);
 
-    const escolher = async (e) => {
+    const escolher = (e) => {
         const arquivos = Array.from(e.target.files || []);
         e.target.value = '';
+        enviarArquivos(arquivos);
+    };
+
+    const enviarArquivos = async (arquivos) => {
         if (!arquivos.length || travaRef.current) return;
         if (arquivos.length > 10) { toast.error('Envie no máximo 10 arquivos por vez.'); return; }
         const grande = arquivos.find((a) => a.size > MAX_BYTES);
@@ -315,6 +336,26 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
         catch (err) { toast.error(err.response?.data?.error || 'Não foi possível mudar o tipo.'); carregar(); }
     };
 
+    // Baixa o arquivo (blob da instância autenticada). Trava de clique duplo por anexo; no
+    // celular/iPad usa a folha de compartilhar (mesmo caminho do VisualizadorPdf).
+    const baixarArquivo = async (a) => {
+        if (baixandoRef.current[a.id]) return;
+        baixandoRef.current[a.id] = true;
+        setBaixando((b) => ({ ...b, [a.id]: true }));
+        try {
+            const blob = await anexosService.arquivo(a.id);
+            await baixarBlob(blob, a.nomeOriginal || 'arquivo', a.nomeOriginal);
+        } catch (err) {
+            const st = err?.response?.status;
+            if (st === 404) toast.error(MSG_PERDIDO);
+            else if (st === 401 || st === 403) toast.error('Sem permissão para baixar este arquivo.');
+            else toast.error('Não consegui baixar agora. Tente de novo.');
+        } finally {
+            baixandoRef.current[a.id] = false;
+            if (montadoRef.current) setBaixando((b) => ({ ...b, [a.id]: false }));
+        }
+    };
+
     const escreve = podeEscrever && permServidor !== false;
     const imagens = (lista || []).filter(ehImagem);
     const slides = imagens.map((a) => ({
@@ -336,6 +377,142 @@ const AnexosEntidade = ({ entidadeTipo, entidadeId, podeEscrever = false, onMudo
             if (i >= 0) setVerFoto(i); else toast.error(MSG_PERDIDO);
         } else setVerDoc(a);
     };
+
+    if (layout === 'lista') {
+        return (
+            <div ref={caixaRef}>
+                {verFoto != null && slides.length > 0 && (
+                    <VisualizadorFotos slides={slides} indiceInicial={verFoto} modo="escritorio" semParecer titulo="Anexo" onClose={fecharVisualizador} />
+                )}
+                {verDoc && <VisualizadorDocumento anexo={verDoc} onClose={fecharVisualizador} />}
+
+                {avisos.length > 0 && (
+                    <div className="m-4 mb-0 flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                        <div className="min-w-0 break-words">{avisos.map((m, i) => <div key={i}>{m}</div>)}</div>
+                    </div>
+                )}
+
+                {lista === null ? (
+                    <div className="flex justify-center py-6"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
+                ) : erroLista ? (
+                    <div className="text-sm text-gray-600 text-center py-4 px-4">
+                        Não consegui carregar os anexos.
+                        <button type="button" onClick={carregar} className="block mx-auto mt-2 min-h-[44px] px-4 border border-primary text-primary rounded-full font-medium">Tentar de novo</button>
+                    </div>
+                ) : lista.length === 0 ? (
+                    <div className="flex items-center gap-2 text-sm text-gray-500 px-4 py-3.5"><Paperclip className="h-4 w-4" />Nenhum anexo ainda.</div>
+                ) : (
+                    <div className="divide-y divide-gray-100">
+                        {lista.map((a) => {
+                            const img = ehImagem(a);
+                            const perdido = a.arquivoDisponivel === false;
+                            const t = thumbs[a.id];
+                            const [ini, fim] = partirNome(a.nomeOriginal);
+                            const meta = [a.criadoPorNome || 'Enviado', a.criadoEm ? fmtQuando(a.criadoEm) : '', fmtTam(a.tamanho)].filter(Boolean).join(' · ');
+                            return (
+                                <div key={a.id}>
+                                    <div className="px-4 py-3 flex items-start gap-3">
+                                        <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => abrir(a)}
+                                            className="shrink-0 w-11 h-11 xl:[@media(hover:hover)_and_(pointer:fine)]:w-10 xl:[@media(hover:hover)_and_(pointer:fine)]:h-10 rounded-[10px] overflow-hidden flex flex-col items-center justify-center bg-gray-50">
+                                            {perdido || (img && t === 'ERRO') ? (
+                                                <ImageOff className="h-5 w-5 text-gray-400" />
+                                            ) : img ? (
+                                                t && t !== 'CARREGANDO'
+                                                    ? <img src={t} alt="" className="w-full h-full object-cover" draggable={false} />
+                                                    : <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+                                            ) : ehPdf(a) ? (
+                                                <span className="w-full h-full flex flex-col items-center justify-center gap-px bg-red-50 text-red-600"><FileText className="h-5 w-5" /><span className="text-[9px] font-extrabold leading-none">PDF</span></span>
+                                            ) : (
+                                                <span className="w-full h-full flex flex-col items-center justify-center gap-px bg-mint text-primaryDark"><FileCode className="h-5 w-5" /><span className="text-[9px] font-extrabold leading-none">XML</span></span>
+                                            )}
+                                        </button>
+                                        <div className="min-w-0 flex-1">
+                                            <button type="button" onClick={() => abrir(a)} data-foco="abrir" title={a.nomeOriginal} aria-label={`Abrir ${a.nomeOriginal}`}
+                                                className="flex w-full min-w-0 items-center text-left text-sm font-bold text-gray-900 hover:text-primary min-h-[44px] xl:[@media(hover:hover)_and_(pointer:fine)]:min-h-[24px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded">
+                                                <span className="truncate min-w-0">{ini}</span>
+                                                {fim && <span className="shrink-0 whitespace-pre">{fim}</span>}
+                                            </button>
+                                            <div className="text-xs text-gray-500 truncate">{meta}</div>
+                                            {perdido && <div className="text-xs text-amber-700 mt-1">{MSG_PERDIDO}</div>}
+                                            <div className="mt-1.5">
+                                                {escreve ? (
+                                                    <SelectBusca value={a.tipo || 'OUTRO'} onChange={(e) => mudarTipo(a, e.target.value)} className="w-full max-w-[220px] [&>button]:min-h-[44px] xl:[@media(hover:hover)_and_(pointer:fine)]:[&>button]:min-h-[34px]">
+                                                        {TIPOS.map((x) => <option key={x.v} value={x.v}>{x.t}</option>)}
+                                                    </SelectBusca>
+                                                ) : (
+                                                    <span className="inline-block px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-700">{rotuloTipo(a.tipo)}</span>
+                                                )}
+                                            </div>
+                                            {a.avisoDuplicado && (
+                                                <div className="mt-1.5 flex items-start gap-1 text-[11px] text-amber-700 bg-amber-50 rounded px-1.5 py-1">
+                                                    <AlertTriangle className="h-3 w-3 mt-0.5 shrink-0" />
+                                                    <span>Igual a outro arquivo já anexado.</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="flex shrink-0 items-center">
+                                            <button type="button" onClick={() => baixarArquivo(a)} aria-busy={!!baixando[a.id]} aria-disabled={!!baixando[a.id]} title="Baixar" aria-label={`Baixar ${a.nomeOriginal}`}
+                                                className={`min-h-[44px] min-w-[44px] xl:[@media(hover:hover)_and_(pointer:fine)]:min-h-[36px] xl:[@media(hover:hover)_and_(pointer:fine)]:min-w-[36px] inline-flex items-center justify-center text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-full ${baixando[a.id] ? 'cursor-wait' : ''}`}>
+                                                {baixando[a.id] ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Download className="h-[18px] w-[18px]" />}
+                                            </button>
+                                            {escreve && a.podeRemover !== false && (
+                                                <button type="button" data-foco={`lixo-${a.id}`} onClick={() => pedirConfirmacao(a)} title="Remover" aria-label={`Remover ${a.nomeOriginal}`}
+                                                    className="min-h-[44px] min-w-[44px] xl:[@media(hover:hover)_and_(pointer:fine)]:min-h-[36px] xl:[@media(hover:hover)_and_(pointer:fine)]:min-w-[36px] inline-flex items-center justify-center text-gray-500 hover:text-red-700 hover:bg-red-50 rounded-full">
+                                                    <Trash2 className="h-[18px] w-[18px]" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {escreve && a.podeRemover !== false && confirmando === a.id && (
+                                        // "Não" vem primeiro e recebe o foco: Enter repetido nunca apaga.
+                                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-red-50 text-sm font-semibold text-red-800">
+                                            <span>Apagar este arquivo?</span>
+                                            <span className="flex gap-2">
+                                                <button type="button" data-foco={`nao-${a.id}`} onClick={(e) => { if (!cliqueRepetido(e)) cancelarConfirmacao(); }}
+                                                    className="min-h-[44px] xl:[@media(hover:hover)_and_(pointer:fine)]:min-h-[36px] px-4 bg-white border border-gray-300 text-gray-700 rounded-full text-xs font-semibold">Não</button>
+                                                <button type="button" onClick={(e) => { if (!cliqueRepetido(e)) remover(a); }}
+                                                    className="min-h-[44px] xl:[@media(hover:hover)_and_(pointer:fine)]:min-h-[36px] px-4 bg-red-600 hover:bg-red-700 text-white rounded-full text-xs font-semibold">Remover</button>
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {escreve && (
+                    <div
+                        onDragEnter={(e) => { e.preventDefault(); arrasteRef.current += 1; setArrastando(true); }}
+                        onDragOver={(e) => { e.preventDefault(); }}
+                        onDragLeave={() => { arrasteRef.current = Math.max(0, arrasteRef.current - 1); if (arrasteRef.current === 0) setArrastando(false); }}
+                        onDrop={(e) => { e.preventDefault(); arrasteRef.current = 0; setArrastando(false); enviarArquivos(Array.from(e.dataTransfer?.files || [])); }}
+                        className={`m-4 rounded-xl border-2 border-dashed p-3 ${arrastando ? 'border-primary bg-mint/40' : 'border-[#b9c9c2] bg-mint/10 hover:border-primary'}`}
+                    >
+                        {/* aria-disabled, não `disabled`: botão desabilitado perde o foco no meio do envio. */}
+                        <button ref={botaoAddRef} type="button" aria-disabled={enviando} onClick={() => { if (!enviando) inputRef.current?.click(); }}
+                            className={`flex w-full items-center gap-3 text-left min-h-[44px] ${enviando ? 'opacity-60 cursor-wait' : ''}`}>
+                            <span className="shrink-0 w-9 h-9 rounded-full bg-mint text-primary flex items-center justify-center">
+                                {enviando ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />}
+                            </span>
+                            <span className="min-w-0">
+                                <span className="block text-sm font-extrabold text-primaryDark">{enviando ? 'Enviando…' : 'Adicionar arquivos'}</span>
+                                <span className="block text-xs text-gray-500">PDF, foto (JPG/PNG/WebP) ou XML · até 10 por vez · 30 MB cada</span>
+                            </span>
+                        </button>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-semibold text-gray-600">Anexar como</span>
+                            <SelectBusca value={tipoNovo} onChange={(e) => setTipoNovo(e.target.value)} className="w-full sm:w-48 [&>button]:min-h-[44px] xl:[@media(hover:hover)_and_(pointer:fine)]:[&>button]:min-h-[34px]">
+                                {TIPOS.map((t) => <option key={t.v} value={t.v}>{t.t}</option>)}
+                            </SelectBusca>
+                        </div>
+                        <input ref={inputRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={escolher} />
+                    </div>
+                )}
+            </div>
+        );
+    }
 
     return (
         <div ref={caixaRef} className="space-y-3">

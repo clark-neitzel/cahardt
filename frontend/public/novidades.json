@@ -1,5 +1,11 @@
 [
   {
+    "slug": "detalhe-despesa",
+    "titulo": "Despesa: tela maior e mais clara",
+    "resumo": "Ao clicar numa despesa no Contas a Pagar, a janela agora é larga, com o total e a situação em destaque, os botões no topo (Baixar parcela é o principal), o histórico de quem lançou e pagou e os anexos em lista. No celular vira uma coluna só, com a barra Baixar / Editar / ⋯ embaixo. A tecla Esc fecha.",
+    "data": "2026-12-09"
+  },
+  {
     "slug": "filtro-cidade-clientes",
     "titulo": "Clientes: filtro por cidade",
     "resumo": "Na lista de Clientes dá para marcar várias cidades de uma vez (com o total de clientes de cada uma) e achar os cadastros sem cidade. Os filtros menos usados ficaram em Mais filtros, cada filtro ligado aparece como etiqueta com ✕, e Ativos/Inativos virou um botão de dois lados.",

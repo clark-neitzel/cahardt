@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: a despesa ficou maior e mais clara — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem: cartão compacto) -->
+<meta property="og:title" content="⚡ Novidade no Hardt App: a janela da despesa ficou maior e mais clara">
+<meta property="og:description" content="No Contas a Pagar, os detalhes da despesa ganharam janela larga com o total em destaque, botões no topo, histórico de quem lançou e pagou, anexos em lista e barra de ações no celular.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  .linha { margin-bottom: 9px; }
+  .linha .rot { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #8a948f; }
+  .linha .val { font-size: 12.5px; color: var(--ink); word-break: break-word; }
+  .linha .val.forte { font-weight: 800; font-size: 14px; }
+  .linha .val small { display: block; font-size: 11px; color: #6b756f; }
+  .bloco { background: #f7f6f2; border: 1px solid #e5e3dc; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .chave-linha { display: flex; align-items: flex-start; gap: 8px; }
+  .chave { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; word-break: break-all; color: var(--ink); }
+  .btn-copiar { flex-shrink: 0; display: inline-flex; align-items: center; background: #fff; border: 1.5px solid var(--primary); color: var(--primary); border-radius: 999px; font-size: 11.5px; font-weight: 700; padding: 8px 12px; min-height: 36px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+  .badge.verde { background: #dcfce7; color: #166534; }
+  .badge.verm { background: #fee2e2; color: #b91c1c; }
+  .ghost { background: #fff; border: 1px dashed #d8d5cc; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #a3aca7; }
+  .ghost span { display: block; height: 8px; border-radius: 4px; background: #f0efe9; margin-top: 8px; }
+  .ghost span:nth-child(3) { width: 60%; }
+  .pag { font-size: 12.5px; color: var(--ink); padding: 8px 0; border-top: 1px solid #f0efe9; word-break: break-word; }
+  .sub-rot { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #8a948f; margin: 6px 0; }
+  .mock { max-width: 420px; margin: -68px auto 12px; background: #fff; border-radius: 20px; box-shadow: 0 18px 44px rgba(20,40,34,.28); overflow: hidden; text-align: left; }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 14px 18px 8px; }
+  .demo-hint { text-align: center; font-size: 12px; color: var(--ink-soft); margin: 0 0 20px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  /* ── MOCKS ESPECÍFICOS DESTA NOVIDADE ── */
+  .escala { width: 100%; overflow-x: auto; position: relative; }
+  .escala.js { overflow: hidden; }
+  .escala-in { width: 760px; transform-origin: top left; }
+  .escala .pin { width: calc(20px / var(--s, 1)); height: calc(20px / var(--s, 1)); font-size: calc(11px / var(--s, 1)); margin: 0 0 0 calc(5px / var(--s, 1)); }
+  .jan { background: #fff; border: 1px solid #d8d5cc; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 20px rgba(20,40,34,.12); font-size: 13px; }
+  .jan-cab { padding: 14px 18px 12px; display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; }
+  .jan-eye { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: #6b7280; }
+  .jan-nome { font-size: 20px; font-weight: 800; line-height: 1.15; color: #111827; margin: 4px 0 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: #eceae3; color: #1f2937; }
+  .chip.m { background: var(--mint); color: var(--primary-dark); }
+  .jan-total { text-align: right; flex-shrink: 0; min-width: 200px; }
+  .jan-total .l { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #6b7280; }
+  .jan-total .v { font-size: 30px; line-height: 1.05; font-weight: 800; color: var(--house); }
+  .jan-total .s { font-size: 11.5px; color: #4b5563; margin-top: 3px; }
+  .barra { height: 6px; border-radius: 999px; background: #e5e7eb; overflow: hidden; margin-top: 7px; }
+  .barra i { display: block; height: 100%; width: 50%; background: var(--primary); border-radius: 999px; }
+  .barra-l { display: flex; justify-content: space-between; font-size: 10.5px; color: #4b5563; margin-top: 3px; }
+  .sel-st { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; vertical-align: 3px; margin-left: 6px; }
+  .st-parc { background: #fef9c3; color: #854d0e; }
+  .jan-acoes { display: flex; align-items: center; gap: 8px; padding: 9px 18px; background: #fbfaf7; border-top: 1px solid #efede6; border-bottom: 1px solid #e5e7eb; }
+  .jan-acoes .sp { flex: 1; }
+  .b { display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; padding: 7px 14px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+  .b.verm { color: #b91c1c; padding-left: 4px; padding-right: 4px; }
+  .b.cinza { background: #fff; border-color: #d1d5db; color: #374151; }
+  .b.oc { background: #fff; border-color: var(--primary); color: var(--primary); }
+  .b.vd { background: var(--primary); color: #fff; }
+  .b.peq { padding: 4px 10px; font-size: 11px; }
+  .jan-corpo { background: #f2f0eb; padding: 12px; display: grid; grid-template-columns: 1fr 1.25fr 1.15fr; gap: 10px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .cartao { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; min-width: 0; }
+  .cartao-h { padding: 8px 11px; border-bottom: 1px solid #f3f4f6; font-size: 9.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #6b7280; display: flex; align-items: center; }
+  .cartao-h em { margin-left: auto; font-style: normal; letter-spacing: 0; text-transform: none; font-size: 10px; font-weight: 600; }
+  .cartao-c { padding: 10px 11px; }
+  .tl { list-style: none; margin: 8px 0 0; padding: 0; }
+  .tl li { position: relative; padding: 0 0 9px 16px; border-left: 2px solid #e5e7eb; margin-left: 4px; font-size: 11px; color: #1f2937; line-height: 1.3; }
+  .tl li:last-child { border-left-color: transparent; padding-bottom: 0; }
+  .tl li::before { content: ''; position: absolute; left: -6px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid var(--primary); }
+  .tl li.ok::before { background: var(--primary); }
+  .tl small { display: block; font-size: 10px; color: #6b7280; }
+  .tabela { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .tabela th { font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #6b7280; background: #f9fafb; text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; }
+  .tabela td { padding: 7px 8px; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+  .tabela .r { text-align: right; white-space: nowrap; }
+  .tabela tfoot td { background: #f9fafb; font-weight: 800; border-bottom: 0; }
+  .est { display: inline-block; margin-top: 3px; background: var(--mint); color: var(--primary-dark); border-radius: 6px; padding: 1px 6px; font-size: 9.5px; font-weight: 700; }
+  .parc { padding: 9px 11px; }
+  .parc + .parc { border-top: 1px solid #f3f4f6; }
+  .parc-l { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .parc-l b { font-size: 12px; }
+  .parc-l small { display: block; font-size: 10.5px; color: #4b5563; }
+  .pago-faixa { margin-top: 6px; background: rgba(212,233,226,.5); border-radius: 8px; padding: 5px 8px; font-size: 10.5px; display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+  .badge.az { background: #dbeafe; color: #1e40af; }
+  .anx { display: flex; align-items: center; gap: 8px; padding: 7px 11px; font-size: 11px; }
+  .anx + .anx { border-top: 1px solid #f3f4f6; }
+  .anx .ic { width: 28px; height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 800; flex-shrink: 0; }
+  .anx .ic.pdf { background: #fef2f2; color: #dc2626; }
+  .anx .ic.xml { background: var(--mint); color: var(--primary-dark); }
+  .anx .tx { min-width: 0; flex: 1; }
+  .anx .tx b { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .anx .tx span { display: block; font-size: 9.5px; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .anx .ac { color: #6b7280; font-size: 12px; letter-spacing: 3px; }
+  .soltar { margin: 8px 11px 11px; border: 2px dashed #b9c9c2; border-radius: 9px; padding: 7px 9px; font-size: 10.5px; color: var(--primary-dark); font-weight: 800; background: rgba(212,233,226,.2); }
+  .soltar small { display: block; font-weight: 500; color: #6b7280; font-size: 9.5px; }
+  .celular { max-width: 330px; margin: 0 auto; background: #15171a; border-radius: 34px; padding: 8px; box-shadow: 0 10px 28px rgba(20,40,34,.25); }
+  .celular-tela { background: #f2f0eb; border-radius: 26px; overflow: hidden; font-size: 12.5px; }
+  .cel-cab { background: #fff; padding: 8px 14px 12px; }
+  .cel-cab .grab { width: 38px; height: 4px; border-radius: 4px; background: #d1d5db; margin: 0 auto 8px; }
+  .cel-nome { font-size: 16px; font-weight: 800; color: #111827; line-height: 1.2; }
+  .cel-total { margin-top: 9px; background: #f6f5f0; border-radius: 12px; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .cel-total .l { font-size: 9.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #6b7280; }
+  .cel-total .s { font-size: 11px; color: #4b5563; }
+  .cel-total .v { font-size: 22px; font-weight: 800; color: var(--house); }
+  .cel-corpo { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .cel-barra { background: #fff; border-top: 1px solid #e5e7eb; padding: 9px 10px; display: flex; gap: 6px; }
+  .cel-barra .b { flex: 1; justify-content: center; min-height: 40px; padding: 0 6px; font-size: 12px; }
+  .cel-barra .mais { flex: 0 0 40px; padding: 0; border-color: #d1d5db; color: #374151; background: #fff; font-size: 16px; }
+  .mapa { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .mapa th, .mapa td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #f0efe9; vertical-align: top; color: var(--ink-soft); }
+  .mapa th { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #8a948f; }
+  .mapa td:first-child { color: var(--ink); font-weight: 700; }
+  .tecla { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border: 1px solid #c9c6bc; border-bottom-width: 2px; border-radius: 6px; background: #fff; color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>A despesa ficou<br>maior e mais clara</h1>
+    <p>Ao clicar numa despesa no Contas a Pagar, a janela agora é larga, com o total em destaque, os botões no topo e tudo organizado em colunas. No celular, vira uma coluna só com a barra de ações embaixo.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">🧾</span>
+      <div>
+        <small>Contas a Pagar · Detalhes da despesa</small>
+        <strong>Distribuidora Exemplo LTDA</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="linha"><div class="rot">Total</div><div class="val forte" style="font-size:22px;color:var(--house)">R$ 4.367,00</div></div>
+      <div class="linha"><div class="rot">Situação</div><div class="val"><span class="badge" style="background:#fef9c3;color:#854d0e">Parcial</span> · 2 parcelas · próx. vencimento 23/12</div></div>
+    </div>
+  </div>
+  <p class="demo-hint">Exemplo com dados fictícios.</p>
+
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🪟</span>
+      <strong>Uma janela maior, sem espremer</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Clique numa despesa no <b>Contas a Pagar</b>: no computador a janela agora é <b>larga</b> e as informações ficam em <b>3 colunas</b>, sem apertar nada.</li>
+        <li><b>Coluna 1:</b> Origem e registro, com o histórico. <b>Coluna 2:</b> itens da nota. <b>Coluna 3:</b> parcelas e anexos.</li>
+        <li>Em tela menor (como um tablet) são 2 colunas; no celular, uma só.</li>
+        <li>Todas as informações de antes continuam aqui. Só mudaram de lugar na tela para ficar mais fácil de achar.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">💰</span>
+      <strong>Total e situação em destaque</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>No alto da janela, à direita, o <b>TOTAL em letras grandes</b>, com a quantidade de parcelas e o <b>próximo vencimento</b>.</li>
+        <li>Ao lado do nome do fornecedor fica o <b>selo da situação</b>: Aberto, Vencido, Parcial, Pago ou Cancelado.</li>
+        <li>Se já houve pagamento, aparece uma <b>barra de quanto já foi pago</b> (R$ pago / R$ em aberto).</li>
+        <li>Despesa cancelada mostra o total <b>riscado</b>, para ninguém confundir.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔘</span>
+      <strong>Botões no topo — onde ficou cada um</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <table class="mapa">
+        <tr><th>Botão</th><th>Onde fica agora</th></tr>
+        <tr><td>Baixar parcela</td><td>Botão <b>verde</b> no topo à direita, já mostrando a parcela e o valor (ex.: <i>Baixar parcela 2/2 · R$ 2.183,50</i>). Dá baixa na próxima parcela em aberto. Cada parcela continua com o seu próprio <b>Baixar parcela</b>.</td></tr>
+        <tr><td>Editar</td><td>Topo à direita, ao lado do verde. Dentro da faixa de cada pagamento, o <b>Editar</b> do pagamento continua lá.</td></tr>
+        <tr><td>Duplicar</td><td>Topo à direita, ao lado do Editar.</td></tr>
+        <tr><td>Cancelar despesa</td><td>Topo à <b>esquerda</b>, em texto vermelho e discreto, para ninguém clicar sem querer.</td></tr>
+        <tr><td>Recibo e Estornar</td><td>Continuam em cada parcela, como antes.</td></tr>
+        <tr><td>Fechar</td><td>X no canto de cima, ou a tecla <span class="tecla">Esc</span>.</td></tr>
+      </table>
+      <p style="margin-top:10px">Quem não tem permissão para baixar contas não vê essa barra de ações, como já era.</p>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🕓</span>
+      <strong>Histórico: quem lançou, quem pagou e quando</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>No card <b>Origem e registro</b> agora há uma <b>linha do tempo</b> com o que realmente aconteceu: nota emitida, nota capturada, despesa lançada (<b>por quem e quando</b>), entrada da nota registrada, cada pagamento (<b>quem deu a baixa</b>) e estornos.</li>
+        <li>É só para <b>consultar</b>: nada ali se edita.</li>
+        <li>Despesas antigas podem não ter o autor guardado. Aí o histórico avisa "quem lançou não foi registrado". Isso é normal.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📎</span>
+      <strong>Anexos em lista compacta</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Cada arquivo agora é <b>uma linha</b>: ícone (foto, PDF ou XML), <b>nome legível</b> (nome muito comprido é cortado no meio, mas a terminação como <i>.pdf</i> sempre aparece), tipo, tamanho, quem anexou e quando.</li>
+        <li>Os ícones de <b>Baixar</b> e <b>Remover</b> ficam na ponta da linha. Ao remover, o app pergunta ali mesmo: <b>"Apagar este arquivo? Não / Remover"</b>.</li>
+        <li>Embaixo, a caixa tracejada <b>"Adicionar arquivos"</b>: clique ou arraste os arquivos para ela.</li>
+        <li>No celular, o <b>Baixar</b> baixa o arquivo (em alguns aparelhos abre a folha de compartilhar, para salvar ou mandar).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📱</span>
+      <strong>No celular: uma coluna e barra de ações embaixo</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>A janela sobe de baixo da tela. Primeiro vêm as <b>Parcelas</b>, depois os itens, os anexos e a origem.</li>
+        <li>Embaixo fica sempre visível a barra: <b>Baixar · valor</b>, <b>Editar</b> e o botão <b>⋯</b>.</li>
+        <li>No <b>⋯</b> estão <b>Duplicar despesa</b> e <b>Cancelar despesa</b>.</li>
+        <li>Botões grandes, fáceis de tocar com o dedo.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1: computador -->
+  <div class="tela">
+    <div class="tela-titulo">💻 Tela 1 · Detalhes da despesa no computador</div>
+    <div class="tela-corpo">
+      <div class="escala" id="escala1"><div class="escala-in">
+        <div class="jan">
+          <div class="jan-cab">
+            <div style="min-width:0">
+              <div class="jan-eye">Despesa · Nota 4821</div>
+              <div class="jan-nome">Distribuidora Exemplo LTDA<span class="sel-st st-parc">Parcial</span><span class="pin">1</span></div>
+              <div class="chips"><span class="chip">Compra semanal de insumos</span><span class="chip m">Matéria-prima</span></div>
+            </div>
+            <div class="jan-total">
+              <div class="l">Total<span class="pin">2</span></div>
+              <div class="v">R$ 4.367,00</div>
+              <div class="s">2 parcelas · próx. vencimento 23/12</div>
+              <div class="barra"><i></i></div>
+              <div class="barra-l"><span>R$ 2.183,50 pago</span><span>R$ 2.183,50 em aberto</span></div>
+            </div>
+          </div>
+          <div class="jan-acoes">
+            <span class="b verm">Cancelar despesa<span class="pin">3</span></span>
+            <span class="sp"></span>
+            <span class="b cinza">Duplicar</span>
+            <span class="b oc">Editar</span>
+            <span class="b vd">Baixar parcela 2/2 · R$ 2.183,50<span class="pin" style="background:#fff">4</span></span>
+          </div>
+          <div class="jan-corpo">
+            <div class="col">
+              <div class="cartao">
+                <div class="cartao-h">Origem e registro<span class="pin">5</span></div>
+                <div class="cartao-c">
+                  <div style="font-size:11px;color:#6b7280">Veio da nota do fornecedor</div>
+                  <div style="font-size:12px;font-weight:700;margin:2px 0 6px">Nota fiscal (NF-e) · nº 4821 · série 1</div>
+                  <ul class="tl">
+                    <li>Nota emitida pelo fornecedor<small>02/12/2026</small></li>
+                    <li class="ok">Despesa lançada por <b>Maria</b><small>03/12/2026 às 10:14</small></li>
+                    <li class="ok">Parcela 1/2 paga — R$ 2.183,50 (PIX) por <b>João</b><small>08/12/2026 às 16:05</small></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <div class="col">
+              <div class="cartao">
+                <div class="cartao-h">Itens da nota<span class="pin">6</span><em>3 itens</em></div>
+                <table class="tabela">
+                  <thead><tr><th>Descrição</th><th class="r">Qtd</th><th class="r">Total</th></tr></thead>
+                  <tbody>
+                    <tr><td><b>Massa para salgados 10kg</b><br><span class="est">no estoque como MP Massa</span></td><td class="r">20</td><td class="r">1.840,00</td></tr>
+                    <tr><td><b>Queijo muçarela fatiado</b></td><td class="r">30</td><td class="r">1.167,00</td></tr>
+                    <tr><td><b>Presunto cozido fatiado</b></td><td class="r">56</td><td class="r">1.360,00</td></tr>
+                  </tbody>
+                  <tfoot><tr><td colspan="2">Total dos itens</td><td class="r">4.367,00</td></tr></tfoot>
+                </table>
+              </div>
+            </div>
+            <div class="col">
+              <div class="cartao">
+                <div class="cartao-h">Parcelas<span class="pin">7</span><em>1 de 2 pagas</em></div>
+                <div class="parc">
+                  <div class="parc-l"><div><b>Parcela 1/2</b><small>vence 16/12/2026 · R$ 2.183,50</small></div><span class="badge" style="background:#dcfce7;color:#166534">Pago</span></div>
+                  <div class="pago-faixa"><span>Pago em 08/12 · PIX</span><span><span class="b peq oc">Editar</span> <span class="b peq cinza">Estornar</span></span></div>
+                </div>
+                <div class="parc">
+                  <div class="parc-l"><div><b>Parcela 2/2</b><small>vence 23/12/2026 · R$ 2.183,50</small></div><span class="badge az">Aberto</span></div>
+                  <div style="margin-top:6px"><span class="b peq vd">Baixar parcela</span> <span class="b peq cinza">Recibo</span></div>
+                </div>
+              </div>
+              <div class="cartao">
+                <div class="cartao-h">Anexos<span class="pin">8</span><em>2 arquivos</em></div>
+                <div class="anx"><span class="ic xml">XML</span><div class="tx"><b>nfe-4821-distribuidora.xml</b><span>Nota fiscal · 19 KB · Maria · 03/12/26</span></div><span class="ac">⬇ 🗑</span></div>
+                <div class="anx"><span class="ic pdf">PDF</span><div class="tx"><b>Boleto parcelas 1 e 2.pdf</b><span>Boleto · 62 KB · Maria · 03/12/26</span></div><span class="ac">⬇ 🗑</span></div>
+                <div class="soltar">+ Adicionar arquivos<small>PDF, foto ou XML · até 10 por vez</small></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Nome do fornecedor com o <b>selo da situação</b> (Aberto, Vencido, Parcial, Pago ou Cancelado), a descrição e a categoria.</span></div>
+      <div><span class="pin">2</span><span>O <b>total em destaque</b>, com número de parcelas, próximo vencimento e a <b>barra do quanto já foi pago</b>.</span></div>
+      <div><span class="pin">3</span><span><b>Cancelar despesa</b>: texto vermelho, discreto, no canto esquerdo. O app ainda pergunta antes de cancelar.</span></div>
+      <div><span class="pin">4</span><span><b>Baixar parcela</b>: o botão verde principal. Dá baixa na próxima parcela em aberto; <b>Editar</b> e <b>Duplicar</b> ficam ao lado.</span></div>
+      <div><span class="pin">5</span><span><b>Origem e registro</b> com o <b>histórico</b>: quem lançou, quem pagou e quando.</span></div>
+      <div><span class="pin">6</span><span><b>Itens da nota</b>: o que foi comprado, quantidade e total, e em qual produto do estoque cada item entrou.</span></div>
+      <div><span class="pin">7</span><span><b>Parcelas</b>: vencimento, situação, <b>Baixar parcela</b>, <b>Recibo</b> e, nas pagas, <b>Editar</b> e <b>Estornar</b> o pagamento.</span></div>
+      <div><span class="pin">8</span><span><b>Anexos</b> em lista: <b>⬇ Baixar</b> e <b>🗑 Remover</b> na ponta da linha e a caixa <b>Adicionar arquivos</b> embaixo.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2: celular -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Detalhes da despesa no celular</div>
+    <div class="tela-corpo">
+      <div class="celular"><div class="celular-tela">
+        <div class="cel-cab">
+          <div class="grab"></div>
+          <div class="cel-nome">Distribuidora Exemplo LTDA<span class="sel-st st-parc">Parcial</span></div>
+          <div class="cel-total">
+            <div><div class="l">Total<span class="pin">1</span></div><div class="s">2 parcelas · vence 23/12</div></div>
+            <div class="v">R$ 4.367,00</div>
+          </div>
+        </div>
+        <div class="cel-corpo">
+          <div class="cartao">
+            <div class="cartao-h">Parcelas<span class="pin">2</span><em>1 de 2 pagas</em></div>
+            <div class="parc">
+              <div class="parc-l"><div><b>Parcela 1/2</b><small>vence 16/12/2026 · R$ 2.183,50</small></div><span class="badge" style="background:#dcfce7;color:#166534">Pago</span></div>
+            </div>
+            <div class="parc">
+              <div class="parc-l"><div><b>Parcela 2/2</b><small>vence 23/12/2026 · R$ 2.183,50</small></div><span class="badge az">Aberto</span></div>
+            </div>
+          </div>
+          <div class="cartao">
+            <div class="cartao-h">Anexos<span class="pin">3</span></div>
+            <div class="anx"><span class="ic pdf">PDF</span><div class="tx"><b>Boleto parcelas 1 e 2.pdf</b><span>Boleto · 62 KB · Maria</span></div><span class="ac">⬇ 🗑</span></div>
+          </div>
+        </div>
+        <div class="cel-barra">
+          <span class="b vd">Baixar · R$ 2.183,50<span class="pin" style="background:#fff;margin-left:4px">4</span></span>
+          <span class="b oc">Editar</span>
+          <span class="b mais">⋯<span class="pin" style="margin-left:2px">5</span></span>
+        </div>
+      </div></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O <b>total</b> e a situação ficam logo no começo, em destaque.</span></div>
+      <div><span class="pin">2</span><span>Em uma coluna só: primeiro as <b>Parcelas</b>, depois itens, anexos e a origem (é só rolar).</span></div>
+      <div><span class="pin">3</span><span>Os <b>anexos</b> viram linhas compactas. No celular, tocar no <b>⬇</b> baixa o arquivo (em alguns aparelhos abre a folha de compartilhar).</span></div>
+      <div><span class="pin">4</span><span><b>Baixar · valor</b>: o botão verde da barra de baixo, sempre à vista. Dá baixa na próxima parcela em aberto.</span></div>
+      <div><span class="pin">5</span><span>O <b>⋯</b> abre o menu com <b>Duplicar despesa</b> e <b>Cancelar despesa</b>.</span></div>
+    </div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app</b> (ícone ↻ ou feche e abra). Vá em <b>Contas a Pagar</b> e clique na despesa.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div>Veja o <b>Total</b> e a <b>situação</b> da despesa logo no topo da janela.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>Para pagar, use o botão verde <b>Baixar parcela</b>. 💚 Para fechar a janela, aperte <span class="tecla">Esc</span>.</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece a tela nova.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+  // Mock do computador: desenhado em 760px e reduzido para caber na largura da tela
+  function ajustarEscala() {
+    document.querySelectorAll('.escala').forEach(function (box) {
+      var inn = box.firstElementChild;
+      var s = Math.min(1, box.clientWidth / 760);
+      box.classList.add('js');
+      box.style.setProperty('--s', s);
+      inn.style.transform = 'scale(' + s + ')';
+      box.style.height = (inn.offsetHeight * s) + 'px';
+    });
+  }
+  window.addEventListener('resize', ajustarEscala);
+  window.addEventListener('load', ajustarEscala);
+  ajustarEscala();
+</script>
+
+</body>
+</html>
