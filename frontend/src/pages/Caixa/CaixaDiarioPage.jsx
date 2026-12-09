@@ -42,11 +42,12 @@ const fmtDataCurtaSemFuso = (data) => {
 };
 const SeloGps = ({ selo }) => {
     if (!selo?.status) return null;
+    const noLocal = selo.alvo === 'LOCAL'; // entrega em outra loja/outro endereço: compara com o ponto do LOCAL, não do cadastro
     const mapa = {
-        NO_PONTO: { emoji: '📍✅', texto: `Entrega concluída no ponto do cliente${selo.distanciaM != null ? ` (a ${fmtDistancia(selo.distanciaM)} do cadastro)` : ''}.` },
-        FORA: { emoji: '📍❗', texto: `Atenção: entrega concluída a ${fmtDistancia(selo.distanciaM)} do ponto cadastrado do cliente.` },
+        NO_PONTO: { emoji: '📍✅', texto: noLocal ? `Entrega concluída no ponto do local de entrega${selo.distanciaM != null ? ` (a ${fmtDistancia(selo.distanciaM)} do ponto do local)` : ''}.` : `Entrega concluída no ponto do cliente${selo.distanciaM != null ? ` (a ${fmtDistancia(selo.distanciaM)} do cadastro)` : ''}.` },
+        FORA: { emoji: '📍❗', texto: noLocal ? `Atenção: entrega concluída a ${fmtDistancia(selo.distanciaM)} do ponto do local de entrega.` : `Atenção: entrega concluída a ${fmtDistancia(selo.distanciaM)} do ponto cadastrado do cliente.` },
         SEM_GPS: { emoji: '📍➖', texto: 'O aparelho do motorista não informou GPS ao concluir esta entrega.' },
-        SEM_PONTO: { emoji: '📍❓', texto: 'Este cliente ainda não tem ponto GPS cadastrado.' },
+        SEM_PONTO: { emoji: '📍❓', texto: noLocal ? 'O local de entrega ainda não tem ponto GPS.' : 'Este cliente ainda não tem ponto GPS cadastrado.' },
     };
     const info = mapa[selo.status];
     if (!info) return null;

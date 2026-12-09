@@ -169,6 +169,102 @@ export function linkMapaDoLocal(le) {
     return '';
 }
 
+// ── Motorista: janela de aviso ao abrir o mapa de uma entrega fora do cadastro (fatia 4) ──
+
+/** Mesma cidade? (sem acento/maiúscula; vazio nunca é "igual") */
+export function mesmaCidade(a, b) {
+    const x = semAcento(a);
+    const y = semAcento(b);
+    return !!x && !!y && x === y;
+}
+
+/** "Rua dos Ipês, 450, América" do local fora do cadastro (cai no texto solto quando não há estrutura) */
+export function enderecoLinhaDoLocal(le) {
+    if (!le) return '';
+    const e = le.endereco || {};
+    const estruturado = [texto(e.logradouro), texto(e.numero), texto(e.bairro)].filter(Boolean).join(', ');
+    return estruturado || texto(le.texto);
+}
+
+const pontoLatLng = (v) => {
+    const [a, b] = String(v == null ? '' : v).split(',').map((x) => parseFloat(x));
+    return Number.isFinite(a) && Number.isFinite(b) && !(a === 0 && b === 0) ? { lat: a, lng: b } : null;
+};
+
+/**
+ * O texto é só o nome da cidade (ex.: "Joinville", "joinville - sc", "JOINVILLE/SC")? Então não localiza nada além da cidade.
+ * Conservador: qualquer outra palavra ou número ("Rua XV, 100, Joinville", "Joinville Centro") NÃO é "só cidade".
+ * A UF só é aceita sozinha (2 letras) logo depois do nome da cidade.
+ */
+function soCidade(busca, cidade) {
+    const c = semAcento(cidade);
+    if (!c) return false;
+    const limpo = semAcento(busca).replace(/[,;\-–—/.()]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (limpo === c) return true;
+    return limpo.startsWith(`${c} `) && /^[a-z]{2}$/.test(limpo.slice(c.length + 1));
+}
+
+/**
+ * Para onde o MAPA DO MOTORISTA abre uma entrega fora do cadastro. Ordem: ponto → link informado → busca por texto + cidade.
+ * Nunca devolve o ponto/endereço do cadastro. `null` = sem localização (o botão "Abrir mapa" fica desligado).
+ * (Não confundir com `linkMapaDoLocal`, que é a ordem do escritório: link > texto > ponto.)
+ */
+export function destinoMapaMotorista(le) {
+    if (!le) return null;
+    const p = pontoLatLng(le.ponto);
+    if (p) return { url: `https://maps.google.com/?q=${p.lat},${p.lng}`, tipo: 'PONTO' };
+    const link = texto(le.linkLocalizacao || le.link);
+    if (/^https?:\/\//i.test(link)) return { url: link, tipo: 'LINK' };
+    const e = le.endereco || {};
+    const cidade = texto(le.cidade) || texto(e.cidade);
+    let busca = texto(le.texto);
+    if (!busca) {
+        busca = [
+            [texto(e.logradouro), texto(e.numero)].filter(Boolean).join(' '),
+            texto(e.bairro),
+        ].filter(Boolean).join(', ');
+    }
+    if (!busca) return null;
+    if (soCidade(busca, cidade)) return null; // só "Joinville": o mapa não acharia a porta
+    if (cidade && !semAcento(busca).includes(semAcento(cidade))) busca = `${busca}, ${cidade}`;
+    return { url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(busca)}`, tipo: 'TEXTO' };
+}
+
+/**
+ * Texto da janela do mapa: { caso: 'OUTRA_CIDADE'|'MESMA_CIDADE'|'SEM_CIDADE', titulo, endereco }.
+ * `endereco` é a linha a mostrar abaixo do título ('' quando o título já traz o endereço).
+ */
+export function textoAvisoMapa(le, cidadeCadastro) {
+    const cidade = texto(le && le.cidade) || texto(le && le.endereco && le.endereco.cidade);
+    const completo = enderecoCompletoDoLocal(le);
+    if (!cidade) {
+        return { caso: 'SEM_CIDADE', titulo: 'Atenção: esta entrega não é no endereço do cadastro', endereco: completo };
+    }
+    if (mesmaCidade(cidade, cidadeCadastro)) {
+        const linha = enderecoLinhaDoLocal(le);
+        return {
+            caso: 'MESMA_CIDADE',
+            titulo: `Atenção: esta entrega é em outro endereço de ${cidade}${linha ? `: ${linha}` : ''}`,
+            endereco: '',
+        };
+    }
+    const cad = texto(cidadeCadastro);
+    return {
+        caso: 'OUTRA_CIDADE',
+        titulo: `Atenção: esta entrega é em ${cidade}${cad ? `, não em ${cad}` : ''}`,
+        endereco: completo,
+    };
+}
+
+/** Linha de endereço do local fora do cadastro para o cartão do motorista: "Rua X, 450 — Bairro (Joinville)" */
+export function linhaEnderecoCartaoLocal(le) {
+    const base = enderecoCompletoDoLocal(le);
+    const cidade = texto(le && le.cidade);
+    if (!cidade) return base;
+    if (!base) return cidade;
+    return semAcento(base).includes(semAcento(cidade)) ? base : `${base} (${cidade})`;
+}
+
 /** Dados que o modal "Local de entrega" precisa a partir de um pedido da lista/card/detalhe */
 export function pedidoParaModalLocal(pedido) {
     const p = pedido || {};

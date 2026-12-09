@@ -16,6 +16,7 @@ import { somenteAtivos } from '../../../utils/vendedoresFiltro';
 import inadimplenciaService from '../../../services/inadimplenciaService';
 import useInadimplenciaLote from '../../../hooks/useInadimplenciaLote';
 import CampoNumero from '../../../components/CampoNumero';
+import { foraDoCadastro } from '../../../components/LocalEntrega/lojaUtils';
 
 const CheckoutEntregaModal = ({ pedido, onClose, onSuccess }) => {
     const { user } = useAuth();
@@ -654,7 +655,7 @@ const CheckoutEntregaModal = ({ pedido, onClose, onSuccess }) => {
                 onFechar={() => { setNaPortaInfo(null); onSuccess(); }}
             />
         )}
-        {!pedido.cliente?.Ponto_GPS && !alertaGpsDismissed && (
+        {!pedido.cliente?.Ponto_GPS && !foraDoCadastro(pedido.localEntrega) && !alertaGpsDismissed && (
             <AlertaGpsFaltante
                 nomeCliente={pedido.cliente?.NomeFantasia || pedido.cliente?.Nome}
                 onAbrirClientePopup={() => { setAlertaGpsDismissed(true); setShowClientePopupGps(true); }}

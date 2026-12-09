@@ -8,6 +8,9 @@ import { Truck, MapPin, CheckCircle2, CalendarDays } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Card, Carregando, fmtRS0, fmtInt, useAtualizaAoVoltar } from './dashUi';
+import { FaixaOutraLoja } from '../../components/LocalEntrega/SeletorLocalEntrega';
+import { useAvisoMapaEntrega } from '../../components/LocalEntrega/AvisoMapaEntrega';
+import { foraDoCadastro, rotuloDaFaixa } from '../../components/LocalEntrega/lojaUtils';
 
 dayjs.locale('pt-br');
 
@@ -38,6 +41,9 @@ const DashboardEntregador = () => {
     // Dado vivo: rebusca ao voltar para o app e a cada 5 min (o motorista deixa a tela aberta)
     const marcarAtualizado = useAtualizaAoVoltar(() => setTick((t) => t + 1));
 
+    // Janela do mapa quando a parada NÃO é no endereço do cadastro (campo ausente = mapa de sempre)
+    const { abrirMapaDaEntrega, modalAviso } = useAvisoMapaEntrega();
+
     useEffect(() => {
         api.get('/dashboards/entregador')
             .then((res) => { setD(res.data); marcarAtualizado(); })
@@ -57,11 +63,16 @@ const DashboardEntregador = () => {
     const total = rota.total || 0;
     const pct = total > 0 ? Math.round((rota.feitas / total) * 100) : 0;
 
-    const abrirMapa = (parada) => {
+    const abrirMapaCadastro = (parada) => {
         const destino = parada.gps || parada.endereco;
         if (!destino) return;
         abrirLinkExterno(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destino)}`);
     };
+    const abrirMapa = (parada) => abrirMapaDaEntrega({
+        localEntrega: parada.localEntrega,
+        cidadeCadastro: parada.cidadeCadastro,
+        abrirCadastro: () => abrirMapaCadastro(parada),
+    });
 
     return (
         <div className="max-w-2xl mx-auto w-full">
@@ -103,6 +114,9 @@ const DashboardEntregador = () => {
                             {proxima && (
                                 <div className="bg-mint rounded-xl p-4 mt-3">
                                     <p className="text-[11px] font-extrabold uppercase tracking-widest text-primaryDark">Próxima parada · nº {proxima.ordem}</p>
+                                    {foraDoCadastro(proxima.localEntrega) && (
+                                        <FaixaOutraLoja cidade={proxima.localEntrega.cidade} rotulo={rotuloDaFaixa(proxima.localEntrega)} semCidade className="mt-1.5" />
+                                    )}
                                     <p className="text-base font-extrabold text-primaryDark mt-1">{proxima.nome}</p>
                                     {proxima.endereco && <p className="text-[13px] font-semibold text-primaryDark/80 mt-0.5">{proxima.endereco}</p>}
                                     {proxima.recebeNaEntrega && proxima.valor > 0 && (
@@ -201,6 +215,7 @@ const DashboardEntregador = () => {
                     )}
                 </Card>
             </div>
+            {modalAviso}
         </div>
     );
 };

@@ -44,6 +44,9 @@ import PopupContasEmAberto from '../../components/PopupContasEmAberto';
 import { tipoSelo, rotuloFormaAConfirmar } from '../../components/SeloInadimplencia';
 import { PEDIDO_ENVIO, rotuloStatus } from '../../constants/statusLabels';
 import CampoNumero from '../../components/CampoNumero';
+import { FaixaOutraLoja } from '../../components/LocalEntrega/SeletorLocalEntrega';
+import { useAvisoMapaEntrega } from '../../components/LocalEntrega/AvisoMapaEntrega';
+import { foraDoCadastro, rotuloDaFaixa, linhaEnderecoCartaoLocal } from '../../components/LocalEntrega/lojaUtils';
 
 const DIAS_SIGLA = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB', 'N/D'];
 
@@ -964,7 +967,9 @@ const CardEntregaPendente = ({ pedido, onCheckout, podeCheckout, onVerCliente, o
     const totalValor = pedido.itens?.reduce((s, i) => s + (Number(i.valor) * Number(i.quantidade)), 0) || 0;
     const motoristaNome = pedido.embarque?.responsavel?.nome;
     const vendedorNome = pedido.vendedor?.nome;
-    const abrirMaps = () => {
+    const fora = foraDoCadastro(pedido.localEntrega); // entrega em outra loja / outro endereço
+    const { abrirMapaDaEntrega, modalAviso } = useAvisoMapaEntrega();
+    const abrirMapsCadastro = () => {
         if (!pedido.cliente?.Ponto_GPS) {
             const addr = `${pedido.cliente?.End_Logradouro || ''} ${pedido.cliente?.End_Numero || ''} ${pedido.cliente?.End_Cidade || ''}`;
             abrirLinkExterno(`https://maps.google.com/?q=${encodeURIComponent(addr)}`);
@@ -973,6 +978,7 @@ const CardEntregaPendente = ({ pedido, onCheckout, podeCheckout, onVerCliente, o
         const [lat, lng] = pedido.cliente.Ponto_GPS.split(',');
         abrirLinkExterno(`https://maps.google.com/?q=${lat},${lng}`);
     };
+    const abrirMaps = () => abrirMapaDaEntrega({ localEntrega: pedido.localEntrega, cidadeCadastro: pedido.cliente?.End_Cidade, abrirCadastro: abrirMapsCadastro });
     return (
         <div className={`bg-white border shadow-sm overflow-hidden mb-2 ${semRounded ? 'rounded-b-xl' : 'rounded-xl'} ${pedido.prioridadeEntrega ? 'border-amber-400 ring-1 ring-amber-300' : 'border-sky-400/50 ring-1 ring-sky-500/20'}`}>
             <div className="p-3 md:p-4">
@@ -1004,15 +1010,26 @@ const CardEntregaPendente = ({ pedido, onCheckout, podeCheckout, onVerCliente, o
                         >
                             {pedido.cliente?.NomeFantasia || pedido.cliente?.Nome}
                         </button>
-                        {pedido.cliente?.End_Cidade && (
-                            <p className="text-[11px] md:text-[12px] text-gray-500 truncate">{pedido.cliente.End_Logradouro} {pedido.cliente.End_Numero} · {pedido.cliente.End_Cidade}</p>
+                        {fora ? (
+                            <div className="mt-1">
+                                <FaixaOutraLoja cidade={pedido.localEntrega.cidade} rotulo={rotuloDaFaixa(pedido.localEntrega)} semCidade />
+                                <p className="text-[11px] md:text-[12px] font-semibold text-gray-700 mt-1 break-words line-clamp-2">{linhaEnderecoCartaoLocal(pedido.localEntrega) || 'Endereço não informado'}</p>
+                            </div>
+                        ) : (
+                            <>
+                                {pedido.cliente?.End_Cidade && (
+                                    <p className="text-[11px] md:text-[12px] text-gray-500 truncate">{pedido.cliente.End_Logradouro} {pedido.cliente.End_Numero} · {pedido.cliente.End_Cidade}</p>
+                                )}
+                                {/* "Na porta" compara o endereço do CADASTRO com o ponto do cadastro: não vale para entrega em outro local */}
+                                <ChipGpsEndereco resultado={gpsEndereco} />
+                            </>
                         )}
-                        <ChipGpsEndereco resultado={gpsEndereco} />
                     </div>
                     <button onClick={abrirMaps} className="p-1.5 text-sky-500 hover:bg-sky-50 rounded-lg shrink-0">
                         <Navigation className="h-4 w-4" />
                     </button>
                 </div>
+                {modalAviso}
                 <div className="flex items-center gap-3 mt-1.5 text-[11px] md:text-[12px] text-gray-600">
                     <span className="flex items-center gap-1"><Package className="h-3 w-3" />{pedido.itens?.length || 0} prod.</span>
                     <span className="font-bold text-gray-900">R$ {totalValor.toFixed(2)}</span>
@@ -1192,6 +1209,12 @@ const CardEntregaConcluida = ({ pedido, podeAjustar, onEstornar, onEditar, onVer
                     </div>
                     {totalRecebido > 0 && <span className="text-[11px] md:text-[12px] font-bold text-green-700 shrink-0">R$ {totalRecebido.toFixed(2)}</span>}
                 </div>
+                {foraDoCadastro(pedido.localEntrega) && (
+                    <div className="mt-1.5">
+                        <FaixaOutraLoja cidade={pedido.localEntrega.cidade} rotulo={rotuloDaFaixa(pedido.localEntrega)} semCidade />
+                        <p className="text-[11px] md:text-[12px] font-semibold text-gray-700 mt-1 break-words line-clamp-2">{linhaEnderecoCartaoLocal(pedido.localEntrega) || 'Endereço não informado'}</p>
+                    </div>
+                )}
                 {!aberto && pedido.pagamentosReais?.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1">
                         {pedido.pagamentosReais.map((p, i) => (
@@ -1581,6 +1604,7 @@ const RotaLeads = () => {
         if (!rotaOrganizada || !entregasPendentes.length) return;
         const uuids = [...new Set(
             entregasPendentes
+                .filter(p => !foraDoCadastro(p.localEntrega)) // entrega em outro local: o selo compararia o CADASTRO
                 .map(p => p.cliente)
                 .filter(c => c?.UUID && c?.Ponto_GPS && (c?.End_Logradouro || c?.End_CEP))
                 .map(c => c.UUID)

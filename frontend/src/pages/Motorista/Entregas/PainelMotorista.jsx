@@ -11,6 +11,9 @@ import EntregarAmostraModal from './EntregarAmostraModal';
 import ConferirFolhaModal from './ConferirFolhaModal';
 import CobrancasRotaAba from './CobrancasRotaAba';
 import { useAuth } from '../../../contexts/AuthContext';
+import { FaixaOutraLoja } from '../../../components/LocalEntrega/SeletorLocalEntrega';
+import { useAvisoMapaEntrega } from '../../../components/LocalEntrega/AvisoMapaEntrega';
+import { foraDoCadastro, rotuloDaFaixa, linhaEnderecoCartaoLocal } from '../../../components/LocalEntrega/lojaUtils';
 
 const PainelMotorista = () => {
     const { user } = useAuth();
@@ -22,6 +25,8 @@ const PainelMotorista = () => {
     // Amostra tem checkout próprio (sem dinheiro): localização + observação
     const [amostraParaEntregar, setAmostraParaEntregar] = useState(null);
     const [conferirFolhaAberto, setConferirFolhaAberto] = useState(false);
+    // Janela do mapa quando a entrega NÃO vai ao endereço do cadastro (campo ausente = mapa de sempre)
+    const { abrirMapaDaEntrega, modalAviso } = useAvisoMapaEntrega();
 
     const fetchEntregas = async () => {
         try {
@@ -182,10 +187,20 @@ const PainelMotorista = () => {
                                             )}
                                             <h3 className="text-lg font-bold text-gray-900 leading-tight truncate">{entrega.cliente?.NomeFantasia || entrega.cliente?.Nome}</h3>
                                         </div>
-                                        <p className="text-xs text-gray-500 line-clamp-2">
-                                            <MapPin className="inline h-3 w-3 mr-1" />
-                                            {entrega.cliente?.End_Logradouro} {entrega.cliente?.End_Numero} - {entrega.cliente?.End_Bairro} ({entrega.cliente?.End_Cidade})
-                                        </p>
+                                        {foraDoCadastro(entrega.localEntrega) ? (
+                                            <>
+                                                <FaixaOutraLoja cidade={entrega.localEntrega.cidade} rotulo={rotuloDaFaixa(entrega.localEntrega)} semCidade className="mb-1" />
+                                                <p className="text-xs font-semibold text-gray-700 line-clamp-2 break-words">
+                                                    <MapPin className="inline h-3 w-3 mr-1" />
+                                                    {linhaEnderecoCartaoLocal(entrega.localEntrega) || 'Endereço não informado'}
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <p className="text-xs text-gray-500 line-clamp-2">
+                                                <MapPin className="inline h-3 w-3 mr-1" />
+                                                {entrega.cliente?.End_Logradouro} {entrega.cliente?.End_Numero} - {entrega.cliente?.End_Bairro} ({entrega.cliente?.End_Cidade})
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
                                         <span className="inline-block bg-gray-100 text-gray-800 text-[10px] font-mono px-2 py-1 rounded font-bold border border-gray-200">
@@ -216,7 +231,7 @@ const PainelMotorista = () => {
                                 <div className="p-3 bg-gray-50 flex items-center justify-between">
                                     <div className="flex space-x-2 w-full pr-2">
                                         <button
-                                            onClick={() => handleAbrirMaps(entrega.cliente)}
+                                            onClick={() => abrirMapaDaEntrega({ localEntrega: entrega.localEntrega, cidadeCadastro: entrega.cliente?.End_Cidade, abrirCadastro: () => handleAbrirMaps(entrega.cliente) })}
                                             className="flex-1 flex justify-center items-center py-2 bg-blue-50 text-blue-700 rounded-lg text-sm font-bold active:bg-blue-100"
                                         >
                                             <Navigation className="h-4 w-4 mr-1" />
@@ -268,6 +283,9 @@ const PainelMotorista = () => {
                 )}
             </div>
             )}
+
+            {/* Aviso do mapa (entrega fora do cadastro) — em portal, fora do cartão com transform */}
+            {modalAviso}
 
             {/* Conferência da folha impressa (QR) */}
             {conferirFolhaAberto && (
