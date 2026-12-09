@@ -773,6 +773,12 @@ const pedidoService = {
             }
             totalPedido = novosItens.reduce((s, i) => s + i.valor * i.quantidade, 0);
 
+            // Trocou o cliente: a escolha de local (e o endereço digitado) era do cliente anterior. Na mesma
+            // transação — senão um "outra loja" passaria a apontar para a loja do cliente novo.
+            if (clienteId && pedidoAntigo.clienteId && clienteId !== pedidoAntigo.clienteId) {
+                await tx.pedidoLocalEntrega.deleteMany({ where: { pedidoId: id } });
+            }
+
             // Exclui os itens anteriores
             await tx.pedidoItem.deleteMany({
                 where: { pedidoId: id }

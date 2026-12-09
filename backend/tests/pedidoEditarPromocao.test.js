@@ -11,14 +11,16 @@ const INS = path.join(__dirname, '../services/clienteInsightService.js');
 
 const PROMO = { id: 'promo-1', nome: 'Promo Teste', tipo: 'SIMPLES', precoPromocional: '8.00', status: 'ATIVA', grupos: [] };
 
-async function editar({ itens, promo = PROMO, isento = false, regras = new Map() }) {
+async function editar({ itens, promo = PROMO, isento = false, regras = new Map(), clienteAntigo }) {
     let gravado = null;
+    const escolhaApagada = [];
     const tx = {
         pedido: {
-            findUnique: async () => ({ id: 'ped1', statusEnvio: 'ABERTO', especial: false, bonificacao: false, flexTotal: 0, itens: [] }),
+            findUnique: async () => ({ id: 'ped1', clienteId: clienteAntigo, statusEnvio: 'ABERTO', especial: false, bonificacao: false, flexTotal: 0, itens: [] }),
             update: async ({ data }) => { gravado = data; return { id: 'ped1', itens: data.itens.create }; },
         },
         pedidoItem: { deleteMany: async () => ({}) },
+        pedidoLocalEntrega: { deleteMany: async ({ where }) => { escolhaApagada.push(where); return { count: 1 }; } },
     };
     const restaurar = [
         stubModule(DB, Object.assign(makeMockPrisma({
@@ -34,7 +36,7 @@ async function editar({ itens, promo = PROMO, isento = false, regras = new Map()
     try {
         const svc = require('../services/pedidoService');
         await svc.editar('ped1', { clienteId: 'c1', itens, statusEnvio: 'ABERTO', dataVenda: '2026-11-20' });
-        return { gravado, itens: gravado.itens.create };
+        return { gravado, itens: gravado.itens.create, escolhaApagada };
     } finally { restaurar.reverse().forEach(f => f()); limparCacheContendo('pedidoService', 'promocaoService', 'pedidoCalculos'); }
 }
 const item = (valor) => ({ produtoId: 'p1', quantidade: 10, valor, valorBase: 8, });
@@ -84,4 +86,9 @@ test('regra de categoria (flexNegativo=false) continua zerando; valor vazio não
     assert.equal(r.itens[0].flexGerado, 0);
     assert.equal(r.itens[1].flexGerado, 0);
     assert.equal(r.itens[1].valor, 0);
+});
+
+test('local de entrega: trocar o cliente do pedido apaga a escolha; mesmo cliente não mexe', async () => {
+    assert.deepEqual((await editar({ itens: [item(9)], clienteAntigo: 'outro' })).escolhaApagada, [{ pedidoId: 'ped1' }]);
+    assert.deepEqual((await editar({ itens: [item(9)], clienteAntigo: 'c1' })).escolhaApagada, []);
 });

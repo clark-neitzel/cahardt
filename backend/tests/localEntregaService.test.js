@@ -67,7 +67,7 @@ const existente = {
 
 test('gravação do cliente: criação exige conteúdo; tipo CRIACAO; sem ponto = pontoPendente', () => {
     assert.equal(status(() => prepararGravacaoCliente(null, validarEndereco({ referencia: 'só ref' }))), 400);
-    const r = prepararGravacaoCliente(null, validarEndereco({ logradouro: 'Rua A' }));
+    const r = prepararGravacaoCliente(null, validarEndereco({ logradouro: 'Rua A', cidade: 'Joinville' }));
     assert.equal(r.tipo, 'CRIACAO');
     assert.equal(r.pontoPendente, true);
     assert.equal(r.dados.ativo, true);
@@ -119,49 +119,116 @@ test('gravação do cliente: apagar todo o conteúdo do mesclado -> 400', () => 
     assert.equal(status(() => prepararGravacaoCliente(existente, e)), 400);
 });
 
-test('gravação do pedido: modo em minúsculas aceito e normalizado; CADASTRO limpa o endereço; modo inválido -> 400', () => {
-    assert.equal(prepararGravacaoPedido('avulso', { logradouro: 'Rua Y' }).modo, 'AVULSO');
-    const c = prepararGravacaoPedido('cadastro', { logradouro: 'ignorado' });
-    assert.equal(c.modo, 'CADASTRO');
-    assert.equal(c.logradouro, null);
+test('gravação da loja: exige rua E cidade (400 ENDERECO_INCOMPLETO); cidade sai padronizada', () => {
+    const codigo = (end) => { try { prepararGravacaoCliente(null, validarEndereco(end)); return null; } catch (e) { return e.codigo; } };
+    assert.equal(codigo({ logradouro: 'Rua A' }), 'ENDERECO_INCOMPLETO');
+    assert.equal(codigo({ cidade: 'Joinville' }), 'ENDERECO_INCOMPLETO');
+    assert.equal(codigo({ pontoGps: '-26.3,-48.8' }), 'ENDERECO_INCOMPLETO');
+    assert.equal(validarEndereco({ cidade: '  JARAGUA DO SUL ' }).cidade, 'Jaraguá do Sul');
+});
+
+test('gravação da loja: só acertar a grafia da cidade NÃO apaga o ponto', () => {
+    const r = prepararGravacaoCliente({ ...existente, cidade: 'JOINVILLE' }, validarEndereco({ referencia: 'x' }));
+    assert.equal(r.dados.cidade, 'Joinville');
+    assert.equal(r.dados.pontoGps, '-26.3,-48.8');
+});
+
+test('gravação da loja: ativadoEm só em criação e reativação (edição não muda o corte)', () => {
+    assert.ok(prepararGravacaoCliente(null, validarEndereco({ logradouro: 'Rua A', cidade: 'Joinville' })).dados.ativadoEm instanceof Date);
+    assert.ok(prepararGravacaoCliente({ ...existente, ativo: false }, validarEndereco({})).dados.ativadoEm instanceof Date);
+    assert.equal('ativadoEm' in prepararGravacaoCliente(existente, validarEndereco({ numero: '501' })).dados, false);
+});
+
+test('gravação do pedido: LOJA e CADASTRO limpam endereço, ponto, texto e link; modo inválido -> 400', () => {
+    for (const modo of ['loja', 'CADASTRO']) {
+        const d = prepararGravacaoPedido(modo, { logradouro: 'ignorado', linkLocalizacao: 'https://a.com/x' });
+        assert.equal(d.modo, modo.toUpperCase());
+        for (const c of ['logradouro', 'cidade', 'pontoGps', 'enderecoTexto', 'linkLocalizacao']) assert.equal(d[c], null, `${modo} ${c}`);
+    }
     assert.equal(status(() => prepararGravacaoPedido('xpto', {})), 400);
-    assert.equal(status(() => prepararGravacaoPedido('AVULSO', {})), 400);
+    assert.equal(status(() => prepararGravacaoPedido(undefined)), 400);
+});
+
+test('gravação do pedido AVULSO: texto + Cidade obrigatória + link', () => {
+    const d = prepararGravacaoPedido('avulso', { texto: ' Rua XV, 80, Centro ', cidade: 'joinville', linkLocalizacao: 'maps.app.goo.gl/x' });
+    assert.deepEqual([d.modo, d.enderecoTexto, d.cidade, d.linkLocalizacao, d.logradouro], ['AVULSO', 'Rua XV, 80, Centro', 'Joinville', 'https://maps.app.goo.gl/x', null]);
+    const codigo = (end) => { try { prepararGravacaoPedido('AVULSO', end); return null; } catch (e) { return e.codigo; } };
+    assert.equal(codigo(undefined), 'ENDERECO_VAZIO');
+    assert.equal(codigo({ cidade: 'Joinville' }), 'ENDERECO_VAZIO');
+    assert.equal(codigo({ texto: 'Rua XV' }), 'CIDADE_OBRIGATORIA');
+    assert.equal(codigo({ texto: 'x'.repeat(501), cidade: 'J' }), 'ENDERECO_LONGO');
+    assert.equal(codigo({ texto: 'Rua', cidade: 'J', linkLocalizacao: 'javascript:alert(1)' }), 'LINK_INVALIDO');
 });
 
 test('resolverLocalEntrega: modo do pedido em minúsculas também vale', () => {
     const cliente = { End_Logradouro: 'Rua A', End_Numero: '1', Ponto_GPS: '1,2' };
-    assert.equal(resolverLocalEntrega({ cliente, pedidoLocal: { modo: 'avulso', logradouro: 'Rua Y' } }).origem, 'PEDIDO');
+    assert.equal(resolverLocalEntrega({ cliente, pedidoLocal: { modo: 'avulso', logradouro: 'Rua Y', cidade: 'C' } }).origem, 'PEDIDO');
     assert.equal(resolverLocalEntrega({ cliente, clienteLocal: { ativo: true, logradouro: 'Rua L' }, pedidoLocal: { modo: 'cadastro' } }).origem, 'CADASTRO');
 });
 
 // ── anexarLocalEntrega com o prisma simulado ──
-test('anexarLocalEntrega: só anexa quando a origem é diferente de CADASTRO', async () => {
-    const orig = {
-        a: prisma.pedidoLocalEntrega.findMany, b: prisma.clienteLocalEntrega.findMany,
-    };
-    prisma.pedidoLocalEntrega.findMany = async () => [{ pedidoId: 'p2', modo: 'AVULSO', logradouro: 'Rua Y', numero: '9', pontoGps: null }];
-    prisma.clienteLocalEntrega.findMany = async () => [{ clienteUuid: 'c3', ativo: true, logradouro: 'Rua L', cidade: 'Joinville', pontoGps: '-26.3,-48.8' }];
-    try {
-        const cli = (id) => ({ UUID: id, End_Logradouro: 'Rua A', End_Numero: '1', End_Cidade: 'Jaraguá', Ponto_GPS: '1,2' });
+const LIGADO = { editor: true, exibir: true, operacao: true, mapa: true, ligadoEm: '2026-12-01T00:00:00Z' };
+const DESLIGADO = { editor: false, exibir: false, operacao: false, mapa: false };
+
+async function comPrismaDe({ pedLocais = [], cliLocais = [], situacao = [] }, fn) {
+    const orig = { a: prisma.pedidoLocalEntrega.findMany, b: prisma.clienteLocalEntrega.findMany, c: prisma.pedido.findMany };
+    const chamadas = { pedido: 0 };
+    prisma.pedidoLocalEntrega.findMany = async () => pedLocais;
+    prisma.clienteLocalEntrega.findMany = async () => cliLocais;
+    prisma.pedido.findMany = async () => { chamadas.pedido++; return situacao; };
+    try { await fn(chamadas); }
+    finally { prisma.pedidoLocalEntrega.findMany = orig.a; prisma.clienteLocalEntrega.findMany = orig.b; prisma.pedido.findMany = orig.c; }
+}
+
+const cli = (id) => ({ UUID: id, End_Logradouro: 'Rua A', End_Numero: '1', End_Cidade: 'Jaraguá', Ponto_GPS: '1,2' });
+const lojaDe = (id) => ({ clienteUuid: id, ativo: true, logradouro: 'Rua L', cidade: 'Joinville', pontoGps: '-26.3,-48.8', ativadoEm: new Date('2026-12-05T00:00:00Z') });
+const aberto = (id, c, extra = {}) => ({
+    id, clienteId: c, cliente: cli(c), kitFestaPedido: null,
+    statusEntrega: 'PENDENTE', statusEnvio: 'RECEBIDO', cancelado: false, createdAt: new Date('2026-12-10T00:00:00Z'), ...extra,
+});
+
+test('anexarLocalEntrega: anexa só quando muda o destino ou falta escolher; sem loja sai idêntico', async () => {
+    await comPrismaDe({
+        pedLocais: [{ pedidoId: 'p2', modo: 'AVULSO', logradouro: 'Rua Y', numero: '9', cidade: 'C', pontoGps: null }, { pedidoId: 'p5', modo: 'LOJA' }, { pedidoId: 'p6', modo: 'CADASTRO' }],
+        cliLocais: [lojaDe('c3')],
+    }, async (chamadas) => {
         const pedidos = [
-            { id: 'p1', clienteId: 'c1', cliente: cli('c1'), kitFestaPedido: null },                 // sem nada -> CADASTRO
-            { id: 'p2', clienteId: 'c2', cliente: cli('c2'), kitFestaPedido: null },                 // avulso -> PEDIDO
-            { id: 'p3', clienteId: 'c3', cliente: cli('c3'), kitFestaPedido: null },                 // local do cliente -> LOCAL_CLIENTE
-            { id: 'p4', clienteId: 'c4', cliente: cli('c4'), kitFestaPedido: { modo: 'retirada' } }, // retirada
+            aberto('p1', 'c1'),                                                       // sem loja
+            aberto('p2', 'c2'),                                                       // outro endereço
+            aberto('p3', 'c3'),                                                       // com loja, sem escolha
+            aberto('p4', 'c4', { kitFestaPedido: { modo: 'retirada' } }),             // retirada
+            aberto('p5', 'c3'),                                                       // escolheu a loja
+            aberto('p6', 'c3'),                                                       // escolheu o cadastro
+            aberto('p7', 'c3', { createdAt: new Date('2026-12-02T00:00:00Z') }),      // aberto antes da loja
         ];
-        const r = await svc.anexarLocalEntrega(pedidos);
+        const copia = structuredClone(pedidos);
+        const r = await svc.anexarLocalEntrega(pedidos, { config: LIGADO });
         assert.equal(r, pedidos); // muta e devolve o mesmo array
-        assert.equal('localEntrega' in pedidos[0], false);
+        for (const i of [0, 5, 6]) assert.deepEqual(pedidos[i], copia[i], `p${i + 1} idêntico`);
         assert.equal(pedidos[1].localEntrega.origem, 'PEDIDO');
-        assert.equal(pedidos[1].localEntrega.ponto, null);
-        assert.equal(pedidos[2].localEntrega.origem, 'LOCAL_CLIENTE');
-        assert.equal(pedidos[2].localEntrega.ponto, '-26.3,-48.8');
+        assert.deepEqual([pedidos[2].localEntrega.origem, pedidos[2].localEntrega.faltaEscolher], ['CADASTRO', true]);
         assert.equal(pedidos[3].localEntrega.origem, 'RETIRADA');
+        assert.deepEqual([pedidos[4].localEntrega.origem, pedidos[4].localEntrega.ponto], ['LOCAL_CLIENTE', '-26.3,-48.8']);
+        assert.equal(chamadas.pedido, 0); // os campos já vieram
         assert.deepEqual(await svc.anexarLocalEntrega([]), []);
-    } finally {
-        prisma.pedidoLocalEntrega.findMany = orig.a;
-        prisma.clienteLocalEntrega.findMany = orig.b;
-    }
+    });
+});
+
+test('anexarLocalEntrega: sem os campos do pedido, busca em lote uma vez; flags desligadas não busca nem marca', async () => {
+    const magro = () => [{ id: 'p3', clienteId: 'c3', cliente: cli('c3'), kitFestaPedido: null }, { id: 'p1', clienteId: 'c1', cliente: cli('c1'), kitFestaPedido: null }];
+    const situacao = [{ id: 'p3', statusEntrega: 'PENDENTE', statusEnvio: 'ABERTO', cancelado: false, createdAt: new Date('2026-12-10T00:00:00Z') }];
+    await comPrismaDe({ cliLocais: [lojaDe('c3')], situacao }, async (chamadas) => {
+        const l = magro();
+        await svc.anexarLocalEntrega(l, { config: LIGADO });
+        assert.equal(l[0].localEntrega.faltaEscolher, true);
+        assert.equal('localEntrega' in l[1], false);
+        assert.equal(chamadas.pedido, 1);
+
+        const d = magro();
+        await svc.anexarLocalEntrega(d, { config: DESLIGADO });
+        assert.deepEqual(d, magro());
+        assert.equal(chamadas.pedido, 1); // não consultou de novo
+    });
 });
 
 // ── config: falha de leitura NÃO regrava as outras flags ──
@@ -199,15 +266,6 @@ test('gravarConfig: só aceita boolean estrito e ignora chaves desconhecidas', a
 });
 
 // ── Endereço de entrega DIGITADO + link da localização (12/2026) — prisma simulado ──
-test('prepararGravacaoPedido: o texto livre some (enderecoTexto null) em AVULSO estruturado e em CADASTRO; link não é tocado', () => {
-    const av = prepararGravacaoPedido('AVULSO', { logradouro: 'Rua Y', numero: '9' });
-    assert.equal(av.enderecoTexto, null);
-    assert.equal('linkLocalizacao' in av, false);
-    const cad = prepararGravacaoPedido('CADASTRO');
-    assert.equal(cad.enderecoTexto, null);
-    assert.equal('linkLocalizacao' in cad, false);
-});
-
 // Simula pedido + pedidos_local_entrega em memória
 function simularPedidoComum(pedidoOverrides = {}, linhaInicial = null) {
     const estado = { linha: linhaInicial, criados: 0, apagados: 0, audits: [] };
@@ -296,7 +354,11 @@ test('gravarEnderecoDoPedido: validações e travas do pedido (400 link/texto, 4
 // Simula kitfesta_pedidos em memória
 function simularKit(kitOverrides = {}, pedidoOverrides = {}) {
     const estado = { kit: { id: 'k1', numero: 7, status: 'APROVADO', modo: 'entrega', pedidoId: null, updatedAt: new Date(), enderecoEntrega: 'Rua A, 1', linkLocalizacao: null, enderecoEditadoEquipeEm: null, ...kitOverrides }, audits: [], conflitos: 0 };
-    const orig = { kf: prisma.kitFestaPedido.findUnique, ku: prisma.kitFestaPedido.updateMany, pf: prisma.pedido.findUnique, al: prisma.auditLog.create };
+    const orig = { kf: prisma.kitFestaPedido.findUnique, ku: prisma.kitFestaPedido.updateMany, pf: prisma.pedido.findUnique, al: prisma.auditLog.create, tx: prisma.$transaction, lu: prisma.pedidoLocalEntrega.updateMany };
+    estado.escolhasLimpas = [];
+    estado.opcoesTx = [];
+    prisma.$transaction = async (fn, opcoes) => { estado.opcoesTx.push(opcoes); return fn(prisma); };
+    prisma.pedidoLocalEntrega.updateMany = async (args) => { estado.escolhasLimpas.push(args); return { count: 1 }; };
     prisma.kitFestaPedido.findUnique = async () => ({ ...estado.kit });
     prisma.kitFestaPedido.updateMany = async ({ data }) => {
         if (estado.conflitos > 0) { estado.conflitos--; return { count: 0 }; }
@@ -304,7 +366,7 @@ function simularKit(kitOverrides = {}, pedidoOverrides = {}) {
     };
     prisma.pedido.findUnique = async () => ({ id: 'p1', cancelado: false, statusEntrega: 'PENDENTE', statusEnvio: 'RECEBIDO', devolucaoFinalizada: false, ...pedidoOverrides });
     prisma.auditLog.create = async ({ data }) => { estado.audits.push(data); return data; };
-    estado.restaurar = () => { prisma.kitFestaPedido.findUnique = orig.kf; prisma.kitFestaPedido.updateMany = orig.ku; prisma.pedido.findUnique = orig.pf; prisma.auditLog.create = orig.al; };
+    estado.restaurar = () => { prisma.$transaction = orig.tx; prisma.pedidoLocalEntrega.updateMany = orig.lu; prisma.kitFestaPedido.findUnique = orig.kf; prisma.kitFestaPedido.updateMany = orig.ku; prisma.pedido.findUnique = orig.pf; prisma.auditLog.create = orig.al; };
     return estado;
 }
 
@@ -411,4 +473,152 @@ test('anexarEnderecoDigitado: só pedido comum com algo digitado ganha enderecoE
         await svc.anexarEnderecoDigitado([{ id: 'k', kitFestaPedido: { numero: 1 } }]);
         assert.equal(consultados, undefined);
     } finally { prisma.pedidoLocalEntrega.findMany = orig; }
+});
+
+test('Kit: texto NOVO limpa a escolha de local do pedido (na mesma transação); só o link ou Kit sem pedido não limpam', async () => {
+    let st = simularKit({ status: 'CONVERTIDO', pedidoId: 'p1' });
+    try {
+        await svc.gravarEnderecoDoKit({ kitId: 'k1', texto: undefined, link: 'https://maps.app.goo.gl/z', origem: 'EQUIPE' });
+        assert.equal(st.escolhasLimpas.length, 0);
+        await svc.gravarEnderecoDoKit({ kitId: 'k1', texto: 'Rua Nova, 5', link: undefined, origem: 'ANA' });
+        assert.equal(st.escolhasLimpas.length, 1);
+        assert.deepEqual(st.escolhasLimpas[0].where, { pedidoId: 'p1', modo: { not: null } });
+        assert.deepEqual([st.escolhasLimpas[0].data.modo, st.escolhasLimpas[0].data.pontoGps, st.escolhasLimpas[0].data.cidade], [null, null, null]);
+        assert.deepEqual(st.opcoesTx, [{ timeout: 20000, maxWait: 10000 }]);
+    } finally { st.restaurar(); }
+    st = simularKit();
+    try {
+        await svc.gravarEnderecoDoKit({ kitId: 'k1', texto: 'Rua Nova, 5', link: undefined, origem: 'EQUIPE' });
+        assert.equal(st.escolhasLimpas.length, 0);
+    } finally { st.restaurar(); }
+});
+
+test('gravarDoPedido: LOJA sem loja (ou removida) -> 409 SEM_LOJA sem gravar; com loja grava e repetir é idempotente', async () => {
+    const st = simularPedidoComum({ clienteId: 'c1' });
+    const orig = prisma.clienteLocalEntrega.findUnique;
+    try {
+        for (const loja of [null, { ativo: false, logradouro: 'Rua L', cidade: 'J' }]) {
+            prisma.clienteLocalEntrega.findUnique = async () => loja;
+            await assert.rejects(() => svc.gravarDoPedido({ pedidoId: 'p1', modo: 'LOJA' }), (e) => e.status === 409 && e.codigo === 'SEM_LOJA');
+        }
+        assert.equal(st.criados, 0);
+        prisma.clienteLocalEntrega.findUnique = async () => ({ ativo: true, logradouro: 'Rua L', cidade: 'Joinville' });
+        assert.equal((await svc.gravarDoPedido({ pedidoId: 'p1', modo: 'LOJA' })).gravado, true);
+        assert.equal(st.linha.modo, 'LOJA');
+        assert.equal((await svc.gravarDoPedido({ pedidoId: 'p1', modo: 'LOJA' })).gravado, false);
+        // trocar para cadastro limpa link que estivesse na linha
+        // link digitado na linha: sem a permissão do endereço digitado NÃO apaga (403, linha intacta)
+        st.linha.linkLocalizacao = 'https://a.com/x';
+        await assert.rejects(() => svc.gravarDoPedido({ pedidoId: 'p1', modo: 'CADASTRO' }), (e) => e.status === 403 && e.codigo === 'SEM_PERMISSAO');
+        assert.deepEqual([st.linha.modo, st.linha.linkLocalizacao], ['LOJA', 'https://a.com/x']);
+        // com a permissão apaga e registra o valor anterior no AuditLog
+        const logs = [];
+        const origLog = prisma.auditLog.create;
+        prisma.auditLog.create = async ({ data }) => { logs.push(data); return {}; };
+        try {
+            assert.equal((await svc.gravarDoPedido({ pedidoId: 'p1', modo: 'CADASTRO', podeApagarEndereco: true })).gravado, true);
+        } finally { prisma.auditLog.create = origLog; }
+        assert.deepEqual([st.linha.modo, st.linha.linkLocalizacao], ['CADASTRO', null]);
+        assert.equal(logs.length, 1);
+        assert.deepEqual(JSON.parse(logs[0].detalhes).antes, { texto: null, link: 'https://a.com/x' });
+    } finally { prisma.clienteLocalEntrega.findUnique = orig; st.restaurar(); }
+});
+
+test('gravarEnderecoDoPedido: apagar o texto de um "outro endereço" com cidade não deixa a cidade solta para trás', async () => {
+    const st = simularPedidoComum({}, { pedidoId: 'p1', modo: 'AVULSO', cidade: 'Joinville', enderecoTexto: 'Rua XV, 80', linkLocalizacao: null, destinoConcluido: null, updatedAt: new Date() });
+    try {
+        await svc.gravarEnderecoDoPedido({ pedidoId: 'p1', texto: null, link: undefined, autor: null });
+        assert.equal(st.apagados, 1);
+        assert.equal(st.linha, null);
+    } finally { st.restaurar(); }
+});
+
+// ── Remover a loja ──
+function simularRemocao() {
+    const lojaRow = { clienteUuid: 'c1', ativo: true, logradouro: 'Rua Dona Francisca', numero: '500', cidade: 'Joinville', pontoGps: null };
+    const base = (id, extra) => ({ id, numero: Number(id.slice(1)), especial: false, bonificacao: false, dataVenda: new Date('2026-12-20'), embarque: null, localEntrega: null, kitFestaPedido: null, ...extra });
+    const estado = { loja: lojaRow, logs: [], atualizados: null, where: null, opcoesTx: null };
+    const candidatos = [
+        base('p1', { localEntrega: { modo: 'LOJA' }, embarque: { numero: 123 } }),                       // volta (em carga)
+        base('p2', { localEntrega: { modo: 'AVULSO', cidade: 'Blumenau', enderecoTexto: 'Rua Z' } }),   // tem cidade: continua
+        base('p3', { localEntrega: { modo: 'AVULSO', enderecoTexto: 'Rua sem cidade, 1' } }),           // volta
+        base('p4', { kitFestaPedido: { modo: 'entrega', enderecoEntrega: 'Rua Dona Francisca, 500, Joinville' } }), // volta
+        base('p5', { kitFestaPedido: { modo: 'entrega', enderecoEntrega: 'Rua das Flores, 12' } }),     // já era cadastro
+        base('p6', { kitFestaPedido: { modo: 'retirada', enderecoEntrega: null } }),
+    ];
+    const orig = {
+        cf: prisma.cliente.findUnique, lf: prisma.clienteLocalEntrega.findUnique, lu: prisma.clienteLocalEntrega.updateMany,
+        pm: prisma.pedido.findMany, plm: prisma.pedidoLocalEntrega.findMany, plu: prisma.pedidoLocalEntrega.updateMany,
+        log: prisma.clienteLocalEntregaLog.create, tx: prisma.$transaction,
+    };
+    prisma.cliente.findUnique = async () => ({ UUID: 'c1', End_Logradouro: 'Rua das Flores', End_Numero: '12', End_Cidade: 'Araquari' });
+    prisma.clienteLocalEntrega.findUnique = async () => ({ ...estado.loja });
+    prisma.clienteLocalEntrega.updateMany = async ({ data }) => {
+        if (!estado.loja.ativo) return { count: 0 };
+        estado.loja = { ...estado.loja, ...data }; return { count: 1 };
+    };
+    prisma.pedido.findMany = async ({ where }) => { estado.where = where; return candidatos; };
+    prisma.pedidoLocalEntrega.findMany = async () => [{ pedidoId: 'p1' }];
+    prisma.pedidoLocalEntrega.updateMany = async (args) => { estado.atualizados = args; return { count: 1 }; };
+    prisma.clienteLocalEntregaLog.create = async ({ data }) => { estado.logs.push(data); return data; };
+    prisma.$transaction = async (fn, opcoes) => { estado.opcoesTx = opcoes; return fn(prisma); };
+    estado.restaurar = () => {
+        prisma.cliente.findUnique = orig.cf; prisma.clienteLocalEntrega.findUnique = orig.lf; prisma.clienteLocalEntrega.updateMany = orig.lu;
+        prisma.pedido.findMany = orig.pm; prisma.pedidoLocalEntrega.findMany = orig.plm; prisma.pedidoLocalEntrega.updateMany = orig.plu;
+        prisma.clienteLocalEntregaLog.create = orig.log; prisma.$transaction = orig.tx;
+    };
+    return estado;
+}
+
+test('remover a loja: lista quem volta ao cadastro (inclusive em carga), converte os LOJA em CADASTRO e registra no log', async () => {
+    const st = simularRemocao();
+    try {
+        const r = await svc.desativar({ clienteUuid: 'c1', origem: 'CADASTRO', autor: { id: 'u1', nome: 'Escritório' } });
+        assert.equal(r.desativado, true);
+        assert.deepEqual(r.pedidosAfetados.map((p) => [p.id, p.modo, p.embarqueNumero]), [['p1', 'LOJA', 123], ['p3', 'AVULSO', null], ['p4', 'KIT', null]]);
+        assert.deepEqual([st.atualizados.data.modo, st.atualizados.data.linkLocalizacao], ['CADASTRO', null]);
+        assert.deepEqual(st.atualizados.where, { pedidoId: { in: ['p1'] }, modo: 'LOJA' });
+        assert.deepEqual(st.logs[0].depois.pedidosVoltaramAoCadastro, ['p1']);
+        assert.deepEqual(st.opcoesTx, { timeout: 20000, maxWait: 10000 });
+        assert.deepEqual([st.where.statusEntrega, st.where.cancelado], ['PENDENTE', false]);
+
+        // 2º clique: nada a fazer, sem log novo
+        const de_novo = await svc.desativar({ clienteUuid: 'c1' });
+        assert.deepEqual([de_novo.desativado, de_novo.pedidosAfetados], [false, []]);
+        assert.equal(st.logs.length, 1);
+        assert.deepEqual(await svc.pedidosAfetadosPelaLoja('c1'), []); // sem loja ativa não há afetados
+    } finally { st.restaurar(); }
+});
+
+// ── Config: ligadoEm ──
+test('gravarConfig: ligadoEm nasce na 1ª vez que as três ligam, NUNCA é regravado (desligar e religar mantém a data)', async () => {
+    const orig = { f: prisma.appConfig.findUnique, u: prisma.appConfig.upsert };
+    let value = {};
+    prisma.appConfig.findUnique = async () => ({ value });
+    prisma.appConfig.upsert = async ({ update }) => { value = update.value; return {}; };
+    try {
+        assert.equal('ligadoEm' in await svc.gravarConfig({ editor: true }), false);
+        assert.equal('ligadoEm' in await svc.gravarConfig({ exibir: true, operacao: true }), false);
+        const ligado = await svc.gravarConfig({ mapa: true });
+        assert.ok(!Number.isNaN(Date.parse(ligado.ligadoEm)));
+        const primeira = ligado.ligadoEm;
+        assert.equal((await svc.gravarConfig({ editor: false })).ligadoEm, primeira);
+        // desliga: a resposta é a de sempre (sem a chave), mas o banco GUARDA a data da 1ª vez
+        assert.equal('ligadoEm' in await svc.gravarConfig({ operacao: false }), false);
+        assert.equal(value.ligadoEm, primeira);
+        // consumidores (lerConfig) com o recurso desligado também não enxergam a chave
+        assert.equal('ligadoEm' in await svc.lerConfig(), false);
+        // religa bem depois: a data NÃO é renovada
+        await new Promise((r) => setTimeout(r, 15));
+        const religado = await svc.gravarConfig({ operacao: true });
+        assert.equal(religado.ligadoEm, primeira);
+        assert.equal(value.ligadoEm, primeira);
+        // ligar em etapas depois da 1ª vez também não mexe
+        await svc.gravarConfig({ mapa: false });
+        assert.equal((await svc.gravarConfig({ mapa: true })).ligadoEm, primeira);
+        // valor inválido guardado é ignorado e a próxima ligação carimba de novo
+        value = { editor: false, exibir: false, operacao: false, mapa: false, ligadoEm: 'lixo' };
+        const novo = await svc.gravarConfig({ exibir: true, operacao: true, mapa: true });
+        assert.ok(novo.ligadoEm !== 'lixo' && !Number.isNaN(Date.parse(novo.ligadoEm)));
+    } finally { prisma.appConfig.findUnique = orig.f; prisma.appConfig.upsert = orig.u; }
 });

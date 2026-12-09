@@ -1069,6 +1069,7 @@ const congeladosService = {
                 idempotencyKey: idempotencyKey || null,
                 itens: { create: itensData },
             },
+            omit: { localEntrega: true },
             include: { itens: true },
         });
 
@@ -1203,6 +1204,7 @@ const congeladosService = {
         const lista = await prisma.congeladosPedido.findMany({
             where: { congeladosClienteId: clienteId },
             orderBy: { createdAt: 'desc' },
+            omit: { localEntrega: true }, // coluna ainda sem uso: a resposta segue a de sempre
             include: { itens: true },
         });
         // A observação interna (combinado da Ana com a equipe) NUNCA sai para o cliente no site.
@@ -1323,6 +1325,7 @@ const congeladosService = {
         const pedidos = await prisma.congeladosPedido.findMany({
             where,
             orderBy: { createdAt: 'desc' }, // mais recente primeiro
+            omit: { localEntrega: true }, // coluna ainda sem uso: a resposta segue a de sempre
             include: {
                 itens: { include: { congeladosProduto: { select: { produtoId: true } } } },
                 congeladosCliente: { include: { cliente: { select: { Nome: true, NomeFantasia: true, End_Cidade: true, vendedor: { select: { nome: true } } } } } },
@@ -1456,7 +1459,7 @@ const congeladosService = {
     },
 
     async adminRecusarPedido(id, motivo) {
-        return prisma.congeladosPedido.update({ where: { id }, data: { status: 'RECUSADO', motivoRecusa: motivo || null } });
+        return prisma.congeladosPedido.update({ where: { id }, data: { status: 'RECUSADO', motivoRecusa: motivo || null }, omit: { localEntrega: true } });
     },
 
     // Vincula um pedido sem cadastro a um Cliente do app
@@ -1467,7 +1470,7 @@ const congeladosService = {
         if (!cliente) throw new Error('Cliente do app não encontrado.');
 
         await prisma.congeladosCliente.update({ where: { id: cp.congeladosClienteId }, data: { clienteUuid } }).catch(() => {});
-        return prisma.congeladosPedido.update({ where: { id }, data: { semCadastro: false, status: 'AGUARDANDO' } });
+        return prisma.congeladosPedido.update({ where: { id }, data: { semCadastro: false, status: 'AGUARDANDO' }, omit: { localEntrega: true } });
     },
 
     // Aprova e converte em Pedido normal/especial/bonificação
@@ -1640,6 +1643,7 @@ const congeladosService = {
                 aprovadoPorId: aprovadoPorId || null,
                 aprovadoEm: new Date(),
             },
+            omit: { localEntrega: true },
             include: { pedido: true },
         });
     },

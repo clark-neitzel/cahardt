@@ -662,6 +662,9 @@ model ClienteLocalEntrega {
   referencia  String? @db.Text
   pontoGps    String? @map("ponto_gps") // "lat,lng"
 
+  // Desde quando a loja vale (criação/reativação). Pedido aberto antes disso continua no cadastro. Nulo = createdAt
+  ativadoEm DateTime? @map("ativado_em")
+
   // Selo de confiança do ponto do local (voto GPS próprio — Fatia F2); null = sem sinais suficientes
   selo     String?
   sugestao String? // "lat,lng"
@@ -709,7 +712,7 @@ model PedidoLocalEntrega {
   pedidoId String @id @map("pedido_id")
   pedido   Pedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
 
-  modo String? // 'AVULSO' | 'CADASTRO' | null
+  modo String? // 'LOJA' | 'CADASTRO' | 'AVULSO' | null (sem escolha)
 
   logradouro  String?
   numero      String?
@@ -4083,6 +4086,9 @@ model CongeladosPedido {
   totalCaixas Int     @map("total_caixas")
 
   observacoes String? @db.Text
+
+  // Local de entrega escolhido na fila (Ana/site) — vira pedidos_local_entrega na aprovação (Fatias 3 e 7)
+  localEntrega Json? @map("local_entrega")
 
   // v1.6.0 da API da IA (09/2026): de onde veio o pedido e o combinado interno da Ana.
   //   origem: SITE | WHATSAPP_IA — null nos pedidos antigos (= SITE).

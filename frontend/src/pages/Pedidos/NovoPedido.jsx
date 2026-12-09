@@ -243,6 +243,7 @@ const NovoPedido = () => {
     const [enderecoEntrega, setEnderecoEntrega] = useState('');
     const [linkLocalizacao, setLinkLocalizacao] = useState('');
     const enderecoOriginalRef = useRef({ texto: '', link: '' }); // edição: só regrava se mudou
+    const clienteOriginalRef = useRef(null); // edição: cliente gravado no pedido (trocar de cliente apaga o endereço no servidor)
     const [valorFrete, setValorFrete] = useState('');
     const [dataSugerida, setDataSugerida] = useState('');
     const [isEncaixe, setIsEncaixe] = useState(false);
@@ -399,6 +400,7 @@ const NovoPedido = () => {
                         }
 
                         setClienteId(pd.clienteId);
+                        clienteOriginalRef.current = pd.clienteId;
                         setObservacoes(semPrefixoEncaixe(pd.observacoes));
                         if (pd.dataVenda) {
                             setDataEntrega(pd.dataVenda.split('T')[0]);
@@ -1542,7 +1544,10 @@ const NovoPedido = () => {
                 const lk = validarLinkLocalizacao(linkLocalizacao).valor;
                 const orig = enderecoOriginalRef.current;
                 const idGravado = pedidoResult?.id || (editId ? String(editId) : null);
-                const mudou = editId ? (tx !== orig.texto || lk !== orig.link) : !!(tx || lk);
+                // Trocou o cliente na edição: o servidor já apagou o endereço antigo, então o "original" não vale mais.
+                // Qualquer texto/link digitado precisa ser enviado, mesmo que igual ao que havia antes.
+                const clienteTrocado = !!editId && !!clienteOriginalRef.current && String(clienteId) !== String(clienteOriginalRef.current);
+                const mudou = !editId || clienteTrocado ? !!(tx || lk) : (tx !== orig.texto || lk !== orig.link);
                 if (mudou && idGravado) {
                     try {
                         await pedidoService.salvarEnderecoEntrega(idGravado, { enderecoEntrega: tx || null, linkLocalizacao: lk || null });

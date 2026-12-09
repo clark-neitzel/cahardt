@@ -128,32 +128,42 @@ function validarLinkLocalizacao(valor) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Local de entrega (Entrega 2, 11/2026) — ONDE entregar este pedido.
+// Local de entrega (Entrega 2, 11/2026; regra revista em 12/2026) — ONDE entregar este pedido.
 //
-// Regra única: endereço do PEDIDO → local de entrega do CLIENTE → cadastro.
 // Função PURA (sem banco): quem chama carrega as linhas laterais
 // (clientes_local_entrega / pedidos_local_entrega / KitFestaPedido) e passa aqui.
 // O carregador em lote está em services/localEntregaService.js (anexarLocalEntrega).
 //
+// A outra loja do cliente NUNCA é escolhida sozinha: só vale quando o pedido disse (modo LOJA) ou quando o
+// texto do Kit Festa é o endereço dela.
+//
 // Ordem de decisão:
-//   1. Kit Festa modo=retirada                  → RETIRADA
-//   2. pedidoLocal.modo = 'AVULSO' (com conteúdo) → PEDIDO (texto estruturado OU enderecoTexto livre + ponto do avulso, se houver)
-//   3. pedidoLocal.modo = 'CADASTRO'            → CADASTRO à força
-//   4. kitFesta.enderecoEntrega preenchido      → PEDIDO (texto livre, sem ponto)
-//   5. clienteLocal.ativo (com conteúdo)        → LOCAL_CLIENTE
-//   6. senão                                    → CADASTRO
+//   1. Kit Festa modo=retirada                        → RETIRADA
+//   2. pedidoLocal.modo = 'AVULSO' (outro endereço)   → PEDIDO — só conta se tiver Cidade OU o cliente tiver loja ativa
+//   3. pedidoLocal.modo = 'CADASTRO'                  → CADASTRO
+//   4. pedidoLocal.modo = 'LOJA'                      → LOCAL_CLIENTE (referência à loja atual; entrega concluída usa a
+//                                                       foto gravada na linha). Loja removida → CADASTRO
+//   5. Kit Festa com texto, cliente COM loja          → texto = loja (rua+número+cidade) → LOCAL_CLIENTE;
+//                                                       texto = cadastro → CADASTRO; resto → PEDIDO. Kit nunca fica "falta".
+//      Cliente SEM loja: texto digitado solto não muda motorista nem mapa (decisão do dono, 08/12/2026).
+//   6. Sem escolha                                    → CADASTRO (+ faltaEscolher quando for o caso)
 //
 // REGRA DE OURO DO PONTO: o GPS vem SEMPRE do mesmo lugar do endereço.
-//   PEDIDO → ponto do avulso ou null · LOCAL_CLIENTE → ponto do local ou null ·
+//   PEDIDO → ponto do avulso ou null · LOCAL_CLIENTE → ponto da loja ou null ·
 //   só a origem CADASTRO usa Cliente.Ponto_GPS. NUNCA cai no cadastro quando o texto é de outro lugar.
 //
-// Retorno: { origem, texto, endereco, ponto, cidade, divergeCadastro }
+// faltaEscolher (só quando exibir+operacao+mapa estão ligadas): entrega PENDENTE, não cancelado/excluído,
+// cliente com loja ativa, sem escolha, e pedido criado DEPOIS de max(loja ativada, recurso ligado).
+// Sem `pedido`/`config` nos argumentos, nunca é "falta". Nada aqui recusa criar pedido.
+//
+// Retorno: { origem, texto, endereco, ponto, cidade, divergeCadastro, linkLocalizacao?, faltaEscolher? }
 //   origem: 'RETIRADA' | 'PEDIDO' | 'LOCAL_CLIENTE' | 'CADASTRO'
 //   texto: endereço em uma linha (null na retirada / sem endereço)
 //   endereco: { logradouro, numero, complemento, bairro, cidade, estado, cep, referencia } (null na retirada)
 //   ponto: "lat,lng" | null
 //   cidade: string | null
 //   divergeCadastro: true | false | null (mesma semântica de divergeDoCadastro; false quando origem = CADASTRO)
+//   linkLocalizacao / faltaEscolher: a chave só existe quando há link / quando falta
 
 const CAMPOS_ENDERECO = ['logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'estado', 'cep', 'referencia'];
 
@@ -212,27 +222,84 @@ const comLink = (linha) => {
     return l ? { linkLocalizacao: l } : {};
 };
 
-function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta } = {}) {
+// A outra loja existe e está valendo
+const lojaAtiva = (clienteLocal) => !!(clienteLocal && clienteLocal.ativo !== false && temConteudo(clienteLocal));
+
+// As três flags de quem consome ligam JUNTAS: meio ligado deixaria tela, carga e mapa dizendo coisas diferentes
+const configLigada = (config) => !!(config && config.exibir === true && config.operacao === true && config.mapa === true);
+
+const tempo = (v) => {
+    if (v == null || v === '') return null;
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) ? t : null;
+};
+
+// O pedido já estava aberto quando a loja foi cadastrada (ou o recurso ligado)? true | false | null (sem dados = não sabe)
+function pedidoAnteriorALoja({ pedido, clienteLocal, config }) {
+    if (!pedido || !clienteLocal) return null;
+    const criado = tempo(pedido.createdAt);
+    const lojaDesde = tempo(clienteLocal.ativadoEm) ?? tempo(clienteLocal.createdAt);
+    if (criado === null || lojaDesde === null) return null;
+    return criado < Math.max(lojaDesde, tempo(config && config.ligadoEm) ?? lojaDesde);
+}
+
+// Pedido de cliente com outra loja que ainda não disse onde entregar. Na dúvida (dado faltando) = NÃO falta.
+function faltaEscolherLocal({ pedido, clienteLocal, config }) {
+    if (!configLigada(config) || !lojaAtiva(clienteLocal) || !pedido) return false;
+    if (pedido.statusEntrega !== 'PENDENTE' || pedido.cancelado || pedido.statusEnvio === 'EXCLUIDO') return false;
+    // pedido já aberto quando a loja foi cadastrada (ou o recurso ligado) continua no cadastro
+    return pedidoAnteriorALoja({ pedido, clienteLocal, config }) === false;
+}
+
+// O texto cita a cidade? O logradouro sai antes da procura ("Rua Joinville, 10, Araquari" não é Joinville)
+function citaCidade(textoNormalizado, cidade, logradouros) {
+    const alvo = normalizar(cidade);
+    if (!alvo) return false;
+    let t = ` ${textoNormalizado} `;
+    for (const l of logradouros) {
+        const rua = normalizarLogradouro(l);
+        if (rua) t = t.split(` ${rua} `).join(' ');
+    }
+    return t.includes(` ${alvo} `);
+}
+
+// Texto livre do Kit Festa de cliente COM outra loja → 'LOJA' | 'CADASTRO' | 'OUTRO'
+function classificarTextoKit(texto, cliente, loja) {
+    const t = normalizar(texto);
+    const cidadeLoja = limpo(loja && loja.cidade);
+    const cidadeCad = limpo(cliente && cliente.End_Cidade);
+    const ruas = [loja && loja.logradouro, cliente && cliente.End_Logradouro];
+    const comoLoja = { End_Logradouro: loja && loja.logradouro, End_Numero: loja && loja.numero };
+    if (cidadeLoja && divergeDoCadastro(texto, comoLoja) === false && citaCidade(t, cidadeLoja, ruas)) return 'LOJA';
+    const citaSoALoja = cidadeLoja && normalizar(cidadeLoja) !== normalizar(cidadeCad)
+        && citaCidade(t, cidadeLoja, ruas) && !citaCidade(t, cidadeCad, ruas);
+    if (divergeDoCadastro(texto, cliente) === false && !citaSoALoja) return 'CADASTRO';
+    return 'OUTRO';
+}
+
+// Endereço estruturado (da loja ou da foto gravada no pedido) → retorno LOCAL_CLIENTE
+function resultadoLoja(linha, cliente) {
+    const endereco = enderecoDe(linha);
+    const texto = montarTexto(endereco) || limpo(linha.enderecoTexto);
+    return {
+        origem: 'LOCAL_CLIENTE', texto, endereco,
+        ponto: pontoValido(linha.pontoGps), // loja sem ponto = null (NUNCA o do cadastro)
+        cidade: endereco.cidade,
+        divergeCadastro: divergeDoCadastro(texto, cliente),
+    };
+}
+
+function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta, pedido, config } = {}) {
     // 1. Retirada (Kit Festa): ninguém entrega
     if (kitFesta && String(kitFesta.modo || '').toLowerCase() === 'retirada') {
         return { origem: 'RETIRADA', texto: null, endereco: null, ponto: null, cidade: null, divergeCadastro: null };
     }
 
     const modo = pedidoLocal ? String(pedidoLocal.modo || '').toUpperCase() : '';
-
-    // 2. Endereço avulso do pedido (sem conteúdo = como se não existisse)
-    if (modo === 'AVULSO' && temConteudo(pedidoLocal)) {
-        const endereco = enderecoDe(pedidoLocal);
-        // Estruturado vale mais que o texto livre (`enderecoTexto`, digitado pela equipe/Ana — mesmo desenho do caso 4)
-        const texto = montarTexto(endereco) || limpo(pedidoLocal.enderecoTexto);
-        return {
-            origem: 'PEDIDO', texto, endereco,
-            ponto: pontoValido(pedidoLocal.pontoGps), // avulso sem ponto = null (NUNCA o do cadastro)
-            cidade: endereco.cidade,
-            divergeCadastro: divergeDoCadastro(texto, cliente),
-            ...comLink(pedidoLocal),
-        };
-    }
+    const loja = lojaAtiva(clienteLocal) ? clienteLocal : null;
+    // Pedido JÁ ABERTO quando a loja nasceu continua no CADASTRO: o texto digitado (avulso sem cidade, Kit) vira só
+    // informação para o escritório. Escolha explícita (modo LOJA/CADASTRO, avulso COM cidade) vale sempre.
+    const anterior = !!loja && pedidoAnteriorALoja({ pedido, clienteLocal: loja, config }) === true;
 
     const cadastro = () => {
         const endereco = enderecoDoCadastro(cliente);
@@ -244,38 +311,53 @@ function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta } =
         };
     };
 
-    // 3. Cadastro forçado neste pedido
+    // 2. Outro endereço, só deste pedido (sem conteúdo = como se não existisse)
+    if (modo === 'AVULSO' && temConteudo(pedidoLocal)
+        && (limpo(pedidoLocal.cidade) || (loja && !anterior) || pedidoLocal.destinoConcluido === 'PEDIDO')) {
+        const endereco = enderecoDe(pedidoLocal);
+        const temRua = ['logradouro', 'numero', 'complemento', 'bairro', 'cep'].some((c) => endereco[c]);
+        // Estruturado vale mais que o texto livre; mas o texto digitado vence a cidade solta
+        const texto = (temRua ? montarTexto(endereco) : null) || limpo(pedidoLocal.enderecoTexto) || montarTexto(endereco);
+        return {
+            origem: 'PEDIDO', texto, endereco,
+            ponto: pontoValido(pedidoLocal.pontoGps), // avulso sem ponto = null (NUNCA o do cadastro)
+            cidade: endereco.cidade,
+            divergeCadastro: divergeDoCadastro(texto, cliente),
+            ...comLink(pedidoLocal),
+        };
+    }
+
+    // 3. Cadastro escolhido neste pedido
     if (modo === 'CADASTRO') return cadastro();
 
-    // 4. Kit Festa com endereço de entrega digitado (texto livre, sem ponto)
+    // 4. Outra loja escolhida. Entregue: vale a foto gravada na linha. Loja removida: cadastro.
+    if (modo === 'LOJA') {
+        if (pedidoLocal.destinoConcluido && temConteudo(pedidoLocal)) return resultadoLoja(pedidoLocal, cliente);
+        return loja ? resultadoLoja(loja, cliente) : cadastro();
+    }
+
+    // 5. Kit Festa com endereço digitado — só importa para cliente com outra loja
     const textoKit = limpo(kitFesta && kitFesta.enderecoEntrega);
-    if (textoKit) {
+    if (textoKit && loja && !anterior) {
+        const qual = classificarTextoKit(textoKit, cliente, loja);
+        if (qual === 'CADASTRO') return cadastro();
+        if (qual === 'LOJA') return { ...resultadoLoja(loja, cliente), ...comLink(kitFesta) };
         return {
             origem: 'PEDIDO', texto: textoKit, endereco: enderecoDe({}),
             ponto: null, cidade: null,
-            divergeCadastro: divergeDoCadastro(textoKit, cliente),
+            divergeCadastro: divergeDoCadastro(textoKit, cliente) === null ? null : true,
             ...comLink(kitFesta),
         };
     }
 
-    // 5. Local de entrega ativo do cliente
-    if (clienteLocal && clienteLocal.ativo !== false && temConteudo(clienteLocal)) {
-        const endereco = enderecoDe(clienteLocal);
-        const texto = montarTexto(endereco);
-        return {
-            origem: 'LOCAL_CLIENTE', texto, endereco,
-            ponto: pontoValido(clienteLocal.pontoGps), // local sem ponto = null (NUNCA o do cadastro)
-            cidade: endereco.cidade,
-            divergeCadastro: divergeDoCadastro(texto, cliente),
-        };
-    }
-
-    // 6. Cadastro (comportamento de sempre)
-    return cadastro();
+    // 6. Sem escolha: cadastro (comportamento de sempre)
+    const r = cadastro();
+    if (!textoKit && faltaEscolherLocal({ pedido, clienteLocal: loja, config })) r.faltaEscolher = true;
+    return r;
 }
 
 module.exports = {
     divergeDoCadastro, resumoKitFesta, normalizar,
-    resolverLocalEntrega, pontoValido, montarTexto, enderecoDe,
+    resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada,
     validarLinkLocalizacao, validarTextoEndereco, MAX_ENDERECO_TEXTO, MAX_LINK,
 };

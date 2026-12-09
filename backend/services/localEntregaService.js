@@ -11,16 +11,18 @@
 //
 // A decisão de "qual endereço usar" é função PURA em utils/enderecoEntrega.js (resolverLocalEntrega).
 // Flags (AppConfig 'local_entrega_config'): editor | exibir | operacao | mapa — TUDO desligado por padrão.
-// Nesta fatia nenhum consumidor existente lê estas tabelas; só as rotas novas.
+// `exibir`+`operacao`+`mapa` ligam juntas; `ligadoEm` guarda desde quando (corte do "falta escolher").
+// Nenhuma listagem existente usa o resolvedor ainda (Fatias 3 a 5).
 //
 // Não geocodifica (aceita pontoGps já pronto "lat,lng"). Log/histórico ficam FORA de qualquer transação,
 // em try/catch próprio: log lento ou com falha nunca derruba nem desfaz a gravação.
 // ─────────────────────────────────────────────────────────────────────────────
 const prisma = require('../config/database');
 const {
-    resolverLocalEntrega, pontoValido, montarTexto, enderecoDe,
+    resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada,
     validarTextoEndereco, validarLinkLocalizacao, divergeDoCadastro,
 } = require('../utils/enderecoEntrega');
+const { normalizarCidade } = require('../utils/cidade');
 
 const CONFIG_KEY = 'local_entrega_config';
 const FLAGS = ['editor', 'exibir', 'operacao', 'mapa'];
@@ -30,6 +32,12 @@ const CAMPOS_ENDERECO = ['logradouro', 'numero', 'complemento', 'bairro', 'cidad
 const LIMITES = { logradouro: 200, numero: 30, complemento: 100, bairro: 100, cidade: 100, estado: 2, cep: 9, referencia: 500 };
 
 const erro = (status, mensagem, codigo) => Object.assign(new Error(mensagem), { status, codigo });
+
+// Zera o "onde entregar" de uma linha de pedidos_local_entrega
+const escolhaVazia = () => ({
+    pontoGps: null, enderecoTexto: null, linkLocalizacao: null,
+    ...Object.fromEntries(CAMPOS_ENDERECO.map((c) => [c, null])),
+});
 
 // ── Flags ────────────────────────────────────────────────────────────────────
 
@@ -42,14 +50,24 @@ const lerConfigEstrita = async () => {
     const v = (cfg && typeof cfg.value === 'object' && cfg.value) || {};
     const valor = {};
     for (const f of FLAGS) valor[f] = v[f] === true;
+    // `ligadoEm` = a PRIMEIRA vez em que as três ligaram juntas. Fica guardado mesmo com o recurso desligado
+    // (religar não pode "renovar" a data e isentar, em silêncio, pedidos que estavam em "falta escolher").
+    if (typeof v.ligadoEm === 'string' && Number.isFinite(Date.parse(v.ligadoEm))) valor.ligadoEm = v.ligadoEm;
     return valor;
+};
+
+// O que sai para quem consome: a chave só aparece com o recurso ligado (desligado, a resposta é a de sempre)
+const publica = (valor) => {
+    if (configLigada(valor) || !('ligadoEm' in valor)) return valor;
+    const { ligadoEm, ...resto } = valor; // eslint-disable-line no-unused-vars
+    return resto;
 };
 
 // Consumidores: se não conseguir ler a flag, tudo desligado (= comportamento antigo) e NÃO guarda no cache
 const lerConfig = async () => {
     if (_cacheConfig && Date.now() - _cacheConfig.em < CACHE_MS) return { ..._cacheConfig.valor };
     try {
-        const valor = await lerConfigEstrita();
+        const valor = publica(await lerConfigEstrita());
         _cacheConfig = { em: Date.now(), valor };
         return { ...valor };
     } catch (e) {
@@ -69,6 +87,8 @@ const gravarConfig = async (patch, autor) => {
             novo[f] = patch[f];
         }
     }
+    // só carimba na 1ª vez que as três ficam ligadas; depois NUNCA sobrescreve (nem apaga ao desligar)
+    if (configLigada(novo) && !novo.ligadoEm) novo.ligadoEm = new Date().toISOString();
     await prisma.appConfig.upsert({
         where: { key: CONFIG_KEY },
         update: { value: novo },
@@ -81,7 +101,7 @@ const gravarConfig = async (patch, autor) => {
             console.log('[LocalEntrega] flag alterada ' + JSON.stringify({ flag: f, de: atual[f], para: novo[f], autorId: a.id, autorNome: a.nome, em: new Date().toISOString() }));
         }
     }
-    return novo;
+    return publica(novo);
 };
 
 const flagLigada = async (nome) => (await lerConfig())[nome] === true;
@@ -107,6 +127,7 @@ function validarEndereco(input, { exigirConteudo = false } = {}) {
             t = `${dig.slice(0, 5)}-${dig.slice(5)}`;
         }
         if (c === 'estado' && t && !/^[A-Z]{2}$/.test(t)) throw erro(400, 'Estado inválido (use a sigla com 2 letras, ex.: SC).');
+        if (c === 'cidade' && t) t = normalizarCidade(t) || '';
         if (t.length > LIMITES[c]) throw erro(400, `Campo "${c}" muito longo (máx. ${LIMITES[c]} caracteres).`);
         out[c] = t === '' ? null : t;
     }
@@ -184,26 +205,30 @@ const violouUnico = (e) => !!(e && e.code === 'P2002');
  *  - campos AUSENTES no input (undefined) mantêm o que já existia (PUT parcial não apaga);
  *  - texto alterado (rua, número, bairro, cidade, UF, CEP — referência e complemento NÃO movem o ponto) sem ponto novo APAGA o ponto antigo (ele era do texto antigo) → pontoPendente;
  *  - ponto novo zera selo/sugestão (o voto do ponto antigo não vale para o novo);
- *  - o conteúdo é exigido sobre o resultado MESCLADO (PUT só com `referencia` num local existente funciona);
- *  - sempre reativa (ativo=true).
+ *  - rua e cidade são exigidas sobre o resultado MESCLADO (PUT só com `referencia` num local existente funciona);
+ *  - sempre reativa (ativo=true); criar ou reativar carimba `ativadoEm` (pedidos abertos antes seguem no cadastro).
  * → { dados, antes, depois, campos, tipo, pontoPendente } — `campos` vazio e existente = nada a gravar.
  */
 function prepararGravacaoCliente(existente, novo) {
     const base = existente || {};
     const merged = {};
     for (const c of CAMPOS_ENDERECO) merged[c] = novo[c] !== undefined ? novo[c] : (base[c] == null ? null : base[c]);
-    const textoMudou = CAMPOS_ENDERECO.filter((c) => c !== 'referencia' && c !== 'complemento').some((c) => (base[c] == null ? null : base[c]) !== merged[c]);
+    if (merged.cidade) merged.cidade = normalizarCidade(merged.cidade);
+    // cidade compara já padronizada: só acertar a grafia não move o ponto
+    const antigo = (c) => (base[c] == null ? null : (c === 'cidade' ? normalizarCidade(base[c]) : base[c]));
+    const textoMudou = CAMPOS_ENDERECO.filter((c) => c !== 'referencia' && c !== 'complemento').some((c) => antigo(c) !== merged[c]);
 
     let pontoGps;
     if (novo.pontoGps !== undefined) pontoGps = novo.pontoGps;                  // veio ponto (ou null explícito)
     else if (existente && !textoMudou) pontoGps = existente.pontoGps || null;   // texto igual: mantém o ponto
     else pontoGps = null;                                                       // texto novo sem ponto novo: o antigo era de outro lugar
 
-    if (!(montarTexto(enderecoDe(merged)) || pontoGps)) {
-        throw erro(400, 'Informe ao menos o endereço (rua, bairro, cidade ou CEP) ou o ponto GPS.');
+    if (!merged.logradouro || !merged.cidade) {
+        throw erro(400, 'Informe a rua e a cidade da outra loja.', 'ENDERECO_INCOMPLETO');
     }
 
     const dados = { ...merged, pontoGps, ativo: true };
+    if (!existente || existente.ativo === false) dados.ativadoEm = new Date();
     const pontoMudou = (existente ? existente.pontoGps || null : null) !== pontoGps;
     if (existente && pontoMudou) { dados.selo = null; dados.sugestao = null; dados.seloEm = null; }
 
@@ -264,23 +289,88 @@ async function gravarDoCliente({ clienteUuid, endereco, origem, autor, posicaoAu
     throw erro(409, 'O local de entrega foi alterado por outra pessoa ao mesmo tempo. Tente de novo.', 'CONFLITO');
 }
 
-/** Desativa o local (a linha fica; os pedidos pendentes voltam ao cadastro). → { desativado, local } */
+/**
+ * Pedidos ainda não entregues cujo destino VOLTA ao cadastro se a loja for removida (inclusive os já em carga).
+ * É a lista da confirmação de remoção. Só leitura.
+ * → [{ id, numero, especial, bonificacao, dataVenda, modo, embarqueNumero }]  (modo: 'LOJA' | 'AVULSO' | 'KIT')
+ */
+async function pedidosAfetadosPelaLoja(clienteUuid, lojaInformada) {
+    const loja = lojaInformada || await obterDoCliente(clienteUuid);
+    if (!lojaAtiva(loja)) return [];
+    const candidatos = await prisma.pedido.findMany({
+        where: {
+            clienteId: clienteUuid, statusEntrega: 'PENDENTE', cancelado: false,
+            statusEnvio: { not: 'EXCLUIDO' }, devolucaoFinalizada: false,
+            OR: [{ localEntrega: { is: { modo: { in: ['LOJA', 'AVULSO'] } } } }, { kitFestaPedido: { isNot: null } }],
+        },
+        select: {
+            id: true, numero: true, especial: true, bonificacao: true, dataVenda: true, createdAt: true,
+            embarque: { select: { numero: true } },
+            localEntrega: true,
+            kitFestaPedido: { select: { modo: true, enderecoEntrega: true, linkLocalizacao: true } },
+        },
+        orderBy: { dataVenda: 'asc' },
+    });
+    if (!candidatos.length) return [];
+    const cliente = await prisma.cliente.findUnique({
+        where: { UUID: clienteUuid },
+        select: { End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true, Ponto_GPS: true },
+    });
+
+    const config = await lerConfig();
+    return candidatos.filter((p) => {
+        // `pedido`+`config`: pedido anterior à loja já está no cadastro (não é "afetado" pela remoção)
+        const base = { cliente, kitFesta: p.kitFestaPedido, pedido: { createdAt: p.createdAt }, config };
+        const hoje = resolverLocalEntrega({ ...base, clienteLocal: loja, pedidoLocal: p.localEntrega });
+        if (hoje.origem === 'CADASTRO' || hoje.origem === 'RETIRADA') return false;
+        return resolverLocalEntrega({ ...base, clienteLocal: null, pedidoLocal: p.localEntrega }).origem === 'CADASTRO';
+    }).map((p) => ({
+        id: p.id, numero: p.numero, especial: p.especial, bonificacao: p.bonificacao, dataVenda: p.dataVenda,
+        modo: String((p.localEntrega && p.localEntrega.modo) || 'KIT').toUpperCase(),
+        embarqueNumero: p.embarque ? p.embarque.numero : null,
+    }));
+}
+
+/**
+ * Desativa o local (a linha fica). Os pedidos pendentes que apontavam para a loja viram CADASTRO — junto, na
+ * mesma transação: senão uma loja cadastrada depois herdaria a escolha antiga.
+ * → { desativado, local, pedidosAfetados }
+ */
 async function desativar({ clienteUuid, origem, autor, posicaoAutor, motivo }) {
     await exigirCliente(clienteUuid);
     const existente = await obterDoCliente(clienteUuid);
-    if (!existente || existente.ativo === false) return { desativado: false, local: existente || null };
+    if (!existente || existente.ativo === false) return { desativado: false, local: existente || null, pedidosAfetados: [] };
     const a = autorDe(autor);
+    const afetados = await pedidosAfetadosPelaLoja(clienteUuid, existente);
+
     // guarda `ativo: true` no WHERE: de dois DELETEs paralelos só um desativa (e só ele loga)
-    const r = await prisma.clienteLocalEntrega.updateMany({
-        where: { clienteUuid, ativo: true }, data: { ativo: false, atualizadoPorNome: a.nome },
-    });
+    const voltaram = await prisma.$transaction(async (tx) => {
+        const r = await tx.clienteLocalEntrega.updateMany({
+            where: { clienteUuid, ativo: true }, data: { ativo: false, atualizadoPorNome: a.nome },
+        });
+        if (r.count === 0) return null;
+        const linhas = await tx.pedidoLocalEntrega.findMany({
+            where: { modo: 'LOJA', pedido: { is: { clienteId: clienteUuid, statusEntrega: 'PENDENTE' } } },
+            select: { pedidoId: true },
+        });
+        const ids = linhas.map((l) => l.pedidoId);
+        if (ids.length) {
+            await tx.pedidoLocalEntrega.updateMany({
+                where: { pedidoId: { in: ids }, modo: 'LOJA' },
+                data: { ...escolhaVazia(), modo: 'CADASTRO', atualizadoPorId: a.id, atualizadoPorNome: a.nome },
+            });
+        }
+        return ids;
+    }, { timeout: 20000, maxWait: 10000 });
+
     const local = await obterDoCliente(clienteUuid);
-    if (r.count === 0) return { desativado: false, local };
+    if (voltaram === null) return { desativado: false, local, pedidosAfetados: [] };
     await gravarLog({
-        clienteUuid, tipo: 'DESATIVACAO', origem, antes: snapshotLocal(existente), depois: snapshotLocal(local),
+        clienteUuid, tipo: 'DESATIVACAO', origem, antes: snapshotLocal(existente),
+        depois: { ...snapshotLocal(local), pedidosVoltaramAoCadastro: voltaram },
         camposAlterados: ['ativo'], autor: a, posicaoAutor, motivo,
     });
-    return { desativado: true, local };
+    return { desativado: true, local, pedidosAfetados: afetados };
 }
 
 /**
@@ -325,7 +415,7 @@ async function gravarPontoDoCliente({ clienteUuid, pontoGps, origem, autor, posi
 async function exigirPedidoEditavel(pedidoId) {
     const p = await prisma.pedido.findUnique({
         where: { id: String(pedidoId || '') },
-        select: { id: true, cancelado: true, statusEntrega: true, statusEnvio: true, devolucaoFinalizada: true },
+        select: { id: true, clienteId: true, cancelado: true, statusEntrega: true, statusEnvio: true, devolucaoFinalizada: true },
     });
     if (!p) throw erro(404, 'Pedido não encontrado.');
     if (p.cancelado) throw erro(409, 'Pedido cancelado não pode ter o local de entrega alterado.', 'PEDIDO_CANCELADO');
@@ -339,43 +429,64 @@ async function exigirPedidoEditavel(pedidoId) {
 
 const obterDoPedido = async (pedidoId) => prisma.pedidoLocalEntrega.findUnique({ where: { pedidoId } });
 
-// PURA: dados a gravar para o modo/endereço do pedido (valida; lança 400)
+// PURA: dados a gravar para o modo/endereço do pedido (valida; lança 400).
+// Cada escolha SUBSTITUI a anterior por inteiro (texto, cidade, ponto e link).
 function prepararGravacaoPedido(modo, endereco) {
     const m = String(modo || '').toUpperCase();
-    if (m !== 'AVULSO' && m !== 'CADASTRO') throw erro(400, 'modo deve ser AVULSO ou CADASTRO.');
-    const dados = { modo: m };
-    if (m === 'AVULSO') {
-        const e = validarEndereco(endereco, { exigirConteudo: true });
-        for (const c of CAMPOS_ENDERECO) dados[c] = e[c] === undefined ? null : e[c];
-        dados.pontoGps = e.pontoGps === undefined ? null : e.pontoGps;
-    } else {
-        dados.pontoGps = null;
-        for (const c of CAMPOS_ENDERECO) dados[c] = null;
-    }
-    // Texto livre (digitado pela equipe/Ana) some quando o pedido volta a ter endereço estruturado ou cadastro forçado.
-    // O link da localização NÃO é tocado aqui (é outro campo, gravado por gravarEnderecoDoPedido).
-    dados.enderecoTexto = null;
+    if (!['AVULSO', 'CADASTRO', 'LOJA'].includes(m)) throw erro(400, 'modo deve ser AVULSO, CADASTRO ou LOJA.', 'MODO_INVALIDO');
+    const dados = { modo: m, ...escolhaVazia() };
+    if (m !== 'AVULSO') return dados; // LOJA é referência (editar a loja atualiza os pendentes); CADASTRO idem
+
+    if (!endereco || typeof endereco !== 'object' || Array.isArray(endereco)) throw erro(400, 'Informe o endereço de entrega.', 'ENDERECO_VAZIO');
+    const e = validarEndereco(endereco);
+    const texto = validarTextoEndereco(endereco.texto !== undefined ? endereco.texto : endereco.enderecoTexto);
+    const link = validarLinkLocalizacao(endereco.linkLocalizacao);
+    if (!texto && !e.logradouro) throw erro(400, 'Informe o endereço de entrega.', 'ENDERECO_VAZIO');
+    if (!e.cidade) throw erro(400, 'Informe a cidade da entrega.', 'CIDADE_OBRIGATORIA');
+    for (const c of CAMPOS_ENDERECO) dados[c] = e[c] === undefined ? null : e[c];
+    dados.pontoGps = e.pontoGps === undefined ? null : e.pontoGps;
+    dados.enderecoTexto = texto;
+    dados.linkLocalizacao = link;
     return dados;
 }
 
-const iguaisPedido = (linha, dados) => !!linha && ['modo', ...CAMPOS_ENDERECO, 'pontoGps', 'enderecoTexto'].every((c) => (linha[c] == null ? null : linha[c]) === (dados[c] == null ? null : dados[c]));
+const iguaisPedido = (linha, dados) => !!linha && ['modo', ...CAMPOS_ENDERECO, 'pontoGps', 'enderecoTexto', 'linkLocalizacao'].every((c) => (linha[c] == null ? null : linha[c]) === (dados[c] == null ? null : dados[c]));
 
 /**
  * Define o local de entrega do pedido.
- *   modo 'AVULSO'   → exige endereço (texto e/ou ponto)
- *   modo 'CADASTRO' → força o cadastro neste pedido (ignora o local do cliente); endereço é ignorado/limpo
+ *   modo 'LOJA'     → a outra loja do cliente (409 SEM_LOJA se não houver); link/endereço do pedido são limpos
+ *   modo 'CADASTRO' → o endereço do cadastro; link/endereço do pedido são limpos
+ *   modo 'AVULSO'   → outro endereço: { texto (ou logradouro...), cidade (obrigatória), linkLocalizacao?, pontoGps? }
  * Reenvio idêntico responde gravado:false (create/updateMany otimista, sem $transaction).
+ * Se a escolha APAGA ou TROCA o endereço/link DIGITADOS (pedidos_local_entrega.endereco_texto / link_localizacao — dado
+ * da tela "Endereço de entrega"), só passa com `podeApagarEndereco` (a MESMA permissão do /endereco-entrega; a rota
+ * calcula). Sem ela → 403 SEM_PERMISSAO e nada é gravado. Quando apaga, o valor anterior vai para o AuditLog.
  * → { gravado, local }
  */
-async function gravarDoPedido({ pedidoId, modo, endereco, autor }) {
+async function gravarDoPedido({ pedidoId, modo, endereco, autor, podeApagarEndereco = false, origem = 'EQUIPE' }) {
     const dados = prepararGravacaoPedido(modo, endereco);
-    await exigirPedidoEditavel(pedidoId);
+    const pedido = await exigirPedidoEditavel(pedidoId);
+    if (dados.modo === 'LOJA' && !lojaAtiva(await obterDoCliente(pedido.clienteId))) {
+        throw erro(409, 'Este cliente não tem outra loja cadastrada.', 'SEM_LOJA');
+    }
     const a = autorDe(autor);
     const auditoria = { atualizadoPorId: a.id, atualizadoPorNome: a.nome };
 
     for (let tentativa = 0; tentativa < 5; tentativa++) {
         const existente = await obterDoPedido(pedidoId);
         if (existente && iguaisPedido(existente, dados)) return { gravado: false, local: existente };
+        const apagaDigitado = !!existente
+            && !!(nz(existente.enderecoTexto) || nz(existente.linkLocalizacao))
+            && (nz(existente.enderecoTexto) !== nz(dados.enderecoTexto) || nz(existente.linkLocalizacao) !== nz(dados.linkLocalizacao));
+        if (apagaDigitado && !podeApagarEndereco) {
+            throw erro(403, 'Este pedido tem endereço de entrega digitado. Só quem pode alterar o endereço do pedido pode trocar ou apagar esse texto.', 'SEM_PERMISSAO');
+        }
+        const registrar = () => (apagaDigitado ? auditarEndereco({
+            entidade: 'Pedido', entidadeId: pedidoId, autor: a, origem,
+            antes: { texto: nz(existente.enderecoTexto), link: nz(existente.linkLocalizacao) },
+            depois: { texto: nz(dados.enderecoTexto), link: nz(dados.linkLocalizacao) },
+            extra: { via: 'local-entrega', modo: dados.modo },
+        }) : undefined);
         if (!existente) {
             try {
                 const local = await prisma.pedidoLocalEntrega.create({ data: { pedidoId, ...dados, ...auditoria } });
@@ -389,12 +500,13 @@ async function gravarDoPedido({ pedidoId, modo, endereco, autor }) {
             where: { pedidoId, updatedAt: existente.updatedAt }, data: { ...dados, ...auditoria },
         });
         if (r.count === 0) continue;
+        await registrar(); // fora de qualquer transação; falha de log nunca desfaz a gravação
         return { gravado: true, local: await obterDoPedido(pedidoId) };
     }
     throw erro(409, 'O local de entrega do pedido foi alterado ao mesmo tempo. Tente de novo.', 'CONFLITO');
 }
 
-/** Volta o pedido ao padrão (local do cliente → cadastro). → { limpo } */
+/** Desfaz a escolha do pedido (volta a ficar "sem escolha"). → { limpo } */
 async function limparDoPedido({ pedidoId, autor }) {
     await exigirPedidoEditavel(pedidoId);
     const existente = await obterDoPedido(pedidoId);
@@ -476,14 +588,17 @@ async function gravarEnderecoDoPedido({ pedidoId, texto, link, autor, origem = '
             dados.pontoGps = null;
             for (const c of CAMPOS_ENDERECO) dados[c] = null;
         } else if (textoFinal !== textoAtual && !textoFinal && existente && String(existente.modo || '').toUpperCase() === 'AVULSO'
-            && !montarTexto(enderecoDe(existente)) && !pontoValido(existente.pontoGps)) {
-            dados.modo = null; // o AVULSO só tinha o texto digitado — sem ele não sobra nada para valer
+            && !montarTexto(enderecoDe({ ...existente, cidade: null, estado: null })) && !pontoValido(existente.pontoGps)) {
+            // o AVULSO só tinha o texto digitado (e a cidade dele) — sem o texto não sobra nada para valer
+            dados.modo = null;
+            dados.cidade = null;
+            dados.estado = null;
         }
 
         // nada mais de útil na linha (sem texto, sem link, sem estruturado/ponto/modo/carimbo): apaga a linha
         if (!textoFinal && !linkFinal && existente && !existente.destinoConcluido) {
-            const resta = (dados.modo !== undefined ? dados.modo : existente.modo)
-                || montarTexto(enderecoDe(existente)) || pontoValido(existente.pontoGps);
+            const depois = { ...existente, ...dados };
+            const resta = depois.modo || montarTexto(enderecoDe(depois)) || pontoValido(depois.pontoGps);
             if (!resta) {
                 const r = await prisma.pedidoLocalEntrega.deleteMany({ where: { pedidoId, updatedAt: existente.updatedAt } });
                 if (r.count === 0) continue;
@@ -559,8 +674,22 @@ async function _gravarEnderecoDoKitUmaVez({ kitId, texto, link, autor, origem = 
     if (textoMudou) data.enderecoEditadoEquipeEm = origem === 'EQUIPE' ? new Date() : null;
 
     // otimista: se outra pessoa mexeu no Kit entre a leitura e a gravação, quem perde recebe CONFLITO (o bot/tela repete)
-    const r = await prisma.kitFestaPedido.updateMany({ where: { id: kit.id, updatedAt: kit.updatedAt }, data });
-    if (r.count === 0) throw erro(409, 'O pedido do Kit Festa foi alterado ao mesmo tempo. Tente de novo.', 'CONFLITO');
+    const gravarKit = async (db) => {
+        const r = await db.kitFestaPedido.updateMany({ where: { id: kit.id, updatedAt: kit.updatedAt }, data });
+        if (r.count === 0) throw erro(409, 'O pedido do Kit Festa foi alterado ao mesmo tempo. Tente de novo.', 'CONFLITO');
+    };
+    if (textoMudou && kit.pedidoId) {
+        // Texto novo derruba a escolha de local feita no pedido — juntos: senão o motorista iria ao lugar antigo
+        await prisma.$transaction(async (tx) => {
+            await gravarKit(tx);
+            await tx.pedidoLocalEntrega.updateMany({
+                where: { pedidoId: kit.pedidoId, modo: { not: null } }, // `not: null` de propósito: só linha com escolha
+                data: { ...escolhaVazia(), modo: null },
+            });
+        }, { timeout: 20000, maxWait: 10000 });
+    } else {
+        await gravarKit(prisma);
+    }
 
     await auditarEndereco({
         entidade: 'KitFestaPedido', entidadeId: kit.id, autor: origem === 'ANA' ? { id: null, nome: NOME_ANA } : autor, origem,
@@ -619,13 +748,16 @@ async function anexarEnderecoDigitado(pedidos) {
  *      (`clienteGpsSinal.findMany`, ~:246) deve filtrar `alvo: 'CADASTRO'` — senão o voto do local entra no ponto do cadastro.
  *
  * Anexa `localEntrega` aos pedidos (MUTA os objetos e devolve o mesmo array) — SÓ quando a origem
- * resolvida é diferente de CADASTRO. Pedido que cai no cadastro sai idêntico a hoje (campo ausente).
+ * resolvida é diferente de CADASTRO ou quando falta escolher. Os demais saem idênticos a hoje (campo ausente).
+ * NÃO selecione a relação `localEntrega` do Prisma no mesmo objeto: o nome é o mesmo.
  * 1 query em pedidos_local_entrega + 1 em clientes_local_entrega (sem N+1). Extras só se faltar dado:
  *   - cliente sem End_* no objeto → +1 query em clientes
  *   - kitFestaPedido não carregado (undefined) → +1 query em kitfesta_pedidos
+ * Para o "falta escolher", só quando algum cliente tem loja E o recurso está ligado:
+ *   - config (cache de 30s) e, se faltar statusEntrega/statusEnvio/cancelado/createdAt, +1 query em pedidos
  * Quem chama decide pela flag (`exibir`/`operacao`/`mapa`) se usa o resultado.
  */
-async function anexarLocalEntrega(pedidos) {
+async function anexarLocalEntrega(pedidos, { config } = {}) {
     const lista = (Array.isArray(pedidos) ? pedidos : [pedidos]).filter(Boolean);
     if (!lista.length) return pedidos;
 
@@ -651,6 +783,14 @@ async function anexarLocalEntrega(pedidos) {
     const clientePorId = new Map(clientesExtra.map((c) => [c.UUID, c]));
     const kitPorPedido = new Map(kits.map((k) => [k.pedidoId, k]));
 
+    const cfg = cliLocais.length ? (config || await lerConfig()) : null;
+    const incompleto = (p) => ['statusEntrega', 'statusEnvio', 'cancelado', 'createdAt'].some((c) => p[c] === undefined);
+    const buscar = configLigada(cfg) ? lista.filter((p) => p.id && cliLocalPorId.has(clienteIdDe(p)) && incompleto(p)).map((p) => p.id) : [];
+    const situacao = buscar.length ? new Map((await prisma.pedido.findMany({
+        where: { id: { in: buscar } },
+        select: { id: true, statusEntrega: true, statusEnvio: true, cancelado: true, createdAt: true },
+    })).map((x) => [x.id, x])) : new Map();
+
     for (const p of lista) {
         const cid = clienteIdDe(p);
         const cliente = (p.cliente && p.cliente.End_Logradouro !== undefined) ? p.cliente : (clientePorId.get(cid) || p.cliente || null);
@@ -660,8 +800,10 @@ async function anexarLocalEntrega(pedidos) {
             clienteLocal: cliLocalPorId.get(cid) || null,
             pedidoLocal: pedLocalPorId.get(p.id) || null,
             kitFesta,
+            pedido: situacao.get(p.id) || p,
+            config: cfg,
         });
-        if (r.origem !== 'CADASTRO') p.localEntrega = r;
+        if (r.origem !== 'CADASTRO' || r.faltaEscolher) p.localEntrega = r;
     }
     return pedidos;
 }
@@ -670,7 +812,7 @@ module.exports = {
     // config
     lerConfig, gravarConfig, flagLigada, FLAGS,
     // cliente
-    obterDoCliente, historicoDoCliente, gravarDoCliente, desativar, gravarPontoDoCliente,
+    obterDoCliente, historicoDoCliente, gravarDoCliente, desativar, gravarPontoDoCliente, pedidosAfetadosPelaLoja,
     // pedido
     obterDoPedido, gravarDoPedido, limparDoPedido, exigirPedidoEditavel,
     // endereço digitado + link da localização (12/2026)

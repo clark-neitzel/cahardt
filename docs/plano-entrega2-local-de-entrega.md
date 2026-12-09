@@ -172,13 +172,31 @@ Contrato completo em `docs/ana-local-de-entrega-instrucoes.md`. Só acrescenta; 
 - Não reaproveitar `ClienteEnderecoLog` (restaurar grava no cadastro).
 - Não renomear nem remover campo em `/api/ia-consulta/v1`.
 
-## 8. Perguntas para o dono (sem resposta, vale o padrão)
+## 8. Perguntas ao dono — respondidas (08/12/2026)
 
-| # | Pergunta | Padrão |
+| # | Pergunta | Resposta do dono |
 |---|---|---|
-| 1 | Endereço digitado solto em pedido de cliente **sem** outra loja (inclusive Kit Festa) também deve mudar motorista e mapa? (A escolha "só desta vez" feita pela Ana, com cidade, já muda.) | Não |
-| 2 | O filtro de cidade do **Relatório de Vendas** (`pedidoController.js` 1659, 1756, 1835) usa a cidade da entrega? | Não: é venda por cliente e meta por cidade |
-| 3 | Pedido do Delivery sem local escolhido pode ir para Produção? | Não, como na prévia |
-| 4 | A loja de Joinville é atendida nos mesmos dias de entrega do cadastro? | Sim: a Ana valida a data pelo cadastro |
+| 1 | Endereço digitado solto em pedido de cliente **sem** outra loja (inclusive Kit Festa) muda motorista e mapa? | **Não.** (A escolha "só desta vez" com cidade, feita pela Ana, continua mudando.) |
+| 2 | O filtro de cidade do **Relatório de Vendas** (`pedidoController.js` 1659, 1756, 1835) usa a cidade da entrega? | **Não:** continua pela cidade do cadastro. |
+| 3 | Pedido do Delivery sem local escolhido pode ir para Produção? | Cliente só com o endereço da ficha segue normal e **pode** ir. Só fica parado o pedido de cliente **com** outra loja sem local escolhido. |
+| 4 | A outra loja é atendida nos mesmos dias de entrega do cadastro? | **Sim.** |
 
 Padrões menores já adotados: amostra continua no cadastro; remover a loja volta para o cadastro até os pedidos já em carga, que são listados na confirmação.
+
+## 9. Fatia 1 — feita (ainda não publicada): o que as próximas precisam saber
+
+- **Resolvedor** (`resolverLocalEntrega`): recebe também `pedido` e `config`. Retorna `faltaEscolher: true` só quando falta. `ligado` = `exibir` + `operacao` + `mapa` juntas; a config ganha `ligadoEm` enquanto as três estiverem ligadas.
+- **Lote** (`anexarLocalEntrega`): anexa `localEntrega` quando o destino não é o cadastro **ou** falta escolher. O nome é igual ao da relação Prisma `Pedido.localEntrega`: não selecionar a relação no mesmo objeto.
+- **`PUT /api/pedidos/:id/local-entrega`**: `{ modo: 'LOJA'|'CADASTRO'|'AVULSO', endereco?: { texto, cidade, linkLocalizacao } }`. O `GET` devolve `{ localEntrega, podeEditar, motivoBloqueio, faltaEscolher }`.
+- **Remover a loja:** a confirmação usa `GET /api/clientes/:uuid/local-entrega?pendentes=1` (`pedidosAfetados`); o `DELETE` devolve a mesma lista.
+- **Embarque** entrou na escolha do local e no ponto da loja. O endereço digitado (`/endereco-entrega`) manteve a permissão antiga, para nada mudar com tudo desligado.
+- **Fatia 4:** ao concluir uma entrega `LOJA`, gravar a foto (endereço + ponto) na linha do pedido junto com `destinoConcluido`; o resolvedor já lê a foto. O estorno precisa limpar a foto e o carimbo.
+- **Fatias 3 e 7:** `CongeladosPedido.localEntrega` já existe, mas as respostas atuais dos congelados o escondem (`omit`). Quem for usar precisa tirar o `omit` onde precisar do campo.
+- **Fatia 7:** a API da Ana traduz `OUTRA_LOJA`→`LOJA`, `OUTRO_ENDERECO`→`AVULSO`, `SEM_LOJA`→`SEM_OUTRA_LOJA`, e não pode usar `gravarDoCliente` como está (ele substitui a loja).
+- **`ligadoEm` (correção pós-revisão):** gravado **uma única vez**, na 1ª vez em que `exibir`+`operacao`+`mapa` ficam ligadas, e **nunca mais sobrescrito** — nem ao desligar e religar. Ele fica guardado no banco mesmo com o recurso desligado; a resposta de `GET /config` e o `lerConfig` só mostram a chave enquanto as três estão ligadas (desligado, a resposta é a de sempre). Motivo: regravar a data ao religar isentaria em silêncio os pedidos que estavam em "falta escolher". Valor inválido guardado é ignorado e a próxima ligação carimba de novo. Testes: `gravarConfig: ligadoEm nasce na 1ª vez…` em `localEntregaService.test.js`.
+- **Pedido já aberto quando a loja foi cadastrada continua no CADASTRO** (regra do dono, vale para além do "falta escolher"): no resolvedor, se `pedido.createdAt` é anterior ao corte (`max(ativadoEm da loja, ligadoEm)`), (a) "outro endereço" **sem cidade** (só texto digitado) não vira destino e (b) texto livre do Kit não vira LOJA/OUTRO — o destino fica no cadastro e o texto segue visível só como informação (`enderecoEntregaPedido` / `kitFestaPedido.enderecoEntrega`). Escolha explícita continua valendo em pedido antigo: modo `LOJA`, modo `CADASTRO` e avulso **com cidade**. Sem `pedido`/`createdAt` no argumento a regra não liga (comportamento anterior). `pedidosAfetadosPelaLoja` passa `createdAt` e `config`, então pedido antigo não aparece como "afetado" pela remoção da loja. Consequência: quem digitar texto (sem cidade) num pedido antigo depois da loja existir não muda o destino; para mudar tem que usar o seletor de local (avulso com cidade).
+- **`PUT /api/pedidos/:id/local-entrega` não apaga mais, em silêncio, o endereço/link digitados:** se a escolha (CADASTRO, LOJA ou AVULSO com outro texto/link) apagaria ou trocaria `endereco_texto`/`link_localizacao` já gravados, exige a **mesma permissão do `PUT /endereco-entrega`** (admin, Delivery, dono do pedido fora de carga; Kit: admin/kitFesta). Sem ela: `403 SEM_PERMISSAO`, nada gravado. Quando apaga, grava `AuditLog` `ENDERECO_ENTREGA_EDITADO` (`via: 'local-entrega'`, `antes`/`depois` com texto e link). Quem só tem Embarque continua escolhendo o local quando isso não apaga nada digitado (reenviar o mesmo avulso também passa). O front deve tratar o 403 com mensagem clara.
+
+### 9.x Pendências herdadas da revisão da fatia 1 (tratar ANTES de ligar qualquer consumidor — fatia 3 em diante)
+- `ligadoEm` hoje é escondido dentro de `lerConfig()` (`publica()`), então o resolvedor recebe a config pública. Com ligação PARCIAL (ex.: as 3 flags ligaram e depois só `mapa` foi desligada) o corte `max(ativadoEm, ligadoEm)` cai para só `ativadoEm` e pedido anterior à ativação pode resolver como LOJA/PEDIDO. Correção: `ligadoEm` fica disponível internamente ao resolvedor e é filtrado só na resposta do `GET /config`.
+- Teste `localEntregaRotas.test.js` (3º teste) falhou 1 vez em 21 execuções (resposta HTML em vez de JSON): possível rota não montada no servidor de teste. Investigar para não virar flake no CI.

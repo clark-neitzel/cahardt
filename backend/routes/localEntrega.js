@@ -2,8 +2,11 @@
 // Regras e gravação: services/localEntregaService.js. Decisão de endereço: utils/enderecoEntrega.js.
 //
 //   /api/clientes/:uuid/local-entrega          GET | PUT | DELETE
+//        GET ?pendentes=1 → pedidosAfetados (confirmação de remoção) · DELETE devolve a mesma lista
 //   /api/clientes/:uuid/local-entrega/ponto    PUT
 //   /api/pedidos/:id/local-entrega             GET | PUT | DELETE
+//        GET → { localEntrega, podeEditar, motivoBloqueio, faltaEscolher }
+//        PUT { modo: 'LOJA'|'CADASTRO'|'AVULSO', endereco?: { texto, cidade, linkLocalizacao } }
 //   /api/pedidos/:id/endereco-entrega          GET | PUT   (endereço digitado + link da localização, 12/2026)
 //   /api/local-entrega/config                  GET (autenticado) | POST (só admin)
 //
@@ -28,8 +31,8 @@ const permsDe = (req) => {
 
 // Mesma régua do cadastro do cliente (PATCH /clientes/:uuid): admin, clientes.edit ou Pode_Editar_GPS
 const podeEditarTexto = (perms) => !!(perms.admin || perms.Pode_Editar_GPS || perms.clientes?.edit);
-// Mesma régua do ponto GPS (POST /gps-clientes/cliente/:uuid/ponto): + motorista (Pode_Executar_Entregas)
-const podeEditarPonto = (perms) => !!(podeEditarTexto(perms) || perms.Pode_Executar_Entregas);
+// Ponto da loja: quem edita o cadastro + motorista (Pode_Executar_Entregas) + expedição (marca o ponto pelo mapa)
+const podeEditarPonto = (perms) => !!(podeEditarTexto(perms) || perms.Pode_Executar_Entregas || perms.Pode_Acessar_Embarque);
 
 async function autorDe(req) {
     let nome = req.user && req.user.nome;
@@ -65,6 +68,9 @@ clientes.get('/:uuid/local-entrega', auth, async (req, res) => {
         if (!c) return res.status(404).json({ error: 'Cliente não encontrado.' });
         const localEntrega = await svc.obterDoCliente(req.params.uuid);
         const out = { localEntrega };
+        if ((req.query.pendentes === '1' || req.query.pendentes === 'true') && podeEditarTexto(permsDe(req))) {
+            out.pedidosAfetados = await svc.pedidosAfetadosPelaLoja(req.params.uuid);
+        }
         if (req.query.historico === '1' || req.query.historico === 'true') {
             const hist = await svc.historicoDoCliente(req.params.uuid, req.query.limite);
             // onde a pessoa estava ao gravar (GPS dela) só aparece para quem edita (admin / Pode_Editar_GPS / clientes.edit)
@@ -134,9 +140,11 @@ clientes.put('/:uuid/local-entrega/ponto', auth, async (req, res) => {
 // (vendedorId) ou quem lançou em nome dele (usuarioLancamentoId — o escritório lança pelo vendedor). Quem monta o pedido
 // precisa conseguir informar onde entregar mesmo sem acesso ao Delivery, MAS só até o pedido entrar numa carga/embarque
 // (409 PEDIDO_EM_CARGA): depois disso só admin ou quem tem Delivery.
-async function podeMexerNoPedido(req, pedidoId) {
+// `comEmbarque` (rotas de ESCOLHA do local): a expedição monta a carga e precisa escolher onde entregar.
+// O endereço digitado (/endereco-entrega) segue com a régua de antes.
+async function podeMexerNoPedido(req, pedidoId, { comEmbarque = false } = {}) {
     const perms = permsDe(req);
-    if (perms.admin) return true;
+    if (perms.admin || (comEmbarque && perms.Pode_Acessar_Embarque)) return true;
     const deliveryService = require('../services/deliveryService');
     const perm = await deliveryService.permissaoDoUsuario(req.user);
     if (perm.podeVer) return true;
@@ -154,21 +162,47 @@ async function podeMexerNoPedido(req, pedidoId) {
 
 pedidos.get('/:id/local-entrega', auth, async (req, res) => {
     try {
-        const p = await prisma.pedido.findUnique({ where: { id: req.params.id }, select: { id: true } });
+        const p = await prisma.pedido.findUnique({
+            where: { id: req.params.id },
+            select: {
+                id: true, clienteId: true, statusEntrega: true, statusEnvio: true, cancelado: true, createdAt: true,
+                kitFestaPedido: { select: { modo: true, enderecoEntrega: true, linkLocalizacao: true } },
+            },
+        });
         if (!p) return res.status(404).json({ error: 'Pedido não encontrado.' });
-        res.json({ localEntrega: await svc.obterDoPedido(req.params.id) });
+        const localEntrega = await svc.obterDoPedido(p.id);
+
+        // podeEditar/motivoBloqueio: o front só espelha o que o back responde (mesmas regras do PUT)
+        let motivoBloqueio = null;
+        try {
+            if (!(await podeMexerNoPedido(req, p.id, { comEmbarque: true }))) motivoBloqueio = 'Sem permissão para alterar o local de entrega do pedido.';
+            else if (String(p.kitFestaPedido?.modo || '').toLowerCase() === 'retirada') motivoBloqueio = 'Este Kit Festa é retirada na loja — não tem local de entrega.';
+            else await svc.exigirPedidoEditavel(p.id);
+        } catch (e) {
+            if (!e.status) throw e;
+            motivoBloqueio = e.message;
+        }
+
+        const alvo = { ...p };
+        await svc.anexarLocalEntrega([alvo]);
+        res.json({ localEntrega, podeEditar: !motivoBloqueio, motivoBloqueio, faltaEscolher: !!alvo.localEntrega?.faltaEscolher });
     } catch (e) { trata(res, e, 'pedido-get'); }
 });
 
 pedidos.put('/:id/local-entrega', auth, async (req, res) => {
     try {
-        if (!(await podeMexerNoPedido(req, req.params.id))) return nega(res, 'Sem permissão para alterar o local de entrega do pedido.');
+        if (!(await podeMexerNoPedido(req, req.params.id, { comEmbarque: true }))) return nega(res, 'Sem permissão para alterar o local de entrega do pedido.');
         const b = corpo(req);
+        // Escolher o local pode APAGAR o endereço/link digitados do pedido: isso exige a mesma permissão do
+        // PUT /endereco-entrega (Embarque sozinho escolhe o local, mas não apaga o que o escritório digitou).
+        const p = await carregarPedidoEndereco(req.params.id);
+        const podeApagarEndereco = !!p && !!((p.kitFestaPedido && podeKit(permsDe(req))) || (await podeMexerNoPedido(req, p.id)));
         const r = await svc.gravarDoPedido({
             pedidoId: req.params.id,
             modo: b.modo,
             endereco: b.endereco,
             autor: await autorDe(req),
+            podeApagarEndereco,
         });
         res.json(r);
     } catch (e) { trata(res, e, 'pedido-put'); }
@@ -176,7 +210,7 @@ pedidos.put('/:id/local-entrega', auth, async (req, res) => {
 
 pedidos.delete('/:id/local-entrega', auth, async (req, res) => {
     try {
-        if (!(await podeMexerNoPedido(req, req.params.id))) return nega(res, 'Sem permissão para alterar o local de entrega do pedido.');
+        if (!(await podeMexerNoPedido(req, req.params.id, { comEmbarque: true }))) return nega(res, 'Sem permissão para alterar o local de entrega do pedido.');
         res.json(await svc.limparDoPedido({ pedidoId: req.params.id, autor: await autorDe(req) }));
     } catch (e) { trata(res, e, 'pedido-delete'); }
 });
