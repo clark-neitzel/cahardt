@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Ban, Tag, Undo2, Wallet } from 'lucide-react';
+import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Ban, Tag, Undo2, Wallet, Mail, Info } from 'lucide-react';
 import pedidoService from '../../services/pedidoService';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
 import { ModalEnderecoEntrega } from '../../components/CamposEnderecoEntrega';
@@ -21,6 +21,7 @@ import BoletosAsaasModal from '../Financeiro/BoletosAsaasModal';
 import LinhaDoTempoPedido from '../../components/historico/LinhaDoTempoPedido';
 import ObservacoesPedido, { SeloObservacoes } from '../../components/ObservacoesPedido';
 import PixAvulsoModal from './PixAvulsoModal';
+import EnviarNotaEmailModal from './EnviarNotaEmailModal';
 import ImprimirLoteModal from './ImprimirLoteModal';
 import EtiquetaPedidoModal from './EtiquetaPedidoModal';
 import ModalCancelarAmostra from './ModalCancelarAmostra';
@@ -304,6 +305,8 @@ const ListaPedidos = () => {
     const [cancelandoAmostra, setCancelandoAmostra] = useState(null); // amostra no modal "Cancelar amostra" (com motivo)
     const [etiquetaPedido, setEtiquetaPedido] = useState(null);   // pedido (do card) p/ a etiqueta 100×120
     const [gerandoDanfe, setGerandoDanfe] = useState(null); // pedidoId com DANFE em geração
+    const [emailNota, setEmailNota] = useState(null);   // { notaId, numero, subtitulo } — janela "Enviar nota por e-mail"
+    const [versaoEmail, setVersaoEmail] = useState(0);   // sobe após um envio: a linha do tempo busca de novo
     const [convertendo, setConvertendo] = useState(null); // pedidoId em conversão especial→pedido
     const [detalheExtra, setDetalheExtra] = useState(null); // detalhe completo do pedido do modal (parcelas, cobranças, NFs)
     const [editandoEndereco, setEditandoEndereco] = useState(null); // { pedidoId, rotulo } — janela "Endereço de entrega"
@@ -2306,6 +2309,37 @@ const ListaPedidos = () => {
                                 </div>
                             )}
                             
+                            {/* Nota por e-mail: só NF-e AUTORIZADA do app (venda ou bonificação com nota). O servidor confere tudo de novo. */}
+                            {!selectedPedido.especial && selectedPedido.notaApp?.id && selectedPedido.notaApp.status === 'AUTORIZADO' && podeBaixarDanfeNota && (
+                                <div data-faixa-nfe-email className="bg-green-50 border border-green-200 rounded-lg px-3 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
+                                    <p className="flex items-center gap-2 text-sm font-bold text-green-900 min-w-0 flex-1">
+                                        <FileCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                        <span className="min-w-0 break-words">{selectedPedido.notaApp.numero != null ? `NF-e nº ${selectedPedido.notaApp.numero} autorizada` : 'NF-e autorizada'}</span>
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEmailNota({
+                                            notaId: selectedPedido.notaApp.id,
+                                            numero: selectedPedido.notaApp.numero ?? null,
+                                            subtitulo: selectedPedido.cliente?.NomeFantasia || selectedPedido.cliente?.Nome || '',
+                                        })}
+                                        className="w-full sm:w-auto min-h-[44px] px-4 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-semibold text-sm flex items-center justify-center gap-2"
+                                        data-enviar-nota-email
+                                    >
+                                        <Mail className="h-4 w-4" aria-hidden="true" /> Enviar nota por e-mail
+                                    </button>
+                                </div>
+                            )}
+                            {/* Nota antiga do Conta Azul: o app não tem o arquivo na Focus, então não envia */}
+                            {/* Só quando o botão DANFE da linha existe e serve (FATURADO, não bonificação, nota não recusada/cancelada) — a rota /pedidos/:id/danfe só exige login */}
+                            {!selectedPedido.especial && !selectedPedido.notaApp && selectedPedido.nfeChave
+                                && selectedPedido.situacaoCA === 'FATURADO' && !selectedPedido.bonificacao && !semNotaValida(selectedPedido) && (
+                                <p data-dica-nfe-ca className="flex items-start gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-600">
+                                    <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-gray-500" aria-hidden="true" />
+                                    <span className="min-w-0">Nota emitida no Conta Azul: baixe a DANFE e envie pelo seu e-mail.</span>
+                                </p>
+                            )}
+
                             {/* Vendedor + reatribuição */}
                             <div className="bg-indigo-50/60 p-3 rounded border border-indigo-100">
                                 <p className="text-[10px] uppercase font-bold text-indigo-700 mb-1">Vendedor</p>
@@ -2497,7 +2531,7 @@ const ListaPedidos = () => {
                                 <LinhaDoTempoPedido
                                     pedidoId={selectedPedido.id}
                                     pedido={detalheExtra}
-                                    chaveAtualizacao={`${versaoEleg}:${versaoObs}`}
+                                    chaveAtualizacao={`${versaoEleg}:${versaoObs}:${versaoEmail}`}
                                     onVerQr={(cobrancaId) => {
                                         const total = (selectedPedido.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(selectedPedido.valorFrete || 0);
                                         setPixModal({ id: selectedPedido.id, numero: selectedPedido.numero, especial: selectedPedido.especial, clienteNome: selectedPedido.cliente?.NomeFantasia || selectedPedido.cliente?.Nome, valorSugerido: total, cobrancaId });
@@ -2683,6 +2717,18 @@ const ListaPedidos = () => {
                     entrega={devolvendo}
                     onClose={() => { setDevolvendo(null); setVersaoEleg(v => v + 1); }}
                     onSalvo={aoDevolver}
+                />
+            )}
+
+            {/* Enviar nota por e-mail (acima do modal de detalhes) */}
+            {emailNota && (
+                <EnviarNotaEmailModal
+                    key={emailNota.notaId}
+                    notaId={emailNota.notaId}
+                    numeroNota={emailNota.numero}
+                    subtitulo={emailNota.subtitulo}
+                    onFechar={() => setEmailNota(null)}
+                    onEnviado={() => { setEmailNota(null); setVersaoEmail(v => v + 1); }}
                 />
             )}
 

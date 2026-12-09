@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: enviar a nota por e-mail — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem og:image de propósito: cartão compacto) -->
+<meta property="og:title" content="✉️ Novidade no Hardt App: enviar a nota fiscal por e-mail direto do pedido">
+<meta property="og:description" content="No pedido com nota autorizada, um botão manda a NF-e para o e-mail do cliente. Já vem preenchido, dá para trocar ou pôr mais de um, e fica registrado quem enviou.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 40px 16px 96px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block; background: var(--gold); color: #2b230f;
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em;
+    padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+  }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.75); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  /* mock flutuando sobre o hero */
+  .mock {
+    max-width: 420px; margin: -68px auto 28px; background: #fff; border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28); overflow: hidden; text-align: left;
+  }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+  .faixa-nota { background: #f0f9f4; border: 1px solid #bfe3cf; border-radius: 10px; padding: 11px 12px; }
+  .faixa-nota p { margin: 0 0 9px; font-size: 14px; font-weight: 800; color: #14532d; }
+  .btn-outline { display: flex; align-items: center; justify-content: center; gap: 7px; border: 1.5px solid var(--primary); color: var(--primary); background: #fff; font-size: 13.5px; font-weight: 700; padding: 11px 14px; border-radius: 999px; }
+  .destaque { outline: 2px dashed var(--gold); outline-offset: 2px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card { background: #fff; border: 1px solid #e5e3dc; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
+  .app-card-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #f0efe9; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #6b756f; }
+  .app-card-body { padding: 12px; }
+  .app-input { border: 1px solid #d8d5cc; border-radius: 8px; padding: 10px 11px; font-size: 13px; color: var(--ink); background: #fff; word-break: break-word; }
+  .app-input small { display: block; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #7d8984; margin-bottom: 2px; }
+  .app-input.aberto { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,117,74,.12); }
+  .app-ajuda { font-size: 11px; color: #8a938e; margin: 6px 0 0; }
+  .app-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--primary); color: #fff; font-size: 12.5px; font-weight: 700; padding: 10px 20px; border-radius: 999px; }
+  .app-btn.claro { background: #fff; color: #444; border: 1px solid #d0cec6; }
+  .app-botoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .app-aviso { display: flex; gap: 8px; align-items: flex-start; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 11.5px; padding: 8px 10px; border-radius: 8px; margin-top: 8px; }
+  .app-erro { display: flex; gap: 8px; align-items: flex-start; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; font-size: 12px; font-weight: 700; padding: 8px 10px; border-radius: 8px; margin-top: 8px; }
+  .app-ultimo { background: #f6f6f3; border: 1px solid #e5e3dc; color: #5f6b66; font-size: 11.5px; padding: 8px 10px; border-radius: 8px; margin-top: 8px; }
+  .app-ultimo b { color: var(--ink); }
+  .tl { display: flex; gap: 10px; padding: 11px 12px; border-top: 1px solid #f0efe9; font-size: 12.5px; }
+  .tl:first-of-type { border-top: none; }
+  .tl-marca { width: 26px; height: 26px; border-radius: 50%; background: var(--mint); color: var(--primary-dark); display: flex; align-items: center; justify-content: center; font-size: 12px; flex-shrink: 0; }
+  .tl b { display: block; color: var(--ink); font-size: 13px; }
+  .tl span { color: #6b756f; font-size: 11.5px; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Mande a nota por e-mail<br>sem sair do pedido</h1>
+    <p>Pedido com nota fiscal autorizada agora tem o botão <b>Enviar nota por e-mail</b>. O endereço do cliente já vem preenchido — é só conferir e enviar.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- mock do botão no pedido -->
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">🧾</span>
+      <div>
+        <small>Pedidos · Detalhes</small>
+        <strong>Pedido #1234 · Padaria Exemplo</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="faixa-nota">
+        <p>✔ NF-e nº 4567 autorizada</p>
+        <div class="btn-outline destaque">✉ Enviar nota por e-mail</div>
+      </div>
+      <p style="font-size:12px;color:#8a938e;margin:10px 0 0">Exemplo com nomes fictícios.</p>
+    </div>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">✉️</span>
+      <strong>Botão novo dentro do pedido</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Abra o pedido (computador ou celular). Quando a nota já está <b>autorizada pela SEFAZ</b>, aparece uma faixa verde com o número da nota e o botão <b>Enviar nota por e-mail</b>.</p>
+      <p>Vale para <b>venda</b> e para <b>bonificação com nota</b>. Enquanto a nota estiver processando, recusada ou cancelada, o botão não aparece — não há o que enviar.</p>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📬</span>
+      <strong>O e-mail do cliente já vem preenchido</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>O app puxa o e-mail do cadastro do cliente. Você pode <b>trocar</b> o endereço ou colocar <b>mais de um</b> (até 10, separados por vírgula ou espaço).</p>
+      <p>O que você digita <b>vale só para aquele envio</b>: o cadastro do cliente não é alterado. Se o cliente não tem e-mail cadastrado, o campo vem vazio e o app avisa.</p>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🕑</span>
+      <strong>Fica registrado: quem mandou, quando e para quem</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Cada envio aparece na <b>linha do tempo do pedido</b> (“Fulano mandou a NF-e nº 4567 por e-mail”), com os endereços. Na própria janela de envio também aparece o <b>último envio</b>, para ninguém mandar duas vezes sem querer.</p>
+      <p>O app só <b>pede o envio</b>; o e-mail sai em seguida, pelo serviço de nota fiscal.</p>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🛡️</span>
+      <strong>Proteção contra clique repetido</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Se alguém tocar duas vezes, só um envio sai. Mandar a mesma nota para o mesmo e-mail logo em seguida é barrado — o app pede para <b>esperar 1 minuto</b>. Para outro e-mail, libera na hora.</p>
+      <p>Se der erro, a mensagem explica em português e o que você digitou fica na tela para tentar de novo.</p>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📎</span>
+      <strong>Nota antiga do Conta Azul</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Pedidos com nota emitida ainda pelo Conta Azul <b>não têm o botão</b>. No lugar, o pedido faturado mostra o aviso: <b>baixe a DANFE e envie pelo seu e-mail</b>. O botão <b>DANFE</b> continua no cartão do pedido, na lista.</p>
+    </div>
+  </div>
+
+  <!-- ══════════ TELAS ══════════ -->
+  <div class="sec-label">As telas do app</div>
+
+  <div class="tela">
+    <div class="tela-titulo">🧾 Tela 1 · Pedidos → abrir o pedido</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="app-card">
+        <div class="app-card-body">
+          <div class="faixa-nota">
+            <p>✔ NF-e nº 4567 autorizada <span class="pin">1</span></p>
+            <div class="btn-outline">✉ Enviar nota por e-mail <span class="pin">2</span></div>
+          </div>
+          <p style="font-size:12px;color:#6b756f;margin:12px 0 0;background:#f6f6f3;border:1px solid #e5e3dc;border-radius:8px;padding:8px 10px">ⓘ Nota emitida no Conta Azul: baixe a DANFE e envie pelo seu e-mail. <span class="pin">3</span></p>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>A faixa verde só aparece com a <b>nota autorizada</b>. O número é o da NF-e.</span></div>
+      <div><span class="pin">2</span><span>O botão abre a janela de envio (Tela 2). No celular ele ocupa a largura toda, fácil de tocar.</span></div>
+      <div><span class="pin">3</span><span>Em pedido com <b>nota antiga do Conta Azul</b>, no lugar do botão aparece este aviso (os dois nunca aparecem juntos).</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">✉️ Tela 2 · Janela “Enviar nota por e-mail”</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="app-card">
+        <div class="app-card-head">NF-e nº 4567 · Padaria Exemplo</div>
+        <div class="app-card-body">
+          <div class="app-input aberto"><small>E-mail de quem vai receber</small> compras@padariaexemplo.com.br, financeiro@padariaexemplo.com.br <span class="pin">4</span></div>
+          <p class="app-ajuda">Para mais de um, separe com vírgula ou espaço. Vale só para este envio. <span class="pin">5</span></p>
+          <div class="app-ultimo"><b>Último envio</b> em 05/12/2026 14:32 por Maria <span class="pin">6</span><br>Para: compras@padariaexemplo.com.br</div>
+          <div class="app-erro">⚠ E-mail inválido: compras@padaria. <span class="pin">7</span></div>
+          <div class="app-botoes"><span class="app-btn claro">Cancelar</span><span class="app-btn">✈ Enviar <span class="pin">8</span></span></div>
+        </div>
+      </div>
+      <div class="app-card">
+        <div class="app-card-body">
+          <div class="app-input"><small>E-mail de quem vai receber</small> <span style="color:#9aa5a0">nome@empresa.com.br</span></div>
+          <div class="app-aviso">⚠ Este cliente não tem e-mail no cadastro. Digite o e-mail para enviar. <span class="pin">9</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">4</span><span>O campo já vem com o e-mail do cadastro. <b>Troque</b> ou <b>acrescente</b> endereços à vontade.</span></div>
+      <div><span class="pin">5</span><span>Lembrete: o que você digita aqui <b>não muda o cadastro</b> do cliente.</span></div>
+      <div><span class="pin">6</span><span>Se a nota já foi enviada antes, aparece <b>quando, quem e para quem</b>.</span></div>
+      <div><span class="pin">7</span><span>Se algo estiver errado (e-mail inválido, mais de 10 endereços, serviço fora do ar), a mensagem aparece aqui e <b>o texto digitado fica</b>.</span></div>
+      <div><span class="pin">8</span><span><b>Enviar</b> pede o envio. Depois do clique o botão trava até o app responder, para não sair duplicado.</span></div>
+      <div><span class="pin">9</span><span>Cliente sem e-mail no cadastro: o campo vem vazio e este aviso lembra de digitar.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">🕑 Tela 3 · Linha do tempo do pedido</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="app-card">
+        <div class="app-card-head">O que aconteceu com este pedido</div>
+        <div class="tl"><div class="tl-marca">🧾</div><div><b>Maria mandou a NF-e nº 4567 por e-mail <span class="pin">10</span></b><span>08/12/2026 · 10:15 · Maria · Fiscal</span><br><span>Para: compras@padariaexemplo.com.br, financeiro@padariaexemplo.com.br</span></div></div>
+        <div class="tl"><div class="tl-marca">🧾</div><div><b>NF-e nº 4567 autorizada</b><span>08/12/2026 · 09:40 · Fiscal</span></div></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">10</span><span>Cada envio vira uma linha: <b>quem</b> mandou, <b>quando</b> e <b>para quais e-mails</b>. A linha aparece logo depois do envio, sem precisar reabrir o pedido.</span></div>
+    </div>
+  </div>
+
+  <!-- ══════════ PASSOS ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><div class="passo-n">1</div><div>Abra o pedido em <b>Pedidos</b> e procure a faixa verde <b>NF-e autorizada</b>.</div></div>
+    <div class="passo"><div class="passo-n">2</div><div>Toque em <b>Enviar nota por e-mail</b>.</div></div>
+    <div class="passo"><div class="passo-n">3</div><div>Confira o e-mail que já vem preenchido. Se precisar, troque ou acrescente outros.</div></div>
+    <div class="passo"><div class="passo-n">4</div><div>Toque em <b>Enviar</b> e espere a confirmação. O pedido de envio é aceito e o e-mail sai em seguida, pelo serviço de nota fiscal.</div></div>
+  </div>
+
+  <p class="rodape">Quem pode usar: quem já baixa a DANFE (administração, acesso às Notas Fiscais ou devolução). Dúvida? Chame o <strong>Clippy</strong> 📎 no canto da tela.</p>
+</div>
+
+<script>
+  function alternar(botao) {
+    var acc = botao.parentElement;
+    var aberto = acc.classList.toggle('aberto');
+    botao.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

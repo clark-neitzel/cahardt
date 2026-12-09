@@ -385,6 +385,15 @@ const EVENTOS = {
             titulo: `${rotuloNota(d)}${numNota(d)} cancelada`,
             detalhe: d.motivo ? `Retorno: ${d.motivo}` : null
         })
+    },
+    NFE_EMAIL_ENVIADO: {
+        categoria: 'FISCAL', ordem: 2,
+        descricao: 'Um usuário pediu, pelo app, o envio da NF-e por e-mail. O serviço de nota fiscal aceitou o pedido e envia depois: não é prova de que o e-mail chegou.',
+        // "mandou", nunca "entregue": só se sabe que o pedido de envio foi aceito
+        frase: (d) => ({
+            titulo: `${nomeQuem(d) || 'Alguém'} mandou a ${rotuloNota(d)}${numNota(d)} por e-mail`,
+            detalhe: d.emails && d.emails.length ? `Para: ${d.emails.join(', ')}` : null
+        })
     }
 };
 

@@ -26,6 +26,7 @@ const pp = require('../utils/permissoesPix');
 const { classificarOrigemPagamento, ehDinheiroPagamento } = require('./pagamentoOrigemService');
 const { classificarBaixaPorForma } = require('./recebimentoEntregaService');
 const observacaoSvc = require('./pedidoObservacaoService');
+const notaEmailSvc = require('./notaEmailService');
 
 const JANELA_DEDUCAO_MS = 10 * 60 * 1000;   // cancelamento antigo: baixa até 10 min antes
 const TOLERANCIA_DEDUCAO_MS = 2000;         // (a baixa nunca vem depois; folga de relógio)
@@ -197,7 +198,15 @@ async function carregarDados(db, pedidoId) {
         console.error('[Histórico] falha ao ler as informações do pedido (segue sem):', e.message);
     }
 
-    return { pedido, parcelas, cobrancasAsaas, lancamentos, observacoes, nomes: Object.fromEntries(vendedores.map((v) => [v.id, v.nome])) };
+    // Envios da nota por e-mail (audit_logs). Mesma regra: falha aqui não derruba o histórico.
+    let enviosNota = [];
+    try {
+        enviosNota = await notaEmailSvc.listarEnviosDoPedido(db, pedidoId);
+    } catch (e) {
+        console.error('[Histórico] falha ao ler os envios da nota por e-mail (segue sem):', e.message);
+    }
+
+    return { pedido, parcelas, cobrancasAsaas, lancamentos, observacoes, enviosNota, nomes: Object.fromEntries(vendedores.map((v) => [v.id, v.nome])) };
 }
 
 // ── autor/origem de cada linha do ledger ────────────────────────────────────
@@ -776,6 +785,17 @@ function construir(dados, perms = {}, agora = new Date()) {
     // ── Nota fiscal ───────────────────────────────────────────────────────
     const nf = fiscalDoPedido(pedido, perms || {}, agora, { avisos, lacuna });
     eventos.push(...nf.eventos);
+
+    // ── Nota enviada por e-mail ───────────────────────────────────────────
+    for (const e of dados.enviosNota || []) {
+        const n = (pedido.notasFiscaisApp || []).find((x) => x.id === e.notaId);
+        eventos.push(criarEvento({
+            id: `notaFiscal:${e.notaId}:email:${e.logId}`, codigo: 'NFE_EMAIL_ENVIADO', quando: e.quando,
+            quem: QUEM.usuario(e.quemId, e.quemNome), onde: 'NOTA_FISCAL', origemDado: 'REGISTRADO',
+            dados: { notaId: e.notaId, numero: e.numero, emails: e.emails },
+            dadosFrase: { tipoNota: n ? tipoDaNota(n) : 'VENDA', teste: n ? ehTeste(n) : false, numeroNota: e.numero, emails: e.emails }
+        }));
+    }
 
     // ── Resumo, avisos, lacunas ───────────────────────────────────────────
     const vivas = parcelas.filter((p) => p.status !== 'CANCELADO');

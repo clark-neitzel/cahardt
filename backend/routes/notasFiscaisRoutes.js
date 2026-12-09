@@ -7,6 +7,7 @@ const prisma = require('../config/database');
 const focusNfe = require('../services/focusNfeService');
 const emissao = require('../services/focusNfeEmissaoService');
 const elegibilidade = require('../services/devolucaoElegibilidadeService');
+const notaEmail = require('../services/notaEmailService');
 
 const getPerms = async (userId) => {
     const vendedor = await prisma.vendedor.findUnique({ where: { id: userId }, select: { permissoes: true } });
@@ -427,6 +428,30 @@ router.get('/:id/danfe', checkVerOuDevolucao, (req, res) => {
 });
 router.get('/:id/xml', checkVer, (req, res) => {
     baixar(req, res, 'xml').catch(e => res.status(500).json({ error: e.message }));
+});
+
+// GET/POST /api/notas-fiscais/:id/email — "Enviar nota por e-mail" (a Focus manda). Mesma permissão da DANFE.
+// Fica sob /notas-fiscais de propósito: é bloqueio fixo para o agente de IA.
+function responderErroEmail(res, e) {
+    if (e instanceof notaEmail.ErroNotaEmail) return res.status(e.status).json({ error: e.message });
+    console.error('[NotasFiscais] email:', e);
+    return res.status(500).json({ error: 'Não foi possível concluir agora. Tente de novo em instantes.' });
+}
+
+router.get('/:id/email', checkVerOuDevolucao, async (req, res) => {
+    try {
+        res.json(await notaEmail.dadosParaEnvio(req.params.id));
+    } catch (e) {
+        responderErroEmail(res, e);
+    }
+});
+
+router.post('/:id/email', checkVerOuDevolucao, async (req, res) => {
+    try {
+        res.json(await notaEmail.enviar(req.params.id, req.body?.emails, req.user));
+    } catch (e) {
+        responderErroEmail(res, e);
+    }
 });
 
 module.exports = router;
