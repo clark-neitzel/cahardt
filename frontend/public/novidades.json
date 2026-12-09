@@ -1,5 +1,11 @@
 [
   {
+    "slug": "nota-por-email",
+    "titulo": "Enviar a nota por e-mail",
+    "resumo": "No pedido com nota fiscal autorizada, o botão E-mail (na lista e dentro do pedido) manda a NF-e para o cliente, com a DANFE e o XML, pelo e-mail da Hardt (atendimento@). O e-mail do cadastro já vem preenchido, dá para trocar ou pôr mais de um, e o pedido registra quem enviou, quando e para quem.",
+    "data": "2026-12-09"
+  },
+  {
     "slug": "margem-alvo",
     "titulo": "Margem alvo e receita sugerida",
     "resumo": "Nos Indicadores de Gestão, veja quais produtos estão abaixo da margem alvo e simule como chegar: preço, receita ou os dois. A receita sugerida reduz o mesmo percentual em cada ingrediente (embalagem e número de peças não mudam) e pode ser impressa para a cozinha, sem preços.",
