@@ -20,7 +20,7 @@
 const prisma = require('../config/database');
 const {
     resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada,
-    validarTextoEndereco, validarLinkLocalizacao, divergeDoCadastro, pedidoAnteriorALoja,
+    validarTextoEndereco, validarLinkLocalizacao, divergeDoCadastro, pedidoAnteriorALoja, entregaForaDoCadastro,
 } = require('../utils/enderecoEntrega');
 const { normalizarCidade } = require('../utils/cidade');
 
@@ -789,8 +789,9 @@ async function anexarEnderecoDigitado(pedidos) {
  *      consumidor tem que ficar BYTE A BYTE igual a hoje — esta função não olha flag. (Exceção: `GET /pedidos/:id/local-entrega`.)
  *  (b) `resolverLocalEntrega` pode devolver origem LOCAL_CLIENTE com `texto: null` quando o local só tem ponto GPS
  *      (e PEDIDO com `ponto: null`). O consumidor TEM que tratar texto nulo (não imprimir "null", não quebrar o mapa).
- *  (c) F2 (OBRIGATÓRIO, antes de qualquer sinal 'LOCAL' ser gravado): `gpsClientesService.coletarSinais`
- *      (`clienteGpsSinal.findMany`, ~:246) deve filtrar `alvo: 'CADASTRO'` — senão o voto do local entra no ponto do cadastro.
+ *  (c) PROTEÇÃO DO GPS (Fatia 4, feita): `gpsClientesService.coletarSinais` ignora o voto das entregas carimbadas fora do
+ *      cadastro (`entregasForaDoCadastro`, só no laço dos votos) e `na-porta` recusa esse pedido (`entregaCarimbadaFora`).
+ *      Nenhum sinal 'LOCAL' é gravado: a coluna `alvo` segue sem uso.
  *
  * Anexa `localEntrega` aos pedidos (MUTA os objetos e devolve o mesmo array) — SÓ quando a origem
  * resolvida é diferente de CADASTRO ou quando falta escolher. Os demais saem idênticos a hoje (campo ausente).
@@ -888,6 +889,244 @@ async function faltaEscolherDoPedido(pedidoId, clienteId) {
     return !!(p.localEntrega && p.localEntrega.faltaEscolher);
 }
 
+// ── Fatia 4: motorista e proteção do GPS ─────────────────────────────────────
+
+/**
+ * Resolve o destino do pedido e devolve o `localEntrega` quando a entrega vai FORA do cadastro (outra loja ou outro
+ * endereço); senão `null`. Flag desligada → sempre `null` e nenhuma consulta além da config (usa `anexarSeLigado`).
+ * `pedidoRef` precisa de `id` e `clienteId` (e, para não gerar consulta extra, `createdAt/statusEntrega/statusEnvio/
+ * cancelado` e `cliente.End_*`). NÃO muta o objeto recebido (trabalha numa cópia mínima).
+ * `propagar:true` → erro de leitura propaga (quem chama decide a postura; o `concluir` trata como "destino incerto").
+ */
+async function destinoForaDoCadastro(pedidoRef, { propagar = false } = {}) {
+    if (!pedidoRef) return null;
+    const ref = {
+        id: pedidoRef.id, clienteId: pedidoRef.clienteId, createdAt: pedidoRef.createdAt,
+        statusEntrega: pedidoRef.statusEntrega, statusEnvio: pedidoRef.statusEnvio, cancelado: pedidoRef.cancelado,
+        cliente: pedidoRef.cliente,
+    };
+    if (pedidoRef.kitFestaPedido !== undefined) ref.kitFestaPedido = pedidoRef.kitFestaPedido;
+    await anexarSeLigado([ref], { propagar });
+    return entregaForaDoCadastro(ref.localEntrega) ? ref.localEntrega : null;
+}
+
+/**
+ * Grava, DEPOIS da conclusão, onde a entrega foi feita (único gravador do carimbo `destinoConcluido`).
+ *   • outra loja com escolha explícita (modo LOJA) → grava também a FOTO do endereço/ponto da loja na linha do pedido
+ *     (o resolvedor já lê a foto quando há `destinoConcluido`): editar/remover a loja depois não muda o histórico;
+ *   • demais casos (avulso, Kit com loja derivada do texto) → só o carimbo, sem foto.
+ * Quem chama põe em try/catch: falha aqui NUNCA desfaz nem bloqueia a entrega. Sem $transaction.
+ */
+async function carimbarConclusao({ pedidoId, local, db = prisma }) {
+    if (!pedidoId || !local) return { carimbou: false };
+    const destino = local.origem === 'LOCAL_CLIENTE' ? 'LOCAL_CLIENTE' : local.origem === 'PEDIDO' ? 'PEDIDO' : null;
+    if (!destino) return { carimbou: false };
+    const concluidoEm = new Date();
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+        const existente = await db.pedidoLocalEntrega.findUnique({ where: { pedidoId } });
+        const dados = { destinoConcluido: destino, concluidoEm };
+        if (destino === 'LOCAL_CLIENTE' && existente && String(existente.modo || '').toUpperCase() === 'LOJA') {
+            const e = local.endereco || {};
+            for (const c of CAMPOS_ENDERECO) dados[c] = e[c] == null ? null : e[c];
+            dados.pontoGps = local.ponto || null;
+        }
+        if (existente) {
+            await db.pedidoLocalEntrega.update({ where: { pedidoId }, data: dados });
+            return { carimbou: true, destino, foto: dados.pontoGps !== undefined };
+        }
+        try {
+            await db.pedidoLocalEntrega.create({ data: { pedidoId, modo: null, ...dados } });
+            return { carimbou: true, destino, foto: false };
+        } catch (e) {
+            if (violouUnico(e)) continue; // outra requisição criou a linha primeiro: relê e atualiza
+            throw e;
+        }
+    }
+    throw new Error('Não consegui gravar o carimbo da entrega (conflito repetido).');
+}
+
+/**
+ * Carimbo em SEGUNDO PLANO, preso ao CICLO de conclusão em que foi pedido (Fatia 4, reforço). Entre o carimbo que falhou e o
+ * timer, a entrega pode ter sido estornada e reconcluída (outro destino, p.ex. cadastro): `dataEntrega` do pedido é nova.
+ * Por isso aqui só grava se o pedido AINDA tem a `dataEntrega` do ciclo original — e a guarda é da própria escrita
+ * (`updateMany` com filtro na relação + `destinoConcluido: null`), não uma leitura antes. Nunca sobrescreve carimbo existente.
+ * Linha ainda inexistente: só dá para criar (create não aceita filtro) — confere o ciclo antes e DE NOVO depois; se o ciclo
+ * mudou no meio, desfaz o que acabou de criar (só se continua sendo este mesmo carimbo).
+ * → { carimbou, motivo? } ('outro-ciclo' | 'ja-carimbado'). Erro de banco propaga (o chamador tenta de novo).
+ */
+async function carimbarConclusaoDoCiclo({ pedidoId, local, ciclo, db = prisma }) {
+    if (!pedidoId || !local || !ciclo) return { carimbou: false, motivo: 'sem-ciclo' };
+    const destino = local.origem === 'LOCAL_CLIENTE' ? 'LOCAL_CLIENTE' : local.origem === 'PEDIDO' ? 'PEDIDO' : null;
+    if (!destino) return { carimbou: false };
+    const mesmoCiclo = async () => {
+        const p = await db.pedido.findUnique({ where: { id: pedidoId }, select: { dataEntrega: true } });
+        return !!(p && p.dataEntrega && new Date(p.dataEntrega).getTime() === new Date(ciclo).getTime());
+    };
+    const concluidoEm = new Date();
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+        const existente = await db.pedidoLocalEntrega.findUnique({ where: { pedidoId } });
+        const dados = { destinoConcluido: destino, concluidoEm };
+        if (destino === 'LOCAL_CLIENTE' && existente && String(existente.modo || '').toUpperCase() === 'LOJA') {
+            const e = local.endereco || {};
+            for (const c of CAMPOS_ENDERECO) dados[c] = e[c] == null ? null : e[c];
+            dados.pontoGps = local.ponto || null;
+        }
+        if (existente) {
+            if (existente.destinoConcluido != null) return { carimbou: false, motivo: 'ja-carimbado' };
+            const r = await db.pedidoLocalEntrega.updateMany({
+                where: { pedidoId, destinoConcluido: null, pedido: { dataEntrega: new Date(ciclo) } },
+                data: dados,
+            });
+            return r.count > 0 ? { carimbou: true, destino } : { carimbou: false, motivo: 'outro-ciclo' };
+        }
+        if (!(await mesmoCiclo())) return { carimbou: false, motivo: 'outro-ciclo' };
+        try {
+            await db.pedidoLocalEntrega.create({ data: { pedidoId, modo: null, ...dados } });
+        } catch (e) {
+            if (violouUnico(e)) continue; // outra requisição criou a linha primeiro: relê e decide
+            throw e;
+        }
+        if (!(await mesmoCiclo())) { // estornou/reconcluiu entre a conferência e a criação: desfaz só o que é nosso
+            await db.pedidoLocalEntrega.deleteMany({ where: { pedidoId, destinoConcluido: destino, concluidoEm } });
+            return { carimbou: false, motivo: 'outro-ciclo' };
+        }
+        return { carimbou: true, destino };
+    }
+    throw new Error('Não consegui gravar o carimbo da entrega (conflito repetido).');
+}
+
+// Reforço do carimbo (Fatia 4). Em produção: 1 nova tentativa logo em seguida + 3 em segundo plano (5s, 30s, 2min).
+// Só os testes mexem nestes valores (`_configurarReforco`).
+const REFORCO_PADRAO = { imediatoMs: 300, fundoMs: [5000, 30000, 120000], unref: true };
+let _reforco = { ...REFORCO_PADRAO };
+const _dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Carimbo da conclusão COM reforço — fecha a brecha "entrega feita em outro local, carimbo não gravado, e o GPS dessa
+ * entrega entra depois como voto no ponto do cadastro" (`coletarSinais` só tira do voto quem está carimbado).
+ *
+ *   1) tenta carimbar agora; se falhar, 1 nova tentativa curta (banco lento costuma passar na segunda);
+ *   2) se ainda falhar — ou se o destino ficou INCERTO (leitura da config/lojas falhou) — agenda novas tentativas em SEGUNDO
+ *      PLANO (não bloqueia resposta nem conclusão; cada tentativa em try/catch próprio). No incerto, cada tentativa
+ *      RESOLVE o destino de novo e só carimba se for fora do cadastro; se resolver "cadastro", não há o que carimbar;
+ *   3) tentativa de segundo plano só grava se o pedido continua no MESMO ciclo de conclusão (`dataEntrega` igual à da conclusão
+ *      original; estorno, ou estorno + reconclusão com outro destino, = não carimba) — guarda atômica na escrita, ver
+ *      `carimbarConclusaoDoCiclo`; também rechecando o destino agora e sem nunca sobrescrever um carimbo existente;
+ *   4) esgotou tudo: `console.error` com o pedidoId para reconciliar à mão.
+ *
+ * Nunca lança. Devolve `{ carimbou, fundo }`; `fundo` é a Promise do segundo plano (ou null) — a rota NÃO a aguarda, só os testes.
+ *
+ * LACUNA RESIDUAL (assumida): se o banco ficar fora do ar por mais que ~2,5 min (ou o processo reiniciar nesse intervalo, no
+ * deploy, p.ex.), a entrega fica ENTREGUE com `gpsEntrega` do outro local e SEM carimbo — e o voto dela entra no ponto do
+ * cadastro. Só o log `[LocalEntrega] CARIMBO NÃO GRAVADO pedidoId=...` permite achar e corrigir. Fechar de vez exigiria um
+ * marcador durável na própria transação da entrega (schema) — decisão adiada.
+ */
+async function carimbarComReforco({ pedidoId, pedido, destino, destinoIncerto = false, ciclo = null }) {
+    const cfg = _reforco;
+    let carimbou = false;
+    if (destino) {
+        for (let t = 0; t < 2 && !carimbou; t++) {
+            try {
+                if (t > 0) await _dormir(cfg.imediatoMs);
+                await carimbarConclusao({ pedidoId, local: destino });
+                carimbou = true;
+            } catch (e) {
+                console.error('[LocalEntrega] carimbo da entrega (entrega já registrada):', e.message);
+            }
+        }
+    }
+    const precisaFundo = destinoIncerto || (destino && !carimbou);
+    if (!precisaFundo || !(cfg.fundoMs || []).length) {
+        if (precisaFundo) console.error(`[LocalEntrega] CARIMBO NÃO GRAVADO pedidoId=${pedidoId} (sem reforço em segundo plano) — reconciliar`);
+        return { carimbou, fundo: null };
+    }
+    // Ciclo de conclusão = `dataEntrega` gravada na conclusão (a rota passa; senão lê agora, ainda no mesmo ciclo salvo corrida).
+    let cicloRef = ciclo ? new Date(ciclo) : null;
+    if (!cicloRef) {
+        try {
+            const p = await prisma.pedido.findUnique({ where: { id: pedidoId }, select: { dataEntrega: true } });
+            cicloRef = p && p.dataEntrega ? new Date(p.dataEntrega) : null;
+        } catch (e) { console.error(`[LocalEntrega] ciclo da conclusão ilegível pedidoId=${pedidoId}:`, e.message); }
+    }
+    if (!cicloRef) {
+        console.error(`[LocalEntrega] CARIMBO NÃO GRAVADO pedidoId=${pedidoId} (ciclo da conclusão desconhecido: sem segundo plano) — reconciliar`);
+        return { carimbou, fundo: null };
+    }
+    const fundo = (async () => {
+        let alvo = destino || null;
+        for (const espera of cfg.fundoMs) {
+            await new Promise((r) => { const t = setTimeout(r, espera); if (cfg.unref && t.unref) t.unref(); });
+            try {
+                const atual = await prisma.pedido.findUnique({ where: { id: pedidoId }, select: { statusEntrega: true, dataEntrega: true } });
+                if (!atual || atual.statusEntrega === 'PENDENTE') return { carimbou: false, motivo: 'estornada' };
+                if (!atual.dataEntrega || new Date(atual.dataEntrega).getTime() !== cicloRef.getTime()) return { carimbou: false, motivo: 'outro-ciclo' };
+                // rechecagem do destino NO MOMENTO: se agora resolve "cadastro", não há o que carimbar; se resolve fora, vale o atual
+                const fresco = await destinoForaDoCadastro(pedido, { propagar: true });
+                if (!fresco) return { carimbou: false, motivo: 'cadastro' };
+                alvo = fresco;
+                const r = await carimbarConclusaoDoCiclo({ pedidoId, local: alvo, ciclo: cicloRef });
+                if (r.carimbou) return { carimbou: true };
+                return { carimbou: false, motivo: r.motivo }; // outro ciclo / já carimbado: nada a fazer
+            } catch (e) {
+                console.error(`[LocalEntrega] reforço do carimbo falhou pedidoId=${pedidoId}:`, e.message);
+            }
+        }
+        console.error(`[LocalEntrega] CARIMBO NÃO GRAVADO pedidoId=${pedidoId} após todas as tentativas — a entrega ficou sem carimbo e o GPS dela pode votar no ponto do cadastro; reconciliar`);
+        return { carimbou: false, motivo: 'esgotou' };
+    })().catch((e) => { console.error(`[LocalEntrega] reforço do carimbo (inesperado) pedidoId=${pedidoId}:`, e.message); return { carimbou: false }; });
+    return { carimbou, fundo };
+}
+
+/**
+ * Estorno da entrega: apaga o carimbo (`destinoConcluido`/`concluidoEm`) e a FOTO da loja. Mantém `modo` (a escolha) e o
+ * endereço digitado do avulso. Chamado DENTRO da $transaction do estorno (`db = tx`); sem linha/sem carimbo = nada.
+ * (`not: null` aqui é de propósito: só mexe em linha que TEM carimbo.)
+ */
+async function limparConclusao({ pedidoId, db = prisma }) {
+    await db.pedidoLocalEntrega.updateMany({
+        where: { pedidoId, modo: 'LOJA', destinoConcluido: { not: null } },
+        data: { ...escolhaVazia(), destinoConcluido: null, concluidoEm: null },
+    });
+    await db.pedidoLocalEntrega.updateMany({
+        where: { pedidoId, destinoConcluido: { not: null } },
+        data: { destinoConcluido: null, concluidoEm: null },
+    });
+}
+
+/**
+ * O pedido foi/vai ser entregue FORA do cadastro? (`na-porta` usa para recusar o "estou na porta").
+ * true quando a linha tem carimbo PEDIDO/LOCAL_CLIENTE OU (flag ligada e o pedido resolve fora do cadastro agora).
+ * Falha de leitura: loga e devolve false naquele ramo (a trava principal é o carimbo).
+ */
+async function entregaCarimbadaFora(pedidoRef) {
+    if (!pedidoRef || !pedidoRef.id) return false;
+    try {
+        const linha = await prisma.pedidoLocalEntrega.findUnique({ where: { pedidoId: pedidoRef.id }, select: { destinoConcluido: true } });
+        if (linha && (linha.destinoConcluido === 'PEDIDO' || linha.destinoConcluido === 'LOCAL_CLIENTE')) return true;
+    } catch (e) {
+        console.error('[LocalEntrega] leitura do carimbo falhou (na-porta):', e.message);
+    }
+    try {
+        return !!(await destinoForaDoCadastro(pedidoRef));
+    } catch (e) {
+        console.error('[LocalEntrega] resolução do destino falhou (na-porta):', e.message);
+        return false;
+    }
+}
+
+/**
+ * Conjunto dos `pedidoId` carimbados como entregues fora do cadastro (1 consulta pequena, SEM join e SEM not/notIn:
+ * pedido sem linha lateral simplesmente não está no conjunto). Não depende da flag: o carimbo gravado vale sempre.
+ * Usado só no laço dos VOTOS de `coletarSinais` (a detecção de baixa em lote continua enxergando todas as entregas).
+ */
+async function entregasForaDoCadastro() {
+    const linhas = await prisma.pedidoLocalEntrega.findMany({
+        where: { destinoConcluido: { in: ['PEDIDO', 'LOCAL_CLIENTE'] } },
+        select: { pedidoId: true },
+    });
+    return new Set(linhas.map((l) => l.pedidoId));
+}
+
 /**
  * Aprovação de pedido da FILA de congelados (adminAprovarPedido): grava o local do Pedido recém-criado.
  *   fila = { createdAt, modo ('entrega'|'retirada'), localEntrega ({ modo, endereco? } ou null) }
@@ -935,7 +1174,10 @@ module.exports = {
     gravarEnderecoDoPedido, gravarEnderecoDoKit, anexarEnderecoDigitado, ORIGENS_ENDERECO,
     // lote
     anexarLocalEntrega, anexarSeLigado, faltaEscolherDoPedido, gravarDaFila,
+    // Fatia 4 (motorista + proteção do GPS)
+    destinoForaDoCadastro, carimbarConclusao, carimbarConclusaoDoCiclo, carimbarComReforco, limparConclusao, entregaCarimbadaFora, entregasForaDoCadastro,
     // utilitários / funções puras (testadas sem banco)
     _limparCacheConfig: () => { _cacheConfig = null; }, // só para testes
+    _configurarReforco: (c) => { _reforco = c ? { ...REFORCO_PADRAO, ...c } : { ...REFORCO_PADRAO }; }, // só para testes
     validarEndereco, prepararGravacaoCliente, prepararGravacaoPedido,
 };

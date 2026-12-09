@@ -123,6 +123,17 @@ const RESET_GROUPS = {
                     observacaoEntrega: null
                 }
             });
+            // Local de entrega (Fatia 4): as entregas voltaram a PENDENTE, então some também o carimbo e a foto da loja
+            // (mantém `modo` e o endereço digitado). `not: null` de propósito: só linhas que têm carimbo.
+            await tx.pedidoLocalEntrega.updateMany({
+                where: { modo: 'LOJA', destinoConcluido: { not: null } },
+                data: { destinoConcluido: null, concluidoEm: null, pontoGps: null, enderecoTexto: null, linkLocalizacao: null,
+                    logradouro: null, numero: null, complemento: null, bairro: null, cidade: null, estado: null, cep: null, referencia: null }
+            });
+            await tx.pedidoLocalEntrega.updateMany({
+                where: { destinoConcluido: { not: null } },
+                data: { destinoConcluido: null, concluidoEm: null }
+            });
             return { itensDevolvidos: r1.count, pagamentosReais: r2.count, entregasResetadas: r3.count };
         }
     },

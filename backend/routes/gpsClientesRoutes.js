@@ -2,9 +2,10 @@
 // atrás do authMiddleware). Regras e cálculo: services/gpsClientesService.js.
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../config/database'); // singleton compartilhado (pool único)
+const fs = require('fs');
 const gps = require('../services/gpsClientesService');
+const localEntregaService = require('../services/localEntregaService');
 const uploadFachada = require('../middlewares/uploadGpsFachadaMiddleware');
 
 const getPerms = async (userId) => {
@@ -143,6 +144,30 @@ router.post('/cliente/:uuid/na-porta', uploadFachada.single('foto'), async (req,
         const { ponto, pedidoId } = req.body;
         if (!ponto) return res.status(400).json({ error: 'Sem posição GPS — ative o GPS e tente de novo.' });
         if (!req.file) return res.status(400).json({ error: 'A foto da fachada é obrigatória para confirmar o ponto novo.' });
+
+        // Entrega feita FORA do cadastro (outra loja/outro endereço): o ponto do cliente não pode ser tocado por ela.
+        // O multer já gravou a foto antes do handler — apaga, para não sobrar lixo em /uploads. Nada é gravado no banco.
+        if (pedidoId) {
+            let pedidoRef = null;
+            try {
+                pedidoRef = await prisma.pedido.findUnique({
+                    where: { id: String(pedidoId) },
+                    select: {
+                        id: true, clienteId: true, createdAt: true, statusEntrega: true, statusEnvio: true, cancelado: true,
+                        cliente: { select: { UUID: true, End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true, Ponto_GPS: true } },
+                    },
+                });
+            } catch (e) {
+                console.error('[GpsClientes] na-porta: leitura do pedido falhou (segue como hoje):', e.message);
+            }
+            if (pedidoRef && pedidoRef.clienteId === req.params.uuid && await localEntregaService.entregaCarimbadaFora(pedidoRef)) {
+                try { fs.unlinkSync(req.file.path); } catch (e) { /* já removida ou inacessível: não bloqueia a resposta */ }
+                return res.status(409).json({
+                    error: 'Esta entrega foi feita em outro local (não é o endereço do cadastro). O ponto do cliente não é alterado por ela.',
+                    codigo: 'ENTREGA_FORA_DO_CADASTRO'
+                });
+            }
+        }
 
         const fotoPath = `/uploads/gps-fachada/${req.params.uuid}/${req.file.filename}`;
         const autor = await getAutor(req.user.id);

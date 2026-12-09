@@ -11,6 +11,7 @@ const {
     lerResponsavel, validarPessoasResponsaveis, validarPagamentosDaEntrega
 } = require('../services/pagamentoEntregaService');
 const entregaDiretaService = require('../services/entregaDiretaService');
+const localEntregaService = require('../services/localEntregaService');
 const { INCLUDE_ENTREGA_DIRETA, camposDoSelo, whereEntregasDoCaixa } = require('../utils/entregasDoCaixa');
 
 // Coordenada aproveitável de verdade. O app do motorista manda marcadores quando não
@@ -273,6 +274,10 @@ router.get('/pendentes', verificarAuth, checkAcessoEntregador, async (req, res) 
         }
         pedidosEnriquecidos.forEach(p => { p.conferenciaMotorista = chipsConferencia.get(p.id) || null; });
 
+        // Local de entrega (Fatia 4; campo ADITIVO, só pedidos — amostra fica no cadastro). Flag desligada = nenhuma consulta
+        // extra e resposta idêntica. Falha vira log e a lista sai sem o campo: NUNCA derruba o roteiro.
+        await localEntregaService.anexarSeLigado(pedidosEnriquecidos);
+
         // Informações acrescentadas até a entrega (campo ADITIVO; amostra fora). Falha NUNCA derruba o roteiro.
         await require('../services/pedidoObservacaoService').anexarEmPedidos(pedidosEnriquecidos, { contexto: 'motorista' });
 
@@ -338,6 +343,10 @@ router.get('/concluidas', verificarAuth, checkAcessoEntregador, async (req, res)
                 condicaoNome: e.nomeCondicaoPagamento || mapaCondicoes[chave] || mapaCondicoesPorOpcao2[e.opcaoCondicaoPagamento] || e.opcaoCondicaoPagamento || null
             };
         });
+
+        // Local de entrega (Fatia 4; campo ADITIVO, só leitura): a lista de finalizadas mostra o local da entrega, não o cadastro.
+        // Flag desligada = resposta idêntica; falha vira log e a lista sai sem o campo.
+        await localEntregaService.anexarSeLigado(pedidosEnriquecidos);
 
         // Amostras entregues
         const whereAmostraConcluida = { status: 'ENTREGUE', embarqueId: { not: null } };
@@ -486,7 +495,14 @@ router.post('/:id/concluir', verificarAuth, checkAcessoEntregador, async (req, r
             where: { id },
             include: {
                 embarque: true, itens: true,
-                cliente: { select: { UUID: true, Ponto_GPS: true, gps: { select: { balcao: true } } } }
+                cliente: {
+                    select: {
+                        UUID: true, Ponto_GPS: true, gps: { select: { balcao: true } },
+                        // para resolver o local de entrega sem consulta extra (não muda a resposta)
+                        End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true,
+                        End_Cidade: true, End_Estado: true, End_CEP: true
+                    }
+                }
             }
         });
 
@@ -555,7 +571,20 @@ router.post('/:id/concluir', verificarAuth, checkAcessoEntregador, async (req, r
             operacoesPgto = validacao.operacoesPgto;
         }
 
+        // Onde esta entrega vai (Fatia 4): fora do cadastro = outra loja/outro endereço. Resolvido ANTES de gravar, em memória,
+        // para decidir a proteção do GPS mesmo que o carimbo falhe depois. Falha ao resolver NUNCA bloqueia a entrega:
+        // fica "destino incerto" e a postura é a conservadora para o ponto do cliente (sem pergunta, sem reavaliação).
+        let destino = null;
+        let destinoIncerto = false;
+        try {
+            destino = await localEntregaService.destinoForaDoCadastro(pedido, { propagar: true });
+        } catch (destErr) {
+            destinoIncerto = true;
+            console.error('[LocalEntrega] destino da entrega indeterminado (entrega segue):', destErr.message);
+        }
+
         let entregaJaFinalizada = false;
+        const concluidoAgora = new Date(); // = dataEntrega gravada abaixo; identifica o CICLO desta conclusão para o carimbo em segundo plano
         await prisma.$transaction(async (tx) => {
             // Condicional: duas requisições simultâneas (duplo clique) passam pela checagem de
             // PENDENTE lá em cima, mas só UMA vence este update — a outra aborta sem gravar pagamento.
@@ -565,7 +594,7 @@ router.post('/:id/concluir', verificarAuth, checkAcessoEntregador, async (req, r
                     statusEntrega,
                     gpsEntrega: gpsEntrega || null,
                     divergenciaPagamento: divergenciaPagamento || false,
-                    dataEntrega: new Date(),
+                    dataEntrega: concluidoAgora,
                     motivoDevolucao: motivoDevolucao || null,
                     observacaoEntrega: observacaoEntrega || null
                 }
@@ -597,6 +626,15 @@ router.post('/:id/concluir', verificarAuth, checkAcessoEntregador, async (req, r
             return res.status(400).json({ error: 'Este pedido já foi finalizado (a entrega acabou de ser registrada por outra requisição).' });
         }
 
+        // Carimbo do local da entrega (Fatia 4): fora da transação; nunca lança e NUNCA desfaz a entrega. Se falhar (banco lento)
+        // ou se o destino ficou incerto, refaz em segundo plano (sem aguardar aqui) — é o carimbo que tira o GPS desta entrega do
+        // voto no ponto do cliente. Lacuna residual documentada em localEntregaService.carimbarComReforco.
+        try {
+            if (destino || destinoIncerto) await localEntregaService.carimbarComReforco({ pedidoId: id, pedido, destino, destinoIncerto, ciclo: concluidoAgora });
+        } catch (carimboErr) {
+            console.error(`[LocalEntrega] carimbo da entrega pedidoId=${id} (entrega já registrada):`, carimboErr.message);
+        }
+
         // Pedido ESPECIAL pago em Pix COMUM (sem QR Asaas) vira pedido normal (entra na fila de NF-e;
         // a NF-e NÃO sai sozinha). Bloco isolado: nada aqui altera o status HTTP nem desfaz a entrega.
         let convertidoInfo = null;
@@ -619,7 +657,11 @@ router.post('/:id/concluir', verificarAuth, checkAcessoEntregador, async (req, r
         let gpsInfo = null;
         try {
             const gpsClientesService = require('../services/gpsClientesService');
-            if (['ENTREGUE', 'ENTREGUE_PARCIAL'].includes(statusEntrega) && !pedido.cliente?.gps?.balcao) {
+            if (destino || destinoIncerto) {
+                // Entrega fora do cadastro (ou destino incerto): o ponto do cliente NÃO é tocado — sem comparar com o
+                // cadastro, sem "você está na porta?" e sem reavaliar o selo.
+                gpsInfo = null;
+            } else if (['ENTREGUE', 'ENTREGUE_PARCIAL'].includes(statusEntrega) && !pedido.cliente?.gps?.balcao) {
                 const selo = gpsClientesService.seloEntrega(gpsEntrega, pedido.cliente?.Ponto_GPS);
                 gpsInfo = {
                     clienteUuid: pedido.cliente?.UUID || null,
@@ -1068,6 +1110,8 @@ router.delete('/:id/estorno', verificarAuth, checkAjustador, async (req, res) =>
                     dataEntrega: null
                 }
             });
+            // Local de entrega (Fatia 4): apaga o carimbo e a foto da loja; a próxima conclusão grava de novo (sem efeito se não houver linha)
+            await localEntregaService.limparConclusao({ pedidoId: id, db: tx });
             // Conferido de novo já com a linha do pedido travada pelo update acima
             if (await temDevolucaoAtiva(tx, id)) throw erroDevolucaoAtiva();
         }, { timeout: 20000, maxWait: 10000 });
@@ -1132,7 +1176,13 @@ router.patch('/:id/prioridade', verificarAuth, checkAcessoEntregador, async (req
         const pedido = await prisma.pedido.findUnique({
             where: { id },
             include: {
-                cliente: { select: { Ponto_GPS: true, NomeFantasia: true } },
+                cliente: {
+                    select: {
+                        UUID: true, Ponto_GPS: true, NomeFantasia: true,
+                        End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true,
+                        End_Cidade: true, End_Estado: true, End_CEP: true
+                    }
+                },
                 embarque: { select: { responsavelId: true } }
             }
         });
@@ -1140,8 +1190,22 @@ router.patch('/:id/prioridade', verificarAuth, checkAcessoEntregador, async (req
         if (!pedido) return res.status(404).json({ error: 'Entrega não encontrada.' });
         if (pedido.statusEntrega !== 'PENDENTE') return res.status(400).json({ error: 'Só é possível priorizar entregas pendentes.' });
 
+        // Entrega FORA do cadastro (Fatia 4): a régua é o ponto da ENTREGA, nunca o do cadastro. Erro ao resolver = trata como cadastro.
+        let destinoPrioridade = null;
+        if (prioridade) {
+            try { destinoPrioridade = await localEntregaService.destinoForaDoCadastro(pedido); }
+            catch (e) { console.error('[LocalEntrega] prioridade: destino indeterminado (usa o cadastro):', e.message); }
+        }
+
         // Validar GPS ao definir prioridade
-        if (prioridade && !pedido.cliente?.Ponto_GPS) {
+        if (prioridade && destinoPrioridade) {
+            if (!destinoPrioridade.ponto) { // `ponto` já vem validado do resolvedor (null = sem localização)
+                const onde = destinoPrioridade.cidade ? ` (${destinoPrioridade.cidade})` : '';
+                return res.status(400).json({
+                    error: `A entrega deste pedido${onde} não tem localização no mapa. Peça ao escritório para marcar o ponto.`
+                });
+            }
+        } else if (prioridade && !pedido.cliente?.Ponto_GPS) {
             return res.status(400).json({
                 error: `Cliente "${pedido.cliente?.NomeFantasia}" não possui localização GPS cadastrada. Solicite ao administrador ou remova a prioridade.`
             });

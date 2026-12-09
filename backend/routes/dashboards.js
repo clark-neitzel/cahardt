@@ -18,6 +18,8 @@ const prisma = require('../config/database');
 const verificarAuth = require('../middlewares/authMiddleware');
 const financeiroGerencialService = require('../services/financeiroGerencialService');
 const projecaoVendasService = require('../services/projecaoVendasService');
+const localEntregaService = require('../services/localEntregaService');
+const { entregaForaDoCadastro } = require('../utils/enderecoEntrega');
 const { CONTA_SEM_PEDIDO_CANCELADO } = require('../utils/pedidoCancelado');
 
 // Especial entregue já pago em dinheiro, esperando só a conferência do Caixa, não é
@@ -1040,8 +1042,10 @@ router.get('/entregador', verificarAuth, async (req, res) => {
                 },
                 select: {
                     id: true, prioridadeEntrega: true, nomeCondicaoPagamento: true, tipoPagamento: true,
+                    // campos de entrada do local de entrega (Fatia 4); a resposta é montada à mão
+                    clienteId: true, createdAt: true, statusEntrega: true, statusEnvio: true, cancelado: true,
                     embarque: { select: { numero: true } },
-                    cliente: { select: { UUID: true, Nome: true, NomeFantasia: true, End_Logradouro: true, End_Numero: true, End_Bairro: true, End_Cidade: true, Ponto_GPS: true } },
+                    cliente: { select: { UUID: true, Nome: true, NomeFantasia: true, End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true, Ponto_GPS: true } },
                     itens: { select: { valor: true, quantidade: true } }
                 },
                 orderBy: [{ prioridadeEntrega: { sort: 'asc', nulls: 'last' } }, { cliente: { NomeFantasia: 'asc' } }]
@@ -1087,6 +1091,9 @@ router.get('/entregador', verificarAuth, async (req, res) => {
             }
         });
 
+        // Local de entrega (Fatia 4): flag desligada = nenhuma consulta extra e nenhum campo novo; falha vira log
+        await localEntregaService.anexarSeLigado(pendentes);
+
         const aReceberPedidos = pendentes.filter((p) => !ehBoleto(p));
         const enderecoDe = (c) => [
             [c?.End_Logradouro, c?.End_Numero].filter(Boolean).join(', '),
@@ -1105,15 +1112,26 @@ router.get('/entregador', verificarAuth, async (req, res) => {
                 total: pendentes.length + concluidasHoje.length,
                 embarqueNumero: pendentes[0]?.embarque?.numero || null,
                 cidades: [...new Set(pendentes.map((p) => p.cliente?.End_Cidade).filter(Boolean))],
-                proximas: pendentes.slice(0, 4).map((p, idx) => ({
-                    pedidoId: p.id,
-                    ordem: concluidasHoje.length + idx + 1,
-                    nome: p.cliente?.NomeFantasia || p.cliente?.Nome || 'Cliente',
-                    endereco: enderecoDe(p.cliente),
-                    gps: p.cliente?.Ponto_GPS || null,
-                    recebeNaEntrega: !ehBoleto(p),
-                    valor: round2(valorPedido(p))
-                }))
+                proximas: pendentes.slice(0, 4).map((p, idx) => {
+                    const base = {
+                        pedidoId: p.id,
+                        ordem: concluidasHoje.length + idx + 1,
+                        nome: p.cliente?.NomeFantasia || p.cliente?.Nome || 'Cliente',
+                        endereco: enderecoDe(p.cliente),
+                        gps: p.cliente?.Ponto_GPS || null,
+                        recebeNaEntrega: !ehBoleto(p),
+                        valor: round2(valorPedido(p))
+                    };
+                    if (!entregaForaDoCadastro(p.localEntrega)) return base; // cadastro: objeto idêntico ao de hoje
+                    // Fora do cadastro: endereço e ponto da ENTREGA (nunca os do cadastro) + dados para a janela do mapa
+                    return {
+                        ...base,
+                        endereco: p.localEntrega.texto || '',
+                        gps: p.localEntrega.ponto || null,
+                        localEntrega: p.localEntrega,
+                        cidadeCadastro: p.cliente?.End_Cidade ?? null
+                    };
+                })
             },
             dinheiro: {
                 aReceberNaEntrega: round2(aReceberPedidos.reduce((s, p) => s + valorPedido(p), 0)),

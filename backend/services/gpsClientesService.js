@@ -15,10 +15,11 @@
 //    um ponto só não confirma endereço de ninguém;
 //  - por cliente, sinais do mesmo dia a <50 m contam como 1 (dias diferentes).
 // ─────────────────────────────────────────────────────────────────────────────
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../config/database'); // singleton compartilhado (pool único; também permite simular o banco nos testes)
 const bcrypt = require('bcryptjs');
 const { haversineMetros, parseLatLng, getGeofence } = require('./pontoService');
+const localEntregaService = require('./localEntregaService');
+const { entregaForaDoCadastro } = require('../utils/enderecoEntrega');
 
 // Raios e limites (metros) — decididos na proposta aprovada em 07/2026
 const RAIO_DUPLICADO_M = 5;    // mesmo ponto de outro cliente → bloqueado sempre
@@ -169,7 +170,11 @@ const validarAutorizador = async ({ vendedorId, senha }, permissaoNecessaria) =>
 //
 // Devolve Map<clienteUuid, [{ ponto:{lat,lng}, dia:'YYYY-MM-DD', fonte }]>
 // já com os filtros anti-engano aplicados.
-const coletarSinais = async (clienteUuids) => {
+//
+// `opcoes.exigirCarimbos` (fail-CLOSED): quem GRAVA o ponto/selo (reavaliarCliente) passa true — se os carimbos de entrega não
+// puderem ser lidos, o erro propaga e a reavaliação não acontece neste ciclo (melhor não mexer do que deixar o GPS de uma entrega
+// feita em outro local votar no ponto do cadastro). Leitura apenas (Saúde GPS) segue fail-OPEN: conjunto vazio + log.
+const coletarSinais = async (clienteUuids, opcoes = {}) => {
     const desde = new Date(Date.now() - DIAS_JANELA_SINAIS * 24 * 60 * 60 * 1000);
     const empresa = await getEmpresa();
     const filtroCliente = clienteUuids ? { clienteId: { in: clienteUuids } } : {};
@@ -182,7 +187,7 @@ const coletarSinais = async (clienteUuids) => {
             dataEntrega: { gte: desde },
             ...filtroCliente
         },
-        select: { clienteId: true, gpsEntrega: true, dataEntrega: true },
+        select: { id: true, clienteId: true, gpsEntrega: true, dataEntrega: true },
         orderBy: { dataEntrega: 'asc' }
     });
 
@@ -197,7 +202,7 @@ const coletarSinais = async (clienteUuids) => {
         }));
         todasEntregas = await prisma.pedido.findMany({
             where: { gpsEntrega: { not: null }, statusEntrega: { in: ['ENTREGUE', 'ENTREGUE_PARCIAL'] }, OR: ranges },
-            select: { clienteId: true, gpsEntrega: true, dataEntrega: true },
+            select: { id: true, clienteId: true, gpsEntrega: true, dataEntrega: true },
             orderBy: { dataEntrega: 'asc' }
         });
     }
@@ -229,8 +234,24 @@ const coletarSinais = async (clienteUuids) => {
         lista.push({ ponto, dia, fonte });
     };
 
+    // Entrega feita FORA do cadastro (outra loja/outro endereço) não vota no ponto do cliente. Só aqui, no laço dos votos:
+    // a detecção de lote acima continua vendo TODAS as entregas. Pedido sem linha lateral não está no conjunto (continua votando).
+    // Falha ao ler o carimbo: Saúde GPS (só leitura) NÃO cai — conjunto vazio = comportamento de antes da Fatia 4; quem grava
+    // (`exigirCarimbos`) propaga o erro e não reavalia.
+    let foraDoCadastro = new Set();
+    try {
+        foraDoCadastro = await localEntregaService.entregasForaDoCadastro();
+    } catch (e) {
+        if (opcoes.exigirCarimbos) {
+            console.error('[GpsClientes] leitura dos carimbos de entrega falhou — reavaliação NÃO feita neste ciclo (não grava ponto sem saber quais entregas foram fora do cadastro):', e.message);
+            throw e;
+        }
+        console.error('[GpsClientes] leitura dos carimbos de entrega falhou (votos seguem como antes da Fatia 4):', e.message);
+    }
+
     parsed.forEach((e, i) => {
         if (emLote.has(i)) return;
+        if (foraDoCadastro.has(e.id)) return;
         if (clienteUuids && !clienteUuids.includes(e.clienteId)) return;
         push(e.clienteId, e.ponto, diaSP(e.dataEntrega), 'ENTREGA');
     });
@@ -306,7 +327,7 @@ const reavaliarCliente = async (clienteUuid) => {
         select: { UUID: true, Ponto_GPS: true }
     });
     if (!cliente) return null;
-    const mapa = await coletarSinais([clienteUuid]);
+    const mapa = await coletarSinais([clienteUuid], { exigirCarimbos: true }); // grava selo/sugestão: fail-closed
     return avaliarERegistrar(cliente, mapa.get(clienteUuid) || []);
 };
 
@@ -320,6 +341,18 @@ const seloEntrega = (gpsEntrega, pontoClienteStr) => {
     if (!c) return { status: 'SEM_PONTO', distanciaM: null };
     const d = distancia(e, c);
     return { status: d <= RAIO_FORA_M ? 'NO_PONTO' : 'FORA', distanciaM: d };
+};
+
+// Selo GPS da entrega no Caixa (📍✅ no ponto · 📍❗ fora · 📍➖ sem GPS; balcão não mostra selo).
+// Entrega FORA do cadastro (Fatia 4, `e.localEntrega` anexado por `anexarSeLigado`): compara com o ponto da ENTREGA e
+// marca `alvo: 'LOCAL'`; sem ponto = sem selo (null) — nunca cai no ponto do cadastro. Sem `localEntrega` = de sempre.
+const seloDaEntregaNoCaixa = (e) => {
+    if (e.cliente?.gps?.balcao) return null;
+    const le = e.localEntrega;
+    if (entregaForaDoCadastro(le)) {
+        return le.ponto ? { ...seloEntrega(e.gpsEntrega, le.ponto), alvo: 'LOCAL' } : null;
+    }
+    return seloEntrega(e.gpsEntrega, e.cliente?.Ponto_GPS);
 };
 
 // ── Registrar mudança de ponto (com regras de aprovação) ─────────────────────
@@ -886,10 +919,11 @@ module.exports = {
     getConfig, setConfig, getEmpresa,
     validarPonto, validarAutorizador,
     registrarMudanca, decidirPendencia, desfazerMudanca,
-    setBalcao, validarPedidoEnviar, seloEntrega,
+    setBalcao, validarPedidoEnviar, seloEntrega, seloDaEntregaNoCaixa,
     reavaliarCliente, saude, divergenciasDoVendedor,
     enderecoVsGps, enderecoVsGpsLote, geocodeEnderecoDoCliente,
     geocodeEndereco, // reusado pelo mapa de divisão de cargas (posição aproximada por endereço)
     aplicarPendenciasLegadas,
-    ultimaMudancaPonto, autorNoLocalM
+    ultimaMudancaPonto, autorNoLocalM,
+    coletarSinais // exportado para os testes da proteção do GPS (Fatia 4)
 };

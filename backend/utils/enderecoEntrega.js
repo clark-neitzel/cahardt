@@ -358,7 +358,15 @@ function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta, pe
     return r;
 }
 
+/**
+ * A entrega vai para um local DIFERENTE do cadastro do cliente (outra loja ou outro endereço)?
+ * Mesma definição do frontend (`foraDoCadastro` em lojaUtils.js): origem LOCAL_CLIENTE/PEDIDO e sem "falta escolher".
+ * Retirada e "falta escolher" contam como cadastro para o motorista.
+ */
+const entregaForaDoCadastro = (le) => !!le && !le.faltaEscolher && (le.origem === 'PEDIDO' || le.origem === 'LOCAL_CLIENTE');
+
 module.exports = {
+    entregaForaDoCadastro,
     divergeDoCadastro, resumoKitFesta, normalizar,
     resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada, pedidoAnteriorALoja,
     validarLinkLocalizacao, validarTextoEndereco, MAX_ENDERECO_TEXTO, MAX_LINK,

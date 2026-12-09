@@ -23,6 +23,7 @@ const {
     whereEntregasDoCaixa, INCLUDE_ENTREGA_DIRETA, entregaDiretaDe, entregaContaComoMovimento, camposDoSelo
 } = require('../utils/entregasDoCaixa');
 const entregaDiretaService = require('../services/entregaDiretaService');
+const localEntregaService = require('../services/localEntregaService');
 const {
     acharRegrasCondicao, carregarMapaFormas, formaPermitida, nomesFormasPermitidas
 } = require('../services/condicaoRecebimentoService');
@@ -496,7 +497,9 @@ router.get('/resumo', async (req, res) => {
                 ...whereEntregasDoCaixa(targetVendedor)
             },
             include: {
-                cliente: { select: { NomeFantasia: true, Nome: true, Ponto_GPS: true, gps: { select: { balcao: true } } } },
+                cliente: { select: { UUID: true, NomeFantasia: true, Nome: true, Ponto_GPS: true,
+                    // para resolver o local de entrega sem consulta extra (a resposta é montada à mão; não vaza)
+                    End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true, gps: { select: { balcao: true } } } },
                 vendedor: { select: { nome: true } },
                 embarque: { select: { numero: true } },
                 itens: { include: { produto: { select: { nome: true, unidade: true } } } },
@@ -512,6 +515,10 @@ router.get('/resumo', async (req, res) => {
             orderBy: { dataEntrega: 'asc' }
         });
         entregas.forEach(e => { e.itens = ordenarItensPorNome(e.itens); }); // itens em ordem alfabética
+
+        // Local de entrega (Fatia 4): o selo GPS compara com o ponto da ENTREGA quando ela não é no cadastro.
+        // Flag desligada = nenhuma consulta extra e selo idêntico ao de hoje; falha vira log (selo segue pelo cadastro).
+        await localEntregaService.anexarSeLigado(entregas);
 
         // 6. Buscar TODAS as condições da TabelaPreco (sem distinct, cada nomeCondicao pode ter debitaCaixa diferente)
         const todasCondicoes = await prisma.tabelaPreco.findMany({
@@ -617,7 +624,7 @@ router.get('/resumo', async (req, res) => {
             // Selo GPS: onde a entrega foi concluída em relação ao ponto do cliente
             // (📍✅ no ponto · 📍❗ fora · 📍➖ sem GPS; balcão não mostra selo)
             const gpsClientesService = require('../services/gpsClientesService');
-            const seloGps = e.cliente?.gps?.balcao ? null : gpsClientesService.seloEntrega(e.gpsEntrega, e.cliente?.Ponto_GPS);
+            const seloGps = gpsClientesService.seloDaEntregaNoCaixa(e);
 
             return {
                 pedidoId: e.id,

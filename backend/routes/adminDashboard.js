@@ -3,6 +3,7 @@ const router = express.Router();
 const prisma = require('../config/database');
 const verificarAuth = require('../middlewares/authMiddleware');
 const { CONTA_SEM_PEDIDO_CANCELADO } = require('../utils/pedidoCancelado');
+const { entregaForaDoCadastro } = require('../utils/enderecoEntrega');
 
 // Especial entregue já pago em dinheiro, esperando só a conferência do Caixa, não é
 // inadimplência (regra do dono, 08/2026). Ponto único em recebimentoEntregaService.
@@ -1377,11 +1378,15 @@ router.get('/visitas', verificarAuth, async (req, res) => {
             },
             select: {
                 id: true, numero: true, gpsEntrega: true, dataEntrega: true, statusEntrega: true,
-                cliente: { select: { UUID: true, Nome: true, NomeFantasia: true, Ponto_GPS: true } },
+                clienteId: true, createdAt: true, statusEnvio: true, cancelado: true, // entrada do local de entrega (Fatia 4)
+                cliente: { select: { UUID: true, Nome: true, NomeFantasia: true, Ponto_GPS: true, End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true } },
                 embarque: { select: { id: true, responsavelId: true } },
             },
             orderBy: { dataEntrega: 'asc' },
         });
+
+        // Local de entrega (Fatia 4): entrega fora do cadastro compara com o ponto da ENTREGA. Flag desligada = nada muda.
+        await require('../services/localEntregaService').anexarSeLigado(pedidosEntregues);
 
         // Nomes dos motoristas que ainda não estão no vendedoresMap
         const motoristaIdsNovos = [...new Set(
@@ -1409,7 +1414,8 @@ router.get('/visitas', verificarAuth, async (req, res) => {
 
             v.entregasTotal++;
             const gpsEnt = parseGpsStr(ped.gpsEntrega);
-            const gpsCli = parseGpsStr(ped.cliente?.Ponto_GPS);
+            // fora do cadastro: ponto da entrega (sem ponto = "sem GPS do cliente"); nunca o do cadastro
+            const gpsCli = parseGpsStr(entregaForaDoCadastro(ped.localEntrega) ? ped.localEntrega.ponto : ped.cliente?.Ponto_GPS);
 
             if (!gpsCli) {
                 v.entregasSemGpsCliente++;
