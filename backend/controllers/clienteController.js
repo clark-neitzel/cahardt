@@ -4,7 +4,8 @@ const consultaCnpjService = require('../services/consultaCnpjService');
 const { normalizarDoc, validarDoc, ehCnpj, ehCpf } = require('../utils/documento');
 const nomeCadastroSvc = require('../services/clienteNomeCadastroService'); // "cadastro a corrigir" derivado + chave + trava
 const nomeCadastro = require('../utils/nomeCadastro'); // regra única: CPF = nome+sobrenome; CNPJ = razão+fantasia
-const { normalizarCidade } = require('../utils/cidade'); // grafia oficial da cidade (Fase 1 — blindagem da escrita)
+const { normalizarCidade, chaveCidade } = require('../utils/cidade');
+const { agruparCidades, variantesDasCidades } = require('../utils/clienteCidadeFiltro'); // filtro/menu de cidade por CHAVE (Joinville = joinville = JOINVILLE) // grafia oficial da cidade (Fase 1 — blindagem da escrita)
 const enderecoHistorico = require('../services/clienteEnderecoHistoricoService'); // trilha do endereço (quem/quando/restaurar)
 const cidadeService = require('../services/cidadeService'); // cadastro oficial de cidades (09/2026): só aceita cidade da lista
 // v1.6.3: normalização compartilhada com iaClienteService.adicionarWhatsapp — um número grava com
@@ -94,12 +95,74 @@ async function upsertFornecedorDoCadastro(dados) {
     });
 }
 
+// Valor especial do filtro de cidade: "clientes sem cidade preenchida" (null OU string vazia).
+const CIDADE_SEM_VALOR = '__sem_cidade__';
+
+// Lê o parâmetro de query `cidade` (UMA ou VÁRIAS cidades) e devolve { nomes, semCidade }.
+// Formatos aceitos (todos equivalentes):
+//   ?cidade=Joinville                       → 1 cidade
+//   ?cidade=Joinville|Araquari|__sem_cidade__ → várias, separadas por "|" (nome de cidade não tem "|",
+//                                             mas pode ter vírgula, p.ex. "Sao Paulo, SP" — por isso não vírgula)
+//   ?cidade[]=Joinville&cidade[]=Araquari   → array (axios/qs); também ?cidade=A&cidade=B
+// O casamento é por CHAVE da cidade (sem acento, minúscula, espaços colapsados — `chaveCidade`), não pelo
+// texto exato: "Joinville" traz também "joinville", "JOINVILLE" e " Joinville " (ver condicaoCidade).
+// Entrada hostil (objeto `cidade[foo]=bar`, array gigante, texto enorme) é descartada/limitada, nunca derruba.
+const CIDADE_MAX_ITENS = 100;
+const CIDADE_MAX_TAMANHO = 120;
+function lerFiltroCidade(valor) {
+    if (valor === undefined || valor === null) return null;
+    const lista = (Array.isArray(valor) ? valor : [valor]).slice(0, CIDADE_MAX_ITENS * 5);
+    const bruto = lista.filter(v => typeof v === 'string').flatMap(v => v.slice(0, CIDADE_MAX_TAMANHO * CIDADE_MAX_ITENS).split('|'));
+    const itens = [...new Set(bruto.map(v => v.trim().slice(0, CIDADE_MAX_TAMANHO)).filter(Boolean))].slice(0, CIDADE_MAX_ITENS);
+    if (itens.length === 0) return null;
+    return {
+        nomes: itens.filter(v => v !== CIDADE_SEM_VALOR),
+        semCidade: itens.includes(CIDADE_SEM_VALOR),
+    };
+}
+
+// Grafias distintas de End_Cidade existentes (todas as carteiras — o escopo de permissão é aplicado à parte).
+async function grafiasDeCidade() {
+    const grupos = await prisma.cliente.groupBy({ by: ['End_Cidade'] });
+    return grupos.map(g => ({ valor: g.End_Cidade }));
+}
+
+// Condição Prisma do filtro de cidade (vai dentro de where.AND — nunca em where.OR, que é da busca textual).
+// Pega TODAS as grafias existentes da(s) cidade(s) pedida(s) (mesma chave) — "Joinville" = "joinville" =
+// "JOINVILLE" = " Joinville ". Cidade pedida sem nenhuma grafia existente → `in: []` → 0 resultados
+// (nunca "sem filtro"). "Sem cidade" = null + '' + só-espaços, igual à contagem de `cidadesOpcoes`.
+// Prisma: `in` não pega NULL — o "sem cidade" é OR explícito com null.
+async function condicaoCidade(filtro) {
+    if (!filtro) return null;
+    const grafias = await grafiasDeCidade();
+    const ou = [];
+    if (filtro.nomes.length) ou.push({ End_Cidade: { in: variantesDasCidades(grafias, filtro.nomes) } });
+    if (filtro.semCidade) {
+        ou.push({ End_Cidade: null });
+        const vazias = variantesDasCidades(grafias, [], true);
+        if (vazias.length) ou.push({ End_Cidade: { in: vazias } });
+    }
+    return ou.length ? { OR: ou } : null;
+}
+
+// Escopo de visibilidade da carteira — FONTE ÚNICA da listagem e das opções de filtro.
+// Sem permissão explícita para ver TODOS os clientes, o usuário só enxerga os dele.
+function aplicarEscopoClientes(where, req) {
+    if (req.user) {
+        const permissaoPedidos = req.user.permissoes?.pedidos || {};
+        if (permissaoPedidos.clientes !== 'todos') {
+            where.idVendedor = req.user.id;
+        }
+    }
+    return where;
+}
+
 const clienteController = {
     // Listar clientes com paginação e busca
     // Listar clientes com paginação e busca
     listar: async (req, res) => {
         try {
-            const { page = 1, limit = 10, search = '', ativo, idVendedor, diaEntrega, diaVenda, condicaoPagamento, condicaoPermitida, semVenda, semVendaDe, semVendaAte, perfil, whatsapp, excluirPausados, regime, cadastroACorrigir: filtroCorrigir } = req.query;
+            const { page = 1, limit = 10, search = '', ativo, idVendedor, diaEntrega, diaVenda, condicaoPagamento, condicaoPermitida, semVenda, semVendaDe, semVendaAte, perfil, whatsapp, excluirPausados, regime, cadastroACorrigir: filtroCorrigir, cidade } = req.query;
             const skip = (page - 1) * limit;
 
             const where = {};
@@ -237,6 +300,11 @@ const clienteController = {
                 }
             }
 
+            // ?cidade=A|B|__sem_cidade__ (UMA ou VÁRIAS cidades; ver lerFiltroCidade). Ausente = sem filtro.
+            // Entra no MESMO `where` do count (total/paginação acertam) e combina em AND com todos os outros.
+            const condCidade = await condicaoCidade(lerFiltroCidade(cidade));
+            if (condCidade) where.AND = [...(where.AND || []), condCidade];
+
             // ?excluirPausados=1 (lista da Rota): esconde clientes com visitas pausadas (pausadoAte > agora).
             // As demais telas que usam /clientes (NovoPedido, Catálogo...) NÃO passam o param e seguem vendo todos.
             if (excluirPausados === '1' || excluirPausados === 'true') {
@@ -244,14 +312,8 @@ const clienteController = {
             }
 
             // Controle de visibilidade com base no nível de permissão (Vendedor/Admin)
-            if (req.user) {
-                const permissaoPedidos = req.user.permissoes?.pedidos || {};
-                // Se NÃO tem permissão explícita para ver TODOS OS CLIENTES (ex: regra imposta),
-                // Oculta os clientes e exibe apenas os vinculados a ele
-                if (permissaoPedidos.clientes !== 'todos') {
-                    where.idVendedor = req.user.id;
-                }
-            }
+            // (função compartilhada com `cidadesOpcoes` — a regra de visibilidade existe num lugar só)
+            aplicarEscopoClientes(where, req);
 
             const total = await prisma.cliente.count({ where });
             const clientes = await prisma.cliente.findMany({
@@ -359,6 +421,42 @@ const clienteController = {
         } catch (error) {
             console.error('Erro ao listar clientes:', error);
             res.status(500).json({ error: 'Erro interno ao listar clientes' });
+        }
+    },
+
+    // Opções do filtro de CIDADE da tela Clientes: [{ cidade, total }] em ordem alfabética (pt-BR)
+    // + quantos clientes estão sem cidade. As opções respeitam SÓ o escopo de visibilidade (mesma
+    // função da listagem) e o status ativo/inativo (?ativo= com a mesma semântica da listagem:
+    // ausente = só ativos, 'todos', 'true', 'false') — NUNCA os demais filtros (vendedor, dia, busca...),
+    // senão escolher uma cidade faria as outras sumirem do menu.
+    cidadesOpcoes: async (req, res) => {
+        try {
+            const { ativo } = req.query;
+            const where = {};
+            if (ativo === undefined) where.Ativo = true;
+            else if (ativo !== 'todos') where.Ativo = ativo === 'true';
+            aplicarEscopoClientes(where, req);
+
+            const grupos = await prisma.cliente.groupBy({
+                by: ['End_Cidade'],
+                where,
+                _count: { _all: true },
+            });
+            const brutos = grupos.map(g => ({ valor: g.End_Cidade, total: g._count._all }));
+            // Nome exibido = o oficial do cadastro de cidades (ativo) quando existir; senão a grafia com mais clientes.
+            const oficiais = new Map();
+            try {
+                const chaves = [...new Set(brutos.map(g => chaveCidade(g.valor)).filter(Boolean))];
+                const rows = await prisma.cidade.findMany({ where: { chave: { in: chaves }, ativo: true }, select: { chave: true, nome: true } });
+                rows.forEach(r => oficiais.set(r.chave, r.nome));
+            } catch (e) {
+                console.error('Falha ao ler cadastro oficial de cidades (usando a grafia mais usada):', e.message);
+            }
+            const { cidades, semCidade, totalClientes } = agruparCidades(brutos, oficiais);
+            res.json({ data: cidades.map(({ cidade, total }) => ({ cidade, total })), semCidade, totalClientes, valorSemCidade: CIDADE_SEM_VALOR });
+        } catch (error) {
+            console.error('Erro ao listar cidades dos clientes:', error);
+            res.status(500).json({ error: 'Erro interno ao listar cidades' });
         }
     },
 

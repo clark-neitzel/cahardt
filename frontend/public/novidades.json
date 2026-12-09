@@ -1,5 +1,11 @@
 [
   {
+    "slug": "filtro-cidade-clientes",
+    "titulo": "Clientes: filtro por cidade",
+    "resumo": "Na lista de Clientes dá para marcar várias cidades de uma vez (com o total de clientes de cada uma) e achar os cadastros sem cidade. Os filtros menos usados ficaram em Mais filtros, cada filtro ligado aparece como etiqueta com ✕, e Ativos/Inativos virou um botão de dois lados.",
+    "data": "2026-12-09"
+  },
+  {
     "slug": "despesa-origem-registro",
     "titulo": "De onde veio a despesa",
     "resumo": "Ao abrir uma despesa para editar no Contas a Pagar, o novo card \"Origem e registro\" mostra de onde ela veio: nota fiscal com data de emissão, número, fornecedor e chave de acesso (com botão Copiar), quem lançou e quando, notas vinculadas às parcelas e os pagamentos feitos. É só para consulta.",

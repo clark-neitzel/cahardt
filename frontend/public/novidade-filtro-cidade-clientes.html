@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: filtro de cidade nos Clientes — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem og:image de propósito: cartão compacto) -->
+<meta property="og:title" content="📍 Novidade no Hardt App: filtrar clientes por cidade (e a tela ficou mais limpa)">
+<meta property="og:description" content="Na lista de Clientes dá para marcar várias cidades de uma vez, achar quem está sem cidade, e ver por etiquetas o que está filtrado. Ativos/Inativos virou um botão de dois lados.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero { background: linear-gradient(168deg, var(--house) 0%, #16302a 100%); color: #fff; padding: 40px 16px 96px; }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block; background: var(--gold); color: #2b230f;
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em;
+    padding: 6px 14px; border-radius: 999px; margin-bottom: 18px;
+  }
+  .hero h1 { font-size: clamp(28px, 7vw, 40px); font-weight: 800; line-height: 1.12; margin: 0 0 12px; text-wrap: balance; }
+  .hero p { color: rgba(255,255,255,.75); font-size: 16px; max-width: 46ch; margin: 0 auto; text-wrap: balance; }
+
+  /* mock flutuando sobre o hero */
+  .mock {
+    max-width: 420px; margin: -68px auto 28px; background: #fff; border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28); overflow: hidden; text-align: left;
+  }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+  .mock-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-soft); margin-bottom: 4px; }
+  .menu { border: 1.5px solid var(--primary); border-radius: 12px; overflow: hidden; }
+  .menu-busca { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #efeee8; font-size: 13px; color: #9aa5a0; }
+  .menu-item { display: flex; align-items: center; gap: 9px; padding: 10px 12px; font-size: 14px; border-top: 1px solid #f4f3ee; }
+  .menu-item:first-of-type { border-top: none; }
+  .menu-item .box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid #cfcdc4; flex-shrink: 0; }
+  .menu-item.on .box { background: var(--primary); border-color: var(--primary); }
+  .menu-item.velho { background: #fbfaf6; color: var(--ink-soft); }
+  .menu-item .tag { margin-left: auto; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #98a29c; }
+  .menu-grupo {
+    padding: 7px 12px; background: #f4f3ee; font-size: 10px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: .12em; color: #8a938e; border-top: 1px solid #eceae3;
+  }
+  .destaque { outline: 2px dashed var(--gold); outline-offset: -2px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; color: var(--primary-dark); margin: 34px 4px 12px; }
+  .acc { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; margin-bottom: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: none; font: inherit; text-align: left; padding: 15px 16px; cursor: pointer; min-height: 56px; }
+  .acc-ico { width: 38px; height: 38px; border-radius: 11px; background: var(--mint); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; overflow: hidden; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { background: var(--house); color: #fff; padding: 12px 16px; font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card { background: #fff; border: 1px solid #e5e3dc; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
+  .app-card-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #f0efe9; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #6b756f; }
+  .app-card-body { padding: 12px; }
+  .app-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .app-input { border: 1px solid #d8d5cc; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; color: var(--ink); background: #fff; }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.aberto { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,117,74,.12); }
+  .app-input .vazio { color: #9aa5a0; }
+  .app-btn { display: inline-flex; align-items: center; gap: 6px; background: var(--primary); color: #fff; font-size: 12.5px; font-weight: 700; padding: 9px 16px; border-radius: 999px; }
+  .app-linha { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 9px 12px; border-top: 1px solid #f0efe9; }
+  .app-linha b { color: var(--ink); }
+  .app-linha .dim { color: #8a938e; }
+  .app-linha .val { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pin { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--gold); color: #2b230f; font-size: 11px; font-weight: 800; flex-shrink: 0; vertical-align: 2px; margin-left: 6px; }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .telas-lista { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 6px 16px 12px; }
+  .telas-lista div { font-size: 14px; color: var(--ink-soft); padding: 9px 0; display: flex; gap: 9px; align-items: flex-start; }
+  .telas-lista div + div { border-top: 1px dashed #e9e7e0; }
+  .telas-lista b { color: var(--ink); }
+
+  .rodape { text-align: center; font-size: 13px; color: var(--ink-soft); margin-top: 40px; }
+  .rodape strong { color: var(--primary-dark); }
+
+  .chip-v { display:inline-flex; align-items:center; gap:5px; background:var(--mint); color:var(--primary-dark); font-size:11.5px; font-weight:700; border-radius:999px; padding:3px 8px 3px 10px; white-space:nowrap; }
+  .chip-v i { font-style:normal; font-weight:500; opacity:.75; }
+  .chip-v u { text-decoration:none; background:rgba(0,98,65,.14); width:15px; height:15px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:10px; }
+  .seg-m { display:inline-flex; background:#eceae3; border-radius:999px; padding:3px; font-size:12px; font-weight:700; color:#5f6b66; }
+  .seg-m span { padding:5px 14px; border-radius:999px; }
+  .seg-m span.on { background:#fff; color:var(--primary-dark); box-shadow:0 1px 2px rgba(0,0,0,.12); }
+  .sel-m { border:1px solid #d8d5cc; border-radius:8px; padding:8px 10px; font-size:12.5px; background:#fff; display:flex; gap:6px; align-items:center; min-width:0; }
+  .sel-m.on { border-color:var(--primary); background:rgba(212,233,226,.4); color:var(--primary-dark); font-weight:700; }
+  .sel-m em { font-style:normal; margin-left:auto; background:var(--primary); color:#fff; border-radius:999px; font-size:10.5px; padding:0 6px; }
+  .btn-m { display:inline-block; border:1px solid #d8d5cc; border-radius:999px; padding:8px 12px; font-size:12.5px; font-weight:700; background:#fff; text-align:center; white-space:nowrap; }
+  .cnt { margin-left:auto; font-size:11px; font-weight:700; color:#8a938e; }
+  .tabm { width:100%; border-collapse:collapse; font-size:12px; }
+  .tabm th { text-align:left; font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#8a938e; padding:8px 10px; background:#faf9f5; }
+  .tabm td { padding:8px 10px; border-top:1px solid #f0efe9; color:#5f6b66; }
+  .tabm td b { color:var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Clientes: filtro por cidade<br>e tela mais limpa</h1>
+    <p>Agora dá para marcar <b>várias cidades de uma vez</b>, ver quantos clientes tem em cada uma e achar os cadastros <b>sem cidade</b>. Os filtros menos usados ficaram em <b>Mais filtros</b>, e o que está filtrado aparece em <b>etiquetas</b>.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">📍</span>
+      <div><small>Clientes · Filtros</small><strong>Cidade</strong></div>
+    </div>
+    <div class="mock-body">
+      <div class="mock-label">Cidade</div>
+      <div class="menu">
+        <div class="menu-busca">🔍 Buscar cidade…</div>
+        <div class="menu-item on"><span class="box"></span> Araquari <span class="cnt">64</span></div>
+        <div class="menu-item"><span class="box"></span> Itapoá <span class="cnt">58</span></div>
+        <div class="menu-item on destaque"><span class="box"></span> Joinville <span class="cnt">612</span></div>
+        <div class="menu-grupo">Cadastro incompleto</div>
+        <div class="menu-item"><span class="box"></span> Sem cidade <span class="cnt">9</span></div>
+      </div>
+      <p style="font-size:12px;color:#8a938e;margin:10px 0 0">Exemplo com números fictícios — na sua tela aparecem os números reais.</p>
+    </div>
+  </div>
+
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📍</span>
+      <strong>Filtro de Cidade (novo)</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>É o primeiro filtro da fila. Toque em <b>Cidade</b>, marque <b>uma ou várias</b> cidades (dá para digitar para buscar) e a lista mostra só os clientes delas. O número ao lado de cada cidade é quantos clientes ela tem.</p>
+      <p>No fim do menu, em <b>Cadastro incompleto</b>, tem a opção <b>Sem cidade</b>: serve para achar os cadastros que ficaram sem cidade preenchida e arrumar. Dá para misturar (ex.: Joinville + Sem cidade).</p>
+      <p>A sua escolha fica guardada: ao voltar para a tela, as cidades continuam marcadas.</p>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧹</span>
+      <strong>Filtros mais enxutos</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Ficam sempre à vista os 4 mais usados: <b>Cidade, Vendedor, Dia de entrega e Dia de venda</b>. Os outros — condição padrão, condição permitida, tempo sem vendas, perfil, WhatsApp, regime tributário e cadastro a corrigir — ficam no botão <b>Mais filtros</b>. <b>Nenhum filtro foi tirado.</b></p>
+      <p>O número no botão <b>Mais filtros</b> avisa quantos filtros escondidos estão ligados.</p>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🏷️</span>
+      <strong>Etiquetas do que está filtrado</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Cada filtro ligado vira uma etiqueta verde com um <b>✕</b>: toque no ✕ para tirar só aquele filtro. <b>Limpar tudo</b> desliga todos (e apaga também a busca). O que você digita na busca também vira uma etiqueta (<b>Busca: texto</b>), com ✕ próprio. À direita fica o total de clientes encontrados.</p>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔀</span>
+      <strong>Ativos / Inativos num botão só</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Em vez de abrir um menu, agora é um botão de dois lados ao lado da busca (no celular, logo abaixo dela). Ao trocar, os números por cidade se atualizam.</p>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🗂️</span>
+      <strong>Cidade com coluna própria e cabeçalho novo</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Na lista do computador, a cidade ganhou a sua coluna (antes ficava em letra miúda embaixo do nome). O topo da tela mostra quantos clientes ativos você tem e reúne os botões <b>Mapa, Saúde GPS, WhatsApp, Cadastros a acertar e Novo Cliente</b>. No celular só o <b>Novo Cliente</b> fica no topo; os outros ficam numa faixa logo abaixo, que rola para o lado.</p>
+    </div>
+  </div>
+
+  <div class="sec-label">As telas do app</div>
+
+  <div class="tela">
+    <div class="tela-titulo">👥 Tela 1 · Clientes (computador)</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div class="app-card">
+        <div class="app-card-body">
+          <div style="display:flex;gap:8px;align-items:center">
+            <div class="app-input" style="flex:1"><span class="vazio">🔍 Buscar por nome, documento…</span> <span class="pin">1</span></div>
+            <div class="seg-m"><span class="on">Ativos</span><span>Inativos</span></div><span class="pin">2</span>
+          </div>
+          <div class="app-grid" style="grid-template-columns:repeat(2,1fr);margin-top:10px">
+            <div class="sel-m on">Araquari, Joinville <em>2</em></div>
+            <div class="sel-m">Todos os Vendedores</div>
+            <div class="sel-m">Qualquer Dia (entrega)</div>
+            <div class="sel-m">Qualquer Dia (venda)</div>
+          </div>
+          <div style="margin-top:6px"><span class="pin">3</span></div>
+          <div style="display:flex;align-items:center;margin-top:8px;gap:6px">
+            <span class="btn-m">☰ Mais filtros <b style="background:#374151;color:#fff;border-radius:999px;padding:0 6px;font-size:10.5px">1</b></span><span class="pin">4</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center">
+            <span class="chip-v"><i>Cidade:</i> Araquari <u>✕</u></span>
+            <span class="chip-v"><i>Cidade:</i> Joinville <u>✕</u></span>
+            <span class="chip-v"><i>Sem comprar:</i> 30 a 60 dias <u>✕</u></span>
+            <span style="font-size:11.5px;color:#5f6b66;text-decoration:underline;font-weight:700">Limpar tudo</span>
+            <span class="pin">5</span>
+          </div>
+          <div style="font-size:11.5px;color:#5f6b66;margin-top:8px"><b style="color:#111;font-size:13px">86</b> clientes encontrados</div>
+        </div>
+      </div>
+      <div class="app-card">
+        <table class="tabm">
+          <tr><th>Cliente</th><th>Cidade <span class="pin">6</span></th><th>Vendedor</th></tr>
+          <tr><td><b>Padaria Pão Quente</b></td><td>📍 <b>Joinville</b> /SC</td><td>João Pedro</td></tr>
+          <tr><td><b>Mercado Bom Preço</b></td><td>📍 <b>Araquari</b> /SC</td><td>João Pedro</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Busca</b> por nome, documento, código, bairro ou telefone — continua igual.</span></div>
+      <div><span class="pin">2</span><span><b>Ativos | Inativos</b>: um toque troca a lista.</span></div>
+      <div><span class="pin">3</span><span><b>Cidade, Vendedor, Dia de entrega e Dia de venda</b> sempre à vista. Em <b>Cidade</b> dá para marcar várias; o número verde mostra quantas estão marcadas.</span></div>
+      <div><span class="pin">4</span><span><b>Mais filtros</b> abre os demais filtros. O número escuro diz quantos deles estão ligados.</span></div>
+      <div><span class="pin">5</span><span><b>Etiquetas</b>: cada filtro ligado, com ✕ para tirar só ele. <b>Limpar tudo</b> desliga todos (e a busca). A busca digitada também vira etiqueta. O total de clientes fica logo abaixo (à direita, no computador).</span></div>
+      <div><span class="pin">6</span><span>A <b>cidade</b> agora tem a sua própria coluna, com a UF ao lado.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Clientes (celular)</div>
+    <div class="tela-corpo" aria-hidden="true">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div><b style="font-size:16px">👥 Clientes</b><div style="font-size:11px;color:#8a938e">1.158 ativos</div></div>
+        <span class="app-btn">+ Novo Cliente</span>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;overflow:hidden;align-items:center">
+        <span class="btn-m" style="color:var(--primary);border-color:var(--primary)">🗺 Mapa</span>
+        <span class="btn-m" style="color:var(--primary);border-color:var(--primary)">📍 GPS</span>
+        <span class="btn-m" style="color:var(--primary);border-color:var(--primary)">💬 Whats</span>
+        <span class="pin">7</span>
+      </div>
+      <div class="app-card">
+        <div class="app-card-body">
+          <div style="display:flex;gap:8px;align-items:center">
+            <div class="app-input" style="flex:1"><span class="vazio">🔍 Buscar…</span></div>
+            <span class="btn-m" style="padding:8px 11px">▽ <b style="color:var(--primary)">3</b></span><span class="pin">8</span>
+          </div>
+          <div class="seg-m" style="display:flex;margin-top:8px"><span class="on" style="flex:1;text-align:center">Ativos</span><span style="flex:1;text-align:center">Inativos</span></div>
+          <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#9aa5a0;margin:10px 0 3px">Cidade</div>
+          <div class="sel-m on">Araquari, Joinville <em>2</em></div>
+          <div style="display:flex;gap:6px;margin-top:10px;overflow:hidden"><span class="chip-v"><i>Cidade:</i> Araquari <u>✕</u></span><span class="chip-v"><i>Cidade:</i> Joinville <u>✕</u></span></div>
+        </div>
+      </div>
+      <div style="font-size:11.5px;color:#5f6b66;margin:0 2px 4px"><b style="color:#111">86</b> clientes encontrados <span class="pin">9</span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">7</span><span>No celular, <b>Novo Cliente</b> fica no topo e os atalhos (Mapa, GPS, WhatsApp, A acertar) ficam numa faixa que <b>rola para o lado</b>.</span></div>
+      <div><span class="pin">8</span><span>O <b>funil</b> abre e fecha os filtros; o número é quantos estão ligados.</span></div>
+      <div><span class="pin">9</span><span>O <b>total</b> aparece logo acima da lista, e as etiquetas rolam para o lado.</span></div>
+    </div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><div class="passo-n">1</div><div>Abra <b>Clientes</b> e toque em <b>Cidade</b> (no celular, antes toque no funil).</div></div>
+    <div class="passo"><div class="passo-n">2</div><div>Marque as cidades que quer ver. Para achar cadastro sem cidade, marque <b>Sem cidade</b>.</div></div>
+    <div class="passo"><div class="passo-n">3</div><div>Combine com <b>Vendedor</b>, dia de entrega ou outros filtros em <b>Mais filtros</b>.</div></div>
+    <div class="passo"><div class="passo-n">4</div><div>Para tirar um filtro, toque no <b>✕</b> da etiqueta dele; para tirar tudo, <b>Limpar tudo</b>.</div></div>
+  </div>
+
+  <p class="rodape">Dúvida em alguma tela? Chame o <strong>Clippy</strong> 📎 no canto da tela — ele já sabe explicar isso.</p>
+</div>
+
+<script>
+  function alternar(botao) {
+    var acc = botao.parentElement;
+    var aberto = acc.classList.toggle('aberto');
+    botao.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

@@ -6,6 +6,13 @@ const clienteService = {
         return response.data;
     },
 
+    // Opções do filtro de cidade: { data:[{cidade,total}], semCidade, totalClientes, valorSemCidade }.
+    // `ativo` tem a mesma semântica da listagem ('true' | 'false' | 'todos') — respeita o escopo do usuário.
+    cidadesOpcoes: async (ativo) => {
+        const response = await api.get('/clientes/cidades-opcoes', { params: { ativo } });
+        return response.data;
+    },
+
     buscarGlobal: async (q, limit = 20) => {
         const response = await api.get('/clientes/buscar-global', { params: { q, limit } });
         return response.data;

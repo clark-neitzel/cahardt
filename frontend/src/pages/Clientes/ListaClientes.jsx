@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SeloMatrizFilial from '../../components/SeloMatrizFilial';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import clienteService from '../../services/clienteService';
@@ -7,8 +7,9 @@ import vendedorService from '../../services/vendedorService';
 import cadastroPendenciasService from '../../services/cadastroPendenciasService';
 import tabelaPrecoService from '../../services/tabelaPrecoService';
 import fornecedorService from '../../services/fornecedorService';
-import { Search, MapPin, Phone, User, Filter, Settings, X, Save, AlertTriangle, MessageCircle, AlertCircle, UserPlus, Building2, ArrowRight } from 'lucide-react';
+import { Search, MapPin, Phone, User, Users, Filter, Settings, X, Save, AlertTriangle, MessageCircle, AlertCircle, UserPlus, Building2, ArrowRight, Map as MapIcon, ClipboardCheck, SlidersHorizontal } from 'lucide-react';
 import SelectBusca from '../../components/SelectBusca';
+import MultiSelect from '../../components/MultiSelect';
 import SeloRegime, { clienteEhPJ } from '../../components/SeloRegime';
 import SeloInadimplencia from '../../components/SeloInadimplencia';
 import SeloCorrigirCadastro from '../../components/SeloCorrigirCadastro';
@@ -18,9 +19,13 @@ import whatsappClientesService from '../../services/whatsappClientesService';
 import { opcoesVendedorFiltro, somenteAtivos } from '../../utils/vendedoresFiltro';
 import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
 import { useAuth } from '../../contexts/AuthContext';
-import PageHeader from '../../components/PageHeader';
 import EstadoVazio from '../../components/EstadoVazio';
 import CampoNumero from '../../components/CampoNumero';
+
+// Botões de ferramenta do cabeçalho (computador) e da faixa de atalhos (celular/iPad em pé).
+const BTN_FERRAMENTA = 'shrink-0 px-3.5 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm inline-flex items-center gap-1.5 min-h-[38px] whitespace-nowrap';
+const BTN_ATALHO = 'shrink-0 px-3.5 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm inline-flex items-center gap-1.5 min-h-[44px] whitespace-nowrap';
+const CIDADE_SEM_VALOR_PADRAO = '__sem_cidade__'; // o backend devolve o valor real em `valorSemCidade`
 
 const DIAS_SEMANA = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB', 'DOM', 'N/D'];
 
@@ -144,6 +149,18 @@ const ListaClientes = () => {
     const [semVendaAte, setSemVendaAte] = useState(initialSemVendaAte);
     const [perfil, setPerfil] = useState(initialPerfil);
     const [showFilters, setShowFilters] = useState(false);
+    const [maisFiltros, setMaisFiltros] = useState(false); // painel "Mais filtros" (não persiste: o contador e as etiquetas já avisam)
+
+    // Cidades marcadas — padrão do projeto (por usuário e por tela). Guarda o NOME exato
+    // gravado no cadastro (+ '__sem_cidade__'); se uma cidade salva deixar de existir nas
+    // opções, ela continua filtrando e aparecendo na etiqueta, e pode ser removida.
+    const [cidadesSalvas, setCidades] = useFiltroSalvo('lista-clientes:cidades', []);
+    const cidades = Array.isArray(cidadesSalvas) ? cidadesSalvas.filter(c => typeof c === 'string' && c) : [];
+    const cidadesChave = cidades.join('|');
+    // Opções do filtro de cidade (respeitam escopo do usuário + aba Ativos/Inativos). `aba` diz
+    // a qual aba o número pertence — evita mostrar total de "ativos" enquanto a aba já é outra.
+    const [cidadesApi, setCidadesApi] = useState(null); // { aba, data, semCidade, totalClientes, valorSemCidade }
+    const [cidadesErro, setCidadesErro] = useState(false); // a chamada de opções falhou (menu avisa em vez de "Nenhuma opção")
 
     // Situação do WhatsApp — ÚNICO filtro desta tela no padrão do projeto
     // (`useFiltrosSalvos`: salvo por USUÁRIO e por tela). Os outros 9 seguem no
@@ -216,6 +233,27 @@ const ListaClientes = () => {
         load();
     }, []);
 
+    // Opções de cidade: recarrega quando a aba Ativos/Inativos troca (mesma semântica da listagem)
+    // e depois de qualquer alteração em lote (ativar/desativar muda os totais e o subtítulo).
+    // O contador `cidadesReq` descarta resposta velha (troca de aba com a anterior ainda voltando).
+    const cidadesReq = useRef(0);
+    const carregarCidades = useCallback(() => {
+        const id = ++cidadesReq.current;
+        const aba = activeTab;
+        setCidadesErro(false);
+        clienteService.cidadesOpcoes(aba === 'ativos' ? 'true' : 'false')
+            .then((r) => {
+                if (id !== cidadesReq.current) return;
+                setCidadesApi({ aba, data: Array.isArray(r?.data) ? r.data : [], semCidade: Number(r?.semCidade) || 0, totalClientes: typeof r?.totalClientes === 'number' ? r.totalClientes : null, valorSemCidade: r?.valorSemCidade || CIDADE_SEM_VALOR_PADRAO });
+            })
+            .catch(() => {
+                if (id !== cidadesReq.current) return;
+                setCidadesApi(null);
+                setCidadesErro(true);
+            });
+    }, [activeTab]);
+    useEffect(() => { carregarCidades(); }, [carregarCidades]);
+
     // Sync State -> URL e LocalStorage
     useEffect(() => {
         const params = {};
@@ -262,6 +300,7 @@ const ListaClientes = () => {
             const data = await clienteService.listar({
                 page, limit, search, ativo, idVendedor, diaEntrega, diaVenda,
                 condicaoPagamento, condicaoPermitida, perfil,
+                cidade: cidadesChave || undefined,
                 semVenda: semVenda === 'nunca' ? 'nunca' : undefined,
                 semVendaDe: semVenda === 'faixa' ? semVendaDe : undefined,
                 semVendaAte: semVenda === 'faixa' ? semVendaAte : undefined,
@@ -290,7 +329,7 @@ const ListaClientes = () => {
     useEffect(() => {
         const t = setTimeout(fetchClientes, 300);
         return () => clearTimeout(t);
-    }, [page, limit, search, activeTab, idVendedor, diaEntrega, diaVenda, condicaoPagamento, condicaoPermitida, semVenda, semVendaDe, semVendaAte, perfil, whatsapp, regime, cadastroACorrigir]);
+    }, [page, limit, search, activeTab, idVendedor, diaEntrega, diaVenda, condicaoPagamento, condicaoPermitida, semVenda, semVendaDe, semVendaAte, perfil, whatsapp, regime, cadastroACorrigir, cidadesChave]);
 
     // Busca também na tabela de fornecedores (cadastros que só existem como fornecedor —
     // ex.: importados do Conta Azul — não aparecem na lista de clientes; sem isso o usuário
@@ -327,10 +366,13 @@ const ListaClientes = () => {
         setWhatsapp('');
         setRegime('todos');
         setCadastroACorrigir('');
+        setCidades([]);
         setPage(1);
     };
 
-    const activeFiltersCount = [idVendedor, diaEntrega, diaVenda, condicaoPagamento, condicaoPermitida, semVenda, perfil, whatsapp, regime !== 'todos' ? regime : '', cadastroACorrigir].filter(Boolean).length;
+    const activeFiltersCount = [cidades.length > 0, idVendedor, diaEntrega, diaVenda, condicaoPagamento, condicaoPermitida, semVenda, perfil, whatsapp, regime !== 'todos' ? regime : '', cadastroACorrigir].filter(Boolean).length;
+    // Os que ficam escondidos em "Mais filtros" (o contador do botão)
+    const filtrosEscondidosAtivos = [condicaoPagamento, condicaoPermitida, semVenda, perfil, whatsapp, regime !== 'todos' ? regime : '', cadastroACorrigir].filter(Boolean).length;
 
     // Situação escolhida, só quando é uma das conhecidas E não é "Todos" — é o que
     // libera a linha de ajuda. Sem esta busca, um valor estranho renderizaria um
@@ -368,6 +410,7 @@ const ListaClientes = () => {
             setSelectedIds([]);
             setBatchData({ idVendedor: '', Dia_de_entrega: '', Dia_de_venda: '', ehCliente: '', tambemFornecedor: '' });
             fetchClientes();
+            carregarCidades();
         } catch (error) {
             console.error("Erro na atualização em lote", error);
             alert("Erro ao atualizar clientes.");
@@ -389,16 +432,17 @@ const ListaClientes = () => {
         if (selectedIds.length === 0) return;
         const msg = novoAtivo
             ? `Reativar ${selectedIds.length} cliente(s)? Eles voltam a aparecer nas listas, rota e dashboards.`
-            : `Desativar ${selectedIds.length} cliente(s) como CLIENTE?\n\nEles somem das listas de venda, rota e dashboards, mas o cadastro continua no sistema (e como fornecedor, quando for o caso). O histórico e as cobranças em aberto são preservados. Dá para reativar depois na aba "Apenas Inativos".`;
+            : `Desativar ${selectedIds.length} cliente(s) como CLIENTE?\n\nEles somem das listas de venda, rota e dashboards, mas o cadastro continua no sistema (e como fornecedor, quando for o caso). O histórico e as cobranças em aberto são preservados. Dá para reativar depois no botão "Inativos" (ao lado da busca).`;
         if (!window.confirm(msg)) return;
         try {
             const resp = await clienteService.atualizarLote({ ids: selectedIds, dados: { Ativo: novoAtivo } });
             const pulados = Array.isArray(resp?.pulados) ? resp.pulados : [];
             alert((novoAtivo
                 ? (pulados.length ? 'Reativação concluída, mas alguns clientes NÃO foram reativados.' : 'Clientes reativados!')
-                : 'Clientes desativados! Veja-os na aba "Apenas Inativos".') + textoPulados(resp));
+                : 'Clientes desativados! Veja-os no botão "Inativos" (ao lado da busca).') + textoPulados(resp));
             setSelectedIds([]);
             fetchClientes();
+            carregarCidades();
         } catch (error) {
             console.error('Erro ao ativar/desativar em lote', error);
             alert('Erro: ' + (error.response?.data?.error || 'não foi possível concluir a operação.'));
@@ -413,6 +457,98 @@ const ListaClientes = () => {
     const formatarMoeda = (valor) =>
         Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+    // ── Filtro de cidade: opções do menu ─────────────────────────────────────
+    // Sempre ARRAY de objetos (nunca Fragment). Cidade salva que não existe mais nas opções
+    // entra no fim com total 0 — assim aparece marcada e dá para desmarcar.
+    // `cidadesDaAba`: só vale quando as opções são DA ABA que está na tela. Enquanto a aba nova
+    // carrega (ou se a chamada falhou) o menu não mostra contagem da aba anterior: só as cidades
+    // já marcadas, sem número, mais o aviso "Carregando…" / "Não foi possível carregar…".
+    const cidadesDaAba = (cidadesApi && cidadesApi.aba === activeTab) ? cidadesApi : null;
+    const valorSemCidade = cidadesDaAba?.valorSemCidade || cidadesApi?.valorSemCidade || CIDADE_SEM_VALOR_PADRAO;
+    const opcoesCidade = (() => {
+        const lista = (cidadesDaAba?.data || []).map(o => ({ value: o.cidade, label: o.cidade, total: o.total }));
+        const conhecidas = new Set(lista.map(o => o.value));
+        cidades.forEach(c => {
+            if (c !== valorSemCidade && !conhecidas.has(c)) lista.push({ value: c, label: c, total: cidadesDaAba ? 0 : undefined });
+        });
+        if ((cidadesDaAba?.semCidade || 0) > 0 || cidades.includes(valorSemCidade)) {
+            lista.push({ value: valorSemCidade, label: 'Sem cidade', total: cidadesDaAba ? cidadesDaAba.semCidade : undefined, grupo: 'Cadastro incompleto' });
+        }
+        return lista;
+    })();
+    const avisoCidades = cidadesDaAba ? null : (cidadesErro ? 'Não foi possível carregar as cidades' : 'Carregando cidades...');
+    const rotuloCidade = (c) => (c === valorSemCidade ? 'Sem cidade' : c);
+
+    // Subtítulo do cabeçalho: número REAL (total da carteira na aba atual, que vem do mesmo
+    // escopo da lista). Sem dado (carregando, falha ou aba trocando) não mostra nada.
+    const subtituloTotal = (cidadesApi && cidadesApi.aba === activeTab && cidadesApi.totalClientes != null)
+        ? `${cidadesApi.totalClientes.toLocaleString('pt-BR')} ${activeTab === 'ativos' ? 'ativo' : 'inativo'}${cidadesApi.totalClientes !== 1 ? 's' : ''}`
+        : null;
+
+    // ── Etiquetas dos filtros ligados (uma por filtro; uma por cidade) ──────
+    // Ativos/Inativos NÃO entra: o controle segmentado já mostra.
+    const etiquetas = [];
+    // A busca digitada também vira etiqueta (ele é apagado pelo ✕ dela ou pelo "Limpar tudo"); NÃO conta
+    // no número do funil / "Mais filtros", que continuam contando só filtros.
+    const buscaTexto = search.trim();
+    if (buscaTexto) {
+        etiquetas.push({
+            chave: 'busca', rotulo: 'Busca', valor: buscaTexto.length > 24 ? `${buscaTexto.slice(0, 24).trimEnd()}…` : buscaTexto, completo: buscaTexto,
+            remover: () => { setSearch(''); setPage(1); },
+        });
+    }
+    cidades.forEach(c => etiquetas.push({
+        chave: `cidade:${c}`, rotulo: 'Cidade', valor: rotuloCidade(c),
+        remover: () => { setCidades(cidades.filter(x => x !== c)); setPage(1); },
+    }));
+    if (idVendedor) {
+        const v = vendedores.find(x => String(x.id) === String(idVendedor));
+        etiquetas.push({ chave: 'vendedor', rotulo: 'Vendedor', valor: v?.nome || 'selecionado', remover: () => { setIdVendedor(''); setPage(1); } });
+    }
+    if (diaEntrega) etiquetas.push({ chave: 'entrega', rotulo: 'Entrega', valor: diaEntrega, remover: () => { setDiaEntrega(''); setPage(1); } });
+    if (diaVenda) etiquetas.push({ chave: 'venda', rotulo: 'Venda', valor: diaVenda, remover: () => { setDiaVenda(''); setPage(1); } });
+    if (condicaoPagamento) etiquetas.push({ chave: 'condPadrao', rotulo: 'Condição padrão', valor: String(nomeCondicao(condicaoPagamento)), remover: () => { setCondicaoPagamento(''); setPage(1); } });
+    if (condicaoPermitida) etiquetas.push({ chave: 'condPermitida', rotulo: 'Condição permitida', valor: String(nomeCondicao(condicaoPermitida)), remover: () => { setCondicaoPermitida(''); setPage(1); } });
+    if (semVenda) {
+        let valorSV = 'Nunca comprou';
+        if (semVenda === 'faixa') {
+            if (semVendaDe && semVendaAte) valorSV = `de ${semVendaDe} a ${semVendaAte} dias`;
+            else if (semVendaDe) valorSV = `${semVendaDe} dias ou mais`;
+            else if (semVendaAte) valorSV = `até ${semVendaAte} dias`;
+            else valorSV = 'defina os dias';
+        }
+        etiquetas.push({ chave: 'semVenda', rotulo: 'Sem comprar', valor: valorSV, remover: () => { setSemVenda(''); setSemVendaDe(''); setSemVendaAte(''); setPage(1); } });
+    }
+    if (perfil) etiquetas.push({ chave: 'perfil', rotulo: 'Perfil', valor: perfil === 'cliente' ? 'só cliente' : perfil === 'fornecedor' ? 'também fornecedor' : perfil, remover: () => { setPerfil(''); setPage(1); } });
+    if (whatsapp) etiquetas.push({ chave: 'whatsapp', rotulo: 'WhatsApp', valor: situacaoWhats?.rotulo || whatsapp, remover: () => { setWhatsapp(''); setPage(1); } });
+    if (regime && regime !== 'todos') etiquetas.push({ chave: 'regime', rotulo: 'Regime', valor: OPCOES_REGIME.find(o => o.valor === regime)?.rotulo || regime, remover: () => { setRegime('todos'); setPage(1); } });
+    if (cadastroACorrigir) etiquetas.push({ chave: 'corrigir', rotulo: 'Cadastro', valor: 'a corrigir', remover: () => { setCadastroACorrigir(''); setPage(1); } });
+
+    // Total: nunca "0 clientes" em falha — o zero viria de uma falha de rede e seria lido como
+    // resposta do filtro.
+    const textoTotal = loading
+        ? 'Carregando...'
+        : erroCarga
+            ? <span className="text-red-600 font-semibold">Não foi possível carregar a lista</span>
+            : <><b className="text-gray-900 text-sm">{totalRegistros}</b> cliente{totalRegistros !== 1 ? 's' : ''} encontrado{totalRegistros !== 1 ? 's' : ''}</>;
+
+    // Controle segmentado Ativos/Inativos (mesmo estado `activeTab` do antigo "Status")
+    const segmentoAtivos = (cheio) => (
+        <div role="group" aria-label="Situação do cadastro" className={`flex bg-gray-100 rounded-full p-[3px] ${cheio ? 'w-full' : ''}`}>
+            {[['ativos', 'Ativos'], ['inativos', 'Inativos']].map(([valor, rotulo]) => (
+                <button
+                    key={valor}
+                    type="button"
+                    aria-pressed={activeTab === valor}
+                    onClick={() => { setActiveTab(valor); setPage(1); }}
+                    className={`${cheio ? 'flex-1' : ''} h-11 md:h-[34px] px-4 rounded-full text-sm font-semibold transition-colors ${activeTab === valor ? 'bg-white text-primaryDark shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                >
+                    {rotulo}
+                </button>
+            ))}
+        </div>
+    );
+
     const abrirModalInadimplencia = (e, cliente) => {
         e.stopPropagation();
         setClienteInadimplente({ nome: cliente.NomeFantasia || cliente.Nome, uuid: cliente.UUID });
@@ -422,18 +558,92 @@ const ListaClientes = () => {
     // oferece cadastrar (só pra quem tem permissão) — nunca as duas ao mesmo tempo.
     const temFiltroOuBuscaAtiva = activeFiltersCount > 0 || !!search.trim();
     const acaoEstadoVazio = temFiltroOuBuscaAtiva
-        ? { label: 'Limpar filtros', onClick: handleClearFilters }
+        ? { label: 'Limpar tudo', onClick: handleClearFilters }
         : (podeCadastrar ? { label: '+ Novo cliente', onClick: () => navigate('/clientes/novo') } : undefined);
 
     return (
         <div className="max-w-screen-2xl mx-auto px-3 py-3 md:px-5 md:py-4 relative">
-            <PageHeader
-                icon={User}
-                cor="green"
-                titulo="Clientes"
-                subtitulo={erroCarga ? undefined : `${totalRegistros} cadastrado${totalRegistros !== 1 ? 's' : ''}`}
-                className="!p-0 !pb-3 md:!pb-4"
-            />
+            {/* Cabeçalho: título + total real + ferramentas. No celular só "Novo Cliente"
+                fica aqui; o resto vai na faixa de atalhos logo abaixo. */}
+            <div className="flex items-center gap-2 md:gap-3 mb-3 md:mb-4">
+                <div className="bg-green-100 p-1.5 md:p-2 rounded-lg flex-shrink-0">
+                    <Users className="h-4 w-4 md:h-5 md:w-5 text-green-600" />
+                </div>
+                <div className="min-w-0 shrink-0">
+                    <h1 className="text-lg md:text-2xl font-bold text-gray-900 leading-tight truncate">Clientes</h1>
+                    {subtituloTotal && <p className="text-xs md:text-sm text-gray-500 truncate">{subtituloTotal}</p>}
+                </div>
+                <div className="flex-1" />
+                <div className="hidden xl:flex items-center gap-2">
+                    <button onClick={() => navigate('/clientes/mapa')} title="Mapa de Clientes" className={BTN_FERRAMENTA}>
+                        <MapIcon className="h-4 w-4" />Mapa
+                    </button>
+                    {podeCadastrar && (
+                        <button onClick={() => navigate('/clientes/saude-gps')} title="Saúde dos Pontos GPS" className={BTN_FERRAMENTA}>
+                            <MapPin className="h-4 w-4" />Saúde GPS
+                        </button>
+                    )}
+                    {podeCadastrar && (
+                        <button onClick={() => navigate('/clientes/pendencias-whatsapp')} title="Pendências de WhatsApp" className={BTN_FERRAMENTA}>
+                            <MessageCircle className="h-4 w-4" />WhatsApp
+                        </button>
+                    )}
+                    {podeCadastrar && (
+                        <button onClick={() => navigate('/clientes/cadastros-pra-acertar')} title="Cadastros pra acertar e pedidos de inativação" className={BTN_FERRAMENTA}>
+                            <ClipboardCheck className="h-4 w-4" />Cadastros a acertar
+                            {/* Dois selos: inativações em vermelho, nomes a corrigir em âmbar */}
+                            {pedidosInativacao > 0 && (
+                                <span className="px-1.5 min-w-[20px] text-center text-xs font-semibold rounded-full bg-red-600 text-white">{pedidosInativacao}</span>
+                            )}
+                            {nomesACorrigir > 0 && (
+                                <span title={`${nomesACorrigir} nome(s) a corrigir`} className="px-1.5 min-w-[20px] text-center text-xs font-semibold rounded-full bg-amber-500 text-white">{nomesACorrigir}</span>
+                            )}
+                        </button>
+                    )}
+                </div>
+                {podeCadastrar && (
+                    <button
+                        onClick={() => navigate('/clientes/novo')}
+                        className="shrink-0 px-4 py-2 bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm font-semibold text-sm flex items-center gap-1.5 min-h-[44px] md:min-h-[38px]"
+                    >
+                        <UserPlus className="h-4 w-4" />
+                        Novo Cliente
+                    </button>
+                )}
+            </div>
+
+            {/* Atalhos (celular e iPad em pé): mesmas telas do cabeçalho do computador */}
+            <div className="xl:hidden flex gap-2 overflow-x-auto hide-scrollbar mb-3 pb-0.5">
+                <button onClick={() => navigate('/clientes/mapa')} title="Mapa de Clientes" className={BTN_ATALHO}>
+                    <MapIcon className="h-4 w-4" />Mapa
+                </button>
+                {podeCadastrar && (
+                    <button onClick={() => navigate('/clientes/saude-gps')} title="Saúde dos Pontos GPS" className={BTN_ATALHO}>
+                        <MapPin className="h-4 w-4" />GPS
+                    </button>
+                )}
+                {podeCadastrar && (
+                    <button onClick={() => navigate('/clientes/pendencias-whatsapp')} title="Pendências de WhatsApp" className={BTN_ATALHO}>
+                        <MessageCircle className="h-4 w-4" />WhatsApp
+                    </button>
+                )}
+                {podeCadastrar && (
+                    <button onClick={() => navigate('/clientes/cadastros-pra-acertar')} title="Cadastros pra acertar e pedidos de inativação" className={BTN_ATALHO}>
+                        <ClipboardCheck className="h-4 w-4" />A acertar
+                        {/* Selo único somado (como antes no celular); no iPad os dois selos */}
+                        {(pedidosInativacao + nomesACorrigir) > 0 && (
+                            <span className={`md:hidden px-1.5 min-w-[20px] text-center text-xs font-semibold rounded-full text-white ${pedidosInativacao > 0 ? 'bg-red-600' : 'bg-amber-500'}`}>{pedidosInativacao + nomesACorrigir}</span>
+                        )}
+                        {pedidosInativacao > 0 && (
+                            <span className="hidden md:inline px-1.5 min-w-[20px] text-center text-xs font-semibold rounded-full bg-red-600 text-white">{pedidosInativacao}</span>
+                        )}
+                        {nomesACorrigir > 0 && (
+                            <span className="hidden md:inline px-1.5 min-w-[20px] text-center text-xs font-semibold rounded-full bg-amber-500 text-white">{nomesACorrigir}</span>
+                        )}
+                    </button>
+                )}
+            </div>
+
             {/* Ações em Lote */}
             {selectedIds.length > 0 && (
                 <div className="flex justify-end items-center mb-3">
@@ -469,108 +679,67 @@ const ListaClientes = () => {
             )}
 
             {/* Filtros */}
-            <div className="bg-white p-3 rounded-lg shadow-sm border border-gray-200 mb-3 space-y-3">
-                {/* Busca + Toggle Mobile */}
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-3 md:p-4 mb-3">
+                {/* Busca + Ativos/Inativos (computador) + funil (celular) */}
                 <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <div className="relative flex-1 min-w-0">
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                             <Search className="h-4 w-4 text-gray-400" />
                         </div>
                         <input
                             type="text"
-                            className="block w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg bg-white text-gray-900 placeholder-gray-400 focus:ring-2 focus:ring-primary focus:border-primary text-sm"
+                            className="block w-full pl-9 pr-3 h-11 md:h-10 border border-gray-300 rounded-full bg-white text-gray-900 placeholder-gray-400 focus:ring-1 focus:ring-primary focus:border-primary focus:outline-none text-sm"
                             placeholder="Buscar por nome, documento, código, cidade, bairro, telefone..."
                             value={search}
                             onChange={handleSearch}
                         />
                     </div>
+                    <div className="hidden md:flex shrink-0">{segmentoAtivos(false)}</div>
                     <button
                         onClick={() => setShowFilters(!showFilters)}
-                        className="md:hidden relative p-2 border border-gray-300 rounded-lg text-gray-500 hover:bg-gray-50"
+                        aria-label="Mostrar filtros"
+                        aria-expanded={showFilters}
+                        className="md:hidden relative shrink-0 h-11 w-11 flex items-center justify-center border border-gray-300 rounded-full text-gray-600 hover:bg-gray-50"
                     >
-                        <Filter className="h-4 w-4" />
+                        <Filter className="h-[18px] w-[18px]" />
                         {activeFiltersCount > 0 && (
-                            <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] rounded-full h-4 w-4 flex items-center justify-center font-bold">
+                            <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center font-bold">
                                 {activeFiltersCount}
                             </span>
                         )}
                     </button>
-                    <button
-                        onClick={() => navigate('/clientes/mapa')}
-                        title="Mapa de Clientes"
-                        className="shrink-0 px-3 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm flex items-center gap-1.5 min-h-[38px]"
-                    >
-                        🗺️<span className="hidden lg:inline">Mapa</span>
-                    </button>
-                    {podeCadastrar && (
-                        <button
-                            onClick={() => navigate('/clientes/saude-gps')}
-                            title="Saúde dos Pontos GPS"
-                            className="shrink-0 px-3 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm flex items-center gap-1.5 min-h-[38px]"
-                        >
-                            📍<span className="hidden lg:inline">Saúde GPS</span>
-                        </button>
-                    )}
-                    {podeCadastrar && (
-                        <button
-                            onClick={() => navigate('/clientes/pendencias-whatsapp')}
-                            title="Pendências de WhatsApp"
-                            className="shrink-0 px-3 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm flex items-center gap-1.5 min-h-[38px]"
-                        >
-                            💬<span className="hidden lg:inline">WhatsApp</span>
-                        </button>
-                    )}
-                    {podeCadastrar && (
-                        <button
-                            onClick={() => navigate('/clientes/cadastros-pra-acertar')}
-                            title="Cadastros pra acertar e pedidos de inativação"
-                            className="relative shrink-0 px-3 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm flex items-center gap-1.5 min-h-[38px]"
-                        >
-                            📋<span className="hidden lg:inline">Cadastros a acertar</span>
-                            {/* Desktop: dois selos (inativações em vermelho, nomes a corrigir em âmbar) */}
-                            {pedidosInativacao > 0 && (
-                                <span className="hidden md:inline px-1.5 min-w-[20px] text-center text-xs font-semibold rounded-full bg-red-600 text-white">{pedidosInativacao}</span>
-                            )}
-                            {nomesACorrigir > 0 && (
-                                <span title={`${nomesACorrigir} nome(s) a corrigir`} className="hidden md:inline px-1.5 min-w-[20px] text-center text-xs font-semibold rounded-full bg-amber-500 text-white">{nomesACorrigir}</span>
-                            )}
-                            {/* Mobile: um selo só, no canto do botão, para não alargar a barra de ícones */}
-                            {(pedidosInativacao + nomesACorrigir) > 0 && (
-                                <span className={`md:hidden absolute -top-1.5 -right-1.5 px-1 min-w-[18px] text-center text-[10px] leading-[18px] font-bold rounded-full text-white ${pedidosInativacao > 0 ? 'bg-red-600' : 'bg-amber-500'}`}>{pedidosInativacao + nomesACorrigir}</span>
-                            )}
-                        </button>
-                    )}
-                    {podeCadastrar && (
-                        <button
-                            onClick={() => navigate('/clientes/novo')}
-                            className="shrink-0 px-3 py-2 md:px-4 bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm font-semibold text-sm flex items-center gap-1.5 min-h-[38px]"
-                        >
-                            <UserPlus className="h-4 w-4" />
-                            <span className="hidden sm:inline">Novo Cliente</span>
-                            <span className="sm:hidden">Novo</span>
-                        </button>
-                    )}
                 </div>
+                <div className="md:hidden mt-2.5">{segmentoAtivos(true)}</div>
 
-                {/* Grid de Filtros */}
-                <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-2 ${showFilters ? 'grid' : 'hidden md:grid'}`}>
-                    <div>
-                        <label className="block text-[11px] font-medium text-gray-500 mb-1">Status</label>
-                        <SelectBusca
-                            className="w-full"
-                            value={activeTab}
-                            onChange={(e) => { setActiveTab(e.target.value); setPage(1); }}
-                        >
-                            <option value="ativos">Apenas Ativos</option>
-                            <option value="inativos">Apenas Inativos</option>
-                        </SelectBusca>
+                {/* Filtros sempre à vista: Cidade, Vendedor, Dia de entrega, Dia de venda + "Mais filtros" */}
+                <div className={`${showFilters ? 'grid' : 'hidden md:grid'} grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-2 md:gap-2.5 mt-3 items-end`}>
+                    <div className="col-span-2 lg:col-span-1 min-w-0">
+                        <label className="block text-[11px] font-medium text-gray-500 mb-1">
+                            Cidade
+                            <span className="ml-1.5 align-[1px] text-[9px] font-extrabold tracking-wide bg-[#cba258] text-white rounded px-1.5 py-px">NOVO</span>
+                        </label>
+                        <MultiSelect
+                            variante="filtro"
+                            searchable
+                            options={opcoesCidade}
+                            selected={cidades}
+                            onChange={(lista) => { setCidades(lista); setPage(1); }}
+                            valueKey="value"
+                            labelKey="label"
+                            countKey="total"
+                            groupKey="grupo"
+                            placeholder="Todas as cidades"
+                            placeholderBusca="Buscar cidade..."
+                            aviso={avisoCidades}
+                        />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Vendedor</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={idVendedor}
+                            destacar={!!idVendedor}
                             onChange={(e) => { setIdVendedor(e.target.value); setPage(1); }}
                         >
                             <option value="">Todos os Vendedores</option>
@@ -578,11 +747,12 @@ const ListaClientes = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Dia de Entrega</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={diaEntrega}
+                            destacar={!!diaEntrega}
                             onChange={(e) => { setDiaEntrega(e.target.value); setPage(1); }}
                         >
                             <option value="">Qualquer Dia</option>
@@ -590,11 +760,12 @@ const ListaClientes = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Dia de Venda</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={diaVenda}
+                            destacar={!!diaVenda}
                             onChange={(e) => { setDiaVenda(e.target.value); setPage(1); }}
                         >
                             <option value="">Qualquer Dia</option>
@@ -602,11 +773,28 @@ const ListaClientes = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
+                    <button
+                        type="button"
+                        onClick={() => setMaisFiltros(v => !v)}
+                        aria-expanded={maisFiltros}
+                        className="col-span-2 lg:col-span-1 h-11 md:h-[38px] border border-gray-300 rounded-full bg-white px-3.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    >
+                        <SlidersHorizontal className="h-[15px] w-[15px]" />
+                        Mais filtros
+                        {filtrosEscondidosAtivos > 0 && (
+                            <span className="bg-gray-700 text-white text-[11px] rounded-full px-1.5 min-w-[20px] text-center leading-5">{filtrosEscondidosAtivos}</span>
+                        )}
+                    </button>
+                </div>
+
+                {/* Mais filtros — recolhido; o contador no botão e as etiquetas abaixo avisam o que está ligado */}
+                <div className={`${maisFiltros ? (showFilters ? 'grid' : 'hidden md:grid') : 'hidden'} grid-cols-2 lg:grid-cols-4 gap-2 md:gap-2.5 mt-2.5 pt-3 border-t border-dashed border-gray-200`}>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Condição Padrão</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={condicaoPagamento}
+                            destacar={!!condicaoPagamento}
                             onChange={(e) => { setCondicaoPagamento(e.target.value); setPage(1); }}
                         >
                             <option value="">Qualquer Condição</option>
@@ -616,11 +804,12 @@ const ListaClientes = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Condição Permitida</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={condicaoPermitida}
+                            destacar={!!condicaoPermitida}
                             onChange={(e) => { setCondicaoPermitida(e.target.value); setPage(1); }}
                         >
                             <option value="">Qualquer Condição</option>
@@ -630,11 +819,12 @@ const ListaClientes = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Tempo sem Vendas</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={semVenda}
+                            destacar={!!semVenda}
                             onChange={(e) => { setSemVenda(e.target.value); setPage(1); }}
                         >
                             <option value="">Qualquer período</option>
@@ -649,7 +839,7 @@ const ListaClientes = () => {
                                     value={semVendaDe}
                                     onChange={(e) => { setSemVendaDe(e.target.value); setPage(1); }}
                                 />
-                                <span className="text-xs text-gray-400 shrink-0">até</span>
+                                <span className="text-xs text-gray-500 shrink-0">até</span>
                                 <CampoNumero
  min="1" placeholder="Até (dias)"
                                     className="w-full min-w-0 border border-gray-300 rounded px-2 py-1.5 text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
@@ -660,11 +850,12 @@ const ListaClientes = () => {
                         )}
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Perfil</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={perfil}
+                            destacar={!!perfil}
                             onChange={(e) => { setPerfil(e.target.value); setPage(1); }}
                         >
                             <option value="">Todos os cadastros</option>
@@ -673,11 +864,12 @@ const ListaClientes = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">WhatsApp</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={whatsapp}
+                            destacar={!!whatsapp}
                             onChange={(e) => { setWhatsapp(e.target.value); setPage(1); }}
                         >
                             {/* .map devolve ARRAY — nunca Fragment, que abriria o menu vazio */}
@@ -687,11 +879,12 @@ const ListaClientes = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Regime tributário</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={regime}
+                            destacar={regime !== 'todos'}
                             onChange={(e) => { setRegime(e.target.value); setPage(1); }}
                         >
                             {OPCOES_REGIME.map(o => (
@@ -700,37 +893,25 @@ const ListaClientes = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                         <label className="block text-[11px] font-medium text-gray-500 mb-1">Cadastro a corrigir</label>
                         <SelectBusca
-                            className="w-full"
+                            className="w-full h-11 md:h-auto"
                             value={cadastroACorrigir}
+                            destacar={!!cadastroACorrigir}
                             onChange={(e) => { setCadastroACorrigir(e.target.value); setPage(1); }}
                         >
                             <option value="">Todos</option>
                             <option value="1">Só os que precisam corrigir</option>
                         </SelectBusca>
                     </div>
-
-                    <div className="flex items-end col-span-2 sm:col-span-1">
-                        <button
-                            onClick={handleClearFilters}
-                            className="w-full text-sm py-1.5 text-gray-500 hover:text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-md transition-colors flex items-center justify-center gap-1.5"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                            Limpar Filtros
-                            {activeFiltersCount > 0 && (
-                                <span className="bg-gray-300 text-gray-700 text-[10px] font-bold px-1.5 py-0.5 rounded-full">{activeFiltersCount}</span>
-                            )}
-                        </button>
-                    </div>
                 </div>
 
-                {/* O que a situação escolhida quer dizer. FORA do grid recolhível de
+                {/* O que a situação escolhida quer dizer. FORA da área recolhível de
                     propósito: no celular os filtros ficam escondidos, e é justamente lá
                     que o usuário precisa saber por que a lista está daquele tamanho. */}
                 {situacaoWhats && (
-                    <div className="flex items-start gap-2 rounded-lg bg-mint/40 border border-primary/20 px-3 py-2">
+                    <div className="flex items-start gap-2 rounded-lg bg-mint/40 border border-primary/20 px-3 py-2 mt-3">
                         <MessageCircle className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
                         <p className="text-[11px] leading-snug text-gray-700">
                             <span className="font-semibold">{situacaoWhats.rotulo}:</span> {AJUDA_WHATSAPP[whatsapp]}
@@ -739,24 +920,45 @@ const ListaClientes = () => {
                     </div>
                 )}
 
-                {/* Total */}
-                <div className="text-xs text-gray-500 pt-1 border-t border-gray-100">
-                    {loading
-                        ? 'Carregando...'
-                        : erroCarga
-                            /* NUNCA "0 clientes encontrados" aqui: o zero viria de uma falha
-                               de rede e seria lido como resposta do filtro. */
-                            ? <span className="text-red-600 font-semibold">Não foi possível carregar a lista</span>
-                            : `${totalRegistros} cliente${totalRegistros !== 1 ? 's' : ''} encontrado${totalRegistros !== 1 ? 's' : ''}`}
+                {/* Etiquetas dos filtros ligados + total. No celular o total sai daqui
+                    (vai em linha própria acima da lista) e as etiquetas rolam de lado. */}
+                <div className={`${etiquetas.length > 0 ? 'flex' : 'hidden md:flex'} items-center gap-2 mt-3 pt-2.5 pb-1 md:pb-0 min-h-[48px] md:min-h-0 border-t border-gray-100 flex-nowrap overflow-x-auto hide-scrollbar md:flex-wrap md:overflow-visible`}>
+                    {etiquetas.map(et => (
+                        <span key={et.chave} title={et.completo} className="shrink-0 inline-flex items-center gap-1.5 bg-mint text-primaryDark text-xs font-semibold rounded-full pl-2.5 pr-1.5 py-1.5 md:py-1 whitespace-nowrap">
+                            <span><span className="font-medium opacity-75">{et.rotulo}:</span> {et.valor}</span>
+                            <button
+                                type="button"
+                                onClick={et.remover}
+                                aria-label={`Remover filtro ${et.rotulo}: ${et.completo || et.valor}`}
+                                title="Remover este filtro"
+                                className="relative h-[18px] w-[18px] rounded-full bg-primaryDark/15 hover:bg-primaryDark/25 flex items-center justify-center before:content-[''] before:absolute before:-inset-3.5 md:before:-inset-1.5"
+                            >
+                                <X className="h-3 w-3" />
+                            </button>
+                        </span>
+                    ))}
+                    {etiquetas.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={handleClearFilters}
+                            className="shrink-0 text-xs font-semibold text-gray-600 underline hover:text-gray-900 px-3 min-h-[44px] md:min-h-0 md:px-2 md:py-1"
+                        >
+                            Limpar tudo
+                        </button>
+                    )}
+                    <div className="hidden md:block ml-auto shrink-0 text-xs text-gray-500 font-semibold whitespace-nowrap">{textoTotal}</div>
                 </div>
             </div>
+
+            {/* Total (celular): linha própria acima da lista */}
+            <div className="md:hidden text-xs text-gray-500 font-semibold mx-0.5 mb-2">{textoTotal}</div>
 
             {/* Legenda do selo — uma vez por tela (o tooltip não abre no toque).
                 Só aparece com o interruptor `mostrarSeloNasListas` ligado, igual ao selo. */}
             <LegendaSeloWhatsapp mostrar={mostrarSeloWhats} className="mb-2 px-1" />
 
             {/* Tabela Desktop */}
-            <div className="hidden md:block bg-white shadow-sm overflow-hidden rounded-lg border border-gray-200">
+            <div className="hidden md:block bg-white shadow-sm overflow-x-auto rounded-lg border border-gray-200">
                 <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                         <tr>
@@ -769,6 +971,7 @@ const ListaClientes = () => {
                                 />
                             </th>
                             <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Cliente</th>
+                            <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Cidade</th>
                             <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Vendedor</th>
                             <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Entrega</th>
                             <th className="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Venda</th>
@@ -779,11 +982,11 @@ const ListaClientes = () => {
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-100">
                         {loading ? (
-                            <tr><td colSpan="8" className="text-center py-8 text-gray-400 text-sm">Carregando...</td></tr>
+                            <tr><td colSpan="9" className="text-center py-8 text-gray-400 text-sm">Carregando...</td></tr>
                         ) : erroCarga ? (
                             /* FALHA ao carregar — não é "não existe ninguém". Mesmo padrão da
                                tela de Pendências de WhatsApp, para as duas falharem igual. */
-                            <tr><td colSpan="8" className="text-center py-10">
+                            <tr><td colSpan="9" className="text-center py-10">
                                 <p className="text-3xl mb-2">📵</p>
                                 <p className="text-sm font-bold text-gray-900">Não deu para carregar agora</p>
                                 <p className="text-xs text-gray-500 mt-1">{erroCarga}</p>
@@ -793,7 +996,7 @@ const ListaClientes = () => {
                                 </button>
                             </td></tr>
                         ) : clientes.length === 0 ? (
-                            <tr><td colSpan="8">
+                            <tr><td colSpan="9">
                                 <EstadoVazio icon={User} titulo="Nenhum cliente encontrado" descricao="Tente outro filtro ou cadastre um novo cliente." acao={acaoEstadoVazio} />
                             </td></tr>
                         ) : (
@@ -817,12 +1020,7 @@ const ListaClientes = () => {
                                         {cliente.NomeFantasia && cliente.NomeFantasia !== cliente.Nome && (
                                             <div className="text-xs text-gray-500 leading-tight mt-0.5 truncate max-w-xs">{cliente.NomeFantasia}</div>
                                         )}
-                                        <div className="flex items-center gap-2 mt-1">
-                                            {cliente.End_Cidade && (
-                                                <span className="text-[11px] text-gray-500 flex items-center gap-0.5">
-                                                    <MapPin className="h-3 w-3" />{cliente.End_Cidade}/{cliente.End_Estado}
-                                                </span>
-                                            )}
+                                        <div className="flex items-center gap-2 mt-1 flex-wrap">
                                             {(cliente.Formas_Atendimento || []).map(forma => {
                                                 let colors = "text-gray-500";
                                                 if (forma === 'Presencial') colors = "text-blue-500";
@@ -843,6 +1041,18 @@ const ListaClientes = () => {
                                             {clienteEhPJ(cliente) && <SeloRegime regimeFiscal={cliente.regimeFiscal} compacto />}
                                             <SeloCorrigirCadastro info={cliente.cadastroACorrigir} />
                                         </div>
+                                    </td>
+                                    <td className="px-3 py-2 text-xs max-w-[150px]">
+                                        {cliente.End_Cidade ? (
+                                            <span className="inline-flex items-start gap-1 font-semibold text-gray-700 leading-tight">
+                                                <MapPin className="h-3 w-3 text-gray-400 mt-px shrink-0" />
+                                                {/* um só bloco de texto: o "/UF" fica colado na última palavra da cidade (nunca sozinho na linha de baixo) */}
+                                                <span className="min-w-0" title={`${cliente.End_Cidade}${cliente.End_Estado ? `/${cliente.End_Estado}` : ''}`}>
+                                                    {cliente.End_Cidade}
+                                                    {cliente.End_Estado ? <span className="font-medium text-gray-500 whitespace-nowrap">/{cliente.End_Estado}</span> : null}
+                                                </span>
+                                            </span>
+                                        ) : <span className="text-gray-400">—</span>}
                                     </td>
                                     <td className="px-3 py-2 text-xs text-gray-600 whitespace-nowrap">
                                         {cliente.vendedor?.nome || <span className="text-gray-300">—</span>}
@@ -948,8 +1158,8 @@ const ListaClientes = () => {
                                     {cliente.Documento || 'Sem Documento'}
                                 </span>
                                 {cliente.End_Cidade && (
-                                    <span className="text-[10px] text-gray-500 flex items-center gap-0.5 bg-gray-50 px-1.5 py-0.5 rounded border border-gray-100">
-                                        <MapPin className="h-2.5 w-2.5 text-gray-400" />{cliente.End_Cidade}
+                                    <span className="text-[11px] font-semibold text-gray-700 flex items-center gap-0.5 bg-gray-50 px-1.5 py-0.5 rounded border border-gray-100">
+                                        <MapPin className="h-3 w-3 text-gray-400" />{cliente.End_Cidade}
                                     </span>
                                 )}
                                 <SeloWhatsappCliente cliente={cliente} mostrar={mostrarSeloWhats} />

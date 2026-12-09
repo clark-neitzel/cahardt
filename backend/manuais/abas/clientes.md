@@ -15,12 +15,13 @@ Cadastro completo de clientes da empresa — **o cadastro agora é 100% do app**
 ## O que dá pra fazer aqui
 
 - **Cadastrar cliente novo** (botão "Novo Cliente" no topo da lista): digitando o CNPJ, o app busca automaticamente razão social, nome fantasia, endereço, telefone e e-mail na Receita Federal e a **Inscrição Estadual na SEFAZ** (via certificado digital do app). Tudo pode ser conferido/editado antes de salvar
-- Listar clientes com filtros de busca (nome, CNPJ, cidade), dia de entrega, dia de venda, vendedor, condição de pagamento e condição permitida
-- Alternar entre clientes Ativos e Inativos
+- Listar clientes com filtros de **cidade (uma ou várias de uma vez)**, vendedor, dia de entrega, dia de venda e, em **Mais filtros**, condição de pagamento, condição permitida, tempo sem vendas, perfil, WhatsApp, regime tributário e cadastro a corrigir; a busca por texto (nome, CNPJ, cidade, bairro, telefone) fica ao lado
+- Alternar entre clientes Ativos e Inativos (botão de dois lados **Ativos | Inativos** ao lado da busca)
+- Ver de relance o que está filtrado: cada filtro ligado — e também o texto digitado na busca (*Busca: texto*) — vira uma **etiqueta verde com ✕** (tira só aquele) e há o link **Limpar tudo**; o total "N clientes encontrados" fica ao lado
 - Selecionar clientes em lote e atualizar: vendedor, dia de entrega, dia de venda e formas de atendimento
 - Abrir o popup de inadimplência do cliente (valores vencidos, parcelas em aberto)
 - Entrar no detalhe do cliente para editar o cadastro completo (inclusive razão social, CNPJ e endereço)
-- **Ver a carteira no mapa** (botão **Mapa** no topo da lista, ao lado de Saúde GPS): todos os clientes com GPS como pinos, coloridos por dia de entrega/venda, categoria, vendedor, WhatsApp ou cidade; lista de vizinhos atendidos em dias diferentes; e edição rápida de dia de entrega, dia de venda, categoria, vendedor e WhatsApp sem sair do mapa. Aparece para quem vê a tela de Clientes (não exige `clientes.edit`). Manual próprio: [mapa-clientes.md](mapa-clientes.md)
+- **Ver a carteira no mapa** (botão **Mapa** no cabeçalho da tela, ao lado de Saúde GPS): todos os clientes com GPS como pinos, coloridos por dia de entrega/venda, categoria, vendedor, WhatsApp ou cidade; lista de vizinhos atendidos em dias diferentes; e edição rápida de dia de entrega, dia de venda, categoria, vendedor e WhatsApp sem sair do mapa. Aparece para quem vê a tela de Clientes (não exige `clientes.edit`). Manual próprio: [mapa-clientes.md](mapa-clientes.md)
 
 ---
 
@@ -29,7 +30,8 @@ Cadastro completo de clientes da empresa — **o cadastro agora é 100% do app**
 ### Buscar um cliente
 1. Abra a aba Clientes
 2. Use o campo de busca (por nome, cidade ou CNPJ)
-3. Use os filtros de dia, vendedor ou condição para refinar
+3. Use os filtros à vista (**Cidade**, Vendedor, Dia de entrega, Dia de venda) e, se precisar de mais, abra **Mais filtros** (condição, tempo sem vendas, perfil, WhatsApp, regime, cadastro a corrigir). No celular os filtros ficam atrás do ícone de funil
+4. Para ver só uma região: abra **Cidade**, marque uma ou mais cidades (dá para buscar digitando; o número ao lado de cada cidade é quantos clientes ela tem) e use a opção **Sem cidade** (em "Cadastro incompleto") para achar cadastros sem cidade preenchida
 
 ### Ver inadimplência
 1. Localize o cliente na lista
@@ -66,7 +68,7 @@ Cadastro completo de clientes da empresa — **o cadastro agora é 100% do app**
 1. Filtre quem quer desligar (ex.: Tempo sem Vendas "de 180 até em branco" ou "Nunca comprou") e marque os checkboxes (o "selecionar todos" pega a página atual — aumente o "Exibir por página" para pegar mais de uma vez)
 2. Na barra de seleção, clique em **Desativar** (vermelho) e confirme
 3. Só o LADO CLIENTE é desligado: o cadastro continua no sistema (e como fornecedor, quando for o caso), histórico e cobranças em aberto preservados; eles somem das listas de venda, rota e dashboards
-4. Para voltar atrás: aba **"Apenas Inativos"** → selecionar → botão **Reativar** (verde)
+4. Para voltar atrás: botão **Inativos** (ao lado da busca) → selecionar → botão **Reativar** (verde)
 5. Exige a mesma permissão de edição de cadastro (`clientes.edit`/admin)
 
 ---
@@ -75,7 +77,8 @@ Cadastro completo de clientes da empresa — **o cadastro agora é 100% do app**
 
 | Filtro | Descrição |
 |--------|-----------|
-| Busca | Nome fantasia, razão social, CNPJ ou cidade |
+| Busca | Nome fantasia, razão social, CNPJ, cidade, bairro ou telefone. **Fica guardada**: ao sair da tela e voltar (ou reabrir o app), o texto digitado continua lá. Enquanto houver texto, aparece a etiqueta *Busca: …*; para tirar, use o ✕ da etiqueta ou **Limpar tudo** |
+| **Cidade** (à vista, desde 12/2026) | **Várias cidades de uma vez**, com busca (sem precisar de acento) e o total de clientes ao lado de cada cidade (conforme a aba Ativos/Inativos e a sua carteira — vendedor sem acesso a "todos os clientes" só vê as cidades dos próprios clientes). Em **Cadastro incompleto → Sem cidade** aparecem os cadastros sem cidade. Dá para misturar (ex.: Joinville + Sem cidade). **Grafias diferentes da mesma cidade (maiúsculas, sem acento, espaço sobrando — ex.: Joinville, JOINVILLE, joinville) contam juntas**: aparecem numa linha só no menu e marcar a cidade traz todas elas. O rodapé do menu tem **Limpar** e quantas estão marcadas. A escolha fica guardada por usuário; se uma cidade guardada deixar de existir, ela continua filtrando e aparece na etiqueta para você poder tirar |
 | Vendedor | Filtra por vendedor responsável. A lista traz também os **vendedores inativos** (quem saiu da empresa), no fim, marcados com "(inativo)" — assim dá para achar os clientes que ficaram no nome dele. Já a reatribuição em lote ("Novo Vendedor") só oferece vendedor ativo |
 | Dia de Entrega | Dia da semana em que o motorista entrega |
 | Dia de Venda | Dia da semana em que o vendedor visita |
@@ -84,7 +87,13 @@ Cadastro completo de clientes da empresa — **o cadastro agora é 100% do app**
 | Tempo sem Vendas | Duas opções: **"Sem comprar de… até… (dias)"** — faixa livre (ex.: de 30 até 180 dias sem comprar; quem NUNCA comprou não entra na faixa) — e **"Nunca comprou"** (nenhum pedido válido, opção separada de propósito para não poluir a faixa). Bonificações e pedidos cancelados/excluídos não contam como venda. Com o filtro ativo, cada cliente mostra o chip "Xd sem comprar" |
 | Perfil | Todos os cadastros · Só cliente (não é fornecedor) · Também é fornecedor |
 | WhatsApp | Separa a carteira pela situação do número de WhatsApp do cadastro. Seis opções: **Todos** · **WhatsApp em uso** · **Sem histórico** · **Número com problema** · **Sem número** · **Dispensado**. O quadro com o que cada uma quer dizer está na seção "WhatsApp do cliente", mais abaixo |
-| Ativos / Inativos | Aba de seleção no topo |
+| Ativos / Inativos | Botão de dois lados ao lado da busca (no celular, linha própria logo abaixo da busca). Ao trocar, a lista e os números por cidade são recarregados. Não vira etiqueta — o próprio botão já mostra qual está ligado |
+
+**Mais filtros** (desde 12/2026): os filtros menos usados — Condição padrão, Condição permitida, Tempo sem vendas, Perfil, WhatsApp, Regime tributário e Cadastro a corrigir — ficam recolhidos atrás do botão **Mais filtros**. O número escuro no botão diz quantos desses estão ligados; a tela sempre abre com o painel fechado, e as etiquetas verdes abaixo mostram tudo o que está ligado, aberto ou não. Nenhum filtro foi retirado.
+
+**Etiquetas e total:** abaixo dos filtros, cada filtro ligado aparece como uma etiqueta (ex.: *Cidade: Joinville ✕*, *Vendedor: João ✕*; uma etiqueta por cidade marcada). O ✕ desliga só aquele filtro; **Limpar tudo** desliga todos e apaga também a busca. O que você digitou na busca aparece como a etiqueta *Busca: texto* (texto longo é cortado com «…»; o ✕ dela limpa só a busca) e **não** entra no número do funil nem do **Mais filtros**, que contam só filtros. No celular as etiquetas rolam para o lado e o total "N clientes encontrados" aparece logo acima da lista. Se a lista não carregar, o texto vira "Não foi possível carregar a lista" — nunca "0 clientes".
+
+**Coluna Cidade** (computador): a cidade ganhou coluna própria na tabela (cidade e UF); no celular ela continua no cartão do cliente, ao lado do documento. O cabeçalho da tela mostra "N ativos" (ou "N inativos") da sua carteira e traz os botões Mapa, Saúde GPS, WhatsApp, Cadastros a acertar e Novo Cliente; no celular só "Novo Cliente" fica no cabeçalho e os demais vão numa faixa de atalhos logo abaixo.
 
 > O filtro **WhatsApp** trabalha sobre a **base inteira**, não só sobre a página que está na tela — o "N clientes encontrados", no rodapé do painel de filtros, já vem com o filtro aplicado, e as páginas seguintes continuam trazendo só quem está naquela situação. Ele soma com os outros filtros e com a busca: "clientes do vendedor X, na cidade Y, sem número" é uma pergunta válida. Vale também na aba **Inativos**.
 
@@ -291,7 +300,7 @@ Logo abaixo, **"Histórico do endereço"** (mesmo cartão da aba Qualidade, em m
 
 ### Filtro "WhatsApp" na lista de Clientes (novo — 08/2026)
 
-**Onde fica:** no painel de filtros da lista de Clientes, com o rótulo **WhatsApp**. No computador ele aparece junto dos outros filtros; no celular fica atrás do **ícone de funil**, que mostra uma bolinha com quantos filtros estão ligados.
+**Onde fica:** no painel de filtros da lista de Clientes, com o rótulo **WhatsApp**. Fica dentro de **Mais filtros** (o botão mostra quantos filtros escondidos estão ligados); no celular o painel de filtros fica atrás do **ícone de funil**, que mostra uma bolinha com quantos filtros estão ligados. Ligado, o filtro também vira uma etiqueta verde com ✕ abaixo dos filtros.
 
 São **seis opções**, nesta ordem:
 
@@ -313,10 +322,10 @@ Ao escolher uma situação, aparece logo abaixo dos filtros uma **linha de ajuda
 
 **Detalhes que evitam susto:**
 
-- **O filtro fica guardado por usuário.** Se você sair da tela e voltar (ou fechar e reabrir o app), a lista **abre já filtrada** pela última situação escolhida — mesmo sem nada na barra de endereço. Não é defeito: é o padrão do sistema, para não obrigar a remarcar o filtro toda vez. Para ver a base inteira de novo, escolha **Todos** ou clique em **Limpar Filtros**.
+- **O filtro fica guardado por usuário.** Se você sair da tela e voltar (ou fechar e reabrir o app), a lista **abre já filtrada** pela última situação escolhida — mesmo sem nada na barra de endereço. Não é defeito: é o padrão do sistema, para não obrigar a remarcar o filtro toda vez. Para ver a base inteira de novo, escolha **Todos** ou clique em **Limpar tudo** (link ao lado das etiquetas) ou na ✕ da etiqueta do WhatsApp.
 - **Dá para compartilhar o link já filtrado**, porque a escolha aparece no endereço (`?whatsapp=EM_USO`). Ao abrir um link desses, o que vale é o link, não o filtro que estava guardado.
 - **Link velho ou opção que não existe mais volta para "Todos"** sozinho na abertura — assim a tela nunca diz "1 filtro ativo" mostrando a base inteira.
-- Ele **conta no número de filtros ativos** e é apagado pelo botão **Limpar Filtros**, como qualquer outro.
+- Ele **conta no número de filtros ativos** e é apagado pelo **Limpar tudo** (ou pelo ✕ da etiqueta dele), como qualquer outro.
 - **Ter justificativa não tira o cliente de "WhatsApp em uso".** Quem tem número no cadastro é classificado pelo número; a justificativa só conta para quem está sem número. É a mesma regra da tela de Pendências — as duas telas dão sempre o mesmo resultado para o mesmo cliente.
 - **A conta é a mesma da tela de Pendências — na aba Ativos.** Estando na aba **Ativos**, se a tela de Pendências diz ⟨N⟩ sem número e ⟨M⟩ dispensados, o filtro aqui traz exatamente ⟨N⟩ e ⟨M⟩ clientes. Se divergirem, é defeito — avise. Na aba **Inativos** os números são outros de propósito: a tela de Pendências só olha clientes ativos, e o filtro daqui vale nas duas abas.
 - **Quando a situação muda:** salvar o cadastro com o número preenchido (ou apagado) muda a situação **na hora**. Já **WhatsApp em uso** e **Número com problema** vêm da varredura que roda **uma vez por dia, de madrugada** — um envio de hoje só aparece amanhã.

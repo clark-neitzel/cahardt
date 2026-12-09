@@ -7,6 +7,7 @@ const condicaoPagamentoController = require('../controllers/condicaoPagamentoCon
 
 // Rotas para Clientes
 router.get('/', clienteController.listar);
+router.get('/cidades-opcoes', clienteController.cidadesOpcoes); // opções do filtro de cidade (escopo de permissão + ativo)
 router.get('/buscar-global', clienteController.buscarGlobal); // Busca global (ignora filtro por vendedor)
 router.get('/consulta-cnpj/:cnpj', clienteController.consultarCnpj); // Pré-preenchimento do cadastro (Receita + IE SEFAZ)
 router.post('/', clienteController.criar); // Criar cliente novo (cadastro 100% pelo app)

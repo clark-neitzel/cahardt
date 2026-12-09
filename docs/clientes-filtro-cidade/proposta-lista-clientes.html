@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Proposta — Clientes: filtro de cidade + layout novo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --primary:#00754A; --primaryDark:#006241; --house:#1E3932; --mint:#d4e9e2; --creme:#f2f0eb;
+  --g50:#f9fafb; --g100:#f3f4f6; --g200:#e5e7eb; --g300:#d1d5db; --g400:#9ca3af; --g500:#6b7280; --g600:#4b5563; --g700:#374151; --g900:#111827;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Manrope,-apple-system,"SF Pro Text",sans-serif;letter-spacing:-.01em;font-variant-numeric:tabular-nums;background:#e7e4dc;color:rgba(0,0,0,.87);font-size:14px}
+button{font-family:inherit;letter-spacing:inherit;cursor:pointer}
+
+/* ---------- barra da proposta ---------- */
+.barra{position:sticky;top:0;z-index:50;background:var(--house);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.barra h1{font-size:14px;font-weight:700;flex:1;min-width:200px}
+.barra h1 small{display:block;font-weight:500;font-size:12px;opacity:.75;margin-top:2px}
+.troca{display:flex;background:rgba(255,255,255,.12);border-radius:999px;padding:3px}
+.troca button{border:0;background:transparent;color:#fff;font-weight:600;font-size:13px;padding:7px 16px;border-radius:999px}
+.troca button.on{background:#fff;color:var(--house)}
+
+.wrap{max-width:1280px;margin:0 auto;padding:16px}
+.notas{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:14px 18px;margin-bottom:16px}
+.notas h2{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--g600);margin-bottom:8px}
+.notas ol{padding-left:18px;display:grid;gap:5px;font-size:13px;color:var(--g700)}
+.notas b{color:var(--primaryDark)}
+
+/* ---------- palco ---------- */
+.palco{container-type:inline-size;background:var(--creme);border-radius:14px;border:1px solid var(--g300);margin:0 auto;overflow:hidden;transition:width .25s}
+.palco.cel{width:390px;border-radius:34px;border:10px solid #1b1b1b;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.app{padding:20px 24px 28px}
+
+/* topo */
+.topo{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.chip-mod{background:#dcfce7;border-radius:8px;padding:8px;display:grid;place-items:center}
+.chip-mod svg{width:20px;height:20px;color:#16a34a}
+.topo h2{font-size:24px;font-weight:800;color:var(--g900);line-height:1.1}
+.topo .sub{font-size:12px;color:var(--g500);font-weight:500;margin-top:2px}
+.topo .esp{flex:1}
+.ferr{display:flex;gap:8px;align-items:center}
+.pil{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid var(--primary);background:#fff;color:var(--primary);white-space:nowrap;position:relative}
+.pil:hover{background:rgba(212,233,226,.4)}
+.pil svg{width:16px;height:16px;flex:none}
+.pil.prim{background:var(--primary);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.pil.prim:hover{background:var(--primaryDark)}
+.selo{font-size:11px;font-weight:700;color:#fff;border-radius:999px;min-width:19px;padding:1px 6px;text-align:center}
+.selo.v{background:#dc2626}.selo.a{background:#f59e0b}
+
+/* card de filtros */
+.card{background:#fff;border:1px solid var(--g200);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.filtros{padding:14px 16px;margin-bottom:12px}
+.linha1{display:flex;gap:10px;align-items:center}
+.busca{flex:1;position:relative}
+.busca svg{position:absolute;left:12px;top:50%;translate:0 -50%;width:16px;height:16px;color:var(--g400)}
+.busca input{width:100%;height:40px;border:1px solid var(--g300);border-radius:999px;padding:0 14px 0 36px;font:inherit;font-size:14px;outline:0}
+.busca input:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.seg{display:flex;background:var(--g100);border-radius:999px;padding:3px;flex:none}
+.seg button{border:0;background:transparent;height:34px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:600;color:var(--g600)}
+.seg button.on{background:#fff;color:var(--primaryDark);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.bt-filtro{display:none}
+
+.grade{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:10px;margin-top:12px;align-items:end}
+.campo label{display:block;font-size:11px;font-weight:600;color:var(--g500);margin-bottom:4px}
+.sel{height:38px;border:1px solid var(--g300);border-radius:8px;background:#fff;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:13px;color:var(--g700);width:100%;text-align:left;position:relative}
+.sel span.t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sel svg{width:14px;height:14px;color:var(--g400);flex:none}
+.sel.ativo{border-color:var(--primary);background:rgba(212,233,226,.35);color:var(--primaryDark);font-weight:600}
+.sel .qt{background:var(--primary);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px}
+.novo{font-size:9px;font-weight:800;letter-spacing:.06em;background:#cba258;color:#fff;border-radius:4px;padding:1px 5px;margin-left:5px;vertical-align:1px}
+.mais{height:38px;border:1px solid var(--g300);border-radius:999px;background:#fff;padding:0 14px;font-size:13px;font-weight:600;color:var(--g700);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mais svg{width:15px;height:15px}
+.mais .qt{background:var(--g700);color:#fff;font-size:11px;border-radius:999px;padding:1px 7px}
+.extra{display:none;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px;padding-top:12px;border-top:1px dashed var(--g200)}
+.extra.aberto{display:grid}
+
+/* menu cidade */
+.pop{position:relative}
+.menu{display:none;position:absolute;z-index:20;top:calc(100% + 6px);left:0;width:290px;background:#fff;border:1px solid var(--g200);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.16);padding:8px}
+.menu.aberto{display:block}
+.menu input[type=text]{width:100%;height:34px;border:1px solid var(--g300);border-radius:8px;padding:0 10px;font:inherit;font-size:13px;margin-bottom:6px;outline:0}
+.menu .op{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;font-size:13px;cursor:pointer}
+.menu .op:hover{background:var(--g50)}
+.menu .op input{accent-color:var(--primary);width:15px;height:15px}
+.menu .op .n{flex:1}
+.menu .op .c{font-size:11px;color:var(--g400);font-weight:600}
+.menu .rod{display:flex;justify-content:space-between;border-top:1px solid var(--g100);margin-top:6px;padding:8px 6px 2px;font-size:12px;font-weight:600}
+.menu .rod a{color:var(--primary);cursor:pointer}
+.menu .sep{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--g400);padding:8px 8px 3px}
+
+/* chips ativos + total */
+.resumo{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--g100);flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;background:var(--mint);color:var(--primaryDark);font-size:12px;font-weight:600;border-radius:999px;padding:4px 6px 4px 10px;white-space:nowrap}
+.chip i{font-style:normal;font-weight:500;opacity:.75}
+.chip button{border:0;background:rgba(0,98,65,.14);color:var(--primaryDark);width:17px;height:17px;border-radius:50%;font-size:12px;line-height:1;display:grid;place-items:center}
+.limpar{border:0;background:none;color:var(--g500);font-size:12px;font-weight:600;text-decoration:underline;padding:4px}
+.total{margin-left:auto;font-size:12px;color:var(--g500);font-weight:600}
+.total b{color:var(--g900);font-size:14px}
+
+/* tabela */
+table{width:100%;border-collapse:collapse}
+thead{background:var(--g50)}
+th{text-align:left;font-size:11px;font-weight:700;color:var(--g500);text-transform:uppercase;letter-spacing:.05em;padding:11px 14px}
+td{padding:10px 14px;border-top:1px solid var(--g100);font-size:13px;color:var(--g600);vertical-align:middle}
+tbody tr:hover{background:var(--g50)}
+td .nm{font-weight:700;color:var(--g900);font-size:14px}
+td .ft{font-size:12px;color:var(--g500);margin-top:1px}
+td .ic{display:flex;gap:6px;margin-top:4px;align-items:center}
+.cid{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--g700)}
+.cid svg{width:13px;height:13px;color:var(--g400)}
+.cid small{font-weight:500;color:var(--g400)}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.bdg{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;display:inline-block}
+.bdg.ok{background:#dcfce7;color:#166534}.bdg.am{background:#fef3c7;color:#b45309}.bdg.vm{background:#fee2e2;color:#b91c1c}
+.mini{font-size:10px;font-weight:700;border-radius:999px;padding:2px 7px;background:#ede9fe;color:#6d28d9}
+.mini.w{background:#dcfce7;color:#166534}
+tr.inad{background:#fef2f2}
+.pag{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-top:1px solid var(--g100);font-size:12px;color:var(--g500)}
+.pag .pp{display:flex;gap:6px}
+.pag .pp span{min-width:30px;height:30px;border:1px solid var(--g200);border-radius:999px;display:grid;place-items:center;font-weight:600;padding:0 8px}
+.pag .pp span.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+
+.cards{display:none}
+
+/* ---------- CELULAR (pelo tamanho do palco, não da janela) ---------- */
+@container (max-width:760px){
+  .app{padding:12px 12px 20px}
+  .topo{margin-bottom:10px;gap:8px}
+  .chip-mod{padding:6px}.chip-mod svg{width:16px;height:16px}
+  .topo h2{font-size:18px}
+  .ferr .pil:not(.prim){display:none}
+  .ferr .pil.prim{min-height:44px}
+  .atalhos{display:flex!important}
+  .filtros{padding:10px}
+  .seg{display:none}
+  .seg.cel{display:flex;margin-top:10px;width:100%}
+  .seg.cel button{flex:1;height:38px}
+  .busca input{height:44px}
+  .bt-filtro{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--g300);border-radius:999px;background:#fff;position:relative;flex:none}
+  .bt-filtro svg{width:18px;height:18px;color:var(--g600)}
+  .bt-filtro b{position:absolute;top:-4px;right:-4px;background:var(--primary);color:#fff;font-size:10px;border-radius:999px;min-width:18px;height:18px;display:grid;place-items:center}
+  .grade{display:none;grid-template-columns:1fr 1fr}
+  .grade.aberto{display:grid}
+  .grade .campo.larga{grid-column:1/-1}
+  .sel{height:44px}
+  .mais{grid-column:1/-1;justify-content:center;height:44px}
+  .extra{grid-template-columns:1fr 1fr}
+  .menu{width:100%}
+  .resumo{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .resumo::-webkit-scrollbar{display:none}
+  .total{display:none}
+  .total-cel{display:block!important}
+  .tabela{display:none}
+  .cards{display:grid;gap:8px}
+  .cd{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:12px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  .cd.inad{background:#fef2f2;border-color:#fecaca}
+  .cd .l1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+  .cd .nm{font-weight:700;color:var(--g900);font-size:14px;line-height:1.25}
+  .cd .ft{font-size:12px;color:var(--g500)}
+  .cd .l2{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;font-size:12px;color:var(--g600)}
+  .cd .l2 .cid{font-size:12px}
+  .cd .l3{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+}
+.atalhos{display:none;gap:8px;overflow-x:auto;margin-bottom:10px;scrollbar-width:none}
+.atalhos .pil{min-height:40px;flex:none}
+.total-cel{display:none;font-size:12px;color:var(--g500);font-weight:600;margin:0 2px 8px}
+.total-cel b{color:var(--g900)}
+.seg.cel{display:none}
+</style>
+</head>
+<body>
+
+<div class="barra">
+  <h1>Proposta — tela de Clientes<small>Filtro de cidade + layout novo dos filtros e da lista · é só um desenho, nada foi alterado no sistema</small></h1>
+  <div class="troca">
+    <button id="bDesk" class="on" onclick="modo('desk')">🖥️ Computador</button>
+    <button id="bCel" onclick="modo('cel')">📱 Celular</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="notas">
+    <h2>O que muda</h2>
+    <ol>
+      <li><b>Filtro de Cidade (novo)</b> — primeiro da fila, dá para marcar <b>várias cidades</b> de uma vez, com busca e o número de clientes em cada uma. Tem a opção "Sem cidade" para achar cadastro incompleto. Clique no campo <b>Cidade</b> aqui embaixo para ver.</li>
+      <li><b>Filtros mais enxutos</b> — hoje são 12 caixas sempre abertas (3 fileiras). Ficam à vista os 4 mais usados (<b>Cidade, Vendedor, Dia de entrega, Dia de venda</b>); os outros 8 vão para o botão <b>Mais filtros</b>. Nenhum filtro some.</li>
+      <li><b>Ativos / Inativos</b> vira um botão de dois lados ao lado da busca (um clique, em vez de abrir menu).</li>
+      <li><b>Etiquetas do que está filtrado</b> — cada filtro ligado aparece como etiqueta verde com um ✕ para tirar só aquele. Dá para ver de relance por que a lista está daquele tamanho.</li>
+      <li><b>Cidade ganha coluna própria</b> na lista (hoje fica escondida em letra miúda embaixo do nome).</li>
+      <li><b>Cabeçalho da tela</b> — título "Clientes" com o total, e os botões Mapa / Saúde GPS / WhatsApp / Cadastros a acertar saem da linha da busca (hoje espremem o campo).</li>
+    </ol>
+  </div>
+
+  <div class="palco" id="palco">
+   <div class="app">
+
+    <!-- TOPO -->
+    <div class="topo">
+      <div class="chip-mod"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+      <div><h2>Clientes</h2><div class="sub">1.284 ativos na sua carteira</div></div>
+      <div class="esp"></div>
+      <div class="ferr">
+        <button class="pil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3zM9 3v15M15 6v15"/></svg>Mapa</button>
+        <button class="pil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Saúde GPS</button>
+        <button class="pil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 1 1 21 11.5z"/></svg>WhatsApp</button>
+        <button class="pil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4"/></svg>Cadastros a acertar<span class="selo v">3</span><span class="selo a">12</span></button>
+        <button class="pil prim"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Novo Cliente</button>
+      </div>
+    </div>
+
+    <!-- atalhos (só celular) -->
+    <div class="atalhos">
+      <button class="pil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3zM9 3v15M15 6v15"/></svg>Mapa</button>
+      <button class="pil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>GPS</button>
+      <button class="pil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 1 1 21 11.5z"/></svg>WhatsApp</button>
+      <button class="pil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 14l2 2 4-4"/></svg>A acertar<span class="selo v">15</span></button>
+    </div>
+
+    <!-- FILTROS -->
+    <div class="card filtros">
+      <div class="linha1">
+        <div class="busca">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input placeholder="Buscar por nome, documento, código, bairro, telefone...">
+        </div>
+        <div class="seg"><button class="on">Ativos</button><button>Inativos</button></div>
+        <button class="bt-filtro" onclick="alterna('grade')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 3H2l8 9.5V19l4 2v-8.5L22 3z"/></svg><b>3</b></button>
+      </div>
+      <div class="seg cel"><button class="on">Ativos</button><button>Inativos</button></div>
+
+      <div class="grade" id="grade">
+        <div class="campo larga pop">
+          <label>Cidade <span class="novo">NOVO</span></label>
+          <button class="sel ativo" onclick="alterna('menuCid')"><span class="t">Araquari, Joinville</span><span class="qt">2</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button>
+          <div class="menu" id="menuCid">
+            <input type="text" placeholder="Buscar cidade...">
+            <label class="op"><input type="checkbox" checked><span class="n">Araquari</span><span class="c">64</span></label>
+            <label class="op"><input type="checkbox"><span class="n">Balneário Barra do Sul</span><span class="c">22</span></label>
+            <label class="op"><input type="checkbox"><span class="n">Garuva</span><span class="c">31</span></label>
+            <label class="op"><input type="checkbox"><span class="n">Itapoá</span><span class="c">58</span></label>
+            <label class="op"><input type="checkbox"><span class="n">Jaraguá do Sul</span><span class="c">117</span></label>
+            <label class="op"><input type="checkbox" checked><span class="n">Joinville</span><span class="c">612</span></label>
+            <label class="op"><input type="checkbox"><span class="n">São Francisco do Sul</span><span class="c">89</span></label>
+            <div class="sep">Cadastro incompleto</div>
+            <label class="op"><input type="checkbox"><span class="n">Sem cidade</span><span class="c">9</span></label>
+            <div class="rod"><a>Limpar</a><span style="color:var(--g500)">2 marcadas</span></div>
+          </div>
+        </div>
+        <div class="campo"><label>Vendedor</label><button class="sel ativo"><span class="t">João Pedro</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="campo"><label>Dia de entrega</label><button class="sel"><span class="t">Qualquer dia</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="campo"><label>Dia de venda</label><button class="sel"><span class="t">Qualquer dia</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <button class="mais" onclick="alterna('extra')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Mais filtros<span class="qt">1</span></button>
+      </div>
+
+      <div class="extra" id="extra">
+        <div class="campo"><label>Condição padrão</label><button class="sel"><span class="t">Qualquer condição</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="campo"><label>Condição permitida</label><button class="sel"><span class="t">Qualquer condição</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="campo"><label>Tempo sem vendas</label><button class="sel ativo"><span class="t">Sem comprar de 30 a 60 dias</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="campo"><label>Perfil</label><button class="sel"><span class="t">Todos os cadastros</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="campo"><label>WhatsApp</label><button class="sel"><span class="t">Todas as situações</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="campo"><label>Regime tributário</label><button class="sel"><span class="t">Todos</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+        <div class="campo"><label>Cadastro a corrigir</label><button class="sel"><span class="t">Todos</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      </div>
+
+      <div class="resumo">
+        <span class="chip"><i>Cidade:</i> Araquari <button>×</button></span>
+        <span class="chip"><i>Cidade:</i> Joinville <button>×</button></span>
+        <span class="chip"><i>Vendedor:</i> João Pedro <button>×</button></span>
+        <span class="chip"><i>Sem comprar:</i> 30 a 60 dias <button>×</button></span>
+        <button class="limpar">Limpar tudo</button>
+        <span class="total"><b>86</b> clientes encontrados</span>
+      </div>
+    </div>
+
+    <div class="total-cel"><b>86</b> clientes encontrados</div>
+
+    <!-- TABELA (computador) -->
+    <div class="card tabela" style="overflow:hidden">
+      <table>
+        <thead><tr><th style="width:34px"><input type="checkbox"></th><th>Cliente</th><th>Cidade</th><th>Vendedor</th><th>Entrega</th><th>Venda</th><th>Condição padrão</th><th>CNPJ/CPF</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td><input type="checkbox"></td><td><div class="nm">Padaria Pão Quente Ltda</div><div class="ft">Pão Quente</div><div class="ic"><span class="mini w">WhatsApp ok</span><span class="mini">Simples</span></div></td><td><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Joinville <small>/SC</small></span></td><td>João Pedro</td><td>Terça</td><td>Segunda</td><td>Boleto 14 dias</td><td class="mono">12.345.678/0001-90</td><td><span class="bdg ok">Ativo</span> <span class="bdg am">42d sem comprar</span></td></tr>
+          <tr><td><input type="checkbox"></td><td><div class="nm">Mercado Bom Preço</div><div class="ft">Supermercado Bom Preço</div><div class="ic"><span class="mini w">WhatsApp ok</span><span class="mini">Regime normal</span></div></td><td><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Araquari <small>/SC</small></span></td><td>João Pedro</td><td>Quinta</td><td>Quarta</td><td>Boleto 21 dias</td><td class="mono">98.765.432/0001-10</td><td><span class="bdg ok">Ativo</span> <span class="bdg am">35d sem comprar</span></td></tr>
+          <tr class="inad"><td><input type="checkbox"></td><td><div class="nm">Lanchonete da Praça</div><div class="ic"><span class="mini">MEI</span></div></td><td><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Joinville <small>/SC</small></span></td><td>João Pedro</td><td>Terça</td><td>Segunda</td><td>À vista</td><td class="mono">45.111.222/0001-33</td><td><span class="bdg ok">Ativo</span> <span class="bdg am">58d sem comprar</span> <span class="bdg vm">Inadimplente</span></td></tr>
+          <tr><td><input type="checkbox"></td><td><div class="nm">Maria Aparecida Souza</div><div class="ic"><span class="mini w">WhatsApp ok</span></div></td><td><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Joinville <small>/SC</small></span></td><td>João Pedro</td><td>Sexta</td><td>Quinta</td><td>PIX na entrega</td><td class="mono">123.456.789-00</td><td><span class="bdg ok">Ativo</span> <span class="bdg am">31d sem comprar</span></td></tr>
+          <tr><td><input type="checkbox"></td><td><div class="nm">Cantina Escola Modelo</div><div class="ft">Cantina Modelo</div><div class="ic"><span class="mini">Simples</span></div></td><td><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Araquari <small>/SC</small></span></td><td>João Pedro</td><td>Quinta</td><td>Quarta</td><td>Boleto 14 dias</td><td class="mono">07.222.333/0001-44</td><td><span class="bdg ok">Ativo</span> <span class="bdg am">47d sem comprar</span></td></tr>
+        </tbody>
+      </table>
+      <div class="pag"><span>Mostrando 1–50 de 86</span><div class="pp"><span>‹</span><span class="on">1</span><span>2</span><span>›</span></div></div>
+    </div>
+
+    <!-- CARDS (celular) -->
+    <div class="cards">
+      <div class="cd"><div class="l1"><div><div class="nm">Padaria Pão Quente Ltda</div><div class="ft">Pão Quente</div></div><span class="bdg ok">Ativo</span></div><div class="l2"><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Joinville</span><span>João Pedro</span><span>Entrega: Terça</span></div><div class="l3"><span class="bdg am">42d sem comprar</span><span class="mini w">WhatsApp ok</span><span class="mini">Simples</span></div></div>
+      <div class="cd"><div class="l1"><div><div class="nm">Mercado Bom Preço</div><div class="ft">Supermercado Bom Preço</div></div><span class="bdg ok">Ativo</span></div><div class="l2"><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Araquari</span><span>João Pedro</span><span>Entrega: Quinta</span></div><div class="l3"><span class="bdg am">35d sem comprar</span><span class="mini w">WhatsApp ok</span></div></div>
+      <div class="cd inad"><div class="l1"><div><div class="nm">Lanchonete da Praça</div></div><span class="bdg vm">Inadimplente</span></div><div class="l2"><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Joinville</span><span>João Pedro</span><span>Entrega: Terça</span></div><div class="l3"><span class="bdg am">58d sem comprar</span><span class="mini">MEI</span></div></div>
+      <div class="cd"><div class="l1"><div><div class="nm">Maria Aparecida Souza</div></div><span class="bdg ok">Ativo</span></div><div class="l2"><span class="cid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg>Joinville</span><span>João Pedro</span><span>Entrega: Sexta</span></div><div class="l3"><span class="bdg am">31d sem comprar</span><span class="mini w">WhatsApp ok</span></div></div>
+    </div>
+
+   </div>
+  </div>
+</div>
+
+<script>
+function modo(m){
+  document.getElementById('palco').classList.toggle('cel', m==='cel');
+  document.getElementById('bDesk').classList.toggle('on', m==='desk');
+  document.getElementById('bCel').classList.toggle('on', m==='cel');
+}
+function alterna(id){ document.getElementById(id).classList.toggle('aberto'); }
+if(location.hash==='#cel') modo('cel');
+if(location.hash==='#cel-aberto'){ modo('cel'); alterna('grade'); alterna('menuCid'); }
+</script>
+</body>
+</html>

@@ -48,7 +48,9 @@ function coletarOpcoes(children) {
 const LIMIAR_BUSCA = 6;
 const ALTURA_MENU = 288; // estimativa p/ decidir abrir p/ cima
 
-const SelectBusca = ({ value, onChange, children, className = '', disabled = false, placeholder = 'Selecionar…', buscaPlaceholder = 'Buscar…' }) => {
+// `destacar` (opcional, padrão false = visual de sempre): pinta o campo de verde (borda + fundo mint
+// claro + texto em negrito) para sinalizar "filtro ligado" — a tela decide quando (valor ≠ padrão).
+const SelectBusca = ({ value, onChange, children, className = '', disabled = false, placeholder = 'Selecionar…', buscaPlaceholder = 'Buscar…', destacar = false }) => {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [hi, setHi] = useState(0);
@@ -270,9 +272,9 @@ const SelectBusca = ({ value, onChange, children, className = '', disabled = fal
                 onKeyDown={onKeyBotao}
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                className={`w-full h-full flex items-center justify-between gap-1.5 border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm bg-white text-left focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400 ${open ? 'border-primary ring-1 ring-primary' : ''}`}
+                className={`w-full h-full flex items-center justify-between gap-1.5 border rounded-lg px-2.5 py-1.5 text-sm text-left focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none disabled:bg-gray-100 disabled:text-gray-400 ${destacar && !disabled ? 'border-primary bg-mint/35' : 'border-gray-300 bg-white'} ${open ? 'border-primary ring-1 ring-primary' : ''}`}
             >
-                <span className={`truncate ${selecionado ? 'text-gray-800' : 'text-gray-400'}`}>{selecionado ? selecionado.label : placeholder}</span>
+                <span className={`truncate ${selecionado ? (destacar ? 'text-primaryDark font-semibold' : 'text-gray-800') : 'text-gray-400'}`}>{selecionado ? selecionado.label : placeholder}</span>
                 <ChevronDown className={`h-4 w-4 text-gray-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
             {menu}
