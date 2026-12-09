@@ -237,3 +237,19 @@ test('sem dados do pedido (createdAt/pedido ausente) NÃO ativa a regra do pedid
     assert.equal(resolverLocalEntrega({ cliente, clienteLocal: loja, pedidoLocal }).origem, 'PEDIDO');
     assert.equal(resolverLocalEntrega({ cliente, clienteLocal: loja, pedidoLocal, pedido: { ...pedido, createdAt: undefined } }).origem, 'PEDIDO');
 });
+
+test('"falta escolher" só vale com a data da ligação (ligadoEm válido); sem ela = "não sei" = não falta', () => {
+    assert.equal(falta(), true);
+    for (const ligadoEm of [undefined, null, '', 'lixo']) {
+        assert.equal(falta({ config: { ...LIGADO, ligadoEm } }), false, String(ligadoEm));
+    }
+    // pedido bem recente, loja bem antiga: mesmo assim sem a data da ligação nada trava
+    assert.equal(falta({ pedido: { ...pedido, createdAt: '2027-01-01T00:00:00Z' }, config: { ...LIGADO, ligadoEm: undefined } }), false);
+});
+
+test('pedidoAnteriorALoja é exportada (usada pela aprovação da fila)', () => {
+    const { pedidoAnteriorALoja } = require('../utils/enderecoEntrega');
+    assert.equal(pedidoAnteriorALoja({ pedido: { createdAt: '2026-12-11T00:00:00Z' }, clienteLocal: loja, config: LIGADO }), true);
+    assert.equal(pedidoAnteriorALoja({ pedido: { createdAt: '2026-12-13T00:00:00Z' }, clienteLocal: loja, config: LIGADO }), false);
+    assert.equal(pedidoAnteriorALoja({ pedido: {}, clienteLocal: loja, config: LIGADO }), null);
+});

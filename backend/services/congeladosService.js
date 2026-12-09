@@ -1634,6 +1634,20 @@ const congeladosService = {
             ...condPag,
         });
 
+        // Local de entrega do pedido que nasceu da fila (Fatia 3). Cliente sem outra loja = nada acontece.
+        // Fora de transação e em try/catch próprio: falhar aqui NUNCA desfaz a aprovação — o pedido só fica em
+        // "falta escolher o local" e o escritório escolhe (lado seguro).
+        try {
+            await require('./localEntregaService').gravarDaFila({
+                pedidoId: novoPedido.id,
+                clienteUuid: cId,
+                fila: { createdAt: cp.createdAt, modo: cp.modo, localEntrega: cp.localEntrega },
+                autor: { id: aprovadoPorId || null, nome: aprovadoPorNome },
+            });
+        } catch (leErr) {
+            console.error('[Congelados] local de entrega da fila (aprovação já efetivada):', leErr.message);
+        }
+
         return prisma.congeladosPedido.update({
             where: { id },
             data: {

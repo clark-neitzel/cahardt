@@ -229,6 +229,9 @@ router.get('/pedidos-disponiveis', verificarAuth, checkAcessoEmbarque, async (re
             }
         });
 
+        // Local de entrega (flag desligada = nada acontece): "falta escolher" aparece TRAVADO na lista, não some dela
+        await require('../services/localEntregaService').anexarSeLigado(pedidosLivres);
+
         res.json(pedidosLivres);
     } catch (error) {
         console.error('Erro ao listar pedidos disponíveis para embarque:', error);
@@ -292,6 +295,9 @@ router.get('/:id', verificarAuth, checkAcessoEmbarque, async (req, res) => {
                 nomeCondicaoPagamento: p.nomeCondicaoPagamento || mapaCondicoes[chave] || mapaCondicoesPorOpcao[p.opcaoCondicaoPagamento] || p.opcaoCondicaoPagamento || p.tipoPagamento || '-'
             };
         });
+
+        // Local de entrega (flag desligada = nada acontece; falha segue sem o campo)
+        await require('../services/localEntregaService').anexarSeLigado(embarque.pedidos);
 
         // Informações acrescentadas até a entrega (campo ADITIVO nos pedidos da carga e no romaneio; falha segue com [])
         await require('../services/pedidoObservacaoService').anexarEmPedidos(embarque.pedidos, { contexto: 'embarque' });
@@ -377,10 +383,13 @@ async function bloqueadosParaEmbarque(pedidosIds, opts = {}) {
         select: {
             id: true, numero: true, embarqueId: true, situacaoCA: true, statusEnvio: true,
             especial: true, bonificacao: true, cancelado: true, devolucaoFinalizada: true,
-            statusEntrega: true,
+            statusEntrega: true, clienteId: true, createdAt: true,
             cliente: { select: { NomeFantasia: true, Nome: true } }
         }
     });
+    // Local de entrega: UMA leitura em lote para todos os candidatos (sem N+1). Flag desligada = nenhuma consulta nova.
+    // `propagar:true`: se a leitura falhar, o erro sobe e o embarque é recusado (falha FECHADA) — não deixa passar "falta escolher".
+    await require('../services/localEntregaService').anexarSeLigado(candidatos, { propagar: true });
 
     const bloqueados = [];
     for (const p of candidatos) {
@@ -394,6 +403,9 @@ async function bloqueadosParaEmbarque(pedidosIds, opts = {}) {
         // Entregue SEM carga (balcão/Delivery): entrar numa carga voltaria o pedido a
         // PENDENTE e apagaria a entrega.
         if (!p.embarqueId && p.statusEntrega && p.statusEntrega !== 'PENDENTE') { bloquear('pedido já entregue'); continue; }
+        // Cliente com outra loja e o local de entrega ainda não escolhido: não entra em carga. FICA ANTES do `continue`
+        // do FATURADO logo abaixo — senão o pedido faturado (o caso comum) passaria direto.
+        if (p.localEntrega && p.localEntrega.faltaEscolher) { bloquear('falta escolher o local de entrega'); continue; }
         if (p.situacaoCA === 'FATURADO') continue;                     // OK: faturado
         if (p.especial && p.statusEnvio === 'RECEBIDO') continue;      // OK: especial aprovado
         if (p.bonificacao && p.statusEnvio === 'RECEBIDO') continue;   // OK: bonificação aprovada

@@ -251,6 +251,8 @@ const deliveryService = {
         const statusMap = new Map(statusTodos.map(s => [s.pedidoId, s]));
         // Endereço/link digitado em pedido COMUM (12/2026): só ADIÇÃO e só onde há algo digitado; falha segue sem o campo.
         try { await require('./localEntregaService').anexarEnderecoDigitado(pedidos); } catch (e) { console.error('[Delivery] enderecoEntregaPedido nos cards:', e.message); }
+        // Local de entrega (flag desligada = nada acontece; falha segue sem o campo)
+        await require('./localEntregaService').anexarSeLigado(pedidos);
 
         const cards = pedidos.map(p => {
             const st = statusMap.get(p.id);
@@ -301,7 +303,9 @@ const deliveryService = {
                     ? kitFestaDoCard(p.kitFestaPedido, p.cliente)
                     : null,
                 // Pedido comum com endereço/link digitado (só quando há; ausente = igual a hoje)
-                ...(p.enderecoEntregaPedido ? { enderecoEntregaPedido: p.enderecoEntregaPedido } : {})
+                ...(p.enderecoEntregaPedido ? { enderecoEntregaPedido: p.enderecoEntregaPedido } : {}),
+                // Local de entrega fora do cadastro / "falta escolher" (só com o recurso ligado; ausente = igual a hoje)
+                ...(p.localEntrega ? { localEntrega: p.localEntrega } : {})
             };
         });
 
@@ -371,7 +375,7 @@ const deliveryService = {
             where: { id: pedidoId },
             select: {
                 situacaoCA: true, cancelado: true, statusEnvio: true, devolucaoFinalizada: true,
-                embarqueId: true, statusEntrega: true
+                embarqueId: true, statusEntrega: true, clienteId: true
             }
         });
         if (pedido?.cancelado) {
@@ -389,6 +393,13 @@ const deliveryService = {
 
         const entregaDiretaService = require('./entregaDiretaService');
         const erroQuadro = (codigo, mensagem, statusHttp = 409) => Object.assign(new Error(mensagem), { statusHttp, codigo });
+
+        // Cliente com outra loja e pedido sem local escolhido não sai de "Pedido" (a trava vale mesmo com card velho na tela).
+        // Flag desligada = a consulta nem acontece. Falha de leitura propaga: melhor recusar do que deixar passar.
+        if (atual.etapa === 'PEDIDO' && novaEtapa !== 'PEDIDO'
+            && await require('./localEntregaService').faltaEscolherDoPedido(pedidoId, pedido.clienteId)) {
+            throw erroQuadro('LOCAL_NAO_ESCOLHIDO', 'Escolha o local de entrega deste pedido antes de movimentar.', 409);
+        }
 
         // Cartão antigo em "Entregue" que nunca entrou no caixa: voltar de etapa apagaria a única
         // pista de que falta lançar. Só quem acerta o caixa pode (decisão do dono, 12/2026)

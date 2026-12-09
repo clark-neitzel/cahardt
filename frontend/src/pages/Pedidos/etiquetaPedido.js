@@ -8,6 +8,7 @@ import { escaparHtml } from '../../utils/imprimirNaPagina';
 import { fmtNumero } from '../../utils/numeroPedido';
 import { obsParaCliente } from '../../utils/obsInterna'; // etiqueta vai com a mercadoria: sem a anotação interna
 import { ajustarTexto, carregarFontesFuncionario, larguraTextoMm } from '../RH/etiquetasFuncionario';
+import { localParaExibir, faltaEscolherLocal, foraDoCadastro, rotuloDaFaixa } from '../../components/LocalEntrega/lojaUtils';
 
 const PILHA = "Manrope, 'SF Pro Text', Arial, Helvetica, sans-serif";
 const PT_MIN_ITEM = 8;   // abaixo disso fica ilegível a 203 dpi: antes de reduzir mais, passa para outra etiqueta
@@ -78,6 +79,19 @@ export const dadosEtiquetaAmostra = deAmostra;
 /** Pedido (normal / especial / bonificação) → formato normalizado da etiqueta. */
 export function dePedido(p = {}) {
     const dest = p.cliente ? destinatarioCliente(p.cliente) : { nome: '', razao: '', endereco: '', cidade: '', telefone: '' };
+    // Local de entrega (só existe com o recurso ligado): entrega em outra loja / outro endereço → a etiqueta leva o endereço de LÁ;
+    // pedido que ainda "falta escolher" sai com o endereço do cadastro + aviso "ENDEREÇO A CONFIRMAR".
+    const le = localParaExibir(p.localEntrega, p.kitFestaPedido);
+    let localAConfirmar = false;
+    if (le && faltaEscolherLocal(le)) {
+        localAConfirmar = true;
+    } else if (le && foraDoCadastro(le)) {
+        const e = le.endereco || {};
+        const rua = [limpo(e.logradouro), limpo(e.numero)].filter(Boolean).join(', ');
+        dest.endereco = rua || limpo(le.texto);
+        // a cidade e o selo vêm primeiro: a linha é cortada com reticências no fim, e o selo nunca pode sumir
+        dest.cidade = [limpo(e.cidade).toLocaleUpperCase('pt-BR'), rotuloDaFaixa(le), limpo(e.bairro)].filter(Boolean).join(' · ');
+    }
     const hora = limpo(p.horaEntrega);
     const dia = dataBr(p.dataVenda);
     const tipo = p.bonificacao ? 'BONIFICACAO' : p.especial ? 'ESPECIAL' : 'PEDIDO';
@@ -87,6 +101,7 @@ export function dePedido(p = {}) {
         nome: dest.nome || 'DESTINATÁRIO',
         razao: dest.razao, endereco: dest.endereco, cidade: dest.cidade, telefone: dest.telefone,
         lead: false,
+        localAConfirmar,
         entrega: dia ? `${dia}${hora ? ` ${hora}` : ''}` : '',
         vendedor: limpo(p.vendedor?.nome),
         obs: limpo(obsParaCliente(p.observacoes)),
@@ -206,7 +221,7 @@ export function montarEtiquetaPedido(d) {
     const n = d.itens.length;
 
     // ── cabeçalho completo (etiqueta 1) ──
-    const linhasDest = [d.razao, d.endereco, d.cidade, d.telefone ? `Tel. ${d.telefone}` : '', d.lead ? 'Lead (ainda não é cliente)' : ''].filter(Boolean);
+    const linhasDest = [d.razao, d.endereco, d.cidade, d.localAConfirmar ? '*** ENDEREÇO A CONFIRMAR ***' : '', d.telefone ? `Tel. ${d.telefone}` : '', d.lead ? 'Lead (ainda não é cliente)' : ''].filter(Boolean);
     const mmObs = d.obs ? 11.5 : 0;
     // Cabeçalho da etiqueta 1 com o nome do destinatário em fonte de até `teto` pt; devolve o nome e a altura livre p/ itens.
     // 120 − borda − faixa − destinatário − datas − (margem+filete+cabeçalho dos itens) − obs − rodapé − folga

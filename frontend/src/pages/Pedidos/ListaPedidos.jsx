@@ -4,6 +4,8 @@ import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp,
 import pedidoService from '../../services/pedidoService';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
 import { ModalEnderecoEntrega } from '../../components/CamposEnderecoEntrega';
+import { useModalLocalEntrega } from '../../components/LocalEntrega/useModalLocalEntrega';
+import { localParaExibir, cidadeDaEntrega, bairroDaEntrega } from '../../components/LocalEntrega/lojaUtils';
 import api, { API_URL } from '../../services/api';
 import amostraService from '../../services/amostraService';
 import { dataLocalHoje } from '../../utils/dataLocal';
@@ -629,6 +631,30 @@ const ListaPedidos = () => {
             })
             .catch(() => toast.error('Endereço gravado, mas não deu para atualizar a tela. Feche o pedido e abra de novo.'));
     };
+
+    // Depois de escolher/alterar o local de entrega: traz o pedido de novo e troca só o que depende do local
+    // (o servidor omite `localEntrega` quando a entrega volta ao cadastro — por isso aplicamos mesmo undefined)
+    const aoSalvarLocalEntrega = (id) => {
+        pedidoService.detalhar(id)
+            .then(d => {
+                if (d?.id !== id) return;
+                // Trocar o local pode apagar o endereço/link digitado no pedido: reaplica esses campos também (mesmo undefined)
+                const aplicar = (p) => (!p || p.id !== id ? p : {
+                    ...p,
+                    localEntrega: d.localEntrega,
+                    clienteTemOutraLoja: d.clienteTemOutraLoja,
+                    enderecoEntregaPedido: d.enderecoEntregaPedido,
+                    kitFestaPedido: p.kitFestaPedido
+                        ? { ...p.kitFestaPedido, enderecoEntrega: d.kitFestaPedido?.enderecoEntrega, linkLocalizacao: d.kitFestaPedido?.linkLocalizacao, divergeCadastro: d.kitFestaPedido?.divergeCadastro }
+                        : p.kitFestaPedido
+                });
+                setPedidos(prev => prev.map(aplicar));
+                setSelectedPedido(prev => aplicar(prev));
+                setDetalheExtra(atual => (atual?.id === id ? d : atual));
+            })
+            .catch(() => toast.error('Local gravado, mas não deu para atualizar a tela. Feche o pedido e abra de novo.'));
+    };
+    const { abrir: abrirLocal, modal: modalLocal } = useModalLocalEntrega(aoSalvarLocalEntrega);
 
     const carregarMais = () => {
         const nova = pagina + 1;
@@ -1785,11 +1811,13 @@ const ListaPedidos = () => {
                                             )}
                                         </div>
                                         <div className="uppercase text-gray-500">
-                                            {pedido.cliente?.End_Cidade || ''}{pedido.cliente?.End_Bairro ? ` - ${pedido.cliente.End_Bairro}` : ''}
+                                            {cidadeDaEntrega(pedido, pedido.kitFestaPedido)}{bairroDaEntrega(pedido, pedido.kitFestaPedido) ? ` - ${bairroDaEntrega(pedido, pedido.kitFestaPedido)}` : ''}
                                         </div>
-                                        {(pedido.kitFestaPedido || pedido.enderecoEntregaPedido) && (
+                                        {(pedido.kitFestaPedido || pedido.enderecoEntregaPedido || localParaExibir(pedido.localEntrega, pedido.kitFestaPedido)) && (
                                             <EntregarEm
                                                 compacto
+                                                localEntrega={localParaExibir(pedido.localEntrega, pedido.kitFestaPedido)}
+                                                onLocal={() => abrirLocal(pedido)}
                                                 modo={pedido.kitFestaPedido?.modo ?? null}
                                                 enderecoPedido={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.texto : pedido.kitFestaPedido?.enderecoEntrega) ?? null}
                                                 divergeCadastro={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.divergeCadastro : pedido.kitFestaPedido?.divergeCadastro) ?? null}
@@ -2402,6 +2430,10 @@ const ListaPedidos = () => {
                             {(() => {
                                 const kf = detalheExtra?.kitFestaPedido ?? selectedPedido.kitFestaPedido;
                                 const ep = detalheExtra ? detalheExtra.enderecoEntregaPedido : selectedPedido.enderecoEntregaPedido;
+                                // Local de entrega fora do cadastro / faltando escolher (só existe com o recurso ligado e cliente com outra loja)
+                                const leDetalhe = detalheExtra ? detalheExtra.localEntrega : selectedPedido.localEntrega;
+                                const localExib = localParaExibir(leDetalhe, kf);
+                                const temOutraLoja = (detalheExtra ? detalheExtra.clienteTemOutraLoja : selectedPedido.clienteTemOutraLoja) === true;
                                 // Só dá para editar enquanto a entrega não saiu (o servidor confere de novo e explica o motivo)
                                 const entregaPendente = !selectedPedido.statusEntrega || selectedPedido.statusEntrega === 'PENDENTE';
                                 const editavel = entregaPendente && !selectedPedido.cancelado && !selectedPedido.devolucaoFinalizada
@@ -2410,9 +2442,19 @@ const ListaPedidos = () => {
                                     pedidoId: selectedPedido.id,
                                     rotulo: `Pedido ${fmtNumero(selectedPedido)}${selectedPedido.cliente?.NomeFantasia || selectedPedido.cliente?.Nome ? ` · ${selectedPedido.cliente?.NomeFantasia || selectedPedido.cliente?.Nome}` : ''}`
                                 });
-                                if (kf || ep) {
+                                // Cliente com outra loja e o Cadastro escolhido: botão discreto para corrigir uma escolha feita por engano
+                                const botaoAlterarLocal = (editavel && temOutraLoja && !localExib) ? (
+                                    <button type="button" onClick={() => abrirLocal(selectedPedido)} data-testid="botao-alterar-local-detalhe"
+                                        className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-[32px] px-3 text-xs font-semibold text-primary border border-primary/40 rounded-full bg-white hover:bg-mint/40">
+                                        <MapPin className="h-3.5 w-3.5" /> Alterar local
+                                    </button>
+                                ) : null;
+                                if (kf || ep || localExib) {
                                     return (
+                                        <>
                                         <EntregarEm
+                                            localEntrega={localExib}
+                                            onLocal={editavel ? () => abrirLocal(selectedPedido) : null}
                                             modo={kf?.modo ?? null}
                                             enderecoPedido={(ep ? ep.texto : kf?.enderecoEntrega) ?? null}
                                             divergeCadastro={(ep ? ep.divergeCadastro : kf?.divergeCadastro) ?? null}
@@ -2420,16 +2462,19 @@ const ListaPedidos = () => {
                                             enderecoCadastro={enderecoDoCadastro(detalheExtra?.cliente || selectedPedido.cliente)}
                                             onEditar={editavel ? abrirEdicao : null}
                                         />
+                                        {botaoAlterarLocal && <div className="mt-2">{botaoAlterarLocal}</div>}
+                                        </>
                                     );
                                 }
                                 // Pedido comum sem endereço digitado: só um botão discreto (a tela fica como era)
                                 if (!editavel) return null;
                                 return (
-                                    <div>
+                                    <div className="flex flex-wrap gap-2">
                                         <button type="button" onClick={abrirEdicao}
                                             className="inline-flex items-center gap-1.5 min-h-[44px] md:min-h-[32px] px-3 text-xs font-semibold text-primary border border-primary/40 rounded-full bg-white hover:bg-mint/40">
                                             <MapPin className="h-3.5 w-3.5" /> Informar endereço/link de entrega
                                         </button>
+                                        {botaoAlterarLocal}
                                     </div>
                                 );
                             })()}
@@ -2861,6 +2906,7 @@ const ListaPedidos = () => {
                     onClose={() => setEtiquetaPedido(null)}
                 />
             )}
+            {modalLocal}
             <ModalEnderecoEntrega
                 aberto={!!editandoEndereco}
                 onFechar={() => setEditandoEndereco(null)}

@@ -9,6 +9,11 @@ const prisma = require('../config/database');
 const rotas = require('../routes/localEntrega');
 const pedidoRepetirService = require('../services/pedidoRepetirService');
 
+// Sobe o app SÓ no loopback (127.0.0.1). `app.listen(0)` ouve em todas as interfaces e, no macOS, pode receber uma porta que
+// OUTRO programa da máquina já usa em 127.0.0.1 — o fetch cai nesse programa e volta HTML/texto em vez do JSON do teste
+// (era o "flake" desta suíte: ~1 falha a cada 20 execuções, mais frequente com a máquina carregada).
+const ouvir = (app) => new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+
 const usuarios = {
     embarque: { Pode_Acessar_Embarque: true },
     ninguem: { pedidos: { view: true } },
@@ -49,7 +54,7 @@ test('Embarque escolhe o local mesmo com o pedido em carga; endereço digitado s
     const app = express();
     app.use(express.json());
     app.use('/api/pedidos', rotas.pedidos);
-    const srv = app.listen(0);
+    const srv = await ouvir(app);
     const chamar = async (quem, metodo, caminho, body) => {
         const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/pedidos/p1/${caminho}`, {
             method: metodo,
@@ -83,7 +88,7 @@ test('GET /local-entrega de pedido do Kit Festa devolve o texto de endereço do 
     const app = express();
     app.use(express.json());
     app.use('/api/pedidos', rotas.pedidos);
-    const srv = app.listen(0);
+    const srv = await ouvir(app);
     try {
         const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/pedidos/p1/local-entrega`, {
             headers: { Authorization: `Bearer ${jwt.sign({ id: 'embarque' }, process.env.JWT_SECRET)}` },
@@ -120,7 +125,7 @@ test('PUT /local-entrega que apaga o endereço/link digitados exige a permissão
     const app = express();
     app.use(express.json());
     app.use('/api/pedidos', rotas.pedidos);
-    const srv = app.listen(0);
+    const srv = await ouvir(app);
     const chamar = async (quem, metodo, caminho, body) => {
         const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/pedidos/p1/${caminho}`, {
             method: metodo,
@@ -148,9 +153,9 @@ test('PUT /local-entrega que apaga o endereço/link digitados exige a permissão
         // Admin (mesma permissão do /endereco-entrega) apaga -> grava e registra o valor ANTERIOR
         r = await chamar('admin', 'PUT', 'local-entrega', { modo: 'CADASTRO' });
         assert.deepEqual([r.status, r.json.gravado, r.json.local.enderecoTexto], [200, true, null]);
-        assert.equal(logs.length, 1);
-        assert.equal(logs[0].acao, 'ENDERECO_ENTREGA_EDITADO');
-        const det = JSON.parse(logs[0].detalhes);
+        // 2 linhas: o valor digitado que foi apagado + a troca de local (histórico de cada troca)
+        assert.deepEqual(logs.map((l) => l.acao).sort(), ['ENDERECO_ENTREGA_EDITADO', 'LOCAL_ENTREGA_PEDIDO']);
+        const det = JSON.parse(logs.find((l) => l.acao === 'ENDERECO_ENTREGA_EDITADO').detalhes);
         assert.deepEqual(det.antes, { texto: 'Rua XV, 80', link: 'https://maps.app.goo.gl/x' });
         assert.deepEqual(det.depois, { texto: null, link: null });
         assert.equal(det.via, 'local-entrega');
@@ -159,6 +164,8 @@ test('PUT /local-entrega que apaga o endereço/link digitados exige a permissão
         linha = { ...digitado, modo: 'AVULSO', enderecoTexto: null, linkLocalizacao: null };
         r = await chamar('embarque', 'PUT', 'local-entrega', { modo: 'CADASTRO' });
         assert.deepEqual([r.status, r.json.gravado], [200, true]);
-        assert.equal(logs.length, 1);
+        // nenhum log de ENDERECO (nada digitado foi apagado); a troca de local gera só o LOCAL_ENTREGA_PEDIDO
+        assert.equal(logs.filter((l) => l.acao === 'ENDERECO_ENTREGA_EDITADO').length, 1); // o de antes; este não gerou outro
+        assert.equal(logs.filter((l) => l.acao === 'LOCAL_ENTREGA_PEDIDO').length, 2);
     } finally { srv.close(); restaurar(); }
 });

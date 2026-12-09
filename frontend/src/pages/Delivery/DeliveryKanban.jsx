@@ -8,6 +8,8 @@ import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
 import { FaixaObservacoes, SeloObservacoes } from '../../components/ObservacoesPedido';
 import { ModalEnderecoEntrega } from '../../components/CamposEnderecoEntrega';
+import { useModalLocalEntrega } from '../../components/LocalEntrega/useModalLocalEntrega';
+import { localParaExibir, faltaEscolherLocal } from '../../components/LocalEntrega/lojaUtils';
 import deliveryService from '../../services/deliveryService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
@@ -153,8 +155,15 @@ const entregarEmDoCard = (card) => {
         enderecoPedido: (ep ? ep.texto : kf?.enderecoEntrega) ?? null,
         divergeCadastro: (ep ? ep.divergeCadastro : kf?.divergeCadastro) ?? null,
         linkLocalizacao: (ep ? ep.link : kf?.linkLocalizacao) ?? null,
+        // Outra loja / outro endereço / "falta escolher o local" (só chega com o recurso ligado e cliente com outra loja)
+        localEntrega: localParaExibir(card.localEntrega, kf),
     };
 };
+
+// Pedido que ainda está na etapa "Pedido" e não teve o local de entrega escolhido: não pode andar no quadro
+// (o servidor também recusa, com o código LOCAL_NAO_ESCOLHIDO).
+const travadoPorLocal = (card) => card.etapa === 'PEDIDO' && faltaEscolherLocal(card.localEntrega);
+const AVISO_LOCAL = 'Escolha o local de entrega deste pedido antes de movimentar.';
 
 export default function DeliveryKanban() {
     const { user } = useAuth();
@@ -220,6 +229,8 @@ export default function DeliveryKanban() {
         }
         return null;
     };
+    // Janela "Local de entrega" ("Escolher local" / "Alterar local"): depois de salvar o quadro recarrega
+    const { abrir: abrirLocal, modal: modalLocal } = useModalLocalEntrega(() => { carregar(); });
     const cardMover = cardPorId(moverId);
     const cardDetalhe = cardPorId(detalheId);
 
@@ -234,6 +245,10 @@ export default function DeliveryKanban() {
 
     // Abre a janela de mover. Pedido não faturado só leva o toast de bloqueio (sem abrir nada).
     const abrirMover = (card) => {
+        if (travadoPorLocal(card)) {
+            toast.error(AVISO_LOCAL, { duration: 6000, style: { maxWidth: '480px' } });
+            return;
+        }
         if (card.situacaoCA !== 'FATURADO') {
             toast.error('Este pedido ainda não foi faturado. Fature primeiro para movimentar no Delivery.', {
                 duration: 5000,
@@ -276,6 +291,12 @@ export default function DeliveryKanban() {
             if (codigo === 'RECEBIMENTO_NECESSARIO') {
                 carregar();
                 abrirRecebimento(card.id, avisar);
+                return;
+            }
+            if (codigo === 'LOCAL_NAO_ESCOLHIDO') {
+                toast.error(AVISO_LOCAL, { duration: 7000 });
+                setMoverId(null);
+                carregar();
                 return;
             }
             if (CODIGOS_FECHAR_E_RECARREGAR.has(codigo)) {
@@ -532,8 +553,10 @@ export default function DeliveryKanban() {
                     onLancar={() => { setDetalheId(null); setReceber({ pedidoId: cardDetalhe.id, modo: 'ACERTO' }); }}
                     onDesfazer={() => { setDetalheId(null); setDesfazerId(cardDetalhe.id); }}
                     onEnderecoSalvo={carregar}
+                    onLocal={abrirLocal}
                 />
             )}
+            {modalLocal}
             {cardMover && (
                 <JanelaMoverEtapa
                     card={cardMover}
@@ -638,6 +661,7 @@ export default function DeliveryKanban() {
                                             onHora={setHoraCard}
                                             onLancar={(c) => setReceber({ pedidoId: c.id, modo: 'ACERTO' })}
                                             onDesfazer={(c) => setDesfazerId(c.id)}
+                                            onLocal={abrirLocal}
                                             onAbrirDetalhes={() => setDetalheId(card.id)}
                                         />
                                     ))}
@@ -672,7 +696,7 @@ const AvisoSemVoltar = ({ className = 'text-[11px]' }) => (
 // Botão de ícone com alvo de toque de 44px (38px só quando as colunas ficam estreitas, em lg)
 const BTN_ICONE = 'min-h-[44px] min-w-[44px] lg:min-w-[38px] inline-flex items-center justify-center rounded-full hover:bg-gray-100';
 
-function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAbrirDetalhes, onEtiquetas, onHora, onLancar, onDesfazer }) {
+function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAbrirDetalhes, onEtiquetas, onHora, onLancar, onDesfazer, onLocal }) {
     const tel = card.cliente?.Telefone_Celular || card.cliente?.Telefone;
     const wa = whatsappLink(tel);
 
@@ -682,6 +706,7 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
     // "…" abre a janela com as outras etapas — só vale se existir alguma que o usuário possa usar
     const podeAlgumaOutra = ETAPAS.some(e => destinoLiberado(perm, card, e));
     const voltarTravado = semVoltar(card);
+    const localTravado = travadoPorLocal(card);
 
     const [itensAbertos, setItensAbertos] = useState(false);
     const noCaixa = !!card.entrega?.entregaDireta;      // só sai de "Entregue" pelo "Desfazer entrega"
@@ -754,6 +779,7 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
 
             <EntregarEm
                 {...entregarEmDoCard(card)}
+                onLocal={() => onLocal(card)}
                 enderecoCadastro={enderecoDoCadastro(card.cliente)}
             />
 
@@ -850,8 +876,9 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
 
             <SituacaoNoCaixa entrega={card.entrega} />
 
-            {/* Ação principal = próximo passo; "…" abre a janela com todas as etapas */}
-            <div className="flex gap-2 items-stretch">
+            {/* Ação principal = próximo passo; "…" abre a janela com todas as etapas.
+                Sem o local de entrega escolhido o pedido não anda: a faixa vermelha acima traz o "Escolher local". */}
+            {!localTravado && <div className="flex gap-2 items-stretch">
                 {podeLancar ? (
                     <button
                         type="button"
@@ -888,7 +915,7 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
                 >
                     <MoreHorizontal className="h-5 w-5" />
                 </button>}
-            </div>
+            </div>}
             {voltarTravado && <AvisoSemVoltar />}
             {card.entrega?.podeDesfazer && (
                 <button
@@ -904,7 +931,7 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
     );
 }
 
-function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onEnderecoSalvo }) {
+function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onEnderecoSalvo, onLocal }) {
     const [editandoEndereco, setEditandoEndereco] = useState(false);
     const cliente = card.cliente || {};
     const tel = cliente.Telefone_Celular || cliente.Telefone;
@@ -918,6 +945,7 @@ function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onE
     const proxima = etapaSeguinte(card.etapa);
     const podeProxima = podeIrPara(perm, proxima);
     const podeAlgumaOutra = ETAPAS.some(e => destinoLiberado(perm, card, e));
+    const localTravado = travadoPorLocal(card);
 
     return createPortal(
         <div
@@ -946,6 +974,7 @@ function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onE
                     {/* "Entregar em" é o PRIMEIRO bloco */}
                     <EntregarEm
                         {...entregarEmDoCard(card)}
+                        onLocal={() => onLocal(card)}
                         enderecoCadastro={enderecoDoCadastro(cliente)}
                         // Só enquanto a entrega não foi feita; o servidor confere permissão/carga e explica o motivo
                         onEditar={card.etapa !== 'ENTREGUE' && card.kitFesta?.modo !== 'retirada' ? () => setEditandoEndereco(true) : null}
@@ -1054,7 +1083,15 @@ function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onE
                     <button onClick={onClose} className="min-h-[44px] px-4 text-sm font-medium border border-gray-300 rounded-full bg-white hover:bg-gray-100">
                         Fechar
                     </button>
-                    {proxima ? (
+                    {localTravado ? (
+                        <button
+                            type="button"
+                            onClick={() => onLocal(card)}
+                            className="flex-1 min-h-[44px] rounded-full text-sm font-extrabold bg-primary hover:bg-primaryDark text-white shadow-sm"
+                        >
+                            Escolher local
+                        </button>
+                    ) : proxima ? (
                         <button
                             onClick={onMover}
                             disabled={!naoFaturado && !podeProxima}

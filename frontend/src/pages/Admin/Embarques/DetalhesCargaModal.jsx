@@ -14,6 +14,10 @@ import SeloInadimplencia from '../../../components/SeloInadimplencia';
 import { FaixaObservacoes, autorObs, fmtQuandoObs } from '../../../components/ObservacoesPedido';
 import PopupContasEmAberto from '../../../components/PopupContasEmAberto';
 import useInadimplenciaLote from '../../../hooks/useInadimplenciaLote';
+import { FaixaOutraLoja } from '../../../components/LocalEntrega/SeletorLocalEntrega';
+import { FaixaFaltaEscolher } from '../../../components/LocalEntrega/BlocoLocalEntrega';
+import { useModalLocalEntrega } from '../../../components/LocalEntrega/useModalLocalEntrega';
+import { localParaExibir, cidadeDaEntrega, faltaEscolherLocal, foraDoCadastro, rotuloDaFaixa, enderecoDoLocal } from '../../../components/LocalEntrega/lojaUtils';
 
 // Rótulos das ações do histórico de versões da carga
 const ACAO_VERSAO_LABELS = {
@@ -72,6 +76,19 @@ const descreverAlteracoes = (log) => {
     return linhas;
 };
 
+// Local de entrega fora do cadastro (outra loja / outro endereço) do pedido da carga — null no cadastro normal
+const localForaDe = (p) => {
+    const le = localParaExibir(p.localEntrega, p.kitFestaPedido);
+    return le && foraDoCadastro(le) ? le : null;
+};
+// Cidade da entrega para o roteiro impresso: "JOINVILLE · OUTRA LOJA" (preto no branco, sem depender de cor)
+const cidadeRoteiro = (p) => {
+    const le = localForaDe(p);
+    const cidade = cidadeDaEntrega(p, p.kitFestaPedido);
+    if (!le) return cidade;
+    return [cidade, rotuloDaFaixa(le)].filter(Boolean).join(' · ');
+};
+
 const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] }) => {
     const { user } = useAuth();
     const [embarque, setEmbarque] = useState(null);
@@ -97,6 +114,8 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
     );
     const inadMapCarga = useInadimplenciaLote(idsClientesCarga);
     const [popupInad, setPopupInad] = useState(null); // { id, nome }
+    // "Escolher local" / "Alterar local" direto na linha da carga: depois de salvar a carga é relida
+    const { abrir: abrirLocal, modal: modalLocal } = useModalLocalEntrega(() => { fetchDetalhes(true); onUpdated?.(); });
 
     const aoAtualizarConferencia = useCallback((d) => {
         const mapa = {};
@@ -268,7 +287,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
             .reduce((soma, trecho) => soma + Math.max(1, Math.ceil(trecho.length / porLinha)), 0);
         const alturaRoteiro = (p) => {
             const nome = p.cliente?.NomeFantasia || p.cliente?.Nome || '—';
-            const cidade = p.cliente?.End_Cidade ? ` — ${p.cliente.End_Cidade}` : '';
+            const cidade = cidadeRoteiro(p) ? ` — ${cidadeRoteiro(p)}` : '';
             const temRazao = p.cliente?.NomeFantasia && p.cliente?.Nome && p.cliente.NomeFantasia !== p.cliente.Nome;
             const colCliente = linhasDe(`${nome}${cidade}`, 38) * 9.6 + (temRazao ? linhasDe(p.cliente.Nome, 48) * 7.8 : 0);
             const colObs = (p.observacoes ? linhasDe(p.observacoes, 38) * 9.1 : 0)
@@ -460,7 +479,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                             <td>
                                                                 <div className="fn">
                                                                     {p.cliente?.NomeFantasia || p.cliente?.Nome || '—'}
-                                                                    {p.cliente?.End_Cidade ? ` — ${p.cliente.End_Cidade}` : ''}
+                                                                    {cidadeRoteiro(p) ? ` — ${cidadeRoteiro(p)}` : ''}
                                                                 </div>
                                                                 {p.cliente?.NomeFantasia && p.cliente?.Nome && p.cliente.NomeFantasia !== p.cliente.Nome && (
                                                                     <div className="rz">{p.cliente.Nome}</div>
@@ -834,15 +853,34 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                     const prefixo = p.bonificacao ? 'BN#' : p.especial ? 'ZZ#' : '';
                                     const numExibido = prefixo ? `${prefixo}${p.numero}` : (p.numero || 'S/N');
                                     const tipoCor = p.bonificacao ? 'text-green-700 bg-green-50' : p.especial ? 'text-purple-700 bg-purple-50' : 'text-gray-700';
-                                    const enderecoCompleto = [
+                                    // Entrega em outra loja / outro endereço: vale o endereço do local, não o do cadastro
+                                    const leFora = localForaDe(p);
+                                    const enderecoDoLocalFora = leFora ? enderecoDoLocal(leFora) : '';
+                                    const enderecoCompleto = leFora ? enderecoDoLocalFora : [
                                         p.cliente?.End_Logradouro,
                                         p.cliente?.End_Numero || 'SN',
                                         p.cliente?.End_Bairro,
                                     ].filter(Boolean).join(', ');
-                                    const enderecoCurto = [p.cliente?.End_Logradouro, p.cliente?.End_Numero || 'SN'].filter(Boolean).join(', ');
+                                    const enderecoCurto = leFora ? enderecoDoLocalFora : [p.cliente?.End_Logradouro, p.cliente?.End_Numero || 'SN'].filter(Boolean).join(', ');
                                     const condicao = p.nomeCondicaoPagamento || p.opcaoCondicaoPagamento || p.tipoPagamento || '';
                                     const bipadoEm = conferencia[`pedido:${p.id}`]?.conferidaEm || null;
-                                    return { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCompleto, enderecoCurto, condicao, bipadoEm };
+                                    return { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCompleto, enderecoCurto, condicao, bipadoEm, leFora };
+                                };
+                                // Faixa do local (laranja = outra loja / outro endereço; vermelha = falta escolher) com o botão de ação
+                                const renderBlocoLocalCarga = (p, leFora, className = '') => {
+                                    if (faltaEscolherLocal(p.localEntrega)) {
+                                        return <FaixaFaltaEscolher compacto className={`mt-1.5 max-w-sm ${className}`} texto="Escolha para onde vai antes de seguir viagem." onEscolher={() => abrirLocal(p)} />;
+                                    }
+                                    if (!leFora) return null;
+                                    return (
+                                        <div className={`mt-1.5 max-w-sm ${className}`} data-testid="local-fora-carga">
+                                            <FaixaOutraLoja cidade={leFora.cidade} rotulo={rotuloDaFaixa(leFora)} semCidade />
+                                            <button type="button" onClick={() => abrirLocal(p)}
+                                                className="mt-1 inline-flex items-center min-h-[44px] md:min-h-[32px] px-3 text-[11px] font-bold text-primary border border-primary rounded-full bg-white hover:bg-mint/40">
+                                                Alterar local
+                                            </button>
+                                        </div>
+                                    );
                                 };
                                 const ValorCell = ({ p, condicao }) => (
                                     <>
@@ -872,7 +910,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                     {totalPedidos === 0 ? (
                                                         <tr><td colSpan="7" className="px-6 py-8 text-center text-gray-500">Caminhão Vazio.</td></tr>
                                                     ) : embarque.pedidos.map(p => {
-                                                        const { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCompleto, condicao, bipadoEm } = dadosLinha(p);
+                                                        const { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCompleto, condicao, bipadoEm, leFora } = dadosLinha(p);
                                                         return (
                                                         <tr key={p.id} className={bipadoEm ? 'bg-green-50' : ''}>
                                                             <td className="px-4 py-3 whitespace-nowrap">
@@ -894,9 +932,10 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                                     <div className="text-xs text-amber-700 italic mt-0.5 leading-snug">{p.observacoes}</div>
                                                                 )}
                                                                 <FaixaObservacoes observacoes={p.observacoesAdicionais} className="mt-1.5 max-w-md" />
+                                                                {renderBlocoLocalCarga(p, leFora)}
                                                             </td>
                                                             <td className="px-4 py-3 text-sm font-semibold text-gray-800 whitespace-nowrap">
-                                                                {p.cliente?.End_Cidade || '—'}
+                                                                {cidadeDaEntrega(p, p.kitFestaPedido) || '—'}
                                                             </td>
                                                             <td className="px-4 py-3 text-xs text-gray-500 max-w-[200px]">
                                                                 <div className="flex items-start gap-1">
@@ -942,7 +981,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                             {totalPedidos === 0 ? (
                                                 <div className="bg-white rounded-xl border border-gray-200 p-6 text-center text-gray-500 text-sm">Caminhão Vazio.</div>
                                             ) : embarque.pedidos.map(p => {
-                                                const { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCurto, condicao, bipadoEm } = dadosLinha(p);
+                                                const { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCurto, condicao, bipadoEm, leFora } = dadosLinha(p);
                                                 return (
                                                     <div key={p.id} className={`rounded-xl border shadow-sm p-3 ${bipadoEm ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'}`}>
                                                         <div className="flex items-start gap-2">
@@ -966,12 +1005,13 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                             <div className="text-xs text-amber-700 italic mt-0.5 leading-snug">{p.observacoes}</div>
                                                         )}
                                                         <FaixaObservacoes observacoes={p.observacoesAdicionais} className="mt-1.5" />
+                                                        {renderBlocoLocalCarga(p, leFora)}
                                                         {bipadoEm && (
                                                             <div className="text-[11px] font-semibold text-green-700 mt-1">✓ no caminhão {horaDoBipe(bipadoEm)}</div>
                                                         )}
                                                         <div className="flex items-start justify-between gap-3 mt-2">
                                                             <div className="min-w-0 text-xs text-gray-500">
-                                                                <div className="font-semibold text-gray-800">{p.cliente?.End_Cidade || '—'}</div>
+                                                                <div className="font-semibold text-gray-800">{cidadeDaEntrega(p, p.kitFestaPedido) || '—'}</div>
                                                                 {enderecoCurto && (
                                                                     <div className="flex items-start gap-1">
                                                                         <MapPin className="h-3 w-3 mt-0.5 text-gray-400 flex-shrink-0" />
@@ -1126,6 +1166,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
             {popupInad && (
                 <PopupContasEmAberto clienteId={popupInad.id} clienteNome={popupInad.nome} onClose={() => setPopupInad(null)} />
             )}
+            {modalLocal}
         </div>
     );
 

@@ -6,6 +6,10 @@ import SelectBusca from '../../../components/SelectBusca';
 import MultiSelect from '../../../components/MultiSelect';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../../components/FiltroPeriodo';
 import { useFiltrosSalvos } from '../../../hooks/useFiltrosSalvos';
+import { FaixaOutraLoja } from '../../../components/LocalEntrega/SeletorLocalEntrega';
+import { FaixaFaltaEscolher } from '../../../components/LocalEntrega/BlocoLocalEntrega';
+import { useModalLocalEntrega } from '../../../components/LocalEntrega/useModalLocalEntrega';
+import { localParaExibir, cidadeDaEntrega, faltaEscolherLocal, foraDoCadastro, rotuloDaFaixa, enderecoDoLocal } from '../../../components/LocalEntrega/lojaUtils';
 
 const TipoBadge = ({ pedido }) => {
     if (pedido.bonificacao) return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-700 border border-green-200">BN</span>;
@@ -65,6 +69,16 @@ const Caixa = ({ estado, cor = 'text-primary' }) => {
 
 const SEM_CIDADE = 'Sem cidade';
 
+// Pedido de cliente com outra loja que chegou SEM escolha de local: aparece travado, não entra na carga
+const travado = (p) => faltaEscolherLocal(p.localEntrega);
+// Cidade onde a entrega acontece (a da outra loja / outro endereço, quando fora do cadastro)
+const cidadeEntrega = (p) => cidadeDaEntrega(p, p.kitFestaPedido);
+// Faixa laranja (outra loja / outro endereço) com o endereço do local — null quando a entrega vai ao cadastro
+const localFora = (p) => {
+    const le = localParaExibir(p.localEntrega, p.kitFestaPedido);
+    return le && foraDoCadastro(le) ? le : null;
+};
+
 const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
     const [pedidosLivres, setPedidosLivres] = useState([]);
     const [amostrasLivres, setAmostrasLivres] = useState([]);
@@ -80,23 +94,30 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
     const filtroVendedores = Array.isArray(filtros.vendedores) ? filtros.vendedores : [];
     const agruparCidade = filtros.agruparCidade !== false;
 
-    useEffect(() => {
-        const fetchLivres = async () => {
-            try {
-                const [livres, amostras] = await Promise.all([
-                    embarqueService.listarPedidosLivres(),
-                    embarqueService.listarAmostrasDisponiveis()
-                ]);
-                setPedidosLivres(livres);
-                setAmostrasLivres(amostras);
-            } catch {
-                toast.error('Erro ao buscar fila de faturamento.');
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchLivres();
-    }, []);
+    const fetchLivres = async () => {
+        try {
+            const [livres, amostras] = await Promise.all([
+                embarqueService.listarPedidosLivres(),
+                embarqueService.listarAmostrasDisponiveis()
+            ]);
+            setPedidosLivres(livres);
+            setAmostrasLivres(amostras);
+            // Pedido que ficou travado/sumiu da lista não pode continuar marcado
+            const liberados = new Set((livres || []).filter(p => !travado(p)).map(p => p.id));
+            setSelecionados(atual => {
+                const sobra = new Set([...atual].filter(id => liberados.has(id)));
+                return sobra.size === atual.size ? atual : sobra;
+            });
+        } catch {
+            toast.error('Erro ao buscar fila de faturamento.');
+        } finally {
+            setLoading(false);
+        }
+    };
+    useEffect(() => { fetchLivres(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // "Escolher local" direto na lista: depois de salvar o pedido destrava e a lista é recarregada
+    const { abrir: abrirLocal, modal: modalLocal } = useModalLocalEntrega(() => { fetchLivres(); });
 
     const vendedoresUnicos = useMemo(() => {
         const map = new Map();
@@ -107,6 +128,8 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
     }, [pedidosLivres]);
 
     const toggleSelecao = (id) => {
+        const doPedido = pedidosLivres.find(p => p.id === id);
+        if (doPedido && travado(doPedido)) return; // sem local escolhido não entra na carga
         const novoSet = new Set(selecionados);
         if (novoSet.has(id)) novoSet.delete(id);
         else novoSet.add(id);
@@ -125,7 +148,8 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
         const lista = pedidosLivres.filter(p => {
             const condicao = condicaoDe(p).toLowerCase();
             const clienteNome = (p.cliente?.NomeFantasia || p.cliente?.Nome || '').toLowerCase();
-            const cidade = (p.cliente?.End_Cidade || '').toLowerCase();
+            // acha pela cidade da ENTREGA e também pela do cadastro (a busca antiga continua valendo)
+            const cidade = `${cidadeEntrega(p)} ${p.cliente?.End_Cidade || ''}`.toLowerCase();
             const vendedorNome = (p.vendedor?.nome || '').toLowerCase();
             const tipoAbreviacao = p.bonificacao ? 'bn' : (p.especial ? 'zz' : 'ca');
             const dataVenda = p.dataVenda ? new Date(p.dataVenda).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
@@ -151,7 +175,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
         });
         // Cidade (sem cidade no fim) e depois nº
         return lista.sort((a, b) => {
-            const ca = a.cliente?.End_Cidade || '', cb = b.cliente?.End_Cidade || '';
+            const ca = cidadeEntrega(a), cb = cidadeEntrega(b);
             if (!ca !== !cb) return ca ? -1 : 1;
             const c = ca.localeCompare(cb, 'pt-BR');
             if (c !== 0) return c;
@@ -164,7 +188,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
         if (!agruparCidade) return [{ cidade: null, pedidos: pedidosFiltrados, total: 0 }];
         const map = new Map();
         pedidosFiltrados.forEach(p => {
-            const c = p.cliente?.End_Cidade || SEM_CIDADE;
+            const c = cidadeEntrega(p) || SEM_CIDADE;
             if (!map.has(c)) map.set(c, []);
             map.get(c).push(p);
         });
@@ -185,13 +209,18 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
         });
     }, [amostrasLivres, searchTerm]);
 
-    const estadoDe = (lista, set) => {
+    // Pedidos travados (falta escolher o local) não contam em "selecionar todos" nem no cabeçalho da cidade
+    const selecionaveis = (lista) => lista.filter(p => !travado(p));
+
+    const estadoDe = (listaBruta, set) => {
+        const lista = selecionaveis(listaBruta);
         if (lista.length === 0) return 'nenhum';
         const n = lista.filter(p => set.has(p.id)).length;
         return n === 0 ? 'nenhum' : n === lista.length ? 'todos' : 'parcial';
     };
 
-    const toggleLista = (lista) => {
+    const toggleLista = (listaBruta) => {
+        const lista = selecionaveis(listaBruta);
         const todos = lista.length > 0 && lista.every(p => selecionados.has(p.id));
         const novo = new Set(selecionados);
         lista.forEach(p => { if (todos) novo.delete(p.id); else novo.add(p.id); });
@@ -224,6 +253,8 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
             onSuccess();
         } catch (error) {
             toast.error(error.response?.data?.error || 'Erro ao atrelar itens à carga.', { duration: 10000 });
+            // O servidor recusou pedido(s) (ex.: falta escolher o local): a lista na tela estava desatualizada
+            if (Array.isArray(error.response?.data?.bloqueados)) fetchLivres();
         } finally {
             setSaving(false);
         }
@@ -243,14 +274,32 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
         ? estadoDe(pedidosFiltrados, selecionados)
         : estadoDe(amostrasFiltradas, amostrasSelecionadas);
 
+    // Local de entrega do pedido: faixa vermelha (travado) ou laranja (outra loja / outro endereço); nada no cadastro normal
+    const renderBlocoLocal = (pedido, compacto = true) => {
+        if (travado(pedido)) {
+            return <FaixaFaltaEscolher compacto={compacto} className="mt-1.5 max-w-sm" onEscolher={() => abrirLocal(pedido)} />;
+        }
+        const le = localFora(pedido);
+        if (!le) return null;
+        const end = enderecoDoLocal(le);
+        return (
+            <div className="mt-1.5 max-w-sm" data-testid="local-fora-carga">
+                <FaixaOutraLoja cidade={le.cidade} rotulo={rotuloDaFaixa(le)} semCidade />
+                {end && <div className="text-xs font-semibold text-gray-700 mt-0.5 break-words">{end}</div>}
+            </div>
+        );
+    };
+
     const renderLinhaDesktop = (pedido) => {
         const sel = selecionados.has(pedido.id);
+        const bloq = travado(pedido);
         const rz = razao(pedido);
         const dataEntrega = fmtData(pedido.dataVenda);
         return (
-            <tr key={pedido.id} onClick={() => toggleSelecao(pedido.id)}
-                className={`cursor-pointer ${sel ? 'bg-mint/40' : 'bg-white hover:bg-gray-50'}`}>
-                <td className="pl-4 pr-2 py-2.5 w-8"><Caixa estado={sel ? 'todos' : 'nenhum'} /></td>
+            <tr key={pedido.id} onClick={bloq ? undefined : () => toggleSelecao(pedido.id)}
+                aria-disabled={bloq || undefined}
+                className={bloq ? 'bg-red-50/40' : `cursor-pointer ${sel ? 'bg-mint/40' : 'bg-white hover:bg-gray-50'}`}>
+                <td className="pl-4 pr-2 py-2.5 w-8">{bloq ? <Square role="img" className="h-5 w-5 text-gray-200" aria-label="Não dá para marcar: falta escolher o local" /> : <Caixa estado={sel ? 'todos' : 'nenhum'} />}</td>
                 <td className="px-2 py-2.5 whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
                         <TipoBadge pedido={pedido} />
@@ -260,6 +309,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                 <td className="px-2 py-2.5 text-sm min-w-0">
                     <div className="font-semibold text-gray-900 leading-tight">{nomeCli(pedido)}</div>
                     {rz && <div className="text-[11px] text-gray-400 leading-tight">{rz}</div>}
+                    {renderBlocoLocal(pedido)}
                 </td>
                 <td className="px-2 py-2.5 text-right text-sm whitespace-nowrap"><ValorPedido pedido={pedido} /></td>
                 <td className="px-2 py-2.5 text-xs font-semibold text-indigo-600 whitespace-nowrap">{dataEntrega || ''}</td>
@@ -271,14 +321,16 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
 
     const renderCardMobile = (pedido) => {
         const sel = selecionados.has(pedido.id);
+        const bloq = travado(pedido);
         const rz = razao(pedido);
         const dm = fmtDiaMes(pedido.dataVenda);
         const cond = pedido.bonificacao ? '' : condicaoDe(pedido);
         const sub = [dm, cond].filter(Boolean).join(' · ');
         return (
-            <div key={pedido.id} onClick={() => toggleSelecao(pedido.id)}
-                className={`flex items-start gap-3 px-3 py-3 min-h-[44px] cursor-pointer ${sel ? 'bg-mint/40' : 'bg-white'}`}>
-                <div className="flex-shrink-0 pt-0.5"><Caixa estado={sel ? 'todos' : 'nenhum'} /></div>
+            <div key={pedido.id} onClick={bloq ? undefined : () => toggleSelecao(pedido.id)}
+                aria-disabled={bloq || undefined}
+                className={`flex items-start gap-3 px-3 py-3 min-h-[44px] ${bloq ? 'bg-red-50/40' : `cursor-pointer ${sel ? 'bg-mint/40' : 'bg-white'}`}`}>
+                <div className="flex-shrink-0 pt-0.5">{bloq ? <Square role="img" className="h-5 w-5 text-gray-200" aria-label="Não dá para marcar: falta escolher o local" /> : <Caixa estado={sel ? 'todos' : 'nenhum'} />}</div>
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                         <TipoBadge pedido={pedido} />
@@ -286,6 +338,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                         <span className="text-sm font-semibold text-gray-900 truncate">{nomeCli(pedido)}</span>
                     </div>
                     {rz && <div className="text-[11px] text-gray-400 truncate">{rz}</div>}
+                    {renderBlocoLocal(pedido)}
                     <div className="flex items-center justify-between gap-2 mt-1">
                         <span className="text-xs text-gray-500 min-w-0 truncate">{sub}</span>
                         <span className="text-sm flex-shrink-0"><ValorPedido pedido={pedido} /></span>
@@ -297,13 +350,17 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
 
     const CabecalhoCidade = ({ g }) => {
         const est = estadoDe(g.pedidos, selecionados);
+        // Pedido travado (falta escolher o local) não entra na conta; sem travados, o texto é o de sempre
+        const livres = selecionaveis(g.pedidos);
+        const travados = g.pedidos.length - livres.length;
+        const totalLivres = travados === 0 ? g.total : livres.reduce((soma, p) => soma + valorNum(p), 0);
         return (
             <div onClick={() => toggleLista(g.pedidos)}
                 className="flex items-center gap-3 px-3 md:px-4 py-2 bg-mint text-house cursor-pointer min-h-[44px] md:min-h-0">
                 <Caixa estado={est} cor="text-house" />
                 <span className="font-extrabold text-sm flex-1 min-w-0 truncate">{g.cidade}</span>
                 <span className="text-xs font-semibold flex-shrink-0">
-                    {g.pedidos.length} pedido{g.pedidos.length > 1 ? 's' : ''} · {moeda(g.total)}
+                    {livres.length} pedido{livres.length !== 1 ? 's' : ''}{travados > 0 && ` (${travados} travado${travados > 1 ? 's' : ''})`} · {moeda(totalLivres)}
                 </span>
             </div>
         );
@@ -462,7 +519,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                                         <thead className="bg-gray-50 border-b border-gray-200">
                                             <tr>
                                                 <th className="pl-4 pr-2 py-2 w-8">
-                                                    <button onClick={toggleTodos} title={`Selecionar todos (${pedidosFiltrados.length})`} className="flex">
+                                                    <button onClick={toggleTodos} title={`Selecionar todos (${selecionaveis(pedidosFiltrados).length})`} className="flex">
                                                         <Caixa estado={estadoTodos} />
                                                     </button>
                                                 </th>
@@ -489,7 +546,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                                 <div className="md:hidden">
                                     <div onClick={toggleTodos} className="flex items-center gap-2 px-3 py-2 bg-white border-b border-gray-100 min-h-[44px] cursor-pointer text-xs font-medium text-gray-600">
                                         <Caixa estado={estadoTodos} />
-                                        {estadoTodos === 'todos' ? 'Desmarcar todos' : `Selecionar todos (${pedidosFiltrados.length})`}
+                                        {estadoTodos === 'todos' ? 'Desmarcar todos' : `Selecionar todos (${selecionaveis(pedidosFiltrados).length})`}
                                     </div>
                                     {grupos.map(g => (
                                         <div key={g.cidade || 'todos'}>
@@ -589,6 +646,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                     )}
                 </div>
             </div>
+            {modalLocal}
         </div>
     );
 };

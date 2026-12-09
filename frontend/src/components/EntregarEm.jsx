@@ -1,5 +1,8 @@
 import React from 'react';
 import { MapPin, Store, AlertTriangle, Map as MapaIcon, Pencil, Link2 } from 'lucide-react';
+import { FaixaOutraLoja } from './LocalEntrega/SeletorLocalEntrega';
+import { FaixaFaltaEscolher } from './LocalEntrega/BlocoLocalEntrega';
+import { faltaEscolherLocal, foraDoCadastro, rotuloDaFaixa, enderecoCompletoDoLocal, linkMapaDoLocal } from './LocalEntrega/lojaUtils';
 
 /**
  * EntregarEm — bloco "Entregar em" (Delivery e Pedidos).
@@ -21,6 +24,12 @@ import { MapPin, Store, AlertTriangle, Map as MapaIcon, Pencil, Link2 } from 'lu
  *                    "Abrir no mapa" abre o link (selo "link informado"); sem link, pesquisa o texto.
  *   onEditar         (opcional) função: mostra o botão "Editar endereço" (só a equipe que pode editar).
  *  Sem as duas props novas o bloco sai exatamente como antes.
+ *   localEntrega     (opcional) `pedido.localEntrega` JÁ filtrado por `localParaExibir` (lojaUtils). Só chega quando a entrega
+ *                    NÃO vai ao cadastro ou quando falta escolher o local:
+ *                      faltaEscolher → caixa vermelha "Falta escolher o local" + "Escolher local";
+ *                      outra loja / outro endereço → faixa laranja fixa + endereço do local + "Abrir no mapa" + "Alterar local".
+ *                    Sem ele (cliente sem outra loja ou recurso desligado) o bloco sai igual a hoje.
+ *   onLocal          (opcional) abre a janela "Local de entrega" (botões "Escolher local" / "Alterar local").
  */
 
 const limpar = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -47,7 +56,13 @@ const linkMapa = (endereco) => {
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(consulta)}`;
 };
 
-export default function EntregarEm({ modo, enderecoPedido, divergeCadastro, enderecoCadastro, compacto = false, linkLocalizacao = null, onEditar = null }) {
+export default function EntregarEm({ modo, enderecoPedido, divergeCadastro, enderecoCadastro, compacto = false, linkLocalizacao = null, onEditar = null, localEntrega = null, onLocal = null }) {
+    // Local de entrega fora do cadastro / faltando escolher: bloco próprio (o resto abaixo fica como sempre)
+    if (localEntrega && String(modo || '').toLowerCase() !== 'retirada') {
+        if (faltaEscolherLocal(localEntrega)) return <FaixaFaltaEscolher className="mt-2 md:max-w-md" compacto={compacto} onEscolher={onLocal} />;
+        if (foraDoCadastro(localEntrega)) return <LocalForaDoCadastro le={localEntrega} compacto={compacto} onLocal={onLocal} temLink={/^https?:\/\//i.test(limpar(linkLocalizacao))} />;
+    }
+
     const doPedido = limpar(enderecoPedido);
     const doCadastro = limpar(enderecoCadastro);
     const retirada = modo === 'retirada';
@@ -142,6 +157,42 @@ export default function EntregarEm({ modo, enderecoPedido, divergeCadastro, ende
                     <span>
                         <b>Diferente do cadastro</b>{doCadastro ? `: ${doCadastro}` : ''}
                     </span>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// Entrega fora do cadastro: faixa laranja (outra loja / outro endereço) + endereço do local + mapa + "Alterar local"
+function LocalForaDoCadastro({ le, compacto, onLocal, temLink = false }) {
+    const endereco = enderecoCompletoDoLocal(le);
+    const mapa = linkMapaDoLocal(le);
+    const classeBotao = 'inline-flex items-center gap-1 min-h-[44px] md:min-h-[32px] px-3 text-[11px] font-bold text-primary border border-primary rounded-full bg-white hover:bg-mint/40';
+    return (
+        <div className="mt-2 md:max-w-md" data-testid="entregar-em-fora">
+            <FaixaOutraLoja cidade={le.cidade} rotulo={rotuloDaFaixa(le)} semCidade />
+            {endereco ? (
+                <p className={`${compacto ? 'text-xs' : 'text-[13px]'} font-bold text-gray-900 leading-snug mt-1.5 break-words ${compacto ? 'line-clamp-2' : ''}`}>{endereco}</p>
+            ) : (
+                <p className={`${compacto ? 'text-xs' : 'text-[13px]'} font-semibold text-gray-600 mt-1.5`}>Endereço não informado</p>
+            )}
+            {(mapa || onLocal || temLink) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    {mapa && (
+                        <a href={mapa} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={classeBotao}>
+                            <MapaIcon className="h-3.5 w-3.5" /> Abrir no mapa
+                        </a>
+                    )}
+                    {temLink && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-800">
+                            <Link2 className="h-3 w-3" /> link informado
+                        </span>
+                    )}
+                    {onLocal && (
+                        <button type="button" onClick={(e) => { e.stopPropagation(); onLocal(); }} className={classeBotao} data-testid="botao-alterar-local">
+                            <Pencil className="h-3.5 w-3.5" /> Alterar local
+                        </button>
+                    )}
                 </div>
             )}
         </div>

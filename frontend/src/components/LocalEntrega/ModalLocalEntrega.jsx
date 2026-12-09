@@ -62,6 +62,17 @@ export default function ModalLocalEntrega({ aberto, onFechar, pedidoId, clienteI
     const podeMexer = !carregando && !falhou && !!dados && !bloqueado && temLoja;
     const mudou = !mesmaEscolha(escolha, original);
     const problema = problemaDaEscolha(escolha);
+    // "Marina, 09/12 14:32" — a linha do pedido guarda quem mexeu por último e quando (nunca imprimir "null")
+    const ultimaAlteracao = (() => {
+        const l = dados && dados.localEntrega;
+        if (!l) return '';
+        const quem = typeof l.atualizadoPorNome === 'string' ? l.atualizadoPorNome.trim() : '';
+        const d = l.updatedAt ? new Date(l.updatedAt) : null;
+        const quando = d && !isNaN(d)
+            ? `${d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}`
+            : '';
+        return [quem, quando].filter(Boolean).join(', ');
+    })();
     const set = (parte) => { setEscolha(e => ({ ...e, ...parte })); setErro(''); };
 
     const salvar = async () => {
@@ -161,7 +172,9 @@ export default function ModalLocalEntrega({ aberto, onFechar, pedidoId, clienteI
                             </button>
                         )}
                     </div>
-                    {podeMexer && <p className="text-xs text-gray-600">Quem mudou e quando fica registrado.</p>}
+                    {ultimaAlteracao
+                        ? <p className="text-xs text-gray-600" data-testid="ultima-alteracao">Última alteração: {ultimaAlteracao}</p>
+                        : (podeMexer && <p className="text-xs text-gray-600">Quem mudou e quando fica registrado.</p>)}
                 </div>
             </div>
         </div>,

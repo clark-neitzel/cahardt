@@ -149,7 +149,9 @@ const pedidoService = {
 
     // Monta o WHERE de listagem (tab, datas, embarque, busca...) SEM o filtro rápido
     // de status — reaproveitado tanto pela listagem paginada quanto pela contagem dos chips.
-    _montarWhereListagem: (filtros) => {
+    // `cidadeEntrega` (só com o Local de entrega ligado): a busca TAMBÉM acha pela cidade onde a entrega vai ser feita.
+    // Só ADICIONA cláusulas ao OR — nenhum pedido que a busca achava antes deixa de ser achado.
+    _montarWhereListagem: (filtros, { cidadeEntrega = false } = {}) => {
         const { statusEnvio, vendedorId, clienteId, especial, bonificacao, dataVendaDe, dataVendaAte, createdAtDe, createdAtAte, vencimentoDe, vencimentoAte, embarqueNumero, motorista, busca } = filtros;
 
         const where = {};
@@ -218,6 +220,15 @@ const pedidoService = {
                 termo.startsWith('#') && !isNaN(parseInt(termo.substring(1)))
                     ? { numero: parseInt(termo.substring(1)), especial: false, bonificacao: false } : null,
             ].filter(Boolean);
+            if (cidadeEntrega) {
+                const cidadeLike = { contains: termo, mode: 'insensitive' };
+                where.OR.push(
+                    // escolha própria do pedido (outro endereço) ou foto da loja já entregue
+                    { localEntrega: { is: { modo: { in: ['AVULSO', 'LOJA'] }, cidade: cidadeLike } } },
+                    // outra loja como referência viva (a cidade mora na loja do cliente)
+                    { localEntrega: { is: { modo: 'LOJA' } }, cliente: { localEntrega: { is: { ativo: true, cidade: cidadeLike } } } },
+                );
+            }
         }
 
         return where;
@@ -271,7 +282,17 @@ const pedidoService = {
     listar: async (filtros) => {
         const { statusRapido, pagina, tamanhoPagina } = filtros;
 
-        const whereBase = pedidoService._montarWhereListagem(filtros);
+        // Busca por cidade da ENTREGA só com o recurso ligado E só no modo PAGINADO (tela de Pedidos); o modo legado
+        // (sem paginação) fica idêntico ao de hoje. Desligado: where idêntico ao de sempre. Falha de leitura = desligado.
+        const paginado = !(pagina === undefined && tamanhoPagina === undefined);
+        let cidadeEntrega = false;
+        if (paginado && filtros.busca && String(filtros.busca).trim() !== '') {
+            try {
+                const les = require('./localEntregaService');
+                cidadeEntrega = require('../utils/enderecoEntrega').configLigada(await les.lerConfigInterna());
+            } catch (e) { console.error('[Pedido] config do local de entrega na busca:', e.message); }
+        }
+        const whereBase = pedidoService._montarWhereListagem(filtros, { cidadeEntrega });
 
         // Aplica o filtro rápido de status por cima do WHERE base (sem mutar o base)
         const where = { ...whereBase };
@@ -400,6 +421,8 @@ const pedidoService = {
         anexarKitFesta(items);
         // Endereço/link digitado em pedido COMUM (12/2026): só ADIÇÃO e só onde há algo digitado; falha segue sem o campo.
         try { await require('./localEntregaService').anexarEnderecoDigitado(items); } catch (e) { console.error('[Pedido] enderecoEntregaPedido na lista:', e.message); }
+        // Local de entrega (flag desligada = nada acontece; falha segue sem o campo)
+        await require('./localEntregaService').anexarSeLigado(items);
 
         // Contagem dos chips só na 1ª página (não recalcula a cada "Carregar mais")
         let contagens = null;
@@ -1093,6 +1116,7 @@ const pedidoService = {
         if (pedido) pedido.kitFestaPedido = resumoKitFesta(pedido.kitFestaPedido, pedido.cliente); // cliente vem inteiro (include: true)
         // Endereço/link digitado em pedido COMUM (12/2026): só quando há algo digitado; falha segue sem o campo.
         if (pedido) { try { await require('./localEntregaService').anexarEnderecoDigitado(pedido); } catch (e) { console.error('[Pedido] enderecoEntregaPedido no detalhe:', e.message); } }
+        if (pedido) await require('./localEntregaService').anexarSeLigado(pedido, { marcarOutraLoja: true });
         if (pedido && Array.isArray(pedido.itens)) pedido.itens = ordenarItensPorNome(pedido.itens);
         // Decisão fiscal do SERVIDOR (mesma do histórico). Só ADIÇÃO de campo; falha segue sem.
         if (pedido) {

@@ -519,8 +519,11 @@ test('gravarDoPedido: LOJA sem loja (ou removida) -> 409 SEM_LOJA sem gravar; co
             assert.equal((await svc.gravarDoPedido({ pedidoId: 'p1', modo: 'CADASTRO', podeApagarEndereco: true })).gravado, true);
         } finally { prisma.auditLog.create = origLog; }
         assert.deepEqual([st.linha.modo, st.linha.linkLocalizacao], ['CADASTRO', null]);
-        assert.equal(logs.length, 1);
-        assert.deepEqual(JSON.parse(logs[0].detalhes).antes, { texto: null, link: 'https://a.com/x' });
+        // valor digitado apagado (ENDERECO_ENTREGA_EDITADO) + a troca de local (LOCAL_ENTREGA_PEDIDO)
+        assert.deepEqual(logs.map((l) => l.acao).sort(), ['ENDERECO_ENTREGA_EDITADO', 'LOCAL_ENTREGA_PEDIDO']);
+        assert.deepEqual(JSON.parse(logs.find((l) => l.acao === 'ENDERECO_ENTREGA_EDITADO').detalhes).antes, { texto: null, link: 'https://a.com/x' });
+        const troca = JSON.parse(logs.find((l) => l.acao === 'LOCAL_ENTREGA_PEDIDO').detalhes);
+        assert.deepEqual([troca.antes.modo, troca.depois.modo, troca.via], ['LOJA', 'CADASTRO', 'local-entrega']);
     } finally { prisma.clienteLocalEntrega.findUnique = orig; st.restaurar(); }
 });
 

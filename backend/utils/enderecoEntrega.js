@@ -246,6 +246,8 @@ function pedidoAnteriorALoja({ pedido, clienteLocal, config }) {
 // Pedido de cliente com outra loja que ainda não disse onde entregar. Na dúvida (dado faltando) = NÃO falta.
 function faltaEscolherLocal({ pedido, clienteLocal, config }) {
     if (!configLigada(config) || !lojaAtiva(clienteLocal) || !pedido) return false;
+    // sem a data da ligação (`ligadoEm` válido) o corte é desconhecido: "não sei" = não falta (pior caso: nada trava)
+    if (tempo(config.ligadoEm) === null) return false;
     if (pedido.statusEntrega !== 'PENDENTE' || pedido.cancelado || pedido.statusEnvio === 'EXCLUIDO') return false;
     // pedido já aberto quando a loja foi cadastrada (ou o recurso ligado) continua no cadastro
     return pedidoAnteriorALoja({ pedido, clienteLocal, config }) === false;
@@ -358,6 +360,6 @@ function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta, pe
 
 module.exports = {
     divergeDoCadastro, resumoKitFesta, normalizar,
-    resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada,
+    resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada, pedidoAnteriorALoja,
     validarLinkLocalizacao, validarTextoEndereco, MAX_ENDERECO_TEXTO, MAX_LINK,
 };

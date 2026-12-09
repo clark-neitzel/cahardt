@@ -19,14 +19,18 @@ const CLASSE_CAMPO = 'w-full border border-gray-300 rounded-md px-3 py-2 bg-whit
 const texto = (v) => (typeof v === 'string' ? v.trim() : '');
 const maiuscula = (v) => texto(v).toLocaleUpperCase('pt-BR');
 
-/** Faixa laranja fixa (sem piscar): "OUTRA LOJA: JOINVILLE". Igual em todo lugar do app. */
-export function FaixaOutraLoja({ cidade, className = '' }) {
+/**
+ * Faixa laranja fixa (sem piscar): "OUTRA LOJA: JOINVILLE". Igual em todo lugar do app.
+ * `rotulo` troca o texto antes da cidade (ex.: "OUTRO ENDEREÇO"); sem cidade a faixa some, a não ser que
+ * `semCidade` esteja ligado (aí mostra só o rótulo).
+ */
+export function FaixaOutraLoja({ cidade, className = '', rotulo = 'OUTRA LOJA', semCidade = false }) {
     const c = maiuscula(cidade);
-    if (!c) return null;
+    if (!c && !semCidade) return null;
     return (
         <div className={`flex items-center gap-2 bg-orange-500 text-orange-950 rounded-lg px-2.5 py-2 text-[13px] font-black tracking-wide ${className}`} data-testid="faixa-outra-loja">
             <Store className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 break-words">OUTRA LOJA: {c}</span>
+            <span className="min-w-0 break-words">{c ? `${rotulo}: ${c}` : rotulo}</span>
         </div>
     );
 }

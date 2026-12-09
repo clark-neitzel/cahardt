@@ -104,6 +104,85 @@ export function problemaDaEscolha({ modo, texto: txt, cidade, link }) {
 }
 
 
+// ── Local de entrega que o servidor devolve em cada pedido (`pedido.localEntrega`) ──
+// Só existe quando a entrega NÃO vai ao cadastro ou quando falta escolher. Campo ausente = cadastro normal (tela de sempre).
+// { origem: 'CADASTRO'|'PEDIDO'|'LOCAL_CLIENTE'|'RETIRADA', texto, endereco:{…}, ponto, cidade, divergeCadastro, linkLocalizacao?, faltaEscolher? }
+// texto/cidade/ponto podem vir null — nunca imprimir "null".
+
+/** Falta escolher o local? (cliente com outra loja e o pedido sem escolha) */
+export const faltaEscolherLocal = (le) => !!(le && le.faltaEscolher === true);
+
+/** A entrega vai para outro lugar que não o cadastro? (outra loja ou outro endereço; retirada e "falta" ficam de fora) */
+export const foraDoCadastro = (le) => !!le && !le.faltaEscolher && (le.origem === 'LOCAL_CLIENTE' || le.origem === 'PEDIDO');
+
+/**
+ * O que a tela deve mostrar do `localEntrega` do pedido, ou null (= tela de sempre).
+ * `kit` = Kit Festa do pedido ({ enderecoEntrega }): endereço de Kit sem cidade continua no bloco antigo
+ * ("Endereço do pedido", aviso amarelo) — só vira faixa laranja quando é a outra loja ou um "outro endereço" com cidade.
+ */
+export function localParaExibir(le, kit = null) {
+    if (!le || typeof le !== 'object') return null;
+    if (faltaEscolherLocal(le)) return le;
+    if (!foraDoCadastro(le)) return null;
+    if (le.origem === 'PEDIDO' && !texto(le.cidade) && texto(kit && kit.enderecoEntrega)) return null;
+    return le;
+}
+
+/** Rótulo da faixa laranja: outra loja × outro endereço (só deste pedido) */
+export const rotuloDaFaixa = (le) => (le && le.origem === 'PEDIDO' ? 'OUTRO ENDEREÇO' : 'OUTRA LOJA');
+
+/** Cidade onde a entrega acontece: a do local (loja/outro endereço) quando fora do cadastro; senão a do cliente. */
+export function cidadeDaEntrega(pedido, kit = null) {
+    const le = localParaExibir(pedido && pedido.localEntrega, kit);
+    if (le && !faltaEscolherLocal(le) && texto(le.cidade)) return texto(le.cidade);
+    return texto(pedido && pedido.cliente && pedido.cliente.End_Cidade);
+}
+
+/** Bairro da entrega (mesma regra da cidade) */
+export function bairroDaEntrega(pedido, kit = null) {
+    const le = localParaExibir(pedido && pedido.localEntrega, kit);
+    if (le && !faltaEscolherLocal(le)) return texto(le.endereco && le.endereco.bairro);
+    return texto(pedido && pedido.cliente && pedido.cliente.End_Bairro);
+}
+
+/** "Rua dos Ipês, 450 — América" do local fora do cadastro ('' quando não há) */
+export function enderecoDoLocal(le) {
+    if (!le) return '';
+    const e = le.endereco || {};
+    const rua = [texto(e.logradouro), texto(e.numero)].filter(Boolean).join(', ');
+    const estruturado = [rua, texto(e.bairro)].filter(Boolean).join(' — ');
+    return estruturado || texto(le.texto);
+}
+
+/** Endereço completo (linha única) do local fora do cadastro, para a janela de detalhe */
+export const enderecoCompletoDoLocal = (le) => texto(le && le.texto) || enderecoDoLocal(le);
+
+/** Link do mapa do local: link informado (http/https) > texto do endereço > ponto "lat,lng" > '' */
+export function linkMapaDoLocal(le) {
+    if (!le) return '';
+    const l = texto(le.linkLocalizacao || le.link);
+    if (/^https?:\/\//i.test(l)) return l;
+    const t = texto(le.texto);
+    if (t) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(t)}`;
+    const ponto = texto(le.ponto);
+    if (ponto) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ponto)}`;
+    return '';
+}
+
+/** Dados que o modal "Local de entrega" precisa a partir de um pedido da lista/card/detalhe */
+export function pedidoParaModalLocal(pedido) {
+    const p = pedido || {};
+    const cli = p.cliente || {};
+    const nome = texto(cli.NomeFantasia) || texto(cli.Nome);
+    const num = p.numero == null ? '' : `Pedido #${p.numero}`;
+    return {
+        pedidoId: p.id,
+        clienteId: p.clienteId || cli.UUID || null,
+        cliente: p.cliente || null,
+        subtitulo: [num, nome].filter(Boolean).join(' · '),
+    };
+}
+
 // ── "dd/mm" de uma data que o servidor manda como "2026-12-10" ou "2026-12-10T03:00:00.000Z" ──
 export function dataCurta(v) {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));

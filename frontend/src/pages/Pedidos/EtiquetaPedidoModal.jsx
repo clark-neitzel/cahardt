@@ -105,6 +105,11 @@ export default function EtiquetaPedidoModal({ pedido, amostra, onClose, onStatus
                             <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" /><span>{erro}</span>
                         </div>
                     )}
+                    {dados.localAConfirmar && (
+                        <div data-aviso-local-a-confirmar className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
+                            <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" /><span>Local ainda não escolhido: a etiqueta sai com o endereço do cadastro e o aviso <b>ENDEREÇO A CONFIRMAR</b>. Escolha o local no pedido antes de despachar.</span>
+                        </div>
+                    )}
                     {paginas > 1 && (
                         <div data-aviso-paginas className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
                             <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5" />

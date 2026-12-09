@@ -20,7 +20,7 @@
 const prisma = require('../config/database');
 const {
     resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada,
-    validarTextoEndereco, validarLinkLocalizacao, divergeDoCadastro,
+    validarTextoEndereco, validarLinkLocalizacao, divergeDoCadastro, pedidoAnteriorALoja,
 } = require('../utils/enderecoEntrega');
 const { normalizarCidade } = require('../utils/cidade');
 
@@ -63,18 +63,35 @@ const publica = (valor) => {
     return resto;
 };
 
-// Consumidores: se não conseguir ler a flag, tudo desligado (= comportamento antigo) e NÃO guarda no cache
-const lerConfig = async () => {
+// INTERNA (inclui `ligadoEm`, mesmo com ligação parcial): é a que o resolvedor e o carregador usam, senão o corte
+// `max(ativadoEm, ligadoEm)` degrada para só `ativadoEm` quando alguém desliga uma das três flags.
+// Padrão (telas/listas): falha de leitura vira config desligada + log, e a falha NÃO vai para o cache.
+// `{ estrito: true }` (travas: carga e Delivery): falha de leitura PROPAGA o erro — a trava recusa em vez de liberar
+// ("falha fechada" de verdade; sem isto um solavanco no banco deixaria passar pedido "falta escolher").
+// Carimbo preguiçoso: as três ligadas e sem `ligadoEm` (alguém ligou direto no banco) → carimba na 1ª leitura.
+const lerConfigInterna = async ({ estrito = false } = {}) => {
     if (_cacheConfig && Date.now() - _cacheConfig.em < CACHE_MS) return { ..._cacheConfig.valor };
     try {
-        const valor = publica(await lerConfigEstrita());
+        let valor = await lerConfigEstrita();
+        if (configLigada(valor) && !valor.ligadoEm) {
+            try {
+                await gravarConfig({}, { id: null, nome: 'Sistema' }); // só carimba (patch vazio) e zera o cache
+                valor = await lerConfigEstrita();
+            } catch (e) {
+                console.error('[LocalEntrega] não consegui carimbar ligadoEm:', e.message); // falta o carimbo = ninguém trava (cinto em faltaEscolherLocal)
+            }
+        }
         _cacheConfig = { em: Date.now(), valor };
         return { ...valor };
     } catch (e) {
         console.error('[LocalEntrega] falha ao ler config:', e.message);
+        if (estrito) throw e;
         return { ...CONFIG_PADRAO };
     }
 };
+
+// PÚBLICA (GET /config e quem só precisa das flags): a chave `ligadoEm` só aparece com o recurso ligado
+const lerConfig = async () => publica(await lerConfigInterna());
 
 // patch parcial: só chaves conhecidas, só boolean estrito; devolve a config completa gravada.
 // Se a leitura do estado atual falhar, PROPAGA o erro (não regrava as outras flags como false).
@@ -317,7 +334,9 @@ async function pedidosAfetadosPelaLoja(clienteUuid, lojaInformada) {
         select: { End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true, Ponto_GPS: true },
     });
 
-    const config = await lerConfig();
+    // Nota: `lerConfigInterna` mantém o `ligadoEm` mesmo com as flags desligadas; então o corte do resolvedor é
+    // max(ativadoEm da loja, ligadoEm) — o mesmo critério de quando o recurso está ligado (comportamento intencional).
+    const config = await lerConfigInterna();
     return candidatos.filter((p) => {
         // `pedido`+`config`: pedido anterior à loja já está no cadastro (não é "afetado" pela remoção)
         const base = { cliente, kitFesta: p.kitFestaPedido, pedido: { createdAt: p.createdAt }, config };
@@ -452,6 +471,26 @@ function prepararGravacaoPedido(modo, endereco) {
 
 const iguaisPedido = (linha, dados) => !!linha && ['modo', ...CAMPOS_ENDERECO, 'pontoGps', 'enderecoTexto', 'linkLocalizacao'].every((c) => (linha[c] == null ? null : linha[c]) === (dados[c] == null ? null : dados[c]));
 
+// O que o histórico guarda de cada troca de local do pedido (antes/depois)
+// Inclui TODOS os campos estruturados do endereço + o ponto: trocar só a rua, o número, o CEP ou o ponto também é uma troca.
+const resumoEscolha = (l) => {
+    const r = { modo: (l && l.modo) || null };
+    for (const c of CAMPOS_ENDERECO) r[c] = nz(l && l[c]);
+    r.ponto = nz(l && l.pontoGps);
+    r.texto = nz(l && l.enderecoTexto);
+    r.link = nz(l && l.linkLocalizacao);
+    return r;
+};
+
+// 1 linha de AuditLog por troca de local (`LOCAL_ENTREGA_PEDIDO`). Fora de qualquer transação; falha só vai pro log.
+async function auditarTrocaDeLocal({ pedidoId, antes, depois, autor, origem, extra }) {
+    if (JSON.stringify(antes) === JSON.stringify(depois)) return;
+    await auditarEndereco({
+        entidade: 'Pedido', entidadeId: pedidoId, autor, origem, antes, depois,
+        extra: { via: 'local-entrega', ...(extra || {}) }, acao: 'LOCAL_ENTREGA_PEDIDO',
+    });
+}
+
 /**
  * Define o local de entrega do pedido.
  *   modo 'LOJA'     → a outra loja do cliente (409 SEM_LOJA se não houver); link/endereço do pedido são limpos
@@ -490,6 +529,7 @@ async function gravarDoPedido({ pedidoId, modo, endereco, autor, podeApagarEnder
         if (!existente) {
             try {
                 const local = await prisma.pedidoLocalEntrega.create({ data: { pedidoId, ...dados, ...auditoria } });
+                await auditarTrocaDeLocal({ pedidoId, antes: resumoEscolha(null), depois: resumoEscolha(local), autor: a, origem, extra: { modo: dados.modo } });
                 return { gravado: true, local };
             } catch (e) {
                 if (violouUnico(e)) continue;
@@ -501,7 +541,9 @@ async function gravarDoPedido({ pedidoId, modo, endereco, autor, podeApagarEnder
         });
         if (r.count === 0) continue;
         await registrar(); // fora de qualquer transação; falha de log nunca desfaz a gravação
-        return { gravado: true, local: await obterDoPedido(pedidoId) };
+        const local = await obterDoPedido(pedidoId);
+        await auditarTrocaDeLocal({ pedidoId, antes: resumoEscolha(existente), depois: resumoEscolha(local), autor: a, origem, extra: { modo: dados.modo } });
+        return { gravado: true, local };
     }
     throw erro(409, 'O local de entrega do pedido foi alterado ao mesmo tempo. Tente de novo.', 'CONFLITO');
 }
@@ -511,15 +553,18 @@ async function limparDoPedido({ pedidoId, autor }) {
     await exigirPedidoEditavel(pedidoId);
     const existente = await obterDoPedido(pedidoId);
     if (!existente) return { limpo: false };
+    const a = autorDe(autor);
+    const antes = resumoEscolha(existente);
     if (existente.destinoConcluido || existente.enderecoTexto || existente.linkLocalizacao) {
         // já tem carimbo de entrega (ou endereço/link digitado, que é de outra tela): preserva a linha, só zera o "onde entregar"
         const nulos = { modo: null, pontoGps: null };
         for (const c of CAMPOS_ENDERECO) nulos[c] = null;
-        const a = autorDe(autor);
         await prisma.pedidoLocalEntrega.update({ where: { pedidoId }, data: { ...nulos, atualizadoPorId: a.id, atualizadoPorNome: a.nome } });
+        await auditarTrocaDeLocal({ pedidoId, antes, depois: resumoEscolha({ ...existente, ...nulos }), autor: a, origem: 'EQUIPE', extra: { acao: 'limpar' } });
     } else {
         // deleteMany: dois DELETEs paralelos não estouram P2025
         const r = await prisma.pedidoLocalEntrega.deleteMany({ where: { pedidoId } });
+        if (r.count > 0) await auditarTrocaDeLocal({ pedidoId, antes, depois: resumoEscolha(null), autor: a, origem: 'EQUIPE', extra: { acao: 'limpar' } });
         return { limpo: r.count > 0 };
     }
     return { limpo: true };
@@ -539,12 +584,12 @@ const NOME_ANA = 'Ana (WhatsApp)';
 
 const nz = (v) => (v == null ? null : v);
 
-async function auditarEndereco({ entidade, entidadeId, antes, depois, autor, origem, extra }) {
+async function auditarEndereco({ entidade, entidadeId, antes, depois, autor, origem, extra, acao = 'ENDERECO_ENTREGA_EDITADO' }) {
     try {
         const a = autorDe(autor);
         await prisma.auditLog.create({
             data: {
-                acao: 'ENDERECO_ENTREGA_EDITADO',
+                acao,
                 entidade,
                 entidadeId,
                 usuarioId: a.id || (origem === 'ANA' ? 'ANA' : 'SISTEMA'),
@@ -740,8 +785,8 @@ async function anexarEnderecoDigitado(pedidos) {
 
 /**
  * ⚠️ AVISOS PARA QUEM CONSOME (F2 em diante):
- *  (a) CONSULTE A FLAG ANTES de chamar isto e de usar o campo (`exibir` / `operacao` / `mapa`, conforme o consumidor).
- *      Com a flag desligada a resposta do consumidor tem que ficar BYTE A BYTE igual a hoje — esta função não olha flag.
+ *  (a) NÃO chame isto direto: use `anexarSeLigado` (abaixo), que consulta a flag ANTES. Com a flag desligada a resposta do
+ *      consumidor tem que ficar BYTE A BYTE igual a hoje — esta função não olha flag. (Exceção: `GET /pedidos/:id/local-entrega`.)
  *  (b) `resolverLocalEntrega` pode devolver origem LOCAL_CLIENTE com `texto: null` quando o local só tem ponto GPS
  *      (e PEDIDO com `ponto: null`). O consumidor TEM que tratar texto nulo (não imprimir "null", não quebrar o mapa).
  *  (c) F2 (OBRIGATÓRIO, antes de qualquer sinal 'LOCAL' ser gravado): `gpsClientesService.coletarSinais`
@@ -757,7 +802,7 @@ async function anexarEnderecoDigitado(pedidos) {
  *   - config (cache de 30s) e, se faltar statusEntrega/statusEnvio/cancelado/createdAt, +1 query em pedidos
  * Quem chama decide pela flag (`exibir`/`operacao`/`mapa`) se usa o resultado.
  */
-async function anexarLocalEntrega(pedidos, { config } = {}) {
+async function anexarLocalEntrega(pedidos, { config, marcarOutraLoja = false } = {}) {
     const lista = (Array.isArray(pedidos) ? pedidos : [pedidos]).filter(Boolean);
     if (!lista.length) return pedidos;
 
@@ -783,7 +828,7 @@ async function anexarLocalEntrega(pedidos, { config } = {}) {
     const clientePorId = new Map(clientesExtra.map((c) => [c.UUID, c]));
     const kitPorPedido = new Map(kits.map((k) => [k.pedidoId, k]));
 
-    const cfg = cliLocais.length ? (config || await lerConfig()) : null;
+    const cfg = cliLocais.length ? (config || await lerConfigInterna()) : null;
     const incompleto = (p) => ['statusEntrega', 'statusEnvio', 'cancelado', 'createdAt'].some((c) => p[c] === undefined);
     const buscar = configLigada(cfg) ? lista.filter((p) => p.id && cliLocalPorId.has(clienteIdDe(p)) && incompleto(p)).map((p) => p.id) : [];
     const situacao = buscar.length ? new Map((await prisma.pedido.findMany({
@@ -804,13 +849,84 @@ async function anexarLocalEntrega(pedidos, { config } = {}) {
             config: cfg,
         });
         if (r.origem !== 'CADASTRO' || r.faltaEscolher) p.localEntrega = r;
+        // Detalhe do pedido: o cliente tem outra loja ativa? (botão "Alterar local" mesmo com o Cadastro escolhido). Só aparece quando true.
+        if (marcarOutraLoja && lojaAtiva(cliLocalPorId.get(cid))) p.clienteTemOutraLoja = true;
     }
     return pedidos;
 }
 
+/**
+ * ÚNICA porta dos consumidores (lista de pedidos, Delivery, carga, trava de carga).
+ * Flag desligada (`exibir`+`operacao`+`mapa` juntas) → devolve `pedidos` SEM nenhuma consulta além da config (cache 30s):
+ * a resposta fica byte a byte a de hoje. Ligada → `anexarLocalEntrega` (lotes, sem N+1) com a config INTERNA (tem `ligadoEm`).
+ * `marcarOutraLoja:true` (só o detalhe do pedido) acrescenta `clienteTemOutraLoja: true` quando o cliente tem loja ativa.
+ * `propagar:false` (telas): erro de leitura vira log `[LocalEntrega]` e a resposta sai sem o campo (a tela não cai).
+ * `propagar:true` (trava de carga): erro propaga — falha FECHADA, melhor recusar o embarque do que deixar passar "falta".
+ */
+async function anexarSeLigado(pedidos, { propagar = false, marcarOutraLoja = false } = {}) {
+    const lista = (Array.isArray(pedidos) ? pedidos : [pedidos]).filter(Boolean);
+    if (!lista.length) return pedidos;
+    try {
+        const config = await lerConfigInterna({ estrito: propagar }); // trava: leitura ESTRITA (erro propaga, não libera)
+        if (!configLigada(config)) return pedidos;
+        return await anexarLocalEntrega(pedidos, { config, marcarOutraLoja });
+    } catch (e) {
+        if (propagar) throw e;
+        console.error('[LocalEntrega] falha ao anexar o local de entrega (resposta segue sem o campo):', e.message);
+        return pedidos;
+    }
+}
+
+/** O pedido está em "Falta escolher o local"? false com a flag desligada. Erro de leitura propaga (uso em trava). */
+async function faltaEscolherDoPedido(pedidoId, clienteId) {
+    // `clienteId` opcional: quem já leu o pedido passa e evita a consulta extra
+    const p = clienteId
+        ? { id: String(pedidoId || ''), clienteId }
+        : await prisma.pedido.findUnique({ where: { id: String(pedidoId || '') }, select: { id: true, clienteId: true } });
+    if (!p) return false;
+    await anexarSeLigado([p], { propagar: true });
+    return !!(p.localEntrega && p.localEntrega.faltaEscolher);
+}
+
+/**
+ * Aprovação de pedido da FILA de congelados (adminAprovarPedido): grava o local do Pedido recém-criado.
+ *   fila = { createdAt, modo ('entrega'|'retirada'), localEntrega ({ modo, endereco? } ou null) }
+ * Regras (só atua com as flags ligadas, ou quando a fila trouxe `localEntrega`):
+ *   • traz `localEntrega` → grava o que veio; 'LOJA' sem loja ativa (loja removida) → CADASTRO;
+ *   • sem escolha e cliente SEM loja → nada;
+ *   • retirada → CADASTRO (senão o pedido de retirada viraria "falta escolher");
+ *   • sem escolha e fila ANTERIOR ao corte da loja → CADASTRO (o createdAt do Pedido novo é de agora, não serve);
+ *   • sem escolha e fila posterior ao corte → não grava: vira "falta escolher" (escritório escolhe).
+ * → { gravou, modo }  — quem chama põe em try/catch: falha aqui nunca desfaz a aprovação.
+ */
+async function gravarDaFila({ pedidoId, clienteUuid, fila, autor }) {
+    const f = fila || {};
+    const escolha = f.localEntrega && typeof f.localEntrega === 'object' ? f.localEntrega : null;
+    const config = await lerConfigInterna();
+    if (!escolha && !configLigada(config)) return { gravou: false };
+
+    const loja = await obterDoCliente(clienteUuid);
+    const temLoja = lojaAtiva(loja);
+    const cadastro = async () => {
+        await gravarDoPedido({ pedidoId, modo: 'CADASTRO', autor, origem: 'FILA', podeApagarEndereco: true });
+        return { gravou: true, modo: 'CADASTRO' };
+    };
+
+    if (escolha) {
+        const modo = String(escolha.modo || '').toUpperCase();
+        if (modo === 'LOJA' && !temLoja) return cadastro();
+        await gravarDoPedido({ pedidoId, modo, endereco: escolha.endereco, autor, origem: 'FILA', podeApagarEndereco: true });
+        return { gravou: true, modo };
+    }
+    if (!temLoja) return { gravou: false };
+    if (String(f.modo || '').toLowerCase() === 'retirada') return cadastro();
+    if (pedidoAnteriorALoja({ pedido: { createdAt: f.createdAt }, clienteLocal: loja, config }) === true) return cadastro();
+    return { gravou: false };
+}
+
 module.exports = {
     // config
-    lerConfig, gravarConfig, flagLigada, FLAGS,
+    lerConfig, lerConfigInterna, gravarConfig, flagLigada, FLAGS,
     // cliente
     obterDoCliente, historicoDoCliente, gravarDoCliente, desativar, gravarPontoDoCliente, pedidosAfetadosPelaLoja,
     // pedido
@@ -818,7 +934,8 @@ module.exports = {
     // endereço digitado + link da localização (12/2026)
     gravarEnderecoDoPedido, gravarEnderecoDoKit, anexarEnderecoDigitado, ORIGENS_ENDERECO,
     // lote
-    anexarLocalEntrega,
+    anexarLocalEntrega, anexarSeLigado, faltaEscolherDoPedido, gravarDaFila,
     // utilitários / funções puras (testadas sem banco)
+    _limparCacheConfig: () => { _cacheConfig = null; }, // só para testes
     validarEndereco, prepararGravacaoCliente, prepararGravacaoPedido,
 };
