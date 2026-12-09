@@ -792,8 +792,8 @@ function construir(dados, perms = {}, agora = new Date()) {
         eventos.push(criarEvento({
             id: `notaFiscal:${e.notaId}:email:${e.logId}`, codigo: 'NFE_EMAIL_ENVIADO', quando: e.quando,
             quem: QUEM.usuario(e.quemId, e.quemNome), onde: 'NOTA_FISCAL', origemDado: 'REGISTRADO',
-            dados: { notaId: e.notaId, numero: e.numero, emails: e.emails },
-            dadosFrase: { tipoNota: n ? tipoDaNota(n) : 'VENDA', teste: n ? ehTeste(n) : false, numeroNota: e.numero, emails: e.emails }
+            dados: { notaId: e.notaId, numero: e.numero, emails: e.emails, via: e.via || 'FOCUS' },
+            dadosFrase: { tipoNota: n ? tipoDaNota(n) : 'VENDA', teste: n ? ehTeste(n) : false, numeroNota: e.numero, emails: e.emails, via: e.via || 'FOCUS' }
         }));
     }
 

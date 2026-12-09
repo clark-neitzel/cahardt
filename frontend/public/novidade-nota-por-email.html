@@ -159,7 +159,7 @@
     </button>
     <div class="acc-corpo">
       <p>Abra o pedido (computador ou celular). Quando a nota já está <b>autorizada pela SEFAZ</b>, aparece uma faixa verde com o número da nota e o botão <b>Enviar nota por e-mail</b>.</p>
-      <p>Dá para enviar também <b>direto da lista de Pedidos</b>, sem abrir o pedido: no cartão da nota autorizada há um <b>ícone de envelope</b> ao lado do botão DANFE. Ele abre a mesma janela de envio e segue a mesma regra de quando aparece.</p>
+      <p>Dá para enviar também <b>direto da lista de Pedidos</b>, sem abrir o pedido: no cartão da nota autorizada há um botão <b>E-mail</b> (envelope azul-claro; no celular só o ícone) ao lado do botão DANFE. Ele abre a mesma janela de envio e segue a mesma regra de quando aparece.</p>
       <p>Vale para <b>venda</b> e para <b>bonificação com nota</b>. Enquanto a nota estiver processando, recusada ou cancelada, o botão não aparece — não há o que enviar.</p>
     </div>
   </div>
@@ -184,7 +184,9 @@
     </button>
     <div class="acc-corpo">
       <p>Cada envio aparece na <b>linha do tempo do pedido</b> (“Fulano mandou a NF-e nº 4567 por e-mail”), com os endereços. Na própria janela de envio também aparece o <b>último envio</b>, para ninguém mandar duas vezes sem querer.</p>
-      <p>O app só <b>pede o envio</b>; o e-mail sai em seguida, pelo serviço de nota fiscal.</p>
+      <p>O app só <b>pede o envio</b>; o e-mail sai em seguida. A janela e o pedido mostram <b>por qual caminho saiu</b>.</p>
+      <p style="background:#f0f9f4;border:1px solid #bfe3cf;border-radius:10px;padding:10px 12px"><b>Como o e-mail chega para o cliente:</b> sai de <b>atendimento@hardtsalgados.com.br</b>, assinado <b>Hardt Doces e Salgados</b>, com a <b>DANFE gerada pelo nosso sistema</b> e o <b>XML em anexo</b>. As <b>respostas do cliente chegam nessa mesma caixa (atendimento@)</b> — a equipe precisa olhar essa caixa. Vale avisar o cliente para olhar o <b>spam</b> caso não apareça na caixa de entrada.</p>
+      <p style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px"><b>Se o nosso envio falhar antes de sair</b>, o sistema usa o serviço de nota fiscal (Focus). Nesse caso o e-mail chega em nome da <b>“Focus NFe”</b> e o cliente <b>não consegue responder</b>. O pedido mostra por qual caminho cada envio saiu.</p>
     </div>
   </div>
 
@@ -242,25 +244,27 @@
         <div class="app-card-body">
           <div class="app-input aberto"><small>E-mail de quem vai receber</small> compras@padariaexemplo.com.br, financeiro@padariaexemplo.com.br <span class="pin">4</span></div>
           <p class="app-ajuda">Para mais de um, separe com vírgula ou espaço. Vale só para este envio. <span class="pin">5</span></p>
-          <div class="app-ultimo"><b>Último envio</b> em 05/12/2026 14:32 por Maria <span class="pin">6</span><br>Para: compras@padariaexemplo.com.br</div>
-          <div class="app-erro">⚠ E-mail inválido: compras@padaria. <span class="pin">7</span></div>
-          <div class="app-botoes"><span class="app-btn claro">Cancelar</span><span class="app-btn">✈ Enviar <span class="pin">8</span></span></div>
+          <p class="app-ajuda" style="font-size:12px;color:#5f6b66">Sai de: <b style="color:var(--ink)">atendimento@hardtsalgados.com.br</b> <span class="pin">6</span></p>
+          <div class="app-ultimo"><b>Último envio</b> em 05/12/2026 14:32 por Maria <span class="pin">7</span><br>Para: compras@padariaexemplo.com.br<br>Saiu pelo e-mail da Hardt</div>
+          <div class="app-erro">⚠ E-mail inválido: compras@padaria. <span class="pin">8</span></div>
+          <div class="app-botoes"><span class="app-btn claro">Cancelar</span><span class="app-btn">✈ Enviar <span class="pin">9</span></span></div>
         </div>
       </div>
       <div class="app-card">
         <div class="app-card-body">
           <div class="app-input"><small>E-mail de quem vai receber</small> <span style="color:#9aa5a0">nome@empresa.com.br</span></div>
-          <div class="app-aviso">⚠ Este cliente não tem e-mail no cadastro. Digite o e-mail para enviar. <span class="pin">9</span></div>
+          <div class="app-aviso">⚠ Este cliente não tem e-mail no cadastro. Digite o e-mail para enviar. <span class="pin">10</span></div>
         </div>
       </div>
     </div>
     <div class="legenda">
       <div><span class="pin">4</span><span>O campo já vem com o e-mail do cadastro. <b>Troque</b> ou <b>acrescente</b> endereços à vontade.</span></div>
       <div><span class="pin">5</span><span>Lembrete: o que você digita aqui <b>não muda o cadastro</b> do cliente.</span></div>
-      <div><span class="pin">6</span><span>Se a nota já foi enviada antes, aparece <b>quando, quem e para quem</b>.</span></div>
-      <div><span class="pin">7</span><span>Se algo estiver errado (e-mail inválido, mais de 10 endereços, serviço fora do ar), a mensagem aparece aqui e <b>o texto digitado fica</b>.</span></div>
-      <div><span class="pin">8</span><span><b>Enviar</b> pede o envio. Depois do clique o botão trava até o app responder, para não sair duplicado.</span></div>
-      <div><span class="pin">9</span><span>Cliente sem e-mail no cadastro: o campo vem vazio e este aviso lembra de digitar.</span></div>
+      <div><span class="pin">6</span><span>Mostra <b>de qual e-mail a nota vai sair</b>. Se o e-mail da Hardt não estiver disponível, aqui aparece um aviso de que sairá pelo serviço de nota fiscal (Focus), em nome da Focus NFe.</span></div>
+      <div><span class="pin">7</span><span>Se a nota já foi enviada antes, aparece <b>quando, quem, para quem e por qual caminho</b> saiu.</span></div>
+      <div><span class="pin">8</span><span>Se algo estiver errado (e-mail inválido ou recusado, mais de 10 endereços, serviço fora do ar), a mensagem aparece aqui e <b>o texto digitado fica</b>.</span></div>
+      <div><span class="pin">9</span><span><b>Enviar</b> pede o envio. Depois do clique o botão trava até o app responder, para não sair duplicado.</span></div>
+      <div><span class="pin">10</span><span>Cliente sem e-mail no cadastro: o campo vem vazio e este aviso lembra de digitar.</span></div>
     </div>
   </div>
 
@@ -269,12 +273,12 @@
     <div class="tela-corpo" aria-hidden="true">
       <div class="app-card">
         <div class="app-card-head">O que aconteceu com este pedido</div>
-        <div class="tl"><div class="tl-marca">🧾</div><div><b>Maria mandou a NF-e nº 4567 por e-mail <span class="pin">10</span></b><span>08/12/2026 · 10:15 · Maria · Fiscal</span><br><span>Para: compras@padariaexemplo.com.br, financeiro@padariaexemplo.com.br</span></div></div>
+        <div class="tl"><div class="tl-marca">🧾</div><div><b>Maria mandou a NF-e nº 4567 por e-mail <span class="pin">11</span></b><span>08/12/2026 · 10:15 · Maria · Fiscal</span><br><span>Para: compras@padariaexemplo.com.br, financeiro@padariaexemplo.com.br</span></div></div>
         <div class="tl"><div class="tl-marca">🧾</div><div><b>NF-e nº 4567 autorizada</b><span>08/12/2026 · 09:40 · Fiscal</span></div></div>
       </div>
     </div>
     <div class="legenda">
-      <div><span class="pin">10</span><span>Cada envio vira uma linha: <b>quem</b> mandou, <b>quando</b> e <b>para quais e-mails</b>. A linha aparece logo depois do envio, sem precisar reabrir o pedido.</span></div>
+      <div><span class="pin">11</span><span>Cada envio vira uma linha: <b>quem</b> mandou, <b>quando</b>, <b>para quais e-mails</b> e <b>por qual caminho</b> saiu (e-mail da Hardt ou serviço de nota fiscal). A linha aparece logo depois do envio, sem precisar reabrir o pedido.</span></div>
     </div>
   </div>
 
@@ -284,7 +288,7 @@
     <div class="passo"><div class="passo-n">1</div><div>Abra o pedido em <b>Pedidos</b> e procure a faixa verde <b>NF-e autorizada</b>.</div></div>
     <div class="passo"><div class="passo-n">2</div><div>Toque em <b>Enviar nota por e-mail</b>.</div></div>
     <div class="passo"><div class="passo-n">3</div><div>Confira o e-mail que já vem preenchido. Se precisar, troque ou acrescente outros.</div></div>
-    <div class="passo"><div class="passo-n">4</div><div>Toque em <b>Enviar</b> e espere a confirmação. O pedido de envio é aceito e o e-mail sai em seguida, pelo serviço de nota fiscal.</div></div>
+    <div class="passo"><div class="passo-n">4</div><div>Toque em <b>Enviar</b> e espere a confirmação. O pedido de envio é aceito e o e-mail sai em seguida, de atendimento@hardtsalgados.com.br.</div></div>
   </div>
 
   <p class="rodape">Quem pode usar: quem já baixa a DANFE (administração, acesso às Notas Fiscais ou devolução). Dúvida? Chame o <strong>Clippy</strong> 📎 no canto da tela.</p>

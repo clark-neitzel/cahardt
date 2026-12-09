@@ -37,7 +37,7 @@ Um cartão por forma de recebimento (ex.: Boleto 28 dias, PIX à vista). A linha
 ## Aba Canais
 
 - **WhatsApp:** sai pelo WhatsApp da Hardt (o mesmo número que a Ana atende), igual aos avisos de pedido. Entrega para qualquer cliente com celular cadastrado — **não** é preciso que ele já tenha conversado com a gente. Se o envio falhar por limite de volume ou instabilidade, a mensagem **não se perde**: entra numa fila e é reenviada sozinha (sem risco de cobrar o mesmo cliente duas vezes). A tarefa automática só é gerada quando o envio realmente não tem como acontecer (ex.: cliente sem celular cadastrado).
-- **E-mail (SMTP):** servidor, porta, usuário, senha e nome do remetente + botão **Testar conexão** (pode mandar um e-mail de teste). O e-mail sai com tabela das parcelas.
+- **E-mail (SMTP):** servidor, porta, usuário, senha e nome do remetente + botão **Testar conexão** (pode mandar um e-mail de teste). O e-mail sai com tabela das parcelas. **Essa mesma conta de e-mail (atendimento@) também é usada para mandar a NF-e por e-mail** (Pedidos → Enviar nota por e-mail); trocar a senha ou desligar o e-mail aqui afeta os dois — sem o e-mail ligado a nota segue pelo serviço de nota fiscal (Focus).
 - **SMS (Twilio):** exige contratar o provedor Twilio (paga por mensagem). Campos: Account SID, Auth Token e número remetente.
 
 ## Aba Histórico

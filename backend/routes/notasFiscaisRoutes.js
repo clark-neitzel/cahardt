@@ -430,7 +430,7 @@ router.get('/:id/xml', checkVer, (req, res) => {
     baixar(req, res, 'xml').catch(e => res.status(500).json({ error: e.message }));
 });
 
-// GET/POST /api/notas-fiscais/:id/email — "Enviar nota por e-mail" (a Focus manda). Mesma permissão da DANFE.
+// GET/POST /api/notas-fiscais/:id/email — "Enviar nota por e-mail" (sai pelo e-mail da Hardt (SMTP) com fallback na Focus). Mesma permissão da DANFE.
 // Fica sob /notas-fiscais de propósito: é bloqueio fixo para o agente de IA.
 function responderErroEmail(res, e) {
     if (e instanceof notaEmail.ErroNotaEmail) return res.status(e.status).json({ error: e.message });

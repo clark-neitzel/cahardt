@@ -388,12 +388,16 @@ const EVENTOS = {
     },
     NFE_EMAIL_ENVIADO: {
         categoria: 'FISCAL', ordem: 2,
-        descricao: 'Um usuário pediu, pelo app, o envio da NF-e por e-mail. O serviço de nota fiscal aceitou o pedido e envia depois: não é prova de que o e-mail chegou.',
+        descricao: 'Um usuário pediu, pelo app, o envio da NF-e por e-mail. Saiu do e-mail da Hardt (com a DANFE e o XML do app) ou, se esse caminho não pôde ser usado, pelo serviço de nota fiscal (Focus NFe). Em ambos o servidor aceitou o envio: não é prova de que o e-mail chegou. Registros antigos, sem o caminho, foram todos pela Focus.',
         // "mandou", nunca "entregue": só se sabe que o pedido de envio foi aceito
-        frase: (d) => ({
-            titulo: `${nomeQuem(d) || 'Alguém'} mandou a ${rotuloNota(d)}${numNota(d)} por e-mail`,
-            detalhe: d.emails && d.emails.length ? `Para: ${d.emails.join(', ')}` : null
-        })
+        frase: (d) => {
+            const para = d.emails && d.emails.length ? `Para: ${d.emails.join(', ')}` : null;
+            const caminho = d.via === 'SMTP' ? 'enviado pelo e-mail da Hardt' : 'enviado pelo serviço de nota fiscal (e-mail padrão)';
+            return {
+                titulo: `${nomeQuem(d) || 'Alguém'} mandou a ${rotuloNota(d)}${numNota(d)} por e-mail`,
+                detalhe: para ? `${para} · ${caminho}` : caminho
+            };
+        }
     }
 };
 

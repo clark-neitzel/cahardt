@@ -3,8 +3,9 @@ import { AlertTriangle, History, Loader2, Mail, RefreshCw, Send, X } from 'lucid
 import toast from 'react-hot-toast';
 import api from '../../services/api';
 
-// "Enviar nota por e-mail" — NF-e autorizada do pedido. Quem manda o e-mail é o serviço de nota
-// fiscal (Focus); aqui só pedimos o envio, por isso nenhum texto diz "entregue".
+// "Enviar nota por e-mail" — NF-e autorizada do pedido. O e-mail sai pelo remetente próprio da
+// Hardt (via 'SMTP') ou, se ele não puder ser usado, pelo serviço de nota fiscal (via 'FOCUS').
+// Aqui só pedimos o envio, por isso nenhum texto diz "entregue".
 // O e-mail digitado vale só para este envio: não altera o cadastro do cliente.
 // Contrato: docs/nota-por-email/PLANO.md (GET e POST /api/notas-fiscais/:id/email).
 
@@ -16,6 +17,9 @@ const fmtQuando = (d) => {
     if (!data || Number.isNaN(data.getTime())) return '';
     return data.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
+
+// Caminho do envio, em palavras curtas. Registro antigo (sem via) saiu pela Focus.
+const rotuloVia = (via) => (via === 'SMTP' ? 'e-mail da Hardt' : 'serviço de nota fiscal (Focus)');
 
 const EnviarNotaEmailModal = ({ notaId, numeroNota, subtitulo, onFechar, onEnviado }) => {
     const [emails, setEmails] = useState('');
@@ -71,9 +75,14 @@ const EnviarNotaEmailModal = ({ notaId, numeroNota, subtitulo, onFechar, onEnvia
         setEnviando(true);
         setErro(null);
         try {
-            const { data } = await api.post(`/notas-fiscais/${notaId}/email`, { emails }, { timeout: 60000 });
+            const { data } = await api.post(`/notas-fiscais/${notaId}/email`, { emails }, { timeout: 120000 });
             const lista = Array.isArray(data?.emails) && data.emails.length ? data.emails.join(', ') : emails.trim();
-            toast.success(`Pedimos o envio da ${rotuloNota} para ${lista}. O e-mail sai em seguida, pelo serviço de nota fiscal.`, { duration: 7000 });
+            const saiu = data?.via === 'SMTP'
+                ? 'Saiu pelo e-mail da Hardt.'
+                : 'Saiu pelo serviço de nota fiscal (Focus), em nome da Focus NFe.';
+            toast.success(`Pedimos o envio da ${rotuloNota} para ${lista}. ${saiu}`, { duration: 7000 });
+            const aviso = typeof data?.aviso === 'string' ? data.aviso.trim() : '';
+            if (aviso) toast(aviso, { duration: 10000, icon: '⚠️' });
             enviandoRef.current = false;
             onEnviado();
         } catch (err) {
@@ -89,6 +98,8 @@ const EnviarNotaEmailModal = ({ notaId, numeroNota, subtitulo, onFechar, onEnvia
         : [];
     const ultimo = envios[0] || null;
     const semEmailNoCadastro = !!dados && !dados.emailCadastro;
+    const canal = dados?.canal || null;
+    const remetente = canal?.proprio && typeof canal.remetente === 'string' ? canal.remetente.trim() : '';
 
     return (
         <div
@@ -143,6 +154,19 @@ const EnviarNotaEmailModal = ({ notaId, numeroNota, subtitulo, onFechar, onEnvia
                         </p>
                     </div>
 
+                    {!carregando && canal?.proprio && remetente && (
+                        <p className="text-xs text-gray-500 break-all" data-canal-nota-email="proprio">
+                            Sai de: <b className="text-gray-700">{remetente}</b>
+                        </p>
+                    )}
+
+                    {!carregando && canal && !canal.proprio && (
+                        <p className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900" data-canal-nota-email="focus">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>Vai sair pelo e-mail padrão do serviço de nota fiscal (Focus), em nome da Focus NFe.</span>
+                        </p>
+                    )}
+
                     {carregando && (
                         <p className="flex items-center gap-2 text-xs text-gray-600" role="status">
                             <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" /> Buscando o e-mail do cadastro…
@@ -176,6 +200,7 @@ const EnviarNotaEmailModal = ({ notaId, numeroNota, subtitulo, onFechar, onEnvia
                                     {ultimo.quemNome && ultimo.quemNome !== '-' ? ` por ${ultimo.quemNome}` : ''}
                                     {envios.length > 1 ? ` (${envios.length} envios ao todo)` : ''}
                                 </p>
+                                <p>Saiu pelo {rotuloVia(ultimo.via)}</p>
                                 {ultimo.emails?.length > 0 && <p className="break-all">Para: {ultimo.emails.join(', ')}</p>}
                             </div>
                         </div>
