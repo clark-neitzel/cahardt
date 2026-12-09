@@ -1952,6 +1952,26 @@ const ListaPedidos = () => {
                                                     <span className={estadoNotaVenda(pedido) ? '' : 'hidden lg:inline'}>{estadoNotaVenda(pedido) === 'RECUSADA' ? 'Nota recusada' : estadoNotaVenda(pedido) === 'CANCELADA' ? 'Nota cancelada' : estadoNotaVenda(pedido) === 'PROCESSANDO' ? 'Nota processando' : 'DANFE'}</span>
                                                 </button>
                                             )}
+                                            {/* Enviar nota por e-mail: mesma regra do botão do modal de detalhes (NF-e AUTORIZADA do app) */}
+                                            {!pedido.especial && pedido.notaApp?.id && pedido.notaApp.status === 'AUTORIZADO' && podeBaixarDanfeNota && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setEmailNota({
+                                                            notaId: pedido.notaApp.id,
+                                                            numero: pedido.notaApp.numero ?? null,
+                                                            subtitulo: pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || '',
+                                                        });
+                                                    }}
+                                                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-full bg-white border border-primary text-primary hover:bg-mint/40 transition-colors"
+                                                    title="Enviar nota por e-mail"
+                                                    aria-label="Enviar nota por e-mail"
+                                                    data-enviar-nota-email-lista
+                                                >
+                                                    <Mail className="h-4 w-4" aria-hidden="true" />
+                                                </button>
+                                            )}
                                             {mostraDevolverNoCartao(pedido) && (
                                                 <button
                                                     type="button"
