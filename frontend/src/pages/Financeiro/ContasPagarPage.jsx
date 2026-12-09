@@ -949,6 +949,236 @@ const CartaoDespesa = ({ titulo, acao, children, className = '' }) => (
     </section>
 );
 
+// ── Card "Origem e registro" (só consulta) do modal Editar Despesa ──
+// Data "de dia" (emissão, pagamento): 00:00Z exato é data pura — não pode recuar um dia no fuso do Brasil.
+const fmtDia = (d) => {
+    if (!d) return null;
+    const s = String(d);
+    if (/T00:00:00(\.0+)?Z$/.test(s)) return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+    return fmtData(d);
+};
+// Instante (criação, alteração, captura): data + hora no fuso de São Paulo.
+const fmtInstante = (d) => {
+    if (!d) return null;
+    const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return null;
+    return dt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+const ORIGEM_DESPESA_LABEL = {
+    NFE: 'Nota fiscal (NF-e)', NFSE: 'NFS-e', MANUAL: 'Lançamento manual', IMPORTADO_CA: 'Importada do Conta Azul'
+};
+const ENVIO_CA_LABEL = {
+    NAO_ENVIAR: 'Não enviada ao Conta Azul', ENVIAR: 'Na fila para enviar ao Conta Azul',
+    ENVIANDO: 'Enviando ao Conta Azul…', AGUARDANDO_PROTOCOLO: 'Aguardando confirmação do Conta Azul',
+    ENVIADO: 'Enviada ao Conta Azul', SINCRONIZADO: 'Sincronizada com o Conta Azul', ERRO: 'Erro no envio ao Conta Azul'
+};
+const STATUS_NOTA_ORIGEM = {
+    AGUARDANDO_XML: { label: 'Aguardando XML', cls: 'bg-gray-100 text-gray-700' },
+    NOVA: { label: 'Nova', cls: 'bg-blue-100 text-blue-800' },
+    CONFERIDA: { label: 'Despesa gerada', cls: 'bg-green-100 text-green-800' },
+    VINCULADA: { label: 'Vinculada a despesa existente', cls: 'bg-green-100 text-green-800' },
+    ENTRADA_REGISTRADA: { label: 'Entrada registrada', cls: 'bg-purple-100 text-purple-700' },
+    IGNORADA: { label: 'Ignorada', cls: 'bg-gray-100 text-gray-700' },
+    CANCELADA_EMITENTE: { label: 'Cancelada pelo emitente', cls: 'bg-red-100 text-red-700' },
+    RECUSADA: { label: 'Recusada', cls: 'bg-red-100 text-red-700' }
+};
+const MANIFESTACAO_LABEL = { CONFIRMADA: 'Confirmada', DESCONHECIDA: 'Desconhecimento', NAO_REALIZADA: 'Operação não realizada' };
+
+const LinhaOrigem = ({ rotulo, destaque = false, children }) => (
+    <div className="min-w-0">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{rotulo}</div>
+        <div className={`text-sm break-words ${destaque ? 'font-bold text-gray-900' : 'text-gray-800'}`}>{children}</div>
+    </div>
+);
+
+// Chave de acesso + botão Copiar. Cada instância tem o seu próprio "Copiado"
+// (várias notas na mesma tela) e limpa o temporizador ao sair da tela.
+const ChaveAcesso = ({ chave }) => {
+    const [copiou, setCopiou] = useState(false);
+    const timerRef = useRef(null);
+    useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+    const copiarChave = async () => {
+        try {
+            await navigator.clipboard.writeText(chave);
+            setCopiou(true);
+            if (timerRef.current) clearTimeout(timerRef.current);
+            timerRef.current = setTimeout(() => setCopiou(false), 2000);
+        } catch {
+            toast.error('Não consegui copiar. Selecione a chave e copie manualmente.');
+        }
+    };
+    if (!chave) return null;
+    return (
+        <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Chave de acesso</div>
+            <div className="flex items-start gap-2">
+                <span className="min-w-0 flex-1 text-xs font-mono text-gray-800 break-all select-all">{chave}</span>
+                <button
+                    type="button"
+                    onClick={copiarChave}
+                    title="Copiar chave de acesso"
+                    aria-label="Copiar chave de acesso"
+                    className="shrink-0 inline-flex items-center justify-center gap-1 px-3 min-h-[44px] md:min-h-[32px] bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-medium"
+                >
+                    <Copy className="h-3.5 w-3.5" /> {copiou ? 'Copiado' : 'Copiar'}
+                </button>
+            </div>
+        </div>
+    );
+};
+
+// Bloco com os dados de UMA nota (a ligada à despesa e cada nota vinculada a parcelas).
+// `chaveDentro`: mostra a chave (com Copiar) no fim do bloco. `vinculo` = texto extra
+// "Vinculada às parcelas…" (só nas notas vinculadas).
+const BlocoNota = ({ nota, chaveDentro = false, vinculo = null }) => {
+    const stNota = nota?.status ? (STATUS_NOTA_ORIGEM[String(nota.status).toUpperCase()] || { label: String(nota.status), cls: 'bg-gray-100 text-gray-700' }) : null;
+    const manifTxt = nota?.manifestacaoTipo ? (MANIFESTACAO_LABEL[String(nota.manifestacaoTipo).toUpperCase()] || String(nota.manifestacaoTipo)) : null;
+    const manifQuando = fmtInstante(nota?.manifestacaoEm);
+    const numeroSerie = nota?.numero ? `${nota.numero}${nota.serie ? ` · série ${nota.serie}` : ''}` : null;
+    const fornecedor = nota?.fornecedorNome || null;
+    const cnpj = nota?.fornecedorCnpj ? formatarDoc(nota.fornecedorCnpj) : null;
+    const entradaQuando = fmtInstante(nota?.entradaRegistradaEm);
+    const chaveNota = String(nota?.chave || '').trim();
+    return (
+        <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+            {fmtDia(nota.emissao) && <LinhaOrigem rotulo="Data de emissão da nota" destaque>{fmtDia(nota.emissao)}</LinhaOrigem>}
+            {numeroSerie && <LinhaOrigem rotulo="Nota nº">{numeroSerie}</LinhaOrigem>}
+            {vinculo && <LinhaOrigem rotulo="Vínculo">{vinculo}</LinhaOrigem>}
+            {nota.naturezaOperacao && <LinhaOrigem rotulo="Natureza da operação">{nota.naturezaOperacao}</LinhaOrigem>}
+            {(fornecedor || cnpj) && (
+                <LinhaOrigem rotulo="Fornecedor">
+                    {fornecedor}
+                    {cnpj && <span className="block text-xs text-gray-600">{cnpj}</span>}
+                </LinhaOrigem>
+            )}
+            {fmtInstante(nota.capturadaEm) && <LinhaOrigem rotulo="Nota capturada no sistema em">{fmtInstante(nota.capturadaEm)}</LinhaOrigem>}
+            {stNota && (
+                <LinhaOrigem rotulo="Situação da nota">
+                    <span className={`inline-block px-2 py-1 text-xs font-semibold rounded-full ${stNota.cls}`}>{stNota.label}</span>
+                </LinhaOrigem>
+            )}
+            {(entradaQuando || nota.entradaRegistradaPor?.nome || nota.motivoEntrada) && (
+                <LinhaOrigem rotulo="Entrada registrada">
+                    {[entradaQuando, nota.entradaRegistradaPor?.nome ? `por ${nota.entradaRegistradaPor.nome}` : null].filter(Boolean).join(' · ')}
+                    {nota.motivoEntrada && <span className="block text-xs text-gray-600">Motivo: {nota.motivoEntrada}</span>}
+                </LinhaOrigem>
+            )}
+            {manifTxt && (
+                <LinhaOrigem rotulo="Manifestação do destinatário">
+                    {manifTxt}{manifQuando ? ` · ${manifQuando}` : ''}
+                </LinhaOrigem>
+            )}
+            {chaveDentro && chaveNota && <ChaveAcesso chave={chaveNota} />}
+        </div>
+    );
+};
+
+// "Vinculada às parcelas 1, 2 · R$ 150,15" — sem "undefined" quando falta algum dado
+const textoVinculo = (n) => {
+    const parcelas = (Array.isArray(n?.parcelas) ? n.parcelas : []).filter(x => x != null && x !== '');
+    const partes = [];
+    if (parcelas.length > 0) partes.push(`Vinculada ${parcelas.length > 1 ? 'às parcelas' : 'à parcela'} ${parcelas.join(', ')}`);
+    if (n?.valorVinculado != null && n.valorVinculado !== '' && Number.isFinite(Number(n.valorVinculado))) partes.push(`R$ ${fmt(n.valorVinculado)}`);
+    return partes.length > 0 ? partes.join(' · ') : null;
+};
+
+// estado: 'carregando' | 'erro' | 'ok' — dados: { registro, chaveNfe }
+const OrigemRegistroCard = ({ estado, dados, className = '' }) => {
+    const r = dados?.registro || null;
+    const nota = r?.nota || null;
+    const chave = String(nota?.chave || dados?.chaveNfe || '').trim();
+    // Resposta antiga (backend sem o campo) = nenhuma nota vinculada
+    const notasVinculadas = Array.isArray(r?.notasVinculadas) ? r.notasVinculadas.filter(Boolean) : [];
+
+    let corpo;
+    if (estado === 'carregando') {
+        corpo = (
+            <div className="space-y-3" aria-busy="true">
+                {[0, 1, 2].map(i => <div key={i} className="h-8 rounded bg-gray-100 animate-pulse" />)}
+                <p className="text-xs text-gray-500">Carregando origem da despesa…</p>
+            </div>
+        );
+    } else if (estado === 'erro' || !r) {
+        corpo = <p className="text-sm text-gray-600">Não foi possível carregar a origem desta despesa.</p>;
+    } else {
+        const origem = String(r.origem || '').toUpperCase();
+        const origemTxt = ORIGEM_DESPESA_LABEL[origem] || (r.origem ? String(r.origem) : null);
+        const envioTxt = r.statusEnvioCA ? (ENVIO_CA_LABEL[String(r.statusEnvioCA).toUpperCase()] || String(r.statusEnvioCA)) : null;
+        const criado = fmtInstante(r.criadoEm);
+        const atualizado = fmtInstante(r.atualizadoEm);
+        const mudouDepois = r.criadoEm && r.atualizadoEm
+            && Math.abs(new Date(r.atualizadoEm) - new Date(r.criadoEm)) > 60000;
+        const quem = r.criadoPor?.nome || null;
+        const pagamentos = Array.isArray(r.pagamentos) ? r.pagamentos : [];
+
+        corpo = (
+            <div className="space-y-3">
+                {origemTxt && <LinhaOrigem rotulo="Origem">{origemTxt}</LinhaOrigem>}
+
+                {nota && <BlocoNota nota={nota} />}
+
+                <ChaveAcesso chave={chave} />
+
+                {notasVinculadas.length > 0 && (
+                    <div className="space-y-3">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Notas vinculadas às parcelas</div>
+                        {notasVinculadas.map((n, i) => (
+                            <BlocoNota
+                                key={n.chave || n.numero || i}
+                                nota={n}
+                                chaveDentro
+                                vinculo={textoVinculo(n)}
+                            />
+                        ))}
+                    </div>
+                )}
+
+                <LinhaOrigem rotulo="Lançada em" destaque={!nota}>
+                    {criado || 'Data não registrada'}
+                    {quem
+                        ? <span className="block text-xs font-normal text-gray-600">por {quem}</span>
+                        : <span className="block text-xs font-normal text-gray-600">Não registrado (lançamento antigo ou importado)</span>}
+                </LinhaOrigem>
+                {mudouDepois && atualizado && <LinhaOrigem rotulo="Última alteração">{atualizado}</LinhaOrigem>}
+                {envioTxt && <LinhaOrigem rotulo="Conta Azul">{envioTxt}</LinhaOrigem>}
+
+                {pagamentos.length > 0 && (
+                    <div className="pt-3 border-t border-gray-100 space-y-2">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Pagamentos registrados</div>
+                        <ul className="space-y-2">
+                            {pagamentos.map((p, i) => {
+                                const forma = labelFormaPgto(p.formaPagamento);
+                                const pagoEm = fmtDia(p.dataPagamento);
+                                const por = p.registradoPor?.nome || null;
+                                const estEm = fmtInstante(p.estornadoEm);
+                                return (
+                                    <li key={i} className="text-sm text-gray-800 break-words">
+                                        Parcela {p.numeroParcela ?? '—'} · R$ {fmt(p.valorPago)}
+                                        {forma ? ` · ${forma}` : ''}
+                                        {pagoEm ? ` · pago em ${pagoEm}` : ''}
+                                        {por ? ` · por ${por}` : ''}
+                                        {p.estornado && (
+                                            <span className="ml-2 inline-block px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-700">
+                                                Estornado{estEm ? ` em ${estEm}` : ''}
+                                            </span>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                )}
+            </div>
+        );
+    }
+
+    return (
+        <CartaoDespesa titulo="Origem e registro" className={className}>
+            {corpo}
+        </CartaoDespesa>
+    );
+};
+
 // ═══════════════════════════════════════════════════════════
 // MODAL NOVA / EDITAR DESPESA
 // ═══════════════════════════════════════════════════════════
@@ -1144,6 +1374,9 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
     const [erroItens, setErroItens] = useState(false);
     const [itensDeNota, setItensDeNota] = useState(null); // ≠ null → veio de NF-e/NFS-e: não edita aqui
     const [snapshotItens, setSnapshotItens] = useState(null); // como os produtos estavam ao abrir
+    // Card "Origem e registro" (só consulta): vem do mesmo GET /:id/detalhe
+    const [origemEstado, setOrigemEstado] = useState(editando ? 'carregando' : 'ok');
+    const [origemDados, setOrigemDados] = useState(null); // { registro, chaveNfe }
 
     const abrirProdutos = () => {
         setMostraProdutos(true);
@@ -1224,9 +1457,14 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
         let vivo = true;
         setCarregandoItens(true);
         setErroItens(false);
+        setOrigemEstado('carregando');
+        setOrigemDados(null);
         contasPagarService.detalhe(conta.id)
             .then(d => {
                 if (!vivo) return;
+                // Guarda a origem ANTES dos `return` abaixo (despesa de nota sai cedo)
+                setOrigemDados({ registro: d?.registro || null, chaveNfe: d?.chaveNfe || null });
+                setOrigemEstado(d?.registro ? 'ok' : 'erro');
                 const origem = String(d?.origem || '').toUpperCase();
                 const veioDeNota = !!d?.nota || origem === 'NFE' || origem === 'NFSE';
                 const brutos = Array.isArray(d?.itens) ? d.itens : [];
@@ -1291,7 +1529,7 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
                 setSnapshotItens(assinaturaItens(lista));
                 if (lista.length > 0 && podeCorrigirItens) abrirProdutos(); // já expandida
             })
-            .catch(() => { if (vivo) setErroItens(true); })
+            .catch(() => { if (vivo) { setErroItens(true); setOrigemEstado('erro'); } })
             .finally(() => { if (vivo) setCarregandoItens(false); });
         return () => { vivo = false; };
     }, [editando, conta?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2464,6 +2702,11 @@ const DespesaModal = ({ conta, base, categorias, categoriasErro, fornecedores, o
                                         </div>
                                     )}
                                 </CartaoDespesa>
+                            )}
+
+                            {/* Origem e registro: só consulta, só na edição (de onde a despesa veio) */}
+                            {editando && (
+                                <OrigemRegistroCard estado={origemEstado} dados={origemDados} className="order-6 lg:order-none" />
                             )}
                         </div>
                     </div>

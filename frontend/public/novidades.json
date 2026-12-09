@@ -1,5 +1,11 @@
 [
   {
+    "slug": "despesa-origem-registro",
+    "titulo": "De onde veio a despesa",
+    "resumo": "Ao abrir uma despesa para editar no Contas a Pagar, o novo card \"Origem e registro\" mostra de onde ela veio: nota fiscal com data de emissão, número, fornecedor e chave de acesso (com botão Copiar), quem lançou e quando, notas vinculadas às parcelas e os pagamentos feitos. É só para consulta.",
+    "data": "2026-12-09"
+  },
+  {
     "slug": "nota-por-email",
     "titulo": "Enviar a nota por e-mail",
     "resumo": "No pedido com nota fiscal autorizada, o botão E-mail (na lista e dentro do pedido) manda a NF-e para o cliente, com a DANFE e o XML, pelo e-mail da Hardt (atendimento@). O e-mail do cadastro já vem preenchido, dá para trocar ou pôr mais de um, e o pedido registra quem enviou, quando e para quem.",

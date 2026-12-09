@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: De onde veio a despesa — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem: cartão compacto) -->
+<meta property="og:title" content="🔎 Novidade no Hardt App: veja de onde veio cada despesa">
+<meta property="og:description" content="Ao abrir a despesa para editar, o novo card Origem e registro mostra a nota fiscal, a data de emissão, a chave (com botão Copiar), quem lançou e quem pagou.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  .linha { margin-bottom: 9px; }
+  .linha .rot { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #8a948f; }
+  .linha .val { font-size: 12.5px; color: var(--ink); word-break: break-word; }
+  .linha .val.forte { font-weight: 800; font-size: 14px; }
+  .linha .val small { display: block; font-size: 11px; color: #6b756f; }
+  .bloco { background: #f7f6f2; border: 1px solid #e5e3dc; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  .chave-linha { display: flex; align-items: flex-start; gap: 8px; }
+  .chave { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; word-break: break-all; color: var(--ink); }
+  .btn-copiar { flex-shrink: 0; display: inline-flex; align-items: center; background: #fff; border: 1.5px solid var(--primary); color: var(--primary); border-radius: 999px; font-size: 11.5px; font-weight: 700; padding: 8px 12px; min-height: 36px; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+  .badge.verde { background: #dcfce7; color: #166534; }
+  .badge.verm { background: #fee2e2; color: #b91c1c; }
+  .ghost { background: #fff; border: 1px dashed #d8d5cc; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #a3aca7; }
+  .ghost span { display: block; height: 8px; border-radius: 4px; background: #f0efe9; margin-top: 8px; }
+  .ghost span:nth-child(3) { width: 60%; }
+  .pag { font-size: 12.5px; color: var(--ink); padding: 8px 0; border-top: 1px solid #f0efe9; word-break: break-word; }
+  .sub-rot { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #8a948f; margin: 6px 0; }
+  .mock { max-width: 420px; margin: -68px auto 12px; background: #fff; border-radius: 20px; box-shadow: 0 18px 44px rgba(20,40,34,.28); overflow: hidden; text-align: left; }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 14px 18px 8px; }
+  .demo-hint { text-align: center; font-size: 12px; color: var(--ink-soft); margin: 0 0 20px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>De onde veio<br>cada despesa</h1>
+    <p>No Contas a Pagar, a despesa agora mostra a sua origem: a nota fiscal, a data de emissão, quem lançou e quem pagou. Tudo no mesmo lugar, sem abrir outra tela.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">🔎</span>
+      <div>
+        <small>Contas a Pagar · Editar Despesa</small>
+        <strong>Origem e registro</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="linha"><div class="rot">Origem</div><div class="val">Nota fiscal (NF-e)</div></div>
+      <div class="linha"><div class="rot">Data de emissão da nota</div><div class="val forte">02/12/2026</div></div>
+      <div class="linha"><div class="rot">Lançada em</div><div class="val">05/12/2026 09:14<small>por Maria</small></div></div>
+    </div>
+  </div>
+  <p class="demo-hint">Exemplo com dados fictícios.</p>
+
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔎</span>
+      <strong>Um card novo: "Origem e registro"</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Abra uma despesa no <b>Contas a Pagar</b> e toque em <b>Editar</b>. Tem um card novo chamado <b>"Origem e registro"</b>.</li>
+        <li>No computador ele fica na <b>3ª coluna</b>. No celular fica <b>no fim da tela</b> (role para baixo).</li>
+        <li>É <b>só para consultar</b>: nada ali se edita, então não tem risco de mudar algo sem querer.</li>
+        <li>Serve para você não precisar ir a outra tela para descobrir de onde a despesa veio.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧾</span>
+      <strong>De onde veio a despesa</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Origem</b> diz se a despesa veio de uma <b>Nota fiscal (NF-e)</b>, de um <b>Lançamento manual</b> ou se foi <b>Importada do Conta Azul</b>.</li>
+        <li>Se tem nota, aparece a <b>data de emissão da nota</b> (em destaque), o <b>número e a série</b>, a <b>natureza da operação</b> e o <b>fornecedor com o CNPJ</b>.</li>
+        <li>Também mostra quando a nota foi <b>capturada no sistema</b>, a <b>situação da nota</b> e, quando existirem, a <b>entrada registrada</b> e a <b>manifestação</b>.</li>
+        <li>A <b>chave de acesso</b> vem com o botão <b>Copiar</b>: um toque e ela vai para a área de transferência, pronta para colar.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧩</span>
+      <strong>Notas que chegaram depois</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Às vezes a nota chega depois da despesa e é <b>vinculada às parcelas</b>. Elas aparecem na seção <b>"Notas vinculadas às parcelas"</b>.</li>
+        <li>Cada nota tem o seu quadro, com a frase <b>"Vinculada às parcelas 1, 2 · R$ ..."</b> dizendo quais parcelas ela cobre e o valor.</li>
+        <li>Cada quadro tem a sua própria chave com o botão <b>Copiar</b>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🕓</span>
+      <strong>Quem lançou e quando</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>"Lançada em"</b> mostra a data, a hora e <b>quem lançou</b> a despesa.</li>
+        <li>Lançamentos antigos ou importados não têm autor guardado: ali aparece <b>"Não registrado"</b>. Isso é normal.</li>
+        <li><b>"Última alteração"</b> só aparece se a despesa foi mexida depois de lançada.</li>
+        <li>Mostra também a <b>situação do envio ao Conta Azul</b> (por exemplo, "Enviada ao Conta Azul").</li>
+      </ul>
+    </div>
+  </div>
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">💳</span>
+      <strong>Pagamentos registrados</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Quando a despesa já teve pagamento, o card lista cada um: <b>parcela, valor, forma, data e quem deu a baixa</b>.</li>
+        <li>Pagamento que foi desfeito aparece com o selo vermelho <b>"Estornado"</b> e a data do estorno.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Editar Despesa de nota fiscal — o card novo</div>
+    <div class="tela-corpo">
+      <div class="ghost">Dados da despesa<span></span><span></span><span></span></div>
+      <div class="ghost">Parcelas<span></span><span></span></div>
+      <div class="app-card">
+        <div class="app-card-head">🔎 Origem e registro</div>
+        <div class="app-card-body">
+          <div class="linha"><div class="rot">Origem</div><div class="val">Nota fiscal (NF-e)</div></div>
+          <div class="bloco">
+            <div class="linha"><div class="rot">Data de emissão da nota<span class="pin">1</span></div><div class="val forte">02/12/2026</div></div>
+            <div class="linha"><div class="rot">Nota nº</div><div class="val">48213 · série 1</div></div>
+            <div class="linha"><div class="rot">Fornecedor</div><div class="val">Distribuidora Exemplo LTDA<small>12.345.678/0001-90</small></div></div>
+            <div class="linha"><div class="rot">Situação da nota</div><div class="val"><span class="badge verde">Despesa gerada</span></div></div>
+          </div>
+          <div class="linha">
+            <div class="rot">Chave de acesso<span class="pin">2</span></div>
+            <div class="chave-linha"><span class="chave">3526 1207 1234 5600 0198 5500 1000 0123 4510 0012 3456</span><span class="btn-copiar">Copiar</span></div>
+          </div>
+          <div class="linha"><div class="rot">Lançada em<span class="pin">3</span></div><div class="val">05/12/2026 09:14<small>por Maria</small></div></div>
+          <div class="linha"><div class="rot">Conta Azul<span class="pin">4</span></div><div class="val">Enviada ao Conta Azul</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>A <b>data de emissão da nota</b> fica em destaque: é a data escrita na nota, não a do dia em que ela foi lançada.</span></div>
+      <div><span class="pin">2</span><span>A <b>chave de acesso</b> da nota. Toque em <b>Copiar</b> para levá-la para onde precisar (consulta no site da nota, conversa com o fornecedor).</span></div>
+      <div><span class="pin">3</span><span><b>Quando e por quem</b> a despesa foi lançada no app.</span></div>
+      <div><span class="pin">4</span><span>Em que pé está o <b>envio ao Conta Azul</b>.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Notas vinculadas às parcelas</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">🔎 Origem e registro</div>
+        <div class="app-card-body">
+          <div class="linha"><div class="rot">Origem</div><div class="val">Lançamento manual</div></div>
+          <div class="sub-rot">Notas vinculadas às parcelas<span class="pin">1</span></div>
+          <div class="bloco">
+            <div class="linha"><div class="rot">Data de emissão da nota</div><div class="val forte">20/11/2026</div></div>
+            <div class="linha"><div class="rot">Nota nº</div><div class="val">1507 · série 1</div></div>
+            <div class="linha"><div class="rot">Vínculo<span class="pin">2</span></div><div class="val">Vinculada às parcelas 1, 2 · R$ 150,15</div></div>
+            <div class="chave-linha"><span class="chave">3526 1207 1234 5600 0198 5500 1000 0123 4510 0012 0456</span><span class="btn-copiar">Copiar<span class="pin">3</span></span></div>
+          </div>
+          <div class="bloco">
+            <div class="linha"><div class="rot">Data de emissão da nota</div><div class="val forte">28/11/2026</div></div>
+            <div class="linha"><div class="rot">Nota nº</div><div class="val">1544 · série 1</div></div>
+            <div class="linha"><div class="rot">Vínculo</div><div class="val">Vinculada à parcela 3 · R$ 98,40</div></div>
+            <div class="chave-linha"><span class="chave">3526 1207 1234 5600 0198 5500 1000 0123 4510 0012 0789</span><span class="btn-copiar">Copiar</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Cada nota que chegou depois ganha o <b>seu próprio quadro</b>.</span></div>
+      <div><span class="pin">2</span><span>A frase diz <b>quais parcelas</b> a nota cobre e <b>o valor</b>.</span></div>
+      <div><span class="pin">3</span><span>Cada quadro tem o seu botão <b>Copiar</b> para a chave daquela nota.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Pagamentos registrados e estorno</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">🔎 Origem e registro</div>
+        <div class="app-card-body">
+          <div class="linha"><div class="rot">Lançada em</div><div class="val">05/12/2026 09:14<small>Não registrado (lançamento antigo ou importado)</small></div></div>
+          <div class="linha"><div class="rot">Última alteração<span class="pin">1</span></div><div class="val">08/12/2026 16:40</div></div>
+          <div class="sub-rot" style="border-top:1px solid #f0efe9;padding-top:10px;">Pagamentos registrados<span class="pin">2</span></div>
+          <div class="pag">Parcela 1 · R$ 150,15 · PIX · pago em 06/12/2026 · por João</div>
+          <div class="pag">Parcela 2 · R$ 150,15 · Boleto · pago em 07/12/2026 · por João <span class="badge verm">Estornado em 08/12/2026 16:40</span><span class="pin">3</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Só aparece quando a despesa foi <b>alterada depois</b> de lançada.</span></div>
+      <div><span class="pin">2</span><span>Cada pagamento mostra <b>parcela, valor, forma, data e quem deu a baixa</b>.</span></div>
+      <div><span class="pin">3</span><span>O selo vermelho <b>"Estornado"</b> marca o pagamento que foi desfeito.</span></div>
+    </div>
+  </div>
+
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app</b> (ícone ↻ ou feche e abra). Vá em <b>Contas a Pagar</b>, clique na despesa e em <b>Editar</b>.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div>Role até o card <b>"Origem e registro"</b> (no celular ele fica <b>no fim da tela</b>).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>Toque em <b>Copiar</b> para levar a chave da nota. 📋</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece a tela nova.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

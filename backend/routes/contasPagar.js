@@ -438,8 +438,42 @@ router.get('/:id/detalhe', verificarAuth, checkAcesso, async (req, res) => {
                         compras: {
                             where: { estornado: false },
                             include: { produto: { select: { nome: true } }, itemPcp: { select: { nome: true } } }
-                        }
+                        },
+                        // Registro (rastro de origem): quem deu entrada na nota
+                        entradaRegistradaPor: { select: { id: true, nome: true } }
                     }
+                },
+                // Registro (rastro de origem): quem lançou a despesa + ledger de baixas
+                // (inclusive estornadas) das parcelas — tudo em UMA consulta, sem N+1.
+                criadoPor: { select: { id: true, nome: true } },
+                parcelas: {
+                    select: {
+                        numeroParcela: true,
+                        // Notas vinculadas a esta parcela depois do lançamento (NotaEntradaParcela)
+                        notasVinculadas: {
+                            select: {
+                                valorVinculado: true,
+                                notaEntrada: {
+                                    select: {
+                                        id: true, criadoEm: true, emissao: true, dataEntrada: true, status: true,
+                                        naturezaOperacao: true, fornecedorCnpj: true, fornecedorNome: true,
+                                        numero: true, serie: true, chave: true, entradaRegistradaEm: true,
+                                        motivoEntrada: true, manifestacaoTipo: true, manifestacaoEm: true,
+                                        entradaRegistradaPor: { select: { id: true, nome: true } }
+                                    }
+                                }
+                            }
+                        },
+                        pagamentos: {
+                            orderBy: { criadoEm: 'asc' },
+                            select: {
+                                valorPago: true, dataPagamento: true, formaPagamento: true, origem: true,
+                                estornado: true, estornadoEm: true, criadoEm: true,
+                                registradoPor: { select: { id: true, nome: true } }
+                            }
+                        }
+                    },
+                    orderBy: { numeroParcela: 'asc' }
                 }
             }
         });
@@ -465,11 +499,78 @@ router.get('/:id/detalhe', verificarAuth, checkAcesso, async (req, res) => {
             })
             : [];
 
+        // Registro: de onde a despesa veio (campo NOVO — só adicionado, nada removido)
+        const pagamentosRegistro = [];
+        for (const par of (conta.parcelas || [])) {
+            for (const pg of (par.pagamentos || [])) {
+                pagamentosRegistro.push({
+                    numeroParcela: par.numeroParcela,
+                    valorPago: num(pg.valorPago),
+                    dataPagamento: pg.dataPagamento,
+                    formaPagamento: pg.formaPagamento,
+                    origem: pg.origem,
+                    estornado: pg.estornado,
+                    estornadoEm: pg.estornadoEm || null,
+                    registradoPor: pg.registradoPor || null,
+                    criadoEm: pg.criadoEm
+                });
+            }
+        }
+        pagamentosRegistro.sort((a, b) => new Date(a.criadoEm) - new Date(b.criadoEm));
+
+        // Mesmo formato para a nota 1:1 (registro.nota) e para as vinculadas às parcelas
+        const mapNotaRegistro = (n) => ({
+            capturadaEm: n.criadoEm,
+            emissao: n.emissao,
+            dataEntrada: n.dataEntrada,
+            status: n.status,
+            naturezaOperacao: n.naturezaOperacao,
+            fornecedorCnpj: n.fornecedorCnpj,
+            fornecedorNome: n.fornecedorNome,
+            numero: n.numero,
+            serie: n.serie,
+            chave: n.chave,
+            entradaRegistradaEm: n.entradaRegistradaEm,
+            entradaRegistradaPor: n.entradaRegistradaPor || null,
+            motivoEntrada: n.motivoEntrada,
+            manifestacaoTipo: n.manifestacaoTipo,
+            manifestacaoEm: n.manifestacaoEm
+        });
+        // Notas vinculadas às parcelas, deduplicadas por nota (a mesma pode estar em várias
+        // parcelas); a nota 1:1 da despesa não se repete aqui.
+        const vinculadasMap = new Map();
+        for (const par of (conta.parcelas || [])) {
+            for (const v of (par.notasVinculadas || [])) {
+                const n = v.notaEntrada;
+                if (!n || n.id === conta.notaEntrada?.id) continue;
+                let item = vinculadasMap.get(n.id);
+                if (!item) {
+                    item = { ...mapNotaRegistro(n), valorVinculado: 0, parcelas: [] };
+                    vinculadasMap.set(n.id, item);
+                }
+                item.valorVinculado = round2(item.valorVinculado + num(v.valorVinculado));
+                item.parcelas.push(par.numeroParcela);
+            }
+        }
+        const notasVinculadasRegistro = [...vinculadasMap.values()];
+        const registro = {
+            criadoEm: conta.criadoEm,
+            atualizadoEm: conta.atualizadoEm,
+            criadoPor: conta.criadoPor || null,
+            origem: conta.origem,
+            statusEnvioCA: conta.statusEnvioCA,
+            dataEmissao: conta.dataEmissao,
+            nota: nota ? mapNotaRegistro(nota) : null,
+            notasVinculadas: notasVinculadasRegistro,
+            pagamentos: pagamentosRegistro
+        };
+
         res.json({
             id: conta.id,
             origem: conta.origem,
             numeroNota: conta.numeroNota,
             chaveNfe: conta.chaveNfe,
+            registro,
             nota: nota ? {
                 tipo: nota.tipo,
                 numero: nota.numero,
