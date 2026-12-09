@@ -1964,12 +1964,13 @@ const ListaPedidos = () => {
                                                             subtitulo: pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || '',
                                                         });
                                                     }}
-                                                    className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-full bg-white border border-primary text-primary hover:bg-mint/40 transition-colors"
+                                                    className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-full text-[10.5px] font-bold transition-colors bg-sky-50 text-sky-700 hover:bg-sky-100"
                                                     title="Enviar nota por e-mail"
                                                     aria-label="Enviar nota por e-mail"
                                                     data-enviar-nota-email-lista
                                                 >
-                                                    <Mail className="h-4 w-4" aria-hidden="true" />
+                                                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    <span className="hidden lg:inline">E-mail</span>
                                                 </button>
                                             )}
                                             {mostraDevolverNoCartao(pedido) && (
