@@ -185,7 +185,12 @@ pedidos.get('/:id/local-entrega', auth, async (req, res) => {
 
         const alvo = { ...p };
         await svc.anexarLocalEntrega([alvo]);
-        res.json({ localEntrega, podeEditar: !motivoBloqueio, motivoBloqueio, faltaEscolher: !!alvo.localEntrega?.faltaEscolher });
+        // `kitFesta` (aditivo): pedido de Kit Festa carrega o próprio texto de endereço — a tela mostra "Endereço do Kit"
+        // e NÃO marca "Cadastro" quando o pedido vale o texto do Kit.
+        const kit = p.kitFestaPedido
+            ? { modo: p.kitFestaPedido.modo || null, enderecoEntrega: p.kitFestaPedido.enderecoEntrega || null, linkLocalizacao: p.kitFestaPedido.linkLocalizacao || null }
+            : null;
+        res.json({ localEntrega, podeEditar: !motivoBloqueio, motivoBloqueio, faltaEscolher: !!alvo.localEntrega?.faltaEscolher, kitFesta: kit });
     } catch (e) { trata(res, e, 'pedido-get'); }
 });
 

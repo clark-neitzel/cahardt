@@ -38,6 +38,7 @@ import { ContasEmAbertoLista, AcoesContasEmAberto } from '../../components/Popup
 import { detalheAtualizacao } from '../../utils/gpsQuemAtualizou';
 import SeloRegime, { clienteEhPJ } from '../../components/SeloRegime';
 import CampoNumero from '../../components/CampoNumero';
+import CartaoOutraLoja from '../../components/LocalEntrega/CartaoOutraLoja'; // "Outra loja para entrega" (só com a flag editor ligada)
 
 // Data curta em pt-BR, tolerante a valor nulo/inválido vindo do backend
 const fmtDataBr = (v) => {
@@ -1905,6 +1906,9 @@ const DetalheCliente = () => {
                         </div>
                     </div>
                 </SectionCard>
+
+                {/* ─── CARD: OUTRA LOJA PARA ENTREGA (flag `editor`; quem edita o cadastro) ─── */}
+                <CartaoOutraLoja clienteUuid={uuid} clienteNome={cliente.NomeFantasia || cliente.Nome || ''} podeEditar={!!podeEditarCadastroCA} cadastroCidade={cliente.End_Cidade || ''} cadastroPonto={cliente.Ponto_GPS || ''} />
 
                 {/* ─── BARRA DE AÇÕES (sticky rodapé) ─── */}
                 <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-sm border-t border-gray-200 shadow-lg px-4 sm:px-6 py-3 flex justify-end gap-3">

@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
     ArrowLeft, Save, User, ChevronDown, ChevronUp, Calendar,
     FileText, AlertCircle, X, CheckCircle, Minus, Plus, Clock,
-    ShoppingBag, Search, Trash2, Package, Tag, Phone, Mic, MicOff, MapPin, MessageCircle
+    ShoppingBag, Search, Trash2, Package, Tag, Phone, Mic, MicOff, MapPin, MessageCircle, Loader2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import clienteService from '../../services/clienteService';
@@ -34,6 +34,9 @@ import { temTecladoFisico } from '../../utils/dispositivo';
 import CampoHorarioEntrega, { horaValida } from '../../components/CampoHorarioEntrega';
 import CamposEnderecoEntrega, { validarLinkLocalizacao } from '../../components/CamposEnderecoEntrega'; // endereço de entrega + link (abaixo do horário)
 import CampoNumero from '../../components/CampoNumero'; // só devolve foco à busca em dispositivo com mouse/teclado (toque abre teclado virtual e rola a tela)
+import localEntregaService, { operacaoLigada, lojaVale, mensagemErroLocal, fimDeFrase } from '../../services/localEntregaService'; // "Entregar em" (outra loja do cliente)
+import SeletorLocalEntrega from '../../components/LocalEntrega/SeletorLocalEntrega';
+import { ESCOLHA_VAZIA, escolhaDoServidor, enderecoDoKit, mesmaEscolha, corpoDaEscolha, cadastroDoCliente, problemaDaEscolha } from '../../components/LocalEntrega/lojaUtils';
 
 const DIA_SEMANA_MAP = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'];
 
@@ -244,6 +247,31 @@ const NovoPedido = () => {
     const [linkLocalizacao, setLinkLocalizacao] = useState('');
     const enderecoOriginalRef = useRef({ texto: '', link: '' }); // edição: só regrava se mudou
     const clienteOriginalRef = useRef(null); // edição: cliente gravado no pedido (trocar de cliente apaga o endereço no servidor)
+    // ── Local de entrega: só existe quando o cliente tem OUTRA LOJA e o recurso está ligado (senão a tela é a de sempre) ──
+    const [localCfg, setLocalCfg] = useState(null);                 // flags (editor/exibir/operacao/mapa)
+    // Flags para decidir "Carregando…"/espera do Salvar ENQUANTO a resposta não chega: último estado salvo no aparelho
+    // (recurso desligado = tela idêntica à de antes desde o 1º quadro; 1º uso sem nada salvo = desligado)
+    const [cfgInicial] = useState(() => localEntregaService.cfgProvisoria());
+    const cfgParaEspera = localCfg || cfgInicial;
+    const [lojaCli, setLojaCli] = useState(null);                   // outra loja do cliente escolhido
+    const [lojaStatus, setLojaStatus] = useState('idle');           // 'idle' | 'carregando' | 'ok' | 'falhou'
+    const [localEscolha, setLocalEscolha] = useState(ESCOLHA_VAZIA); // { modo, texto, cidade, link } — NADA marcado de fábrica
+    const [localSalvo, setLocalSalvo] = useState(null);             // edição: { escolha, podeEditar, motivo, falta, falhou }
+    const [localTentou, setLocalTentou] = useState(false);          // tentou salvar sem escolher → destaca em vermelho
+    const prevClienteLocalRef = useRef('');
+    const localBlocoRef = useRef(null);
+    // Salvar antes da outra loja carregar: espera a resposta (teto de 8 s) e só então valida — nunca grava "sem escolha" por pressa
+    const lojaPromessaRef = useRef(null);        // promessa da carga da loja do cliente atual
+    const lojaStatusRef = useRef('idle');        // espelho síncrono de lojaStatus
+    const esperandoLocalRef = useRef(false);     // já tem um "salvar" esperando a loja
+    const bypassLojaRef = useRef(false);         // estourou o teto: o próximo salvar segue como antes
+    const handleSalvarRef = useRef(null);        // sempre a versão mais nova de handleSalvar (a espera termina fora do render)
+    const esperaGeracaoRef = useRef(0);          // identifica a espera em curso (sair da tela / trocar de cliente a invalida)
+    const esperaTimerRef = useRef(0);            // teto de 8 s
+    const assentaTimerRef = useRef(0);           // pausa de 80 ms antes de refazer o salvar
+    const clienteIdAtualRef = useRef('');        // cliente da tela agora (espelho síncrono)
+    const blocoVistoRef = useRef(false);
+    const [localPreenchidoAntes, setLocalPreenchidoAntes] = useState(false); // endereço digitado ANTES do bloco aparecer foi para "Outro endereço" (sem marcar)
     const [valorFrete, setValorFrete] = useState('');
     const [dataSugerida, setDataSugerida] = useState('');
     const [isEncaixe, setIsEncaixe] = useState(false);
@@ -473,6 +501,13 @@ const NovoPedido = () => {
                         if (pd.horaEntrega && mesmoCLiente && !dataDescartada) setHoraEntrega(pd.horaEntrega);
                         if (pd.enderecoEntrega && mesmoCLiente) setEnderecoEntrega(String(pd.enderecoEntrega));
                         if (pd.linkLocalizacao && mesmoCLiente) setLinkLocalizacao(String(pd.linkLocalizacao));
+                        // Escolha do local de entrega (outra loja): o rascunho NÃO pode perdê-la
+                        if (pd.localEscolha && typeof pd.localEscolha === 'object' && mesmoCLiente) {
+                            const m = ['LOJA', 'CADASTRO', 'AVULSO'].includes(pd.localEscolha.modo) ? pd.localEscolha.modo : null;
+                            setLocalEscolha({
+                                modo: m, texto: String(pd.localEscolha.texto || ''), cidade: String(pd.localEscolha.cidade || ''), link: String(pd.localEscolha.link || ''),
+                            });
+                        }
                         if (pd.valorFrete && mesmoCLiente) setValorFrete(String(pd.valorFrete));
                         if (pd.canalOrigem && mesmoCLiente) setCanalOrigem(pd.canalOrigem);
                         if (pd.tipoPedido && mesmoCLiente) {
@@ -522,6 +557,7 @@ const NovoPedido = () => {
                 horaEntrega,
                 enderecoEntrega,
                 linkLocalizacao,
+                localEscolha,
                 valorFrete,
                 condicaoPagamentoId,
                 isEncaixe,
@@ -535,7 +571,73 @@ const NovoPedido = () => {
                 localStorage.setItem('@CAHardt:NovoPedido_Draft', JSON.stringify(dataToSave));
             } catch (e) { }
         }
-    }, [clienteId, clienteSearchText, dataEntrega, horaEntrega, enderecoEntrega, linkLocalizacao, valorFrete, condicaoPagamentoId, isEncaixe, observacoes, canalOrigem, tipoPedido, nfBonificacao, itensMap, loading, editId]);
+    }, [clienteId, clienteSearchText, dataEntrega, horaEntrega, enderecoEntrega, linkLocalizacao, localEscolha, valorFrete, condicaoPagamentoId, isEncaixe, observacoes, canalOrigem, tipoPedido, nfBonificacao, itensMap, loading, editId]);
+
+    // ── Local de entrega: ao trocar o cliente, zera a escolha e recarrega a outra loja / flags do novo cliente ──
+    useEffect(() => {
+        const anterior = prevClienteLocalRef.current;
+        prevClienteLocalRef.current = clienteId || '';
+        // Só zera quando ERA outro cliente (vazio → cliente é a abertura da tela / restauração do rascunho: mantém)
+        if (anterior && anterior !== clienteId) { setLocalEscolha(ESCOLHA_VAZIA); setLocalTentou(false); setLocalSalvo(null); setLocalPreenchidoAntes(false); }
+        setLojaCli(null);
+        cancelarEsperaLocal(); // trocou o cliente: uma espera de "Salvar" do cliente anterior não vale mais
+        if (!clienteId) { lojaPromessaRef.current = null; setLojaStatus('idle'); return undefined; }
+        let vivo = true;
+        let liberar = () => {};
+        lojaPromessaRef.current = new Promise(r => { liberar = r; });
+        setLojaStatus('carregando');
+        (async () => {
+            try {
+                const cfg = await localEntregaService.config(); // falhou = tudo desligado (tela de sempre)
+                if (!vivo) return;
+                setLocalCfg(cfg);
+                if (!operacaoLigada(cfg)) { setLojaStatus('ok'); return; }
+                try {
+                    const r = await localEntregaService.obterLoja(clienteId);
+                    if (!vivo) return;
+                    const loja = r && r.localEntrega ? r.localEntrega : null;
+                    setLojaCli(loja);
+                    // escolha "outra loja" vinda do rascunho, mas a loja não existe mais: descarta
+                    if (!lojaVale(loja)) setLocalEscolha(e => (e.modo === 'LOJA' ? ESCOLHA_VAZIA : e));
+                    setLojaStatus('ok');
+                } catch {
+                    if (vivo) setLojaStatus('falhou'); // NÃO bloqueia o pedido: volta aos campos de sempre
+                }
+            } finally {
+                liberar(); // quem esperava para salvar segue (com a resposta, ou com a troca de cliente)
+            }
+        })();
+        return () => { vivo = false; liberar(); };
+    }, [clienteId]);
+
+    // Sair da tela (ou trocar de cliente) durante a espera do "Salvar": cancela timers e invalida a espera — nada é gravado
+    const cancelarEsperaLocal = () => {
+        esperaGeracaoRef.current++;
+        clearTimeout(esperaTimerRef.current); esperaTimerRef.current = 0;
+        clearTimeout(assentaTimerRef.current); assentaTimerRef.current = 0;
+        const havia = esperandoLocalRef.current;
+        esperandoLocalRef.current = false;
+        bypassLojaRef.current = false;
+        if (havia) toast.dismiss('espera-local');
+    };
+    useEffect(() => cancelarEsperaLocal, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Edição: traz o local que está salvo no pedido (só enquanto o cliente é o do pedido; trocar de cliente apaga a linha no servidor)
+    useEffect(() => {
+        if (!editId || !clienteId) return undefined;
+        if (!operacaoLigada(localCfg) || lojaStatus !== 'ok' || !lojaVale(lojaCli)) return undefined;
+        if (String(clienteId) !== String(clienteOriginalRef.current)) { setLocalSalvo(null); return undefined; }
+        let vivo = true;
+        localEntregaService.obterDoPedido(editId).then(d => {
+            if (!vivo) return;
+            const escolha = escolhaDoServidor(d.localEntrega, d.faltaEscolher, d.kitFesta);
+            setLocalSalvo({ escolha, podeEditar: d.podeEditar !== false, motivo: d.motivoBloqueio || '', falta: !!d.faltaEscolher, kit: enderecoDoKit(d.kitFesta), falhou: false });
+            setLocalEscolha(escolha);
+        }).catch(() => {
+            if (vivo) setLocalSalvo({ escolha: ESCOLHA_VAZIA, podeEditar: true, motivo: '', falta: false, falhou: true });
+        });
+        return () => { vivo = false; };
+    }, [editId, clienteId, localCfg, lojaStatus, lojaCli]);
 
     // Auto-recolher formulário quando todas as etapas estão preenchidas (edição / draft restaurado)
     useEffect(() => {
@@ -1392,10 +1494,74 @@ const NovoPedido = () => {
         && lerEnviosPendentes().some(p => mesmoEnvio(p, clienteId, dataEntrega, 'ENVIAR'));
     const travaEstoqueEnvio = estourosEstoque.length > 0 && !temEnvioPendente();
 
+    // ── Local de entrega (outra loja): o que a tela decide a partir do estado ──
+    const blocoLocal = operacaoLigada(localCfg) && lojaStatus === 'ok' && lojaVale(lojaCli);
+    const clienteTrocadoLocal = !!editId && !!clienteOriginalRef.current && String(clienteId) !== String(clienteOriginalRef.current);
+    // pedido em carga / sem permissão / já entregue: o servidor não deixa mexer — mostra só leitura e NÃO tenta gravar
+    const localTravado = blocoLocal && !!editId && !clienteTrocadoLocal && !!localSalvo && localSalvo.podeEditar === false;
+    const localOriginal = (editId && !clienteTrocadoLocal && localSalvo) ? localSalvo.escolha : ESCOLHA_VAZIA;
+    // pedido NOVO (ou cliente trocado): nada marcado bloqueia o salvar; edição mantém o que já estava
+    const localPrecisaEscolher = blocoLocal && (!editId || clienteTrocadoLocal);
+    lojaStatusRef.current = lojaStatus;
+    clienteIdAtualRef.current = clienteId;
+    const localAEscrever = blocoLocal && !localTravado && !!localEscolha.modo && !mesmaEscolha(localEscolha, localOriginal);
+    const irParaLocal = () => {
+        setMostrarFormulario(true);
+        setTimeout(() => { try { localBlocoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch { /* sem rolagem */ } }, 80);
+    };
+
+    // O bloco "Entregar em" acabou de aparecer (pedido novo): o que já estava digitado nos campos soltos NÃO se perde em
+    // silêncio — vai para "Outro endereço", SEM marcar nada (a escolha continua sendo da pessoa).
+    useEffect(() => {
+        if (!blocoLocal) { blocoVistoRef.current = false; return; }
+        if (blocoVistoRef.current) return;
+        blocoVistoRef.current = true;
+        if (editId) return;
+        const t = (enderecoEntrega || '').trim();
+        const l = (linkLocalizacao || '').trim();
+        if (!t && !l) return;
+        setLocalEscolha(e => ((e.modo || (e.texto || '').trim() || (e.link || '').trim()) ? e : { ...e, texto: t, link: l }));
+        setLocalPreenchidoAntes(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [blocoLocal]);
+
     const handleSalvar = (statusEnvio) => {
         // Guarda contra clique duplo/duplo toque: se já tem um salvamento em andamento, ignora
         // silenciosamente a chamada extra (ref é síncrono, não espera o re-render do `saving`).
         if (savingRef.current) return;
+        // Cliente que PODE ter outra loja ainda sendo conferida: não grava "sem escolha" por pressa.
+        // Espera a resposta (teto de 8 s) e refaz o salvar já com o bloco "Entregar em" na tela; estourou o teto ou
+        // falhou → segue como antes (o vendedor nunca fica travado).
+        if (lojaStatusRef.current === 'carregando' && clienteId && operacaoLigada(cfgParaEspera) && !bypassLojaRef.current) {
+            if (esperandoLocalRef.current) return;
+            esperandoLocalRef.current = true;
+            const clienteDoClique = clienteId;           // a espera só vale para o cliente que estava na tela no clique
+            const geracao = ++esperaGeracaoRef.current;  // sair da tela / trocar de cliente invalida esta espera
+            toast.loading('Conferindo o local de entrega…', { id: 'espera-local' });
+            let seguiu = false;
+            const seguir = () => {
+                if (seguiu || geracao !== esperaGeracaoRef.current) return;
+                seguiu = true;
+                clearTimeout(esperaTimerRef.current);
+                esperaTimerRef.current = 0;
+                clearTimeout(assentaTimerRef.current);
+                assentaTimerRef.current = setTimeout(() => { // deixa a tela assentar com a resposta
+                    assentaTimerRef.current = 0;
+                    if (geracao !== esperaGeracaoRef.current) return;
+                    esperandoLocalRef.current = false;     // zera ANTES de mexer no toast
+                    toast.dismiss('espera-local');
+                    // saiu da tela ou trocou de cliente durante a espera: NÃO grava nada (a pessoa clica de novo se quiser)
+                    if (!telaMontadaRef.current || clienteIdAtualRef.current !== clienteDoClique) return;
+                    if (lojaStatusRef.current === 'carregando') bypassLojaRef.current = true;
+                    // statusEnvio é o do 1º clique (Salvar/Enviar) — segue o mesmo caminho que a pessoa escolheu
+                    if (handleSalvarRef.current) handleSalvarRef.current(statusEnvio);
+                }, 80);
+            };
+            esperaTimerRef.current = setTimeout(seguir, 8000);
+            Promise.resolve(lojaPromessaRef.current).then(seguir);
+            return;
+        }
+        bypassLojaRef.current = false;
         // Cadastro a corrigir (CPF sem sobrenome com a chave ligada): o servidor recusa — avisa já, sem ir ao servidor
         // Só pedido NOVO ou ENVIAR: o servidor deixa salvar rascunho ABERTO de cliente bloqueado
         if (clienteSelecionado?.cadastroACorrigir?.bloqueia && (!editId || statusEnvio === 'ENVIAR')) {
@@ -1442,8 +1608,25 @@ const NovoPedido = () => {
 
         const erroHorario = validarDataEntrega(dataEntrega);
         if (erroHorario) { toast.error(erroHorario, { duration: 6000, style: { maxWidth: "600px" } }); return; }
-        const erroLinkEndereco = validarLinkLocalizacao(linkLocalizacao);
+        // Com o bloco "Entregar em" os campos soltos de endereço não existem na tela: o link solto não pode travar o salvar
+        const erroLinkEndereco = blocoLocal ? { ok: true } : validarLinkLocalizacao(linkLocalizacao);
         if (!erroLinkEndereco.ok) { toast.error(`Link da localização: ${erroLinkEndereco.erro}`, { duration: 6000, style: { maxWidth: "600px" } }); return; }
+        if (blocoLocal && !localTravado) {
+            if (localPrecisaEscolher && !localEscolha.modo) {
+                setLocalTentou(true); irParaLocal();
+                toast.error('Escolha onde entregar para salvar o pedido.', { duration: 6000, style: { maxWidth: "600px" } });
+                return;
+            }
+            // Outro endereço sem cidade/endereço só trava quando a pessoa mexeu (um avulso antigo, intacto, não impede editar o pedido)
+            if (localEscolha.modo === 'AVULSO' && localAEscrever) {
+                const problemaLocal = problemaDaEscolha(localEscolha);
+                if (problemaLocal) {
+                    setLocalTentou(true); irParaLocal();
+                    toast.error(problemaLocal, { duration: 6000, style: { maxWidth: "600px" } });
+                    return;
+                }
+            }
+        }
         if (statusEnvio === 'ENVIAR' && !canalOrigem) { toast.error("Informe o Tipo de Atendimento que resultou nesta venda.", { duration: 6000, style: { maxWidth: "600px" } }); return; }
 
         // Bloqueio de valor mínimo
@@ -1538,8 +1721,26 @@ const NovoPedido = () => {
             else pedidoResult = await pedidoService.criar(payload);
             esquecerPendente();
 
+            // 2º passo (cliente com OUTRA LOJA): grava o local de entrega escolhido. O pedido JÁ está salvo; se isto falhar,
+            // o pedido novo fica "Falta escolher o local" (aviso vermelho) e a edição mantém o local anterior.
+            if (blocoLocal && localAEscrever) {
+                const idLocal = pedidoResult?.id || (editId ? String(editId) : null);
+                if (idLocal) {
+                    try {
+                        await localEntregaService.salvarDoPedido(idLocal, corpoDaEscolha(localEscolha, validarLinkLocalizacao(localEscolha.link).valor));
+                    } catch (errLocal) {
+                        const motivoLocal = fimDeFrase(mensagemErroLocal(errLocal, 'Erro ao gravar o local de entrega.', { pedidoSalvo: true }));
+                        toast.error(editId
+                            ? `O pedido JÁ está salvo; só o local de entrega não foi alterado: ${motivoLocal} O pedido continua com o local anterior.`
+                            : `O pedido JÁ está salvo; só o local de entrega não foi gravado: ${motivoLocal} O pedido ficou como "Falta escolher o local". Abra o pedido em Pedidos e escolha onde entregar.`,
+                        { duration: 15000, style: { maxWidth: "600px" } });
+                    }
+                }
+            }
+
             // 2º passo: endereço de entrega + link. O pedido JÁ está salvo; se isto falhar, só avisa.
-            try {
+            // (Com o bloco "Entregar em" o endereço digitado vai pelo local de entrega, acima — estes campos soltos não existem.)
+            if (!blocoLocal) try {
                 const tx = enderecoEntrega.trim();
                 const lk = validarLinkLocalizacao(linkLocalizacao).valor;
                 const orig = enderecoOriginalRef.current;
@@ -1622,6 +1823,7 @@ const NovoPedido = () => {
             setSaving(false);
         }
     };
+    handleSalvarRef.current = handleSalvar;
 
     const clientesBusca = useMemo(() => {
         if (!showClienteModal) return [];
@@ -2521,13 +2723,73 @@ const NovoPedido = () => {
 </div>
 </div>
 <p className="text-xs text-gray-500 mt-1">Sem horário, a entrega vale o dia todo.</p>
-                                        <CamposEnderecoEntrega
-                                            compacto
-                                            idBase="novo-pedido-endereco"
-                                            texto={enderecoEntrega} link={linkLocalizacao}
-                                            onTexto={setEnderecoEntrega} onLink={setLinkLocalizacao}
-                                            className="mt-3"
-                                        />
+                                        {blocoLocal ? (
+                                            /* Cliente com OUTRA LOJA: "Entregar em" no lugar dos campos soltos (nada vem marcado) */
+                                            <div ref={localBlocoRef} className="mt-3 pt-3 border-t border-gray-100" data-testid="bloco-entregar-em">
+                                                {editId && !clienteTrocadoLocal && !localSalvo && (
+                                                    <p className="flex items-center gap-2 text-xs text-gray-600 mb-2"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando o local de entrega salvo…</p>
+                                                )}
+                                                {localSalvo?.falhou && (
+                                                    <p className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-2 mb-2">
+                                                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-px" />
+                                                        <span>Não consegui carregar o local de entrega que está salvo neste pedido. Se você não escolher nada aqui, o local atual continua.</span>
+                                                    </p>
+                                                )}
+                                                {localSalvo?.falta && !clienteTrocadoLocal && !localEscolha.modo && (
+                                                    <p className="flex items-start gap-2 text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-2 mb-2">
+                                                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-px" />
+                                                        <span>Este pedido está com "Falta escolher o local". Escolha abaixo para ele poder entrar na carga.</span>
+                                                    </p>
+                                                )}
+                                                {localTravado && (
+                                                    <p className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-2 mb-2">
+                                                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-px" />
+                                                        <span>{localSalvo.motivo || 'O local de entrega deste pedido não pode mais ser alterado.'}</span>
+                                                    </p>
+                                                )}
+                                                {localPreenchidoAntes && localEscolha.modo !== 'AVULSO' && (localEscolha.texto || localEscolha.link) && (
+                                                    <p className="flex items-start gap-2 text-xs text-gray-800 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-2 mb-2" data-testid="aviso-endereco-digitado">
+                                                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-px text-gray-500" />
+                                                        <span>Você já tinha digitado um endereço de entrega. Ele está guardado em "Outro endereço" — toque nessa opção para usá-lo. Nada foi marcado por você.</span>
+                                                    </p>
+                                                )}
+                                                <SeletorLocalEntrega
+                                                    idBase="novo-pedido-local"
+                                                    loja={lojaCli}
+                                                    cadastro={cadastroDoCliente(clienteSelecionado)}
+                                                    modo={localEscolha.modo}
+                                                    onModo={(modo) => { setLocalEscolha(e => ({ ...e, modo })); }}
+                                                    texto={localEscolha.texto} onTexto={(texto) => setLocalEscolha(e => ({ ...e, texto }))}
+                                                    cidade={localEscolha.cidade} onCidade={(cidade) => setLocalEscolha(e => ({ ...e, cidade }))}
+                                                    link={localEscolha.link} onLink={(link) => setLocalEscolha(e => ({ ...e, link }))}
+                                                    enderecoKit={localSalvo?.kit || ''}
+                                                    erro={localTentou && localPrecisaEscolher && !localEscolha.modo}
+                                                    erroCidade={localTentou && localEscolha.modo === 'AVULSO' && !String(localEscolha.cidade || '').trim()}
+                                                    disabled={localTravado || (!!editId && !clienteTrocadoLocal && !localSalvo)}
+                                                />
+                                            </div>
+                                        ) : (lojaStatus === 'carregando' && !!clienteId && operacaoLigada(cfgParaEspera)) ? (
+                                            /* Conferindo se o cliente tem outra loja: NÃO mostra os campos soltos (o texto digitado ali se perderia) */
+                                            <div className="mt-3 pt-3 border-t border-gray-100 flex items-center gap-2 text-sm text-gray-600 min-h-[44px]" data-testid="local-carregando" role="status">
+                                                <Loader2 className="h-4 w-4 animate-spin shrink-0" /> Carregando local de entrega…
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <CamposEnderecoEntrega
+                                                    compacto
+                                                    idBase="novo-pedido-endereco"
+                                                    texto={enderecoEntrega} link={linkLocalizacao}
+                                                    onTexto={setEnderecoEntrega} onLink={setLinkLocalizacao}
+                                                    className="mt-3"
+                                                />
+                                                {lojaStatus === 'falhou' && (
+                                                    <p className="flex items-start gap-2 text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-2 mt-2">
+                                                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-px" />
+                                                        <span>Não consegui conferir se este cliente tem outra loja para entrega. Você pode salvar o pedido normalmente; depois confira o local de entrega na lista de Pedidos.</span>
+                                                    </p>
+                                                )}
+                                            </>
+                                        )}
                                         {dataEntrega && validarDataEntrega(dataEntrega) && (
                                             <p className="text-xs text-red-600 font-semibold mt-1 bg-red-50 rounded px-2 py-1 border border-red-200">
                                                 {validarDataEntrega(dataEntrega)}

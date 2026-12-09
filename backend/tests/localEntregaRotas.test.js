@@ -60,7 +60,7 @@ test('Embarque escolhe o local mesmo com o pedido em carga; endereço digitado s
     };
     try {
         let r = await chamar('embarque', 'GET', 'local-entrega');
-        assert.deepEqual([r.status, r.json], [200, { localEntrega: null, podeEditar: true, motivoBloqueio: null, faltaEscolher: false }]);
+        assert.deepEqual([r.status, r.json], [200, { localEntrega: null, podeEditar: true, motivoBloqueio: null, faltaEscolher: false, kitFesta: null }]);
         r = await chamar('embarque', 'PUT', 'local-entrega', { modo: 'LOJA' });
         assert.deepEqual([r.status, r.json.gravado, r.json.local.modo], [200, true, 'LOJA']);
 
@@ -70,6 +70,28 @@ test('Embarque escolhe o local mesmo com o pedido em carga; endereço digitado s
 
         r = await chamar('embarque', 'PUT', 'endereco-entrega', { enderecoEntrega: 'Rua A, 1', linkLocalizacao: null });
         assert.equal(r.status, 403);
+    } finally { srv.close(); restaurar(); }
+});
+
+test('GET /local-entrega de pedido do Kit Festa devolve o texto de endereço do Kit (campo aditivo kitFesta)', async () => {
+    const restaurar = simular();
+    const base = prisma.pedido.findUnique;
+    prisma.pedido.findUnique = async (args) => ({
+        ...(await base(args)),
+        kitFestaPedido: { modo: 'entrega', enderecoEntrega: 'Rua do Kit, 10', linkLocalizacao: null },
+    });
+    const app = express();
+    app.use(express.json());
+    app.use('/api/pedidos', rotas.pedidos);
+    const srv = app.listen(0);
+    try {
+        const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/pedidos/p1/local-entrega`, {
+            headers: { Authorization: `Bearer ${jwt.sign({ id: 'embarque' }, process.env.JWT_SECRET)}` },
+        });
+        const j = await r.json();
+        assert.equal(r.status, 200);
+        assert.deepEqual(j.kitFesta, { modo: 'entrega', enderecoEntrega: 'Rua do Kit, 10', linkLocalizacao: null });
+        assert.equal('localEntrega' in j && 'podeEditar' in j && 'faltaEscolher' in j, true); // campos antigos intactos
     } finally { srv.close(); restaurar(); }
 });
 
