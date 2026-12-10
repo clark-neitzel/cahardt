@@ -25,7 +25,7 @@ router.get('/cargas', exigirConferencia, async (req, res) => {
 
 router.get('/cargas/:embarqueId/baixar', exigirConferencia, async (req, res) => {
     try {
-        const carga = await svc.montarCarga(req.params.embarqueId, { comAvisos: true });
+        const carga = await svc.montarCarga(req.params.embarqueId, { comAvisos: true, comLocal: true });
         if (!carga) return res.status(404).json({ error: 'Carga não encontrada.', codigo: 'CARGA_NAO_ENCONTRADA' });
         svc.exigirAcesso(req.user, carga.motoristaId);
         const estado = await svc.lerEstado(req.params.embarqueId);

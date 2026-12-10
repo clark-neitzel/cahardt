@@ -6,6 +6,8 @@
 const crypto = require('crypto');
 const prisma = require('../config/database');
 const { getDataReferencia } = require('../utils/dataReferenciaBrasilia');
+const localEntregaService = require('./localEntregaService');
+const { cidadeDaEntrega, entregaForaDoCadastro } = require('../utils/enderecoEntrega');
 
 const MAX_BOLSAS = 20;
 const MAX_OPS = 300;
@@ -90,7 +92,7 @@ async function listarCargas(user) {
 
 // ---------- carga (pedidos/itens/produtos/assinatura) ----------
 
-async function montarCarga(embarqueId, { comAvisos = false } = {}) {
+async function montarCarga(embarqueId, { comAvisos = false, comLocal = false } = {}) {
     const emb = await prisma.embarque.findUnique({
         where: { id: embarqueId },
         select: {
@@ -102,13 +104,19 @@ async function montarCarga(embarqueId, { comAvisos = false } = {}) {
                 orderBy: { cliente: { NomeFantasia: 'asc' } },
                 select: {
                     id: true, numero: true, especial: true, bonificacao: true,
-                    cliente: { select: { NomeFantasia: true, Nome: true, End_Cidade: true } },
+                    // Fatia 6: com `comLocal` traz os campos de entrada do local de entrega (só alimentam o resolvedor; a resposta é montada à mão)
+                    ...(comLocal ? localEntregaService.SELECT_ENTRADA_PEDIDO : {}),
+                    cliente: { select: { NomeFantasia: true, Nome: true, End_Cidade: true, ...(comLocal ? localEntregaService.SELECT_ENTRADA_CLIENTE : {}) } },
                     itens: { select: { quantidade: true, produto: { select: { id: true, nome: true, unidade: true, quantidadePorCaixa: true } } } },
                 },
             },
         },
     });
     if (!emb) return null;
+
+    // Local de entrega (Fatia 6): flag desligada = nenhuma consulta e nenhum campo novo; falha de leitura = fail-open (log + cidade do
+    // cadastro). A `assinatura` abaixo NÃO inclui a cidade: trocar o local não invalida a separação em andamento.
+    if (comLocal) await localEntregaService.anexarSeLigado(emb.pedidos);
 
     const prodMap = new Map();
     const pedidos = emb.pedidos.map((p, i) => {
@@ -129,7 +137,8 @@ async function montarCarga(embarqueId, { comAvisos = false } = {}) {
             id: p.id, numero: p.numero, etiqueta: etiquetaDe(p),
             especial: !!p.especial, bonificacao: !!p.bonificacao,
             cliente: p.cliente?.NomeFantasia || p.cliente?.Nome || '—',
-            cidade: p.cliente?.End_Cidade || '', ordemCarga: i, itens,
+            cidade: cidadeDaEntrega(p.localEntrega, p.cliente?.End_Cidade) || '', ordemCarga: i, itens,
+            ...(entregaForaDoCadastro(p.localEntrega) ? { localEntrega: p.localEntrega } : {}),
         };
     });
     const produtos = [...prodMap.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));

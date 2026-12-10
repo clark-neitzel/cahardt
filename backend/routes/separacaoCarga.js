@@ -24,7 +24,7 @@ router.get('/cargas', async (req, res) => {
 
 router.get('/cargas/:embarqueId/baixar', async (req, res) => {
     try {
-        const carga = await svc.montarCarga(req.params.embarqueId);
+        const carga = await svc.montarCarga(req.params.embarqueId, { comLocal: true });
         if (!carga) return res.status(404).json({ error: 'Carga não encontrada.', codigo: 'CARGA_NAO_ENCONTRADA' });
         const estado = await svc.lerEstado(req.params.embarqueId);
         res.json({ agora: new Date().toISOString(), carga, estado });

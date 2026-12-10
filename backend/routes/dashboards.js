@@ -19,7 +19,7 @@ const verificarAuth = require('../middlewares/authMiddleware');
 const financeiroGerencialService = require('../services/financeiroGerencialService');
 const projecaoVendasService = require('../services/projecaoVendasService');
 const localEntregaService = require('../services/localEntregaService');
-const { entregaForaDoCadastro } = require('../utils/enderecoEntrega');
+const { entregaForaDoCadastro, cidadeDaEntrega } = require('../utils/enderecoEntrega');
 const { CONTA_SEM_PEDIDO_CANCELADO } = require('../utils/pedidoCancelado');
 
 // Especial entregue já pago em dinheiro, esperando só a conferência do Caixa, não é
@@ -1111,7 +1111,8 @@ router.get('/entregador', verificarAuth, async (req, res) => {
                 feitas: concluidasHoje.length,
                 total: pendentes.length + concluidasHoje.length,
                 embarqueNumero: pendentes[0]?.embarque?.numero || null,
-                cidades: [...new Set(pendentes.map((p) => p.cliente?.End_Cidade).filter(Boolean))],
+                // Fatia 6: a cidade da ENTREGA (a do local quando é fora do cadastro; senão a do cadastro, como sempre)
+                cidades: [...new Set(pendentes.map((p) => cidadeDaEntrega(p.localEntrega, p.cliente?.End_Cidade)).filter(Boolean))],
                 proximas: pendentes.slice(0, 4).map((p, idx) => {
                     const base = {
                         pedidoId: p.id,

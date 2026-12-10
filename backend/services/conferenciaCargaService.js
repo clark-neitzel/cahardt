@@ -18,6 +18,8 @@
 
 const prisma = require('../config/database');
 const { interpretarCodigoCarga } = require('../utils/codigoCarga');
+const localEntregaService = require('./localEntregaService');
+const { cidadeDaEntrega, entregaForaDoCadastro } = require('../utils/enderecoEntrega');
 
 // ── Formatação ───────────────────────────────────────────────────────────────
 
@@ -33,7 +35,10 @@ const SELECT_PEDIDO = {
     id: true, numero: true, especial: true, bonificacao: true, embarqueId: true,
     nfeChave: true, nfeNumero: true, statusEntrega: true,
     cargaConferidaEm: true, cargaConferidaPorId: true, cargaConferidaPorNome: true, cargaConferidaOrigem: true,
-    cliente: { select: { UUID: true, NomeFantasia: true, Nome: true, End_Cidade: true } },
+    // Fatia 6 (local de entrega): caminho QUENTE (bipe a bipe) — traz de uma vez os campos de entrada do resolvedor, para não haver
+    // consulta extra a cada bipe. Só alimentam o resolvedor; o item devolvido é montado à mão (nada daqui vaza para o JSON).
+    ...localEntregaService.SELECT_ENTRADA_PEDIDO,
+    cliente: { select: { UUID: true, NomeFantasia: true, Nome: true, End_Cidade: true, ...localEntregaService.SELECT_ENTRADA_CLIENTE } },
 };
 
 const SELECT_AMOSTRA = {
@@ -43,6 +48,16 @@ const SELECT_AMOSTRA = {
     lead: { select: { id: true, nomeEstabelecimento: true, cidade: true } },
 };
 
+/**
+ * Local de entrega (Fatia 6): anexa `localEntrega` nos pedidos lidos. Flag desligada = nenhuma consulta e nenhum campo novo.
+ * FAIL-OPEN: se a leitura do local falhar, o bipe segue com a cidade do cadastro (log `[LocalEntrega]`) — derrubar a doca por
+ * causa de uma consulta secundária é pior que mostrar a cidade do cadastro por alguns segundos. Muta e devolve o mesmo array/objeto.
+ */
+async function comLocal(pedidos) {
+    await localEntregaService.anexarSeLigado(pedidos);
+    return pedidos;
+}
+
 /** Formato de item devolvido ao frontend (mesmo shape para pedido e amostra). */
 function itemPedido(p) {
     return {
@@ -51,13 +66,15 @@ function itemPedido(p) {
         numero: p.numero ?? null,
         etiqueta: etiquetaPedido(p),
         cliente: p.cliente?.NomeFantasia || p.cliente?.Nome || null,
-        cidade: p.cliente?.End_Cidade || null,
+        // a doca decide pela cidade se o volume sobe neste caminhão: é a do LOCAL de entrega quando ele é fora do cadastro
+        cidade: cidadeDaEntrega(p.localEntrega, p.cliente?.End_Cidade) || null,
         especial: !!p.especial,
         bonificacao: !!p.bonificacao,
         embarqueId: p.embarqueId || null,
         conferidaEm: p.cargaConferidaEm || null,
         conferidaPorNome: p.cargaConferidaPorNome || null,
         conferidaOrigem: p.cargaConferidaOrigem || null,
+        ...(entregaForaDoCadastro(p.localEntrega) ? { localEntrega: p.localEntrega } : {}),
     };
 }
 function itemAmostra(a) {
@@ -84,6 +101,7 @@ async function itensDaCarga(embarqueId) {
         prisma.pedido.findMany({ where: { embarqueId }, select: SELECT_PEDIDO, orderBy: { numero: 'asc' } }),
         prisma.amostra.findMany({ where: { embarqueId }, select: SELECT_AMOSTRA, orderBy: { numero: 'asc' } }),
     ]);
+    await comLocal(pedidos);
     return [...pedidos.map(itemPedido), ...amostras.map(itemAmostra)];
 }
 
@@ -122,11 +140,13 @@ async function pedidoPorChave(chave) {
     });
     if (nota?.pedidoId) {
         const p = await prisma.pedido.findUnique({ where: { id: nota.pedidoId }, select: SELECT_PEDIDO });
-        if (p) return p;
+        if (p) { await comLocal(p); return p; }
     }
     // orderBy: `findFirst` sem ordem é não-determinístico se um dia houver dois — o mais
     // antigo é sempre o pedido de verdade (o outro seria duplicata/reemissão).
-    return prisma.pedido.findFirst({ where: { nfeChave: chave }, select: SELECT_PEDIDO, orderBy: { createdAt: 'asc' } });
+    const achado = await prisma.pedido.findFirst({ where: { nfeChave: chave }, select: SELECT_PEDIDO, orderBy: { createdAt: 'asc' } });
+    if (achado) await comLocal(achado);
+    return achado;
 }
 
 /**
@@ -148,6 +168,7 @@ async function resolverItem(lido, embarqueId) {
             ? { numero: lido.numero, bonificacao: true }
             : { numero: lido.numero, especial: true };
         const p = await prisma.pedido.findFirst({ where, select: SELECT_PEDIDO, orderBy: { createdAt: 'asc' } });
+        if (p) await comLocal(p);
         return p ? { tipo: 'pedido', registro: p, item: itemPedido(p) } : {};
     }
 
@@ -159,6 +180,7 @@ async function resolverItem(lido, embarqueId) {
             prisma.pedido.findMany({ where: { embarqueId, numero: lido.numero }, select: SELECT_PEDIDO }),
             prisma.amostra.findMany({ where: { embarqueId, numero: lido.numero }, select: SELECT_AMOSTRA }),
         ]);
+        await comLocal(pedidos);
         const candidatos = [
             ...pedidos.map(p => ({ tipo: 'pedido', registro: p, item: itemPedido(p) })),
             ...amostras.map(a => ({ tipo: 'amostra', registro: a, item: itemAmostra(a) })),
@@ -307,9 +329,14 @@ async function biparNaCarga({ embarqueId, texto, usuario, origem } = {}) {
         ? await prisma.pedido.updateMany({ where, data: dados })
         : await prisma.amostra.updateMany({ where, data: dados });
 
-    const atual = tipo === 'pedido'
-        ? itemPedido(await prisma.pedido.findUnique({ where: { id: registro.id }, select: SELECT_PEDIDO }))
-        : itemAmostra(await prisma.amostra.findUnique({ where: { id: registro.id }, select: SELECT_AMOSTRA }));
+    let atual;
+    if (tipo === 'pedido') {
+        const lido = await prisma.pedido.findUnique({ where: { id: registro.id }, select: SELECT_PEDIDO });
+        await comLocal(lido);
+        atual = itemPedido(lido);
+    } else {
+        atual = itemAmostra(await prisma.amostra.findUnique({ where: { id: registro.id }, select: SELECT_AMOSTRA }));
+    }
     const contagemFinal = await contarCarga(embarqueId);
 
     if (r.count === 0) {

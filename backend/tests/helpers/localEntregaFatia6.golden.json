@@ -1,0 +1,1210 @@
+{
+  "rotas": {
+    "separacao": {
+      "status": 200,
+      "json": {
+        "agora": "RELOGIO",
+        "carga": {
+          "id": "E1",
+          "numero": 1,
+          "dataSaida": "2026-12-10",
+          "motorista": "Motorista Um",
+          "versao": 1,
+          "assinatura": "fbf936292927dad7ecde80500bff18f2dfce981c",
+          "pedidos": [
+            {
+              "id": "q6",
+              "numero": 2006,
+              "etiqueta": "#2006",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cA",
+              "cidade": "Araquari",
+              "ordemCarga": 0,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 1
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q1",
+              "numero": 2001,
+              "etiqueta": "#2001",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 1,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q2",
+              "numero": 2002,
+              "etiqueta": "#2002",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 2,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 3
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q3",
+              "numero": 2003,
+              "etiqueta": "ZZ#2003",
+              "especial": true,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 3,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 1
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q4",
+              "numero": 2004,
+              "etiqueta": "#2004",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 4,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q5",
+              "numero": 2005,
+              "etiqueta": "#2005",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 5,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 3
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            }
+          ],
+          "produtos": [
+            {
+              "produtoId": "pr1",
+              "nome": "Coxinha",
+              "unidade": "UN",
+              "quantidadePorCaixa": 10,
+              "total": 12
+            },
+            {
+              "produtoId": "pr2",
+              "nome": "Esfiha",
+              "unidade": "UN",
+              "quantidadePorCaixa": 10,
+              "total": 12
+            }
+          ],
+          "amostras": {
+            "total": 0
+          }
+        },
+        "estado": {
+          "ordem": {
+            "regra": "CARGA",
+            "manual": [],
+            "c": null
+          },
+          "linhas": {},
+          "pedidos": {},
+          "conclusao": null
+        }
+      }
+    },
+    "confMotorista": {
+      "status": 200,
+      "json": {
+        "agora": "RELOGIO",
+        "carga": {
+          "id": "E1",
+          "numero": 1,
+          "dataSaida": "2026-12-10",
+          "motorista": "Motorista Um",
+          "motoristaId": "M1",
+          "versao": 1,
+          "assinatura": "fbf936292927dad7ecde80500bff18f2dfce981c",
+          "pedidos": [
+            {
+              "id": "q6",
+              "numero": 2006,
+              "etiqueta": "#2006",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cA",
+              "cidade": "Araquari",
+              "ordemCarga": 0,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 1
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q1",
+              "numero": 2001,
+              "etiqueta": "#2001",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 1,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q2",
+              "numero": 2002,
+              "etiqueta": "#2002",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 2,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 3
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q3",
+              "numero": 2003,
+              "etiqueta": "ZZ#2003",
+              "especial": true,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 3,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 1
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q4",
+              "numero": 2004,
+              "etiqueta": "#2004",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 4,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            },
+            {
+              "id": "q5",
+              "numero": 2005,
+              "etiqueta": "#2005",
+              "especial": false,
+              "bonificacao": false,
+              "cliente": "Fantasia cB",
+              "cidade": "Araquari",
+              "ordemCarga": 5,
+              "itens": [
+                {
+                  "produtoId": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidade": 3
+                },
+                {
+                  "produtoId": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidade": 2
+                }
+              ]
+            }
+          ],
+          "produtos": [
+            {
+              "produtoId": "pr1",
+              "nome": "Coxinha",
+              "unidade": "UN",
+              "quantidadePorCaixa": 10,
+              "total": 12
+            },
+            {
+              "produtoId": "pr2",
+              "nome": "Esfiha",
+              "unidade": "UN",
+              "quantidadePorCaixa": 10,
+              "total": 12
+            }
+          ],
+          "amostras": {
+            "total": 0
+          },
+          "avisosSeparacao": {
+            "porProduto": {},
+            "porPedidoProduto": {}
+          }
+        },
+        "estado": {
+          "ordem": {
+            "regra": "CARGA",
+            "manual": [],
+            "c": null
+          },
+          "linhas": {},
+          "pedidos": {},
+          "conclusao": null
+        }
+      }
+    },
+    "gerencial": {
+      "status": 200,
+      "json": {
+        "data": [
+          {
+            "id": "q7",
+            "numero": 2007,
+            "clienteId": "cB",
+            "embarqueId": "E1",
+            "situacaoCA": "FATURADO",
+            "statusEnvio": "RECEBIDO",
+            "especial": false,
+            "bonificacao": false,
+            "cancelado": false,
+            "devolucaoFinalizada": false,
+            "statusEntrega": "ENTREGUE",
+            "prioridadeEntrega": null,
+            "canalOrigem": null,
+            "nfeChave": null,
+            "nfeNumero": null,
+            "cargaConferidaEm": null,
+            "cargaConferidaPorId": null,
+            "cargaConferidaPorNome": null,
+            "cargaConferidaOrigem": null,
+            "nomeCondicaoPagamento": "Pix",
+            "tipoPagamento": "PIX",
+            "opcaoCondicaoPagamento": null,
+            "observacoes": null,
+            "gpsEntrega": "-26.3,-48.85",
+            "divergenciaPagamento": false,
+            "createdAt": "2026-12-09T10:00:00.000Z",
+            "dataVenda": "2026-12-10T00:00:00.000Z",
+            "horaEntrega": "10:00",
+            "dataEntrega": "2026-12-09T13:00:00.000Z",
+            "itens": [
+              {
+                "quantidade": 2,
+                "valor": 10,
+                "descricao": null,
+                "produto": {
+                  "id": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidadePorCaixa": 10
+                }
+              },
+              {
+                "quantidade": 2,
+                "valor": 5,
+                "descricao": null,
+                "produto": {
+                  "id": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidadePorCaixa": 10
+                }
+              }
+            ],
+            "cliente": {
+              "NomeFantasia": "Fantasia cB",
+              "Nome": "Nome cB",
+              "Documento": "12345678000199",
+              "End_Cidade": "Araquari"
+            },
+            "embarque": {
+              "numero": 1,
+              "responsavel": {
+                "id": "M1",
+                "nome": "Motorista Um"
+              }
+            },
+            "vendedor": {
+              "id": "v1",
+              "nome": "Vendedor Um"
+            },
+            "pagamentosReais": [],
+            "itensDevolvidos": [],
+            "kitFestaPedido": null,
+            "origemEntrega": "CARGA",
+            "seloEntrega": null,
+            "entregaDireta": null
+          },
+          {
+            "id": "q8",
+            "numero": 2008,
+            "clienteId": "cA",
+            "embarqueId": "E1",
+            "situacaoCA": "FATURADO",
+            "statusEnvio": "RECEBIDO",
+            "especial": false,
+            "bonificacao": false,
+            "cancelado": false,
+            "devolucaoFinalizada": false,
+            "statusEntrega": "ENTREGUE",
+            "prioridadeEntrega": null,
+            "canalOrigem": null,
+            "nfeChave": null,
+            "nfeNumero": null,
+            "cargaConferidaEm": null,
+            "cargaConferidaPorId": null,
+            "cargaConferidaPorNome": null,
+            "cargaConferidaOrigem": null,
+            "nomeCondicaoPagamento": "Pix",
+            "tipoPagamento": "PIX",
+            "opcaoCondicaoPagamento": null,
+            "observacoes": null,
+            "gpsEntrega": null,
+            "divergenciaPagamento": false,
+            "createdAt": "2026-12-09T10:00:00.000Z",
+            "dataVenda": "2026-12-10T00:00:00.000Z",
+            "horaEntrega": "10:00",
+            "dataEntrega": "2026-12-09T14:00:00.000Z",
+            "itens": [
+              {
+                "quantidade": 3,
+                "valor": 10,
+                "descricao": null,
+                "produto": {
+                  "id": "pr1",
+                  "nome": "Coxinha",
+                  "unidade": "UN",
+                  "quantidadePorCaixa": 10
+                }
+              },
+              {
+                "quantidade": 2,
+                "valor": 5,
+                "descricao": null,
+                "produto": {
+                  "id": "pr2",
+                  "nome": "Esfiha",
+                  "unidade": "UN",
+                  "quantidadePorCaixa": 10
+                }
+              }
+            ],
+            "cliente": {
+              "NomeFantasia": "Fantasia cA",
+              "Nome": "Nome cA",
+              "Documento": "12345678000199",
+              "End_Cidade": "Araquari"
+            },
+            "embarque": {
+              "numero": 1,
+              "responsavel": {
+                "id": "M1",
+                "nome": "Motorista Um"
+              }
+            },
+            "vendedor": {
+              "id": "v1",
+              "nome": "Vendedor Um"
+            },
+            "pagamentosReais": [],
+            "itensDevolvidos": [],
+            "kitFestaPedido": null,
+            "origemEntrega": "CARGA",
+            "seloEntrega": null,
+            "entregaDireta": null
+          }
+        ],
+        "meta": {
+          "total": 2,
+          "totalPages": 1,
+          "currentPage": 1
+        }
+      }
+    },
+    "detalheQ2": {
+      "status": 200,
+      "json": {
+        "id": "q7",
+        "numero": 2007,
+        "clienteId": "cB",
+        "embarqueId": "E1",
+        "situacaoCA": "FATURADO",
+        "statusEnvio": "RECEBIDO",
+        "especial": false,
+        "bonificacao": false,
+        "cancelado": false,
+        "devolucaoFinalizada": false,
+        "statusEntrega": "ENTREGUE",
+        "prioridadeEntrega": null,
+        "canalOrigem": null,
+        "nfeChave": null,
+        "nfeNumero": null,
+        "cargaConferidaEm": null,
+        "cargaConferidaPorId": null,
+        "cargaConferidaPorNome": null,
+        "cargaConferidaOrigem": null,
+        "nomeCondicaoPagamento": "Pix",
+        "tipoPagamento": "PIX",
+        "opcaoCondicaoPagamento": null,
+        "observacoes": null,
+        "gpsEntrega": "-26.3,-48.85",
+        "divergenciaPagamento": false,
+        "createdAt": "2026-12-09T10:00:00.000Z",
+        "dataVenda": "2026-12-10T00:00:00.000Z",
+        "horaEntrega": "10:00",
+        "dataEntrega": "2026-12-09T13:00:00.000Z",
+        "itens": [
+          {
+            "quantidade": 2,
+            "valor": 10,
+            "descricao": null,
+            "produto": {
+              "id": "pr1",
+              "nome": "Coxinha",
+              "unidade": "UN",
+              "quantidadePorCaixa": 10
+            }
+          },
+          {
+            "quantidade": 2,
+            "valor": 5,
+            "descricao": null,
+            "produto": {
+              "id": "pr2",
+              "nome": "Esfiha",
+              "unidade": "UN",
+              "quantidadePorCaixa": 10
+            }
+          }
+        ],
+        "cliente": {
+          "NomeFantasia": "Fantasia cB",
+          "Nome": "Nome cB",
+          "Documento": "12345678000199",
+          "End_Logradouro": "Rua B",
+          "End_Numero": "1",
+          "End_Bairro": "Centro",
+          "End_Cidade": "Araquari",
+          "Telefone": "4733330000",
+          "Telefone_Celular": "47999990000"
+        },
+        "embarque": {
+          "numero": 1,
+          "responsavel": {
+            "id": "M1",
+            "nome": "Motorista Um"
+          }
+        },
+        "vendedor": {
+          "id": "v1",
+          "nome": "Vendedor Um"
+        },
+        "pagamentosReais": [],
+        "itensDevolvidos": [],
+        "kitFestaPedido": null,
+        "condicaoNome": "Pix",
+        "origemEntrega": "CARGA",
+        "seloEntrega": null,
+        "entregaDireta": null
+      }
+    },
+    "detalheQ8": {
+      "status": 200,
+      "json": {
+        "id": "q8",
+        "numero": 2008,
+        "clienteId": "cA",
+        "embarqueId": "E1",
+        "situacaoCA": "FATURADO",
+        "statusEnvio": "RECEBIDO",
+        "especial": false,
+        "bonificacao": false,
+        "cancelado": false,
+        "devolucaoFinalizada": false,
+        "statusEntrega": "ENTREGUE",
+        "prioridadeEntrega": null,
+        "canalOrigem": null,
+        "nfeChave": null,
+        "nfeNumero": null,
+        "cargaConferidaEm": null,
+        "cargaConferidaPorId": null,
+        "cargaConferidaPorNome": null,
+        "cargaConferidaOrigem": null,
+        "nomeCondicaoPagamento": "Pix",
+        "tipoPagamento": "PIX",
+        "opcaoCondicaoPagamento": null,
+        "observacoes": null,
+        "gpsEntrega": null,
+        "divergenciaPagamento": false,
+        "createdAt": "2026-12-09T10:00:00.000Z",
+        "dataVenda": "2026-12-10T00:00:00.000Z",
+        "horaEntrega": "10:00",
+        "dataEntrega": "2026-12-09T14:00:00.000Z",
+        "itens": [
+          {
+            "quantidade": 3,
+            "valor": 10,
+            "descricao": null,
+            "produto": {
+              "id": "pr1",
+              "nome": "Coxinha",
+              "unidade": "UN",
+              "quantidadePorCaixa": 10
+            }
+          },
+          {
+            "quantidade": 2,
+            "valor": 5,
+            "descricao": null,
+            "produto": {
+              "id": "pr2",
+              "nome": "Esfiha",
+              "unidade": "UN",
+              "quantidadePorCaixa": 10
+            }
+          }
+        ],
+        "cliente": {
+          "NomeFantasia": "Fantasia cA",
+          "Nome": "Nome cA",
+          "Documento": "12345678000199",
+          "End_Logradouro": "Rua A",
+          "End_Numero": "1",
+          "End_Bairro": "Centro",
+          "End_Cidade": "Araquari",
+          "Telefone": "4733330000",
+          "Telefone_Celular": "47999990000"
+        },
+        "embarque": {
+          "numero": 1,
+          "responsavel": {
+            "id": "M1",
+            "nome": "Motorista Um"
+          }
+        },
+        "vendedor": {
+          "id": "v1",
+          "nome": "Vendedor Um"
+        },
+        "pagamentosReais": [],
+        "itensDevolvidos": [],
+        "kitFestaPedido": null,
+        "condicaoNome": "Pix",
+        "origemEntrega": "CARGA",
+        "seloEntrega": null,
+        "entregaDireta": null
+      }
+    },
+    "dashboard": {
+      "status": 200,
+      "json": {
+        "responsavelId": "M1",
+        "hojeISO": "RELOGIO",
+        "rotaHoje": {
+          "pendentes": 6,
+          "amostrasPendentes": 0,
+          "feitas": 2,
+          "total": 8,
+          "embarqueNumero": 1,
+          "cidades": [
+            "Araquari"
+          ],
+          "proximas": [
+            {
+              "pedidoId": "q6",
+              "ordem": 3,
+              "nome": "Fantasia cA",
+              "endereco": "Rua A, 1 — Centro — Araquari",
+              "gps": "-26.40,-48.70",
+              "recebeNaEntrega": true,
+              "valor": 20
+            },
+            {
+              "pedidoId": "q1",
+              "ordem": 4,
+              "nome": "Fantasia cB",
+              "endereco": "Rua B, 1 — Centro — Araquari",
+              "gps": "-26.37,-48.72",
+              "recebeNaEntrega": true,
+              "valor": 30
+            },
+            {
+              "pedidoId": "q2",
+              "ordem": 5,
+              "nome": "Fantasia cB",
+              "endereco": "Rua B, 1 — Centro — Araquari",
+              "gps": "-26.37,-48.72",
+              "recebeNaEntrega": true,
+              "valor": 40
+            },
+            {
+              "pedidoId": "q3",
+              "ordem": 6,
+              "nome": "Fantasia cB",
+              "endereco": "Rua B, 1 — Centro — Araquari",
+              "gps": "-26.37,-48.72",
+              "recebeNaEntrega": true,
+              "valor": 20
+            }
+          ]
+        },
+        "dinheiro": {
+          "aReceberNaEntrega": 180,
+          "clientesQuePagam": 6
+        },
+        "hoje": {
+          "entregues": 2,
+          "parciais": 0,
+          "devolvidas": 0,
+          "divergencias": 0,
+          "ultimas": [
+            {
+              "nome": "Fantasia cB",
+              "status": "ENTREGUE",
+              "hora": "2026-12-09T13:00:00.000Z"
+            },
+            {
+              "nome": "Fantasia cA",
+              "status": "ENTREGUE",
+              "hora": "2026-12-09T14:00:00.000Z"
+            }
+          ]
+        },
+        "semana": {
+          "entregas": 0,
+          "devolucoes": 0,
+          "divergencias": 0,
+          "semanaPassada": {
+            "entregas": 0,
+            "devolucoes": 0
+          }
+        }
+      }
+    },
+    "prioridadeQ2": {
+      "status": 200,
+      "json": {
+        "success": true,
+        "prioridade": 1
+      },
+      "pedidoUpdates": "[{\"id\":\"q2\",\"data\":{\"prioridadeEntrega\":1}}]"
+    },
+    "prioridadeQ6": {
+      "status": 200,
+      "json": {
+        "success": true,
+        "prioridade": 1
+      },
+      "pedidoUpdates": "[{\"id\":\"q6\",\"data\":{\"prioridadeEntrega\":1}}]"
+    },
+    "prioridadeQ1": {
+      "status": 200,
+      "json": {
+        "success": true,
+        "prioridade": 1
+      },
+      "pedidoUpdates": "[{\"id\":\"q1\",\"data\":{\"prioridadeEntrega\":1}}]"
+    }
+  },
+  "conferenciaCarga": {
+    "itens": [
+      {
+        "tipo": "pedido",
+        "id": "q1",
+        "numero": 2001,
+        "etiqueta": "#2001",
+        "cliente": "Fantasia cB",
+        "cidade": "Araquari",
+        "especial": false,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      },
+      {
+        "tipo": "pedido",
+        "id": "q2",
+        "numero": 2002,
+        "etiqueta": "#2002",
+        "cliente": "Fantasia cB",
+        "cidade": "Araquari",
+        "especial": false,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      },
+      {
+        "tipo": "pedido",
+        "id": "q3",
+        "numero": 2003,
+        "etiqueta": "ZZ#2003",
+        "cliente": "Fantasia cB",
+        "cidade": "Araquari",
+        "especial": true,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      },
+      {
+        "tipo": "pedido",
+        "id": "q4",
+        "numero": 2004,
+        "etiqueta": "#2004",
+        "cliente": "Fantasia cB",
+        "cidade": "Araquari",
+        "especial": false,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      },
+      {
+        "tipo": "pedido",
+        "id": "q5",
+        "numero": 2005,
+        "etiqueta": "#2005",
+        "cliente": "Fantasia cB",
+        "cidade": "Araquari",
+        "especial": false,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      },
+      {
+        "tipo": "pedido",
+        "id": "q6",
+        "numero": 2006,
+        "etiqueta": "#2006",
+        "cliente": "Fantasia cA",
+        "cidade": "Araquari",
+        "especial": false,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      },
+      {
+        "tipo": "pedido",
+        "id": "q7",
+        "numero": 2007,
+        "etiqueta": "#2007",
+        "cliente": "Fantasia cB",
+        "cidade": "Araquari",
+        "especial": false,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      },
+      {
+        "tipo": "pedido",
+        "id": "q8",
+        "numero": 2008,
+        "etiqueta": "#2008",
+        "cliente": "Fantasia cA",
+        "cidade": "Araquari",
+        "especial": false,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      }
+    ],
+    "bipes": [
+      {
+        "texto": "2001",
+        "r": {
+          "ok": true,
+          "resultado": "CONFERIDA",
+          "mensagem": "#2001 conferido — Fantasia cB.",
+          "item": {
+            "tipo": "pedido",
+            "id": "q1",
+            "numero": 2001,
+            "etiqueta": "#2001",
+            "cliente": "Fantasia cB",
+            "cidade": "Araquari",
+            "especial": false,
+            "bonificacao": false,
+            "embarqueId": "E1",
+            "conferidaEm": "RELOGIO",
+            "conferidaPorNome": "Motorista Um",
+            "conferidaOrigem": "DIGITADO"
+          },
+          "conferidas": 1,
+          "total": 0,
+          "faltam": 0
+        }
+      },
+      {
+        "texto": "42121234567890000199550010000200201000000003",
+        "r": {
+          "ok": true,
+          "resultado": "CONFERIDA",
+          "mensagem": "#2002 conferido — Fantasia cB.",
+          "item": {
+            "tipo": "pedido",
+            "id": "q2",
+            "numero": 2002,
+            "etiqueta": "#2002",
+            "cliente": "Fantasia cB",
+            "cidade": "Araquari",
+            "especial": false,
+            "bonificacao": false,
+            "embarqueId": "E1",
+            "conferidaEm": "RELOGIO",
+            "conferidaPorNome": "Motorista Um",
+            "conferidaOrigem": "DIGITADO"
+          },
+          "conferidas": 2,
+          "total": 0,
+          "faltam": 0
+        }
+      },
+      {
+        "texto": "ZZ2003",
+        "r": {
+          "ok": true,
+          "resultado": "CONFERIDA",
+          "mensagem": "ZZ#2003 conferido — Fantasia cB.",
+          "item": {
+            "tipo": "pedido",
+            "id": "q3",
+            "numero": 2003,
+            "etiqueta": "ZZ#2003",
+            "cliente": "Fantasia cB",
+            "cidade": "Araquari",
+            "especial": true,
+            "bonificacao": false,
+            "embarqueId": "E1",
+            "conferidaEm": "RELOGIO",
+            "conferidaPorNome": "Motorista Um",
+            "conferidaOrigem": "DIGITADO"
+          },
+          "conferidas": 3,
+          "total": 0,
+          "faltam": 0
+        }
+      },
+      {
+        "texto": "2004",
+        "r": {
+          "ok": true,
+          "resultado": "CONFERIDA",
+          "mensagem": "#2004 conferido — Fantasia cB.",
+          "item": {
+            "tipo": "pedido",
+            "id": "q4",
+            "numero": 2004,
+            "etiqueta": "#2004",
+            "cliente": "Fantasia cB",
+            "cidade": "Araquari",
+            "especial": false,
+            "bonificacao": false,
+            "embarqueId": "E1",
+            "conferidaEm": "RELOGIO",
+            "conferidaPorNome": "Motorista Um",
+            "conferidaOrigem": "DIGITADO"
+          },
+          "conferidas": 4,
+          "total": 0,
+          "faltam": 0
+        }
+      },
+      {
+        "texto": "2005",
+        "r": {
+          "ok": true,
+          "resultado": "CONFERIDA",
+          "mensagem": "#2005 conferido — Fantasia cB.",
+          "item": {
+            "tipo": "pedido",
+            "id": "q5",
+            "numero": 2005,
+            "etiqueta": "#2005",
+            "cliente": "Fantasia cB",
+            "cidade": "Araquari",
+            "especial": false,
+            "bonificacao": false,
+            "embarqueId": "E1",
+            "conferidaEm": "RELOGIO",
+            "conferidaPorNome": "Motorista Um",
+            "conferidaOrigem": "DIGITADO"
+          },
+          "conferidas": 5,
+          "total": 0,
+          "faltam": 0
+        }
+      },
+      {
+        "texto": "2006",
+        "r": {
+          "ok": true,
+          "resultado": "CONFERIDA",
+          "mensagem": "#2006 conferido — Fantasia cA.",
+          "item": {
+            "tipo": "pedido",
+            "id": "q6",
+            "numero": 2006,
+            "etiqueta": "#2006",
+            "cliente": "Fantasia cA",
+            "cidade": "Araquari",
+            "especial": false,
+            "bonificacao": false,
+            "embarqueId": "E1",
+            "conferidaEm": "RELOGIO",
+            "conferidaPorNome": "Motorista Um",
+            "conferidaOrigem": "DIGITADO"
+          },
+          "conferidas": 6,
+          "total": 0,
+          "faltam": 0
+        }
+      },
+      {
+        "texto": "2001",
+        "r": {
+          "ok": false,
+          "resultado": "JA_CONFERIDA",
+          "mensagem": "#2001 já tinha sido conferido por Motorista Um.",
+          "item": {
+            "tipo": "pedido",
+            "id": "q1",
+            "numero": 2001,
+            "etiqueta": "#2001",
+            "cliente": "Fantasia cB",
+            "cidade": "Araquari",
+            "especial": false,
+            "bonificacao": false,
+            "embarqueId": "E1",
+            "conferidaEm": "RELOGIO",
+            "conferidaPorNome": "Motorista Um",
+            "conferidaOrigem": "DIGITADO"
+          },
+          "conferidas": 6,
+          "total": 0,
+          "faltam": 0
+        }
+      },
+      {
+        "texto": "2007",
+        "r": {
+          "ok": true,
+          "resultado": "CONFERIDA",
+          "mensagem": "#2007 conferido — Fantasia cB.",
+          "item": {
+            "tipo": "pedido",
+            "id": "q7",
+            "numero": 2007,
+            "etiqueta": "#2007",
+            "cliente": "Fantasia cB",
+            "cidade": "Araquari",
+            "especial": false,
+            "bonificacao": false,
+            "embarqueId": "E1",
+            "conferidaEm": "RELOGIO",
+            "conferidaPorNome": "Motorista Um",
+            "conferidaOrigem": "DIGITADO"
+          },
+          "conferidas": 7,
+          "total": 0,
+          "faltam": 0
+        }
+      }
+    ],
+    "faltantes": [
+      {
+        "tipo": "pedido",
+        "id": "q8",
+        "numero": 2008,
+        "etiqueta": "#2008",
+        "cliente": "Fantasia cA",
+        "cidade": "Araquari",
+        "especial": false,
+        "bonificacao": false,
+        "embarqueId": "E1",
+        "conferidaEm": null,
+        "conferidaPorNome": null,
+        "conferidaOrigem": null
+      }
+    ]
+  },
+  "agenda": {
+    "q1": {
+      "titulo": "📦 Pedido #2001 · Fantasia cB · 4 un · 10:00 · A produzir",
+      "descricao": "Status: A produzir\nEntrega: 10:00 · Começar a produzir: 09:34\n\nItens:\n• 2x Coxinha\n• 2x Esfiha\n\nTelefone: 47999990000\nEndereço: Rua B, 1, Centro, Araquari\nVendedor: Vendedor Um",
+      "dataYmd": "2026-12-10",
+      "horario": "10:00",
+      "duracaoMin": 26
+    },
+    "q2": {
+      "titulo": "📦 Pedido #2002 · Fantasia cB · 5 un · 10:00 · A produzir",
+      "descricao": "Status: A produzir\nEntrega: 10:00 · Começar a produzir: 09:32\n\nItens:\n• 3x Coxinha\n• 2x Esfiha\n\nTelefone: 47999990000\nEndereço: Rua B, 1, Centro, Araquari\nVendedor: Vendedor Um",
+      "dataYmd": "2026-12-10",
+      "horario": "10:00",
+      "duracaoMin": 28
+    },
+    "q3": {
+      "titulo": "📦 Pedido ZZ#2003 · Fantasia cB · 3 un · 10:00 · A produzir",
+      "descricao": "Status: A produzir\nEntrega: 10:00 · Começar a produzir: 09:35\n\nItens:\n• 1x Coxinha\n• 2x Esfiha\n\nTelefone: 47999990000\nEndereço: Rua B, 1, Centro, Araquari\nVendedor: Vendedor Um",
+      "dataYmd": "2026-12-10",
+      "horario": "10:00",
+      "duracaoMin": 25
+    },
+    "q4": {
+      "titulo": "📦 Pedido #2004 · Fantasia cB · 4 un · 10:00 · A produzir",
+      "descricao": "Status: A produzir\nEntrega: 10:00 · Começar a produzir: 09:34\n\nItens:\n• 2x Coxinha\n• 2x Esfiha\n\nTelefone: 47999990000\nEndereço: Rua B, 1, Centro, Araquari\nVendedor: Vendedor Um",
+      "dataYmd": "2026-12-10",
+      "horario": "10:00",
+      "duracaoMin": 26
+    },
+    "q6": {
+      "titulo": "📦 Pedido #2006 · Fantasia cA · 3 un · 10:00 · A produzir",
+      "descricao": "Status: A produzir\nEntrega: 10:00 · Começar a produzir: 09:35\n\nItens:\n• 1x Coxinha\n• 2x Esfiha\n\nTelefone: 47999990000\nEndereço: Rua A, 1, Centro, Araquari\nVendedor: Vendedor Um",
+      "dataYmd": "2026-12-10",
+      "horario": "10:00",
+      "duracaoMin": 25
+    }
+  }
+}

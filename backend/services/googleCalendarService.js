@@ -16,6 +16,7 @@ const { google } = require('googleapis');
 const prisma = require('../config/database');
 const { assertNaoAgente } = require('../utils/agenteContexto');
 const gdrive = require('./googleDriveService');
+const { entregaForaDoCadastro, normalizar } = require('../utils/enderecoEntrega');
 
 const TZ = 'America/Sao_Paulo';
 // Regra da agenda Produção (decisão do dono, 05/11/2026): o evento TERMINA na hora da entrega e começa
@@ -342,12 +343,27 @@ function montarPedidoDelivery(p, etapa) {
     const d = [`Status: ${status}`, linhaEntrega(q), '', 'Itens:', ...itens.map(i => `• ${fmtQtd(i.quantidade)}x ${i.produto?.nome || i.descricao || 'Item'}`)];
     const tel = cli.Telefone_Celular || cli.Telefone || cli.Telefone_Comercial;
     if (tel) d.push('', `Telefone: ${tel}`);
-    if (cli.End_Logradouro) {
+    // Local de entrega (Fatia 6): `p.localEntrega` só existe com o recurso ligado e quando o local NÃO é o do cadastro (ou falta escolher).
+    // Sem ele, as linhas abaixo são as de sempre (o golden da Fatia 6 prova que a descrição não muda).
+    const le = p.localEntrega;
+    if (le && le.faltaEscolher) d.push('⚠ Local de entrega ainda não escolhido (endereço abaixo é do cadastro)');
+    if (entregaForaDoCadastro(le)) {
+        d.push(`${le.origem === 'LOCAL_CLIENTE' ? 'Entrega em outra loja' : 'Entrega em outro endereço'}: ${textoDoLocalNaAgenda(le)}`);
+    } else if (cli.End_Logradouro) {
         d.push(`Endereço: ${[cli.End_Logradouro, cli.End_Numero, cli.End_Bairro, cli.End_Cidade].filter(Boolean).join(', ')}`);
     }
     if (p.vendedor?.nome) d.push(`Vendedor: ${p.vendedor.nome}`);
     if (p.observacoes) d.push('', `Obs.: ${p.observacoes}`);
     return { titulo, descricao: d.join('\n'), dataYmd: ymd(p.dataVenda), horario: p.horaEntrega || null, duracaoMin: dur };
+}
+
+// Endereço da ENTREGA para a agenda: o texto do local + a cidade quando o texto não a cita (ex.: texto solto de Kit)
+function textoDoLocalNaAgenda(le) {
+    const texto = String(le.texto || '').trim();
+    const cidade = String(le.cidade || '').trim();
+    if (!texto) return cidade || 'endereço não informado';
+    if (cidade && !normalizar(texto).includes(normalizar(cidade))) return `${texto} (${cidade})`;
+    return texto;
 }
 
 /** where do quadro Delivery (mesmas cláusulas do kanban) ou null se não há categoria ativa. Lazy require: sem ciclo. */
@@ -387,6 +403,7 @@ const _sigPedido = new Map(); // pedidoId -> assinatura do último conteúdo env
 async function sincronizarPedidoDelivery(id) { return serializar('pd:' + id, () => _sincronizarPedidoDelivery(id)); }
 async function _sincronizarPedidoDelivery(id) {
     try {
+        const localEntregaService = require('./localEntregaService'); // lazy, como o resto do arquivo: sem ciclo de require
         const atual = await prisma.pedido.findUnique({ where: { id }, select: { id: true, gcalEventId: true } });
         if (!atual) { _sigPedido.delete(id); return { ok: true, nada: true }; }
         const noQuadro = (await _idsNoQuadro([id])).has(id);
@@ -402,7 +419,9 @@ async function _sincronizarPedidoDelivery(id) {
                 where: { id },
                 select: {
                     id: true, numero: true, canalOrigem: true, bonificacao: true, especial: true, dataVenda: true, horaEntrega: true, observacoes: true,
-                    cliente: { select: { Nome: true, NomeFantasia: true, Telefone: true, Telefone_Celular: true, Telefone_Comercial: true, End_Logradouro: true, End_Numero: true, End_Bairro: true, End_Cidade: true } },
+                    // Fatia 6: campos de ENTRADA do resolvedor do local de entrega (só alimentam o resolvedor; o evento é montado à mão)
+                    ...localEntregaService.SELECT_ENTRADA_PEDIDO,
+                    cliente: { select: { Nome: true, NomeFantasia: true, Telefone: true, Telefone_Celular: true, Telefone_Comercial: true, End_Logradouro: true, End_Numero: true, End_Bairro: true, End_Cidade: true, ...localEntregaService.SELECT_ENTRADA_CLIENTE } },
                     vendedor: { select: { nome: true } },
                     itens: { select: { quantidade: true, descricao: true, produto: { select: { nome: true } } } },
                 },
@@ -410,6 +429,10 @@ async function _sincronizarPedidoDelivery(id) {
             prisma.deliveryStatus.findUnique({ where: { pedidoId: id }, select: { etapa: true } }),
         ]);
         if (!p || !ds) return { ok: true, nada: true };
+        // Local de entrega (Fatia 6). FAIL-CLOSED SEM ESCREVER: se a leitura do local falhar, o erro cai no `catch` abaixo e o evento NÃO
+        // é criado/atualizado (nunca grava a cidade errada na agenda; ela se corrige no próximo gatilho). Recurso desligado = nada muda
+        // (e "último conhecido DESLIGADO" segue como desligado — `anexarParaMapaERota` cuida disso).
+        await localEntregaService.anexarParaMapaERota([p]);
         const dados = montarPedidoDelivery(p, ds.etapa);
         if (!dados.dataYmd) return { ok: true, nada: true };
         const sig = JSON.stringify([dados.titulo, dados.descricao, dados.dataYmd, dados.horario, dados.duracaoMin]);

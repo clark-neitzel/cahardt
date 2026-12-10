@@ -12,6 +12,7 @@ const {
 } = require('../services/pagamentoEntregaService');
 const entregaDiretaService = require('../services/entregaDiretaService');
 const localEntregaService = require('../services/localEntregaService');
+const { pontoDaEntrega } = require('../utils/enderecoEntrega');
 const { INCLUDE_ENTREGA_DIRETA, camposDoSelo, whereEntregasDoCaixa } = require('../utils/entregasDoCaixa');
 
 // Coordenada aproveitável de verdade. O app do motorista manda marcadores quando não
@@ -1050,6 +1051,10 @@ router.get('/gerencial', verificarAuth, checkAuditor, async (req, res) => {
         ]);
 
         entregas.forEach(e => { e.itens = ordenarItensPorNome(e.itens); }); // itens em ordem alfabética
+        // Local de entrega (Fatia 6): a cidade/endereço da ENTREGA, não só os do cadastro. Flag desligada = nenhuma consulta e nenhum
+        // campo novo; falha de leitura = fail-open (log + resposta sem o campo). O `cliente` daqui só traz End_Cidade: o carregador
+        // faz 1 consulta extra de clientes, e só com o recurso ligado.
+        await localEntregaService.anexarSeLigado(entregas);
         const totalPages = Math.ceil(total / Number(limit));
 
         res.json({
@@ -1157,6 +1162,8 @@ router.get('/:id', verificarAuth, checkAuditor, async (req, res) => {
         }
 
         pedido.itens = ordenarItensPorNome(pedido.itens);
+        // Local de entrega (Fatia 6): entrega concluída traz a FOTO gravada (o resolvedor já a lê); flag desligada = nada muda
+        await localEntregaService.anexarSeLigado(pedido);
         const { entregasDiretas, ...semRegistros } = pedido;
         res.json({ ...semRegistros, condicaoNome, ...camposDoSelo(pedido) });
     } catch (error) {
@@ -1199,7 +1206,8 @@ router.patch('/:id/prioridade', verificarAuth, checkAcessoEntregador, async (req
 
         // Validar GPS ao definir prioridade
         if (prioridade && destinoPrioridade) {
-            if (!destinoPrioridade.ponto) { // `ponto` já vem validado do resolvedor (null = sem localização)
+            // Mesma régua do "Organizar rota": o ponto da loja/avulso OU a coordenada do link do Google (Fatia 6). Nunca o do cadastro.
+            if (!pontoDaEntrega(destinoPrioridade).ponto) {
                 const onde = destinoPrioridade.cidade ? ` (${destinoPrioridade.cidade})` : '';
                 return res.status(400).json({
                     error: `A entrega deste pedido${onde} não tem localização no mapa. Peça ao escritório para marcar o ponto.`

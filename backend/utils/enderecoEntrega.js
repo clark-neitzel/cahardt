@@ -426,8 +426,24 @@ function pontoDaEntrega(le) {
     return { ponto: null, origem: null };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Fatia 6 (cidades do resto do sistema): a CIDADE da entrega. Função PURA, única no backend — separação, conferências,
+// "cidades" da rota do entregador e o ponto de B7 usam só ela (espelha `cidadeDaEntrega` do frontend, lojaUtils.js).
+//   • entrega FORA do cadastro (outra loja / outro endereço) COM cidade preenchida → a cidade do local;
+//   • qualquer outro caso (sem `le`, CADASTRO, RETIRADA, "falta escolher", local sem cidade) → a cidade do cadastro;
+//   • cadastro vazio → null (quem chama decide o texto de fallback: `|| ''`, `|| null`).
+// A cidade do cadastro sai EXATAMENTE como veio (sem aparar): com a flag desligada a resposta tem que ser a de hoje, byte a byte.
+// ─────────────────────────────────────────────────────────────────────────────
+function cidadeDaEntrega(le, cidadeCadastro) {
+    if (entregaForaDoCadastro(le)) {
+        const doLocal = limpo(le.cidade);
+        if (doLocal) return doLocal;
+    }
+    return cidadeCadastro == null ? null : cidadeCadastro;
+}
+
 module.exports = {
-    chaveLocalDaEntrega, coordenadaDoLink, pontoDaEntrega, dentroDoBrasil,
+    chaveLocalDaEntrega, coordenadaDoLink, pontoDaEntrega, dentroDoBrasil, cidadeDaEntrega,
     entregaForaDoCadastro,
     divergeDoCadastro, resumoKitFesta, normalizar,
     resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada, pedidoAnteriorALoja,

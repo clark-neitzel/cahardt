@@ -158,13 +158,62 @@ const erroLocalIndisponivel = () => erro(500, 'Não deu para ler o local de entr
 // ── Rota salva do motorista: marca "organize de novo" quando o local de entrega muda (Fatia 5) ─────────────────
 // Só age com o recurso LIGADO (flag desligada = zero consulta, zero escrita em roteirizacoes). Roda DEPOIS da gravação,
 // fora de qualquer transação, em try/catch: falha aqui nunca desfaz nem atrasa a gravação (só vai para o log).
-async function marcarRotasSeLigado({ pedidoIds, clienteUuids } = {}) {
+// Fatia 6: o MESMO ponto também faz o evento da agenda e a versão da carga reagirem à troca de local (`reagirAoLocalDoPedido`).
+async function marcarRotasSeLigado({ pedidoIds, clienteUuids, autor } = {}) {
+    let ligado = false;
     try {
-        if (!configLigada(await lerConfigInterna())) return;
+        ligado = configLigada(await lerConfigInterna());
+    } catch (e) {
+        console.error('[LocalEntrega] não consegui ler a config para marcar as rotas salvas (a gravação já está feita):', e.message);
+    }
+    if (!ligado) return;
+    try {
         if (pedidoIds && pedidoIds.length) await rotaSalva.marcarRecalcularPorPedidos(pedidoIds);
         if (clienteUuids && clienteUuids.length) await rotaSalva.marcarRecalcularPorClientes(clienteUuids);
     } catch (e) {
         console.error('[LocalEntrega] não consegui marcar as rotas salvas (a gravação já está feita):', e.message);
+    }
+    if (pedidoIds && pedidoIds.length) await reagirAoLocalDoPedido({ pedidoIds, autor });
+}
+
+// Fatia 6 — o que mais reage quando o LOCAL de um pedido MUDOU (chamado só com o recurso ligado, depois de gravar, fora de
+// transação; NUNCA lança, nunca desfaz nem atrasa a gravação):
+//   1) Google Agenda: o evento do pedido Delivery guarda o endereço; gravar em `pedidos_local_entrega` não toca `pedidos.updatedAt`,
+//      então nem a reconciliação de 10 min o enxergaria. `disparar` já é fire-and-forget; pedido fora do quadro Delivery o próprio
+//      sincronizador ignora.
+//   2) Versão da carga: pedido PENDENTE que já está em carga mudou de lugar de entrega → a folha/romaneio já impresso (que mostra o
+//      local) ficou velha. Sobe a versão e grava `LOCAL_ENTREGA_ALTERADO` no histórico (uma entrada por carga).
+async function reagirAoLocalDoPedido({ pedidoIds, autor } = {}) {
+    const ids = [...new Set((Array.isArray(pedidoIds) ? pedidoIds : []).filter(Boolean))];
+    if (!ids.length) return;
+    try {
+        const gcal = require('./googleCalendarService'); // lazy: sem ciclo de require
+        for (const id of ids) gcal.disparar(gcal.sincronizarPedidoDelivery, id);
+    } catch (e) {
+        console.error('[LocalEntrega] não consegui reagendar o evento da agenda (a gravação já está feita):', e.message);
+    }
+    try {
+        // `embarqueId: { not: null }` é exatamente o que se quer aqui (só pedido que está em carga)
+        const emCarga = await prisma.pedido.findMany({
+            where: { id: { in: ids }, statusEntrega: 'PENDENTE', cancelado: false, embarqueId: { not: null } },
+            select: { id: true, numero: true, especial: true, bonificacao: true, embarqueId: true, cliente: { select: { NomeFantasia: true, Nome: true } } },
+        });
+        if (!emCarga.length) return;
+        const porCarga = new Map();
+        for (const p of emCarga) {
+            if (!porCarga.has(p.embarqueId)) porCarga.set(p.embarqueId, []);
+            porCarga.get(p.embarqueId).push({
+                numero: `${p.bonificacao ? 'BN#' : p.especial ? 'ZZ#' : ''}${p.numero}`,
+                cliente: (p.cliente && (p.cliente.NomeFantasia || p.cliente.Nome)) || null,
+            });
+        }
+        const { registrarVersaoEmbarque } = require('../routes/embarques'); // lazy: embarques.js já requer este serviço
+        const autorId = autorDe(autor).id;
+        for (const [embarqueId, pedidos] of porCarga) {
+            await registrarVersaoEmbarque(embarqueId, 'LOCAL_ENTREGA_ALTERADO', { pedidos }, autorId); // best-effort por dentro
+        }
+    } catch (e) {
+        console.error('[LocalEntrega] não consegui subir a versão da carga (a gravação já está feita):', e.message);
     }
 }
 
@@ -182,7 +231,7 @@ async function marcarRotasDeQuemTemLoja() {
 const comMarcaDeRotas = (fn, quem) => async (...args) => {
     const r = await fn(...args);
     const alvo = quem(args[0] || {}, r);
-    if (alvo) await marcarRotasSeLigado(alvo);
+    if (alvo) await marcarRotasSeLigado({ ...alvo, autor: (args[0] || {}).autor });
     return r;
 };
 
@@ -858,6 +907,18 @@ async function anexarEnderecoDigitado(pedidos) {
 
 // ── Carregador em lote ───────────────────────────────────────────────────────
 
+// Campos de ENTRADA do resolvedor que uma consulta precisa trazer para `anexarSeLigado` não fazer consulta extra (Fatia 6).
+// Só alimentam o resolvedor — a resposta das rotas é montada à mão, então nada disto vaza para o JSON. Todos existem no schema
+// (Pedido.clienteId/createdAt/statusEntrega/statusEnvio/cancelado, KitFestaPedido.modo/enderecoEntrega/linkLocalizacao,
+// Cliente.End_*/Ponto_GPS). NÃO inclua a relação `localEntrega` do Prisma: o resolvedor anexa um campo com esse mesmo nome.
+const SELECT_ENTRADA_PEDIDO = Object.freeze({
+    clienteId: true, createdAt: true, statusEntrega: true, statusEnvio: true, cancelado: true,
+    kitFestaPedido: { select: { modo: true, enderecoEntrega: true, linkLocalizacao: true } },
+});
+const SELECT_ENTRADA_CLIENTE = Object.freeze({
+    End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true, Ponto_GPS: true,
+});
+
 /**
  * ⚠️ AVISOS PARA QUEM CONSOME (F2 em diante):
  *  (a) NÃO chame isto direto: use `anexarSeLigado` (abaixo), que consulta a flag ANTES. Com a flag desligada a resposta do
@@ -1242,7 +1303,7 @@ module.exports = {
     // config
     lerConfig, lerConfigInterna, gravarConfig, flagLigada, FLAGS, recursoLigado, anexarParaMapaERota, erroLocalIndisponivel,
     // Fatia 5: marca de rota salva desatualizada (pedidoService usa ao trocar o cliente do pedido)
-    marcarRotasSeLigado,
+    marcarRotasSeLigado, reagirAoLocalDoPedido,
     // cliente
     obterDoCliente, historicoDoCliente, gravarDoCliente, desativar, gravarPontoDoCliente, pedidosAfetadosPelaLoja,
     // pedido
@@ -1250,7 +1311,7 @@ module.exports = {
     // endereço digitado + link da localização (12/2026)
     gravarEnderecoDoPedido, gravarEnderecoDoKit, anexarEnderecoDigitado, ORIGENS_ENDERECO,
     // lote
-    anexarLocalEntrega, anexarSeLigado, faltaEscolherDoPedido, gravarDaFila,
+    anexarLocalEntrega, anexarSeLigado, faltaEscolherDoPedido, gravarDaFila, SELECT_ENTRADA_PEDIDO, SELECT_ENTRADA_CLIENTE,
     // Fatia 4 (motorista + proteção do GPS)
     destinoForaDoCadastro, carimbarConclusao, carimbarConclusaoDoCiclo, carimbarComReforco, limparConclusao, entregaCarimbadaFora, entregasForaDoCadastro,
     // utilitários / funções puras (testadas sem banco)
