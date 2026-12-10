@@ -10,6 +10,7 @@ const webhookService = require('./webhookService');
 const promocaoService = require('./promocaoService');
 const iaProduto = require('./iaProdutoSerializer');
 const iaPedidoService = require('./iaPedidoService');
+const localEntregaIA = require('./iaLocalEntregaSerializer'); // v1.11.0: local de entrega escolhido pela Ana (só com o recurso ligado)
 const observacaoSvc = require('./pedidoObservacaoService'); // informações acrescentadas até a entrega
 const precoReajusteService = require('./precoReajusteService');
 const iaConsultaConfig = require('../config/iaConsultaConfig');
@@ -681,9 +682,11 @@ const congeladosService = {
     // o número de quem manda mensagem no WhatsApp já vem autenticado pelo próprio WhatsApp, então
     // é uma identificação mais forte que pedir CPF/CNPJ digitado (qualquer um pode digitar um CPF
     // alheio; ninguém consegue mandar mensagem de um WhatsApp que não é o seu).
-    async _clientePorTelefone(telefoneRaw) {
+    // v1.11.0: a LISTA de quem bate com o telefone (a Ana não cadastra "outra loja" se o telefone está em 2+ cadastros).
+    // MESMA consulta de sempre; `_clientePorTelefone` segue devolvendo o primeiro que bate (comportamento idêntico).
+    async _clientesPorTelefone(telefoneRaw) {
         const chaveAlvo = chaveTelefone(telefoneRaw);
-        if (!chaveAlvo) return null;
+        if (!chaveAlvo) return [];
         const candidatos = await prisma.cliente.findMany({
             where: {
                 Ativo: true,
@@ -697,20 +700,26 @@ const congeladosService = {
                 whatsapp: { select: { numeros: true } },
             },
         });
-        return candidatos.find(c =>
+        return candidatos.filter(c =>
             chaveTelefone(c.Telefone) === chaveAlvo ||
             chaveTelefone(c.Telefone_Celular) === chaveAlvo ||
             chaveTelefone(c.Telefone_Comercial) === chaveAlvo ||
             (c.whatsapp?.numeros || []).some(n => chaveTelefone(n) === chaveAlvo)
-        ) || null;
+        );
+    },
+    async _clientePorTelefone(telefoneRaw) {
+        return (await this._clientesPorTelefone(telefoneRaw))[0] || null;
     },
 
     // Catálogo + condição comercial do cliente reconhecido pelo telefone de quem está mandando
     // mensagem — SEM pedir CPF nem senha. Se não achar por telefone, devolve reconhecido:false;
     // o app consumidor deve então cair no fluxo por CPF (checkDoc + login/criarSenha/esqueciSenha).
     async catalogoPorTelefone(telefoneRaw) {
-        const cliente = await this._clientePorTelefone(telefoneRaw);
+        const clientes = await this._clientesPorTelefone(telefoneRaw);
+        const cliente = clientes[0] || null;
         if (!cliente) return { reconhecido: false };
+        // v1.11.0: contexto do local de entrega carregado UMA vez e repassado aos pedidos (desligado: `{ ligado:false }`, nada mais).
+        const contextoLocal = await localEntregaIA.carregarContexto(cliente);
 
         const catalogo = await this.catalogoPublico();
         const ctx = await contextoPreco(cliente);
@@ -750,7 +759,7 @@ const congeladosService = {
         this._anexarProdutoNoUltimoPedido(ultimoPedido, catalogo);
         const precoClientePorProduto = {};
         catalogo.forEach(p => { precoClientePorProduto[p.produtoId] = p.preco; });
-        const ctxPedido = { acrescimoPct: ctx.acrescimoPct, precoClientePorProduto, extras, preparos, regUltimoPedido, regsAberto };
+        const ctxPedido = { acrescimoPct: ctx.acrescimoPct, precoClientePorProduto, extras, preparos, regUltimoPedido, regsAberto, contextoLocal };
         const [ultimoPedidoDetalhe, pedidosEmAberto, horaCorte, tabela, vendedor] = await Promise.all([
             iaPedidoService.ultimoPedidoDetalhe(cliente, ctxPedido),
             iaPedidoService.pedidosEmAberto(cliente, ctxPedido),
@@ -769,6 +778,13 @@ const congeladosService = {
         const diasSemComprar = ultimaCompraEm
             ? Math.max(0, Math.round((Date.parse(iaPedidoService.hojeSP()) - Date.parse(ultimaCompraEm)) / 86400000))
             : null;
+
+        // v1.11.0 (aditivo): `locaisEntrega` SÓ com o recurso ligado; a chave não existe desligado nem se o cálculo falhar.
+        let locaisEntrega;
+        if (contextoLocal && contextoLocal.ligado) {
+            try { locaisEntrega = localEntregaIA.blocoLocaisEntrega(contextoLocal, cliente, { telefoneEmVariosCadastros: clientes.length > 1 }); }
+            catch (e) { console.error('[IaLocalEntrega] locaisEntrega não montou (resposta segue sem o campo):', e.message); }
+        }
 
         return {
             reconhecido: true,
@@ -796,6 +812,7 @@ const congeladosService = {
                     return n.paraIA(cliente, await n.getConfig());
                 } catch (e) { console.error('[Congelados] cadastroACorrigir falhou (segue null):', e.message); return null; }
             })(),
+            ...(locaisEntrega ? { locaisEntrega } : {}), // v1.11.0
         };
     },
 
@@ -890,7 +907,8 @@ const congeladosService = {
     //   permitirPromocao — aceita itens[].promocaoId (validada e recalculada no servidor);
     //   origem           — SITE (padrão) | WHATSAPP_IA;
     //   observacaoInterna— texto só da equipe (coluna própria; nunca vai para Pedido.observacoes).
-    async criarPedidoSite({ clienteId, visitante, itens, diaEntrega, dataEntrega, modo, observacoes, telefone, idempotencyKey }, { permitirPromocao = false, origem = 'SITE', observacaoInterna = null } = {}) {
+    //   localEntregaFila — Json da escolha do local (v1.11.0; só criarPedidoIA passa, já validado). O site público nunca recebe.
+    async criarPedidoSite({ clienteId, visitante, itens, diaEntrega, dataEntrega, modo, observacoes, telefone, idempotencyKey }, { permitirPromocao = false, origem = 'SITE', observacaoInterna = null, localEntregaFila = null } = {}) {
         if (!Array.isArray(itens) || itens.length === 0) throw new Error('Carrinho vazio.');
 
         let auth;
@@ -1067,6 +1085,7 @@ const congeladosService = {
                 observacaoInterna: observacaoInterna || null,
                 status: semCadastro ? 'PENDENTE_CADASTRO' : 'AGUARDANDO',
                 idempotencyKey: idempotencyKey || null,
+                ...(localEntregaFila ? { localEntrega: localEntregaFila } : {}), // v1.11.0: gravado SÓ quando a Ana escolheu e o recurso está ligado
                 itens: { create: itensData },
             },
             omit: { localEntrega: true },
@@ -1087,7 +1106,11 @@ const congeladosService = {
     // do body é IGNORADO), `observacaoInterna` (só a equipe vê, coluna própria, 500 chars) e
     // `origem` (aceito e ignorado: aqui é sempre WHATSAPP_IA). A resposta ganhou `origem` e
     // `itens[]` (com sub-objeto `produto`), inclusive no caminho idempotente.
-    async criarPedidoIA({ telefone, itens, data, modo, observacoes, visitante, idempotencyKey, observacaoInterna }) {
+    // v1.11.0 (aditivo): aceita `localEntrega` ({ modo: OUTRA_LOJA | CADASTRO | OUTRO_ENDERECO, endereco?, cidade?, linkLocalizacao? }) —
+    // opcional: o bot atual, sem mudança, continua fechando pedido sem ele. Validado ANTES de criar qualquer coisa (inclusive a conta do
+    // site): escolha inválida/recurso desligado = erro com `code` fechado e NADA criado. A resposta ganha `localEntrega` só com o
+    // recurso ligado (também no retry idempotente, que devolve o que ficou gravado e ignora a escolha nova).
+    async criarPedidoIA({ telefone, itens, data, modo, observacoes, visitante, idempotencyKey, observacaoInterna, localEntrega }) {
         if (!Array.isArray(itens) || itens.length === 0) throw new Error('Carrinho vazio.');
 
         // Idempotência: se a mesma chave já criou um pedido, devolve o mesmo (retry/timeout do bot).
@@ -1104,22 +1127,51 @@ const congeladosService = {
         const opcoesIA = { permitirPromocao: true, origem: 'WHATSAPP_IA', observacaoInterna: obsInterna };
 
         const cliente = await this._clientePorTelefone(telefone);
+        if (!cliente && (!visitante?.nome || !docValido(normalizarDoc(visitante?.cpf)))) {
+            const e = new Error('Cliente novo (telefone não reconhecido): informe nome e CPF/CNPJ para criar o pedido.');
+            e.code = 'VISITANTE_SEM_CPF';
+            throw e;
+        }
+        // v1.11.0: escolha do local validada ANTES de criar qualquer coisa (conta do site, pedido). Sem `localEntrega` = como sempre.
+        const escolhaFila = await this._escolhaDeLocalIA({ localEntrega, modo, cliente });
+        if (escolhaFila) opcoesIA.localEntregaFila = escolhaFila.filaJson;
         let pedido;
         if (cliente) {
             const cc = await this._congeladosClienteVinculado(cliente, telefone);
             pedido = await this.criarPedidoSite({ clienteId: cc.id, itens: itensMap, dataEntrega: data, modo, observacoes: obs, telefone, idempotencyKey }, opcoesIA);
         } else {
-            if (!visitante?.nome || !docValido(normalizarDoc(visitante?.cpf))) {
-                const e = new Error('Cliente novo (telefone não reconhecido): informe nome e CPF/CNPJ para criar o pedido.');
-                e.code = 'VISITANTE_SEM_CPF';
-                throw e;
-            }
             pedido = await this.criarPedidoSite({
                 visitante: { documento: visitante.cpf, nome: visitante.nome, telefone: visitante.telefone || telefone },
                 itens: itensMap, dataEntrega: data, modo, observacoes: obs, telefone: visitante.telefone || telefone, idempotencyKey,
             }, opcoesIA);
         }
         return this._respostaPedidoIA(pedido.id);
+    },
+
+    // v1.11.0 — escolha do local de entrega enviada pela Ana no pedido. → null (sem escolha / retirada) | { modoInterno, endereco, filaJson }.
+    // Ordem: retirada ignora (sem validar) → recurso desligado = 409 → valida (400) → OUTRA_LOJA exige loja ativa (409). Nada é criado
+    // se algum passo falha. Leitura da config ESTRITA: banco falhando = erro 500 claro (o bot repete com a mesma idempotencyKey).
+    async _escolhaDeLocalIA({ localEntrega, modo, cliente }) {
+        if (localEntrega === undefined || localEntrega === null) return null;
+        if (modo === 'retirada') return null;
+        const le = require('./localEntregaService');
+        const { configLigada, lojaAtiva } = require('../utils/enderecoEntrega');
+        const indisponivel = (e) => {
+            console.error('[IaLocalEntrega] não consegui ler o local de entrega para criar o pedido (nada foi criado):', e.message);
+            return localEntregaIA.erroLE(500, 'Não deu para ler o local de entrega agora. Tente de novo.', 'LOCAL_ENTREGA_INDISPONIVEL');
+        };
+        let config;
+        try { config = await le.lerConfigInterna({ estrito: true }); } catch (e) { throw indisponivel(e); }
+        if (!configLigada(config)) {
+            throw localEntregaIA.erroLE(409, 'O local de entrega ainda não está ligado no sistema: envie o pedido sem localEntrega e ponha o endereço em observacaoInterna.', 'LOCAL_ENTREGA_DESLIGADO');
+        }
+        const escolha = localEntregaIA.validarEscolha(localEntrega);
+        if (escolha.modoInterno === 'LOJA') {
+            let loja = null;
+            if (cliente) { try { loja = await le.obterDoCliente(cliente.UUID); } catch (e) { throw indisponivel(e); } }
+            if (!lojaAtiva(loja)) throw localEntregaIA.erroLE(409, 'Este cliente não tem outra loja cadastrada.', 'SEM_OUTRA_LOJA');
+        }
+        return escolha;
     },
 
     // Resposta do POST /congelados/pedido da IA: campos antigos (id, numero, status, total) +
@@ -1136,12 +1188,22 @@ const congeladosService = {
         const extras = await iaProduto.carregarExtrasProdutos(cp.itens.map(i => i.congeladosProduto?.produto).filter(Boolean));
         const cfgRow = await prisma.congeladosConfig.findUnique({ where: { chave: 'categoriasNomes' } }).catch(() => null);
         const overrides = (cfgRow && cfgRow.valor) || {};
+        // v1.11.0 (aditivo): `localEntrega` do pedido SÓ com o recurso ligado. Em try/catch: o pedido JÁ foi criado — se isto lançasse,
+        // o bot veria falha, repetiria a chave e a venda ficaria "perdida" para ele. Falhou → a chave não vai (resposta de hoje).
+        let localExtra = {};
+        try {
+            const r = await localEntregaIA.localDaFilaGravada(cp);
+            if (r.incluir) localExtra = { localEntrega: r.valor };
+        } catch (e) {
+            console.error('[IaLocalEntrega] localEntrega da resposta do pedido não montou (resposta segue sem o campo):', e.message);
+        }
         return {
             id: cp.id,
             numero: cp.numero,
             status: cp.status,
             total: dec(cp.total),
             origem: cp.origem || 'SITE',
+            ...localExtra,
             itens: cp.itens.map(it => {
                 const prod = it.congeladosProduto?.produto || null;
                 const catId = prod?.categoriaProduto?.id;

@@ -9,6 +9,23 @@ const erro = (res, e, ctx) => {
     res.status(e.status && e.status < 500 ? e.status : 400).json(e.code ? { error: e.message, code: e.code } : { error: e.message });
 };
 
+// Resposta dos 2 endpoints novos de local de entrega (padrão de gravarEnderecoPedido/acrescentarObservacaoPedido)
+async function responderLocalEntrega(res, ctx, fn) {
+    try { res.json(await fn()); }
+    catch (e) {
+        if (!e || !e.status) {
+            console.error(`[IaLocalEntrega] ${ctx}: erro inesperado (${(e && (e.code || e.name)) || 'sem código'})`);
+            return res.status(500).json({ error: 'Erro interno ao gravar o local de entrega.' });
+        }
+        console.error(`[IaLocalEntrega] ${ctx} (${e.codigo || e.status})`);
+        res.status(e.status).json({
+            error: e.message,
+            ...(e.codigo ? { code: e.codigo } : {}),
+            ...(e.candidatos ? { candidatos: e.candidatos } : {}),
+        });
+    }
+}
+
 module.exports = {
     reconhecerTelefone: async (req, res) => {
         try { res.json(await svc.reconhecerPorTelefone(req.body.telefone)); }
@@ -76,6 +93,10 @@ module.exports = {
             });
         }
     },
+    // v1.11.0 — local de entrega pela Ana. Erros com `code` fechado no formato simples { error, code }; PEDIDO_AMBIGUO traz também
+    // `candidatos`. Sem `e.status` = 500 genérico em português (a mensagem interna nunca sai e o log não leva endereço nem telefone).
+    cadastrarOutraLoja: async (req, res) => responderLocalEntrega(res, 'cadastrarOutraLoja', () => require('../services/iaLocalEntregaService').cadastrarOutraLoja(req.body)),
+    alterarLocalPedido: async (req, res) => responderLocalEntrega(res, 'alterarLocalPedido', () => require('../services/iaLocalEntregaService').alterarLocalPedido(req.body)),
     // GET /cliente/pedido/:numero?telefone=...&fonte=PEDIDO|FILA — exige o telefone (mesma regra).
     pedidoPorNumero: async (req, res) => {
         try {

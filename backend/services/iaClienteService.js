@@ -9,6 +9,7 @@ const { normalizarDoc } = require('../utils/documento');
 const { normalizarCidade } = require('../utils/cidade'); // grafia oficial da cidade (Fase 1)
 // v1.6.0: objeto único de pedido/produto, fila no histórico, hora de corte.
 const iaPedidoService = require('./iaPedidoService');
+const localEntregaIA = require('./iaLocalEntregaSerializer'); // v1.11.0: `locaisEntrega` (só com o recurso ligado)
 const iaProduto = require('./iaProdutoSerializer');
 const iaConsultaConfig = require('../config/iaConsultaConfig');
 // v1.6.3 — mesma normalização de WhatsApp da tela de Clientes (clienteController), pro número
@@ -86,9 +87,11 @@ async function cadastroACorrigirParaIA(c) {
 // Acha o Cliente cadastrado cujo telefone bate com o informado — base de todo reconhecimento
 // aqui. O telefone de quem manda mensagem no WhatsApp já vem autenticado pela própria plataforma;
 // nunca trocar isso por "aceitar CPF/CNPJ digitado sozinho" (CPF/CNPJ não é segredo).
-async function _clientePorTelefone(telefoneRaw) {
+// v1.11.0: a LISTA de quem bate com o telefone (a Ana não cadastra "outra loja" quando o mesmo telefone está em mais de um
+// cadastro). MESMA consulta de sempre; `_clientePorTelefone` continua devolvendo o primeiro que bate (comportamento idêntico).
+async function _clientesPorTelefone(telefoneRaw) {
     const chaveAlvo = chaveTelefone(telefoneRaw);
-    if (!chaveAlvo) return null;
+    if (!chaveAlvo) return [];
     const candidatos = await prisma.cliente.findMany({
         where: {
             Ativo: true,
@@ -99,12 +102,15 @@ async function _clientePorTelefone(telefoneRaw) {
         },
         include: { vendedor: { select: { nome: true, ativo: true, nomeVendedorBotHardt: true } }, whatsapp: { select: { numeros: true } } },
     });
-    return candidatos.find(c =>
+    return candidatos.filter(c =>
         chaveTelefone(c.Telefone) === chaveAlvo ||
         chaveTelefone(c.Telefone_Celular) === chaveAlvo ||
         chaveTelefone(c.Telefone_Comercial) === chaveAlvo ||
         listaWhatsapps(c).some(n => chaveTelefone(n) === chaveAlvo)
-    ) || null;
+    );
+}
+async function _clientePorTelefone(telefoneRaw) {
+    return (await _clientesPorTelefone(telefoneRaw))[0] || null;
 }
 
 // v1.6.2 — Acha o Fornecedor cujo documento bate (normalizado, ignorando pontuação). Usado em
@@ -125,6 +131,7 @@ const iaClienteService = {
     // personalizado gerado pela Ana usa a MESMA identificação por telefone, sem duplicar a
     // lógica de casar Telefone/Telefone_Celular/Telefone_Comercial/whatsapp.numeros).
     clientePorTelefone: _clientePorTelefone,
+    clientesPorTelefone: _clientesPorTelefone, // v1.11.0 (lista de quem bate com o telefone)
 
     // Reconhecimento geral do cliente pelo telefone — nome, cidade, vendedor, dias de
     // entrega/venda e condição de pagamento (nome + pedido mínimo). Não devolve catálogo de
@@ -133,8 +140,12 @@ const iaClienteService = {
     // ultimaCompraEm/diasSemComprar, vendedorInfo, endereco; condicaoPagamento ganha
     // id/prazoDias/parcelas/tipoPagamento/permiteEspecial.
     async reconhecerPorTelefone(telefoneRaw) {
-        const cliente = await _clientePorTelefone(telefoneRaw);
+        const clientes = await _clientesPorTelefone(telefoneRaw);
+        const cliente = clientes[0] || null;
         if (!cliente) return { reconhecido: false };
+        // v1.11.0: contexto do local de entrega carregado UMA vez (config em cache + a loja do cliente) e repassado aos pedidos.
+        // Recurso desligado: `{ ligado:false }` e nenhuma outra consulta.
+        const contextoLocal = await localEntregaIA.carregarContexto(cliente);
 
         const [condicao, regUltimoPedido, regsAberto, horaCorte] = await Promise.all([
             cliente.Condicao_de_pagamento
@@ -157,7 +168,7 @@ const iaClienteService = {
             iaPedidoService.preparoPorCategoria(),
             iaPedidoService.acrescimoDoCliente(cliente),
         ]);
-        const ctxPedido = { acrescimoPct, extras, preparos, regUltimoPedido, regsAberto };
+        const ctxPedido = { acrescimoPct, extras, preparos, regUltimoPedido, regsAberto, contextoLocal };
         const [ultimoPedidoDetalhe, pedidosEmAberto] = await Promise.all([
             iaPedidoService.ultimoPedidoDetalhe(cliente, ctxPedido),
             iaPedidoService.pedidosEmAberto(cliente, ctxPedido),
@@ -166,6 +177,13 @@ const iaClienteService = {
         const diasSemComprar = ultimaCompraEm
             ? Math.max(0, Math.round((Date.parse(iaPedidoService.hojeSP()) - Date.parse(ultimaCompraEm)) / 86400000))
             : null;
+
+        // v1.11.0 (aditivo): `locaisEntrega` SÓ com o recurso ligado; a chave não existe desligado nem se o cálculo falhar.
+        let locaisEntrega;
+        if (contextoLocal && contextoLocal.ligado) {
+            try { locaisEntrega = localEntregaIA.blocoLocaisEntrega(contextoLocal, cliente, { telefoneEmVariosCadastros: clientes.length > 1 }); }
+            catch (e) { console.error('[IaLocalEntrega] locaisEntrega não montou (resposta segue sem o campo):', e.message); }
+        }
 
         return {
             reconhecido: true,
@@ -190,6 +208,7 @@ const iaClienteService = {
                 : null,
             endereco: enderecoParaIA(cliente),
             cadastroACorrigir: await cadastroACorrigirParaIA(cliente), // v1.8.0
+            ...(locaisEntrega ? { locaisEntrega } : {}), // v1.11.0
         };
     },
 

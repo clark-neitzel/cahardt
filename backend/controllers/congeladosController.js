@@ -111,9 +111,18 @@ const congeladosController = {
         } catch (e) { erro(res, e, 'criarPedido'); }
     },
     // Criação de pedido pela IA de WhatsApp (identifica por telefone; ver ia-consulta-api.md).
+    // v1.11.0: os erros da escolha do local (`localEntrega`) respondem o STATUS certo (400 validação / 409 regra) com { error, code } —
+    // tratamento só deste handler: o `erro()` acima é de 34 handlers do site e do admin e devolve sempre 400 (não mexer nele).
+    // Qualquer outro erro continua indo para `erro()` exatamente como antes. O log não leva endereço (só o código).
     criarPedidoIA: async (req, res) => {
         try { res.json(await svc.criarPedidoIA(req.body)); }
-        catch (e) { erro(res, e, 'criarPedidoIA'); }
+        catch (e) {
+            if (e && e.erroLocalEntrega === true) {
+                console.error(`[IaLocalEntrega] criarPedidoIA (${e.code}) — nada foi criado`);
+                return res.status(e.status).json({ error: e.message, code: e.code });
+            }
+            erro(res, e, 'criarPedidoIA');
+        }
     },
     meusPedidos: async (req, res) => {
         try { res.json(await svc.meusPedidos(req.congelados.id)); }

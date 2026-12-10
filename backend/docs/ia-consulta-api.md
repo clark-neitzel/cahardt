@@ -73,6 +73,8 @@ mencionada na mensagem. Assim a mudança nunca pega o app de surpresa.
 | GET | `/cliente/pedido/:numero` | `?telefone=…&fonte=PEDIDO\|FILA` (**`telefone` obrigatório**) | **(v1.6)** "Meu pedido chegou?": `{ reconhecido, cliente:{nome}, encontrado, pedido }` — só pedido DO cliente do telefone (número de outro cliente → `encontrado:false`). Sem `fonte` tenta o Pedido real e depois a fila |
 | POST | `/cliente/pedido/endereco-entrega` | `{ telefone, numero, fonte:"PEDIDO"\|"KITFESTA", enderecoEntrega?, linkLocalizacao? }` | **(v1.9.0)** A Ana grava o endereço de entrega e/ou o link da localização de UM pedido. Identifica por telefone + número do pedido (nunca CPF/CNPJ). `{ encontrado, gravado, jaGravado, fonte, numero, enderecoEntrega, linkLocalizacao, visivelParaMotorista:false }`; telefone/pedido que não batem: `{ encontrado:false }`. Ver seção "Endereço de entrega e link da localização (v1.9.0)". |
 | POST | `/cliente/pedido/observacao` | `{ telefone, fonte:"PEDIDO"\|"FILA"\|"KITFESTA", numero, pedidoId?, tipo?, texto, idempotencyKey? }` | **(v1.10.0)** A Ana acrescenta uma informação a UM pedido que ainda não foi entregue. Identifica só por telefone (nunca CPF/CNPJ). `{ encontrado, gravado, jaGravado, fonte, numero, pedidoId, observacao, total }`; telefone/pedido que não batem: `{ encontrado:false }`; mesma `idempotencyKey` com outro texto: `409 CHAVE_REUTILIZADA`. Ver seção "Informações acrescentadas ao pedido (v1.10.0)". |
+| POST | `/cliente/local-entrega` | `{ telefone, logradouro, cidade, numero?, bairro?, estado?, cep?, complemento?, referencia?, latitude?, longitude?, linkLocalizacao?, confirmadoPeloCliente }` | **(v1.11.0)** A Ana **cadastra a "outra loja"** do cliente (só quando ele não tem nenhuma; nunca troca a que existe). Identifica só por telefone (nunca CPF/CNPJ). `{ encontrado, gravado, jaGravado, outraLoja:{cidade,resumo,referencia,temPontoNoMapa} }`; telefone que não bate: `{ encontrado:false }`; já tem loja: `409 JA_TEM_OUTRA_LOJA`. Só funciona com o recurso ligado **e** o cadastro pela Ana liberado (`editor`). Ver seção "Local de entrega (v1.11.0)". |
+| POST | `/cliente/pedido/local-entrega` | `{ telefone, fonte:"PEDIDO"\|"FILA", numero?, pedidoId?, tipo?, localEntrega:{ modo, ... } }` | **(v1.11.0)** A Ana **muda o local de entrega de UM pedido** (da fila do site/da Ana ou pedido real) enquanto ele não está em carga nem entregue. Identifica só por telefone. `{ encontrado, gravado, jaGravado, fonte, numero, pedidoId, localEntrega:{modo,cidade,resumo,faltaEscolher} }`; pedido de outro cliente/inexistente: `{ encontrado:false }`. Ver seção "Local de entrega (v1.11.0)". |
 | POST | `/cliente/situacao` | `{ telefone }` | **(v1.6, 🔒 só painel da equipe — NUNCA tool da IA)** `{ reconhecido, inadimplente, titulosVencidos, valorVencido, vencidoDesde, diasAtraso, titulosAbertos, valorAberto }` |
 | POST | `/cliente/criar-lead` | `{ nomeEstabelecimento, whatsapp, contato?, cidade?, observacoes? }` | Cria um prospect no CRM interno (mesma tabela que os vendedores veem). Retorna `{ id, numero, etapa }`. `origemLead` é sempre fixado como `"WHATSAPP_IA"`. **(v1.5.1)** a `cidade` é gravada com a grafia oficial (`"JOINVILLE"`/`"joinvile"` → `"Joinville"`, `"ITAPOA"` → `"Itapoá"`) — mande como o cliente escreveu, sem tratar. **(09/2026, cadastro oficial de cidades)** cidade que não existe na lista do CA-Hardt **continua sendo aceita** (modo tolerante): o lead é criado normalmente e a cidade vira uma pendência interna para o escritório cadastrar ou corrigir. Nunca devolve erro por causa da cidade; a resposta não mudou |
 | POST | `/cliente/buscar` | `{ busca, limite? }` (mín. 3 caracteres; padrão 10, máx 20) | **(v1.5, só painel da equipe)** Busca parcial por Razão Social, Nome Fantasia ou CPF/CNPJ (11+ dígitos = documento) em **clientes e fornecedores**. Retorna `{ clientes:[{tipo,documento,nome,nomeFantasia,cidade,vendedor,ativo,telefones,whatsapps}] }` — `tipo` é `"CLIENTE"` ou `"FORNECEDOR"` (v1.6.2). Ver seção "Busca e ficha para o painel". **(v1.8)** cada item ganha `cadastroACorrigir` (`null` para fornecedor). |
@@ -760,6 +762,22 @@ curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
 curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
   -d '{"telefone":"5547999998888","fonte":"FILA","numero":87,"texto":"Quem recebe é a Maria."}' \
   https://<dominio>/api/ia-consulta/v1/cliente/pedido/observacao
+# v1.11.0 — local de entrega (só responde com o recurso ligado no sistema; desligado = 409 LOCAL_ENTREGA_DESLIGADO)
+# o reconhecimento passa a trazer "locaisEntrega" (ausente = recurso desligado)
+curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
+  -d '{"telefone":"5547999998888"}' https://<dominio>/api/ia-consulta/v1/congelados/reconhecer-telefone
+# fechar o pedido escolhendo o local (campo opcional "localEntrega"; sem ele tudo continua como antes)
+curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
+  -d '{"telefone":"5547999998888","itens":[{"id":"<id do catálogo>","quantidade":10}],"modo":"entrega","data":"2026-12-17","idempotencyKey":"'"$(uuidgen)"'","localEntrega":{"modo":"OUTRA_LOJA"}}' \
+  https://<dominio>/api/ia-consulta/v1/congelados/pedido
+# cadastrar a outra loja (cliente confirmou)
+curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
+  -d '{"telefone":"5547999998888","logradouro":"Rua dos Ipês","numero":"450","bairro":"América","cidade":"Joinville","confirmadoPeloCliente":true}' \
+  https://<dominio>/api/ia-consulta/v1/cliente/local-entrega
+# mudar o local de um pedido que ainda está na fila (numero = numeroFila) ou de um pedido real (fonte PEDIDO)
+curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
+  -d '{"telefone":"5547999998888","fonte":"FILA","numero":87,"localEntrega":{"modo":"OUTRO_ENDERECO","endereco":"Rua XV, 80, Centro","cidade":"Joinville"}}' \
+  https://<dominio>/api/ia-consulta/v1/cliente/pedido/local-entrega
 ```
 
 ## Histórico de versões
@@ -907,6 +925,7 @@ curl -H "x-ia-api-key: SUACHAVE" -X POST -H "Content-Type: application/json" \
 
 - **1.9.0** (2026-12-02) — Endereço de entrega e link da localização do PEDIDO, gravados pela Ana. Endpoint novo `POST /cliente/pedido/endereco-entrega` (seção "Endereço de entrega e link da localização (v1.9.0)"). Em `POST /kitfesta/pedido/:id/dados-cadastro` a resposta ganha o campo novo `enderecoMantido:true` (só quando a equipe já tinha corrigido o endereço na tela: o `enderecoEntrega` devolvido é o da equipe, não o enviado). Tudo aditivo — nenhum campo existente mudou de nome/tipo; aviso informativo em `meta.avisos` (desde 2026-12-02).
 - **1.10.0** (2026-12-03) — Informações acrescentadas ao pedido até a entrega. Endpoint novo `POST /cliente/pedido/observacao` e campo novo `observacoesAdicionais[]` no objeto único de pedido (só as de origem ANA), nas duas fontes. Tudo aditivo — nenhum campo existente mudou de nome/tipo; sem aviso.
+- **1.11.0** (2026-12-10) — Local de entrega pela Ana. Campo novo `locaisEntrega` nos dois reconhecimentos; campo novo `localEntrega` no objeto único de pedido e na resposta de `POST /congelados/pedido`; `POST /congelados/pedido` aceita `localEntrega` (opcional); endpoints novos `POST /cliente/local-entrega` e `POST /cliente/pedido/local-entrega` (seção "Local de entrega (v1.11.0)"). Com o recurso desligado as chaves novas **não existem** (resposta idêntica à 1.10.0) e `localEntrega` enviado responde `409 LOCAL_ENTREGA_DESLIGADO`. Tudo aditivo — nenhum campo existente mudou de nome/tipo; aviso informativo em `AVISOS`.
 
 ## Endereço de entrega e link da localização (v1.9.0)
 
@@ -1003,6 +1022,121 @@ Semântica **parcial**: chave ausente = não mexe; precisa de pelo menos uma das
 | 401 / 429 / 503 | (sem `code`) | chave inválida / limite 60 por minuto / chave não configurada |
 
 **Leitura:** o [objeto único de pedido](#objeto-único-de-pedido-v16) ganhou `observacoesAdicionais[]` nas duas fontes — **só o que a própria Ana gravou**. `observacoes` e `observacaoInterna` continuam como antes.
+
+## Local de entrega (v1.11.0)
+
+O cliente pode ter **uma "outra loja"** para entrega, além do endereço do cadastro. A Ana passa a **saber** onde entregar, **escolher o local ao fechar o pedido**, **cadastrar a outra loja** (com o "sim" do cliente) e **mudar o local de um pedido** que ainda não saiu. Nota fiscal e cobrança continuam no endereço do cadastro. Regras desta API (valem para tudo desta seção):
+
+- **Só o telefone identifica** quem está falando (CPF/CNPJ no body é ignorado). Pedido de **outro cliente**, número inexistente ou telefone que não bate → `200 { "encontrado": false }` (mesma resposta; não revela existência). Nenhuma resposta traz endereço de outro cliente e nenhum erro devolve o endereço da loja.
+- **Recurso desligado no sistema = nada muda:** as chaves `locaisEntrega` e `localEntrega` **não existem** nas respostas (nem `null`) e os dois endpoints novos, e `localEntrega` no pedido, respondem `409 LOCAL_ENTREGA_DESLIGADO` **sem criar nada**. O bot de hoje, sem nenhuma mudança, continua fechando pedido normalmente.
+- **Vocabulário da API:** `modo` = `OUTRA_LOJA` (a loja guardada) · `CADASTRO` (o endereço do cadastro) · `OUTRO_ENDERECO` (um endereço só para este pedido, com cidade). Aceita maiúscula/minúscula e espaços. Nenhum campo novo é obrigatório.
+- Nada aqui envia WhatsApp, grava arquivo ou muda o cadastro do cliente. O motorista e o mapa continuam no cadastro até a equipe ligar o resto: `visivelParaMotorista` do endpoint `/cliente/pedido/endereco-entrega` **continua `false`**.
+
+### `locaisEntrega` — reconhecimentos (campo novo)
+
+Em `POST /cliente/reconhecer-telefone` e `POST /congelados/reconhecer-telefone`, só com `reconhecido:true` **e** o recurso ligado (senão a chave não existe):
+
+```json
+"locaisEntrega": {
+  "perguntar": true,
+  "cadastro":  { "cidade": "Araquari", "resumo": "Rua das Palmeiras, 120, Centro" },
+  "outraLoja": { "cidade": "Joinville", "resumo": "Rua dos Ipês, 450, América", "referencia": "ao lado do posto", "temPontoNoMapa": true },
+  "podeCadastrarOutraLoja": false
+}
+```
+
+- `perguntar` = o cliente tem outra loja ativa (a Ana pergunta "onde entrego?" a cada pedido de **entrega**). `outraLoja` é `null` quando não tem.
+- `podeCadastrarOutraLoja` = o cadastro pela Ana está liberado no sistema **e** o cliente não tem loja **e** o telefone está em **um só** cadastro (telefone em 2 cadastros: `false`, não dá para saber de quem seria).
+- `cadastro.cidade` e `cadastro.resumo` podem ser `null` (cadastro sem endereço). `resumo` = "logradouro, número, bairro".
+
+### `localEntrega` no objeto de pedido (campo novo)
+
+`GET /cliente/pedido/:numero`, `POST /cliente/historico-pedidos`, `ultimoPedidoDetalhe` e `pedidosEmAberto[]` (dos dois reconhecimentos) e a resposta de `POST /congelados/pedido`. Só com o recurso ligado; o valor é um objeto ou `null`:
+
+```json
+"localEntrega": { "modo": "OUTRA_LOJA", "cidade": "Joinville", "resumo": "Rua dos Ipês, 450, América", "faltaEscolher": false }
+```
+
+- `modo`: `OUTRA_LOJA` | `CADASTRO` | `OUTRO_ENDERECO` | `null`. Pedido sem escolha de cliente que tem loja: `{ "modo": null, "cidade": null, "resumo": null, "faltaEscolher": true }` (a equipe escolhe no escritório).
+- `null` = não se aplica: cliente sem outra loja, retirada, pedido anterior à loja, Kit Festa (tem fluxo próprio), fila já convertida (o pedido real carrega a escolha), fila recusada/cancelada.
+- É calculado pela **mesma regra das telas**: a Ana nunca diz uma coisa e o app outra.
+
+### `POST /congelados/pedido` — campo `localEntrega` (opcional)
+
+Três formatos (`null`/ausente = sem escolha = comportamento de sempre):
+
+```json
+{ "modo": "OUTRA_LOJA" }
+{ "modo": "CADASTRO" }
+{ "modo": "OUTRO_ENDERECO", "endereco": "Rua XV, 80, Centro", "cidade": "Joinville", "linkLocalizacao": "https://www.google.com/maps?q=-26.30,-48.84" }
+```
+
+Ordem das checagens (nada é criado se alguma falhar): retry idempotente (devolve o que já foi gravado e **ignora** a escolha nova) → `modo:"retirada"` ignora a escolha sem validar → recurso desligado → validação → `OUTRA_LOJA` exige loja ativa. Cliente novo (visitante) aceita `OUTRO_ENDERECO` e `CADASTRO`. `cidade` vem padronizada na resposta ("joinville" → "Joinville").
+
+| HTTP | `code` | Quando |
+|---|---|---|
+| 400 | `MODO_INVALIDO` | `modo` ausente/desconhecido, ou `localEntrega` não é objeto |
+| 400 | `ENDERECO_VAZIO` / `ENDERECO_LONGO` | `OUTRO_ENDERECO` sem `endereco` / mais de 500 caracteres |
+| 400 | `ENDERECO_INVALIDO` | `endereco` que não é texto, caractere nulo, cidade inválida |
+| 400 | `CIDADE_OBRIGATORIA` | `OUTRO_ENDERECO` sem `cidade` |
+| 400 | `LINK_INVALIDO` | `linkLocalizacao` fora do padrão (só http/https) |
+| 409 | `SEM_OUTRA_LOJA` | `OUTRA_LOJA` e o cliente não tem loja ativa (inclui visitante) |
+| 409 | `LOCAL_ENTREGA_DESLIGADO` | escolha enviada com o recurso desligado |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | o sistema não conseguiu ler a configuração agora — nada foi criado; repita com a **mesma** `idempotencyKey` |
+
+Os erros de hoje (`PROMOCAO_INVALIDA`, `VISITANTE_SEM_CPF`...) **não mudam** (continuam `400`).
+
+### `POST /cliente/local-entrega` — cadastrar a outra loja
+
+**Só cria; nunca troca.** Use depois que o cliente disse "pode guardar". Body: `telefone`, `logradouro`, `cidade` e `confirmadoPeloCliente: true` obrigatórios; opcionais `numero`, `bairro`, `complemento`, `estado` (sigla), `cep` (8 dígitos), `referencia`, `latitude` + `longitude` (juntas), `linkLocalizacao` (só serve para extrair a coordenada quando não vieram latitude/longitude; link curto sem coordenada grava a loja sem ponto no mapa).
+
+```json
+{ "encontrado": true, "gravado": true, "jaGravado": false,
+  "outraLoja": { "cidade": "Joinville", "resumo": "Rua dos Ipês, 450, América", "referencia": "ao lado do posto", "temPontoNoMapa": true } }
+```
+
+Retry com o mesmo endereço: `gravado:false, jaGravado:true`. Telefone que não bate: `200 { "encontrado": false }`. Ordem das checagens: telefone → confirmação → recurso/cadastro pela Ana ligados → quem é → telefone em vários cadastros → validação → mesmo endereço do cadastro → grava. Fica no histórico da loja com origem `ANA`.
+
+| HTTP | `code` | Quando |
+|---|---|---|
+| 400 | `TELEFONE_OBRIGATORIO`, `CONFIRMACAO_OBRIGATORIA` | sem telefone / sem `confirmadoPeloCliente: true` (o valor precisa ser o booleano `true`) |
+| 400 | `ENDERECO_INCOMPLETO` | falta rua ou cidade |
+| 400 | `ENDERECO_INVALIDO` | CEP/UF/tamanho/caractere inválido |
+| 400 | `PONTO_INVALIDO` | só latitude ou só longitude, ou fora do Brasil |
+| 400 | `LINK_INVALIDO` | link fora do padrão |
+| 409 | `JA_TEM_OUTRA_LOJA` | o cliente já tem loja ativa **e o endereço é outro** — a Ana não troca (use `OUTRO_ENDERECO` neste pedido; para trocar a loja, passe para a equipe). A resposta **não** ecoa o endereço da loja |
+| 409 | `ENDERECO_IGUAL_CADASTRO` | é o endereço do cadastro (use `CADASTRO`) |
+| 409 | `TELEFONE_EM_VARIOS_CADASTROS` | o telefone bate com mais de um cadastro: não cadastre, passe para a equipe |
+| 409 | `LOCAL_ENTREGA_DESLIGADO` | recurso desligado **ou** cadastro pela Ana não liberado |
+| 409 | `CONFLITO` | alguém mexeu ao mesmo tempo (5 tentativas) — repita |
+
+### `POST /cliente/pedido/local-entrega` — mudar o local de um pedido
+
+Body: `telefone`, `fonte` (`PEDIDO` | `FILA`), `numero` (ou `pedidoId`, que vale mais; em `FILA` o `pedidoId` é o id da fila), `tipo` opcional (`NORMAL|ESPECIAL|BONIFICACAO`, só afina a busca por `numero` em `PEDIDO`) e `localEntrega` (os 3 formatos acima).
+
+```json
+{ "encontrado": true, "gravado": true, "jaGravado": false, "fonte": "FILA", "numero": 87, "pedidoId": "uuid-da-fila-ou-do-pedido",
+  "localEntrega": { "modo": "CADASTRO", "cidade": "Araquari", "resumo": "Rua das Palmeiras, 120, Centro", "faltaEscolher": false } }
+```
+
+- **`FILA`** aberta (aguardando/pendente de cadastro): troca a escolha guardada na fila (a equipe a vê ao aprovar). Fila **já aprovada**: a escolha vai para o **pedido real** (`pedidoId` = o do pedido) e valem as **mesmas travas** do `PEDIDO`: pedido já em carga → `409 PEDIDO_EM_CARGA`; entrega já andando/entregue → `409 ENTREGA_NAO_PENDENTE` (repetir a escolha que já está gravada continua `jaGravado:true`). A troca da escolha numa fila aberta fica no histórico (`AuditLog`, só o modo). Se a aprovação acontecer no meio da chamada, a escolha segue para o pedido real; se foi recusada, `PEDIDO_ENCERRADO`.
+- **`PEDIDO`** real: enquanto estiver pendente e **fora de carga**. Se o pedido tinha um endereço digitado antes, a Ana pode substituí-lo (o texto antigo fica no histórico `AuditLog`). Repetir a mesma escolha = `jaGravado:true` (inclusive se o pedido já entrou em carga depois). Número repetido entre pedidos do mesmo cliente (normal/especial/bonificação) → `PEDIDO_AMBIGUO` com `candidatos`.
+- Kit Festa **não** entra aqui (`PEDIDO_KITFESTA`; use `/cliente/pedido/endereco-entrega`). Não misture os dois endpoints no mesmo pedido.
+
+| HTTP | `code` | Quando |
+|---|---|---|
+| 400 | `TELEFONE_OBRIGATORIO`, `NUMERO_INVALIDO`, `FONTE_INVALIDA`, `TIPO_INVALIDO` | entrada ruim |
+| 400 | os de endereço da tabela do pedido (`MODO_INVALIDO`, `ENDERECO_*`, `CIDADE_OBRIGATORIA`, `LINK_INVALIDO`) | escolha inválida |
+| 409 | `SEM_OUTRA_LOJA` | `OUTRA_LOJA` sem loja ativa |
+| 409 | `PEDIDO_AMBIGUO` | vem `candidatos:[{ pedidoId, tipo, numero, dataPrevista }]` — só do próprio cliente; repita com `pedidoId` |
+| 409 | `PEDIDO_KITFESTA`, `RETIRADA` | Kit Festa / pedido de retirada |
+| 409 | `PEDIDO_EM_CARGA`, `ENTREGA_NAO_PENDENTE` | já está numa carga / já saiu ou foi entregue: passe para a equipe |
+| 409 | `PEDIDO_CANCELADO`, `PEDIDO_EXCLUIDO`, `PEDIDO_DEVOLVIDO`, `PEDIDO_ENCERRADO` | pedido encerrado |
+| 409 | `CONFLITO` | alguém mexeu ao mesmo tempo — repita |
+| 409 | `LOCAL_ENTREGA_DESLIGADO` | recurso desligado (checado antes de identificar o pedido) |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | não deu para ler a configuração agora — repita |
+
+**Janela conhecida:** se a equipe aprovar a fila no mesmo instante em que a Ana muda a escolha, o pedido pode nascer com a escolha antiga (ou "falta escolher", em vermelho para a equipe). É o lado seguro: nenhum pedido sai para o lugar errado sem aparecer para a equipe.
 
 ## Cadastro a corrigir (v1.8.0)
 

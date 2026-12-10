@@ -120,9 +120,26 @@
 // entregue/devolvido/cancelado/encerrado; NÃO envia WhatsApp e NÃO altera `observacoes`) e
 // campo novo `observacoesAdicionais[]` no objeto único de pedido, nas duas fontes (só o que a própria Ana gravou — o que
 // a equipe escreve é interno). Tudo aditivo — nenhum campo removido/renomeado; sem aviso.
-const VERSAO_API = '1.10.0';
+// · 1.11.0 (2026-12-10) LOCAL DE ENTREGA pela Ana (recurso desligado = nenhuma chave nova, resposta idêntica à 1.10.0):
+// campo novo `locaisEntrega` em cliente/reconhecer-telefone e congelados/reconhecer-telefone (cadastro, outra loja,
+// `perguntar`, `podeCadastrarOutraLoja`); campo novo `localEntrega` no objeto único de pedido (GET cliente/pedido/:numero,
+// historico-pedidos, ultimoPedidoDetalhe, pedidosEmAberto) e na resposta de POST congelados/pedido; POST congelados/pedido
+// aceita `localEntrega` opcional ({modo:OUTRA_LOJA|CADASTRO|OUTRO_ENDERECO,...}); novos POST cliente/local-entrega (cadastra a
+// outra loja — só cria, nunca troca; exige confirmadoPeloCliente) e POST cliente/pedido/local-entrega (muda o local de um
+// pedido da fila ou real que ainda não saiu). Identificação só por telefone. O bot atual, sem nenhuma mudança, continua
+// fechando pedido. Tudo aditivo — nenhum campo removido/renomeado; aviso informativo registrado em AVISOS.
+const VERSAO_API = '1.11.0';
 
 const AVISOS = [
+    // AVISO INFORMATIVO (v1.11.0, não é quebra de contrato): nada removido/renomeado e nenhum campo novo é obrigatório.
+    {
+        desde: '2026-12-10',
+        mensagem: "Local de entrega (v1.11.0): quando o recurso está ligado no sistema, os reconhecimentos ganham 'locaisEntrega', "
+            + "os pedidos ganham 'localEntrega' e POST /congelados/pedido aceita 'localEntrega' (opcional). Com o recurso desligado "
+            + "essas chaves não existem e enviar 'localEntrega' responde 409 LOCAL_ENTREGA_DESLIGADO (nada é criado). "
+            + "Novos endpoints: POST /cliente/local-entrega e POST /cliente/pedido/local-entrega. Quem não usa nada disso "
+            + "continua exatamente como antes."
+    },
     // AVISO INFORMATIVO (v1.9.0, não é quebra de contrato): nenhum campo removido/renomeado. O VALOR de `enderecoEntrega`
     // devolvido por dados-cadastro pode vir diferente do enviado quando a equipe já corrigiu o endereço do pedido.
     {

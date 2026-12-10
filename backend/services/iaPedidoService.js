@@ -19,6 +19,7 @@ const observacaoSvc = require('./pedidoObservacaoService'); // informações acr
 const {
     PRODUTO_INCLUDE_IA, carregarExtrasProdutos, produtoParaIA, preparoLabelDeEtiqueta, round2, dataSP,
 } = require('./iaProdutoSerializer');
+const localEntregaIA = require('./iaLocalEntregaSerializer'); // v1.11.0: `localEntrega` do pedido (só com o recurso ligado)
 
 const dec = (v) => (v == null ? 0 : Number(v));
 const STATUS_FILA_ABERTA = ['AGUARDANDO', 'PENDENTE_CADASTRO'];
@@ -36,7 +37,7 @@ const PEDIDO_SELECT = (comItens) => ({
     id: true, numero: true, dataVenda: true, dataEntrega: true, statusEntrega: true,
     especial: true, bonificacao: true, cancelado: true, canalOrigem: true, nfeNumero: true,
     createdAt: true, observacoes: true, devolucaoFinalizada: true,
-    congeladosPedido: { select: { numero: true, origem: true, observacaoInterna: true, observacoesAdicionais: OBS_ANA } },
+    congeladosPedido: { select: { numero: true, origem: true, observacaoInterna: true, modo: true, observacoesAdicionais: OBS_ANA } }, // `modo` (v1.11.0): retirada não tem local de entrega
     kitFestaPedido: { select: { observacoesAdicionais: OBS_ANA } },
     observacoesAdicionais: OBS_ANA,
     embarque: { select: { responsavel: { select: { nome: true } } } },
@@ -157,6 +158,8 @@ function pedidoParaIA(fonte, reg, ctx) {
             // v1.10.0: só as de origem ANA — da fila e, se já convertida, do pedido gerado
             observacoesAdicionais: obsDaAna(reg.observacoesAdicionais, reg.pedido?.observacoesAdicionais),
             nfeNumero: null,
+            // v1.11.0 (aditivo): a chave só existe com o recurso "local de entrega" ligado
+            ...(ctx.locais ? { localEntrega: ctx.locais.get(`FILA:${reg.id}`) ?? null } : {}),
             ...(comItens ? { itens } : {}),
         };
     }
@@ -212,6 +215,8 @@ function pedidoParaIA(fonte, reg, ctx) {
         // v1.10.0: só as de origem ANA — do pedido e da fila (site/Kit) que virou o pedido
         observacoesAdicionais: obsDaAna(reg.observacoesAdicionais, cpRel?.observacoesAdicionais, reg.kitFestaPedido?.observacoesAdicionais),
         nfeNumero: reg.nfeNumero ?? null,
+        // v1.11.0 (aditivo): a chave só existe com o recurso "local de entrega" ligado
+        ...(ctx.locais ? { localEntrega: ctx.locais.get(`PEDIDO:${reg.id}`) ?? null } : {}),
         ...(comItens ? { itens } : {}),
     };
 }
@@ -235,7 +240,7 @@ function produtosDeEntradas(entradas) {
 // precisa dos mesmos extras pro catálogo + pros dois pedidos), passa pronto aqui e a função
 // não refaz a consulta — é isso que elimina as ~3 cargas redundantes por mensagem no caminho
 // quente (reconhecer-telefone). Sem eles, comportamento idêntico ao de antes (carrega sozinho).
-async function serializarLote(entradas, { cliente = null, comItens = true, acrescimoPct = null, precoClientePorProduto = null, extras = null, preparos = null } = {}) {
+async function serializarLote(entradas, { cliente = null, comItens = true, acrescimoPct = null, precoClientePorProduto = null, extras = null, preparos = null, contextoLocal = undefined } = {}) {
     const precisaCarregar = comItens && (!extras || !preparos);
     const produtos = precisaCarregar ? produtosDeEntradas(entradas) : [];
     const [extrasFinal, preparosFinal, acr] = await Promise.all([
@@ -244,6 +249,14 @@ async function serializarLote(entradas, { cliente = null, comItens = true, acres
         acrescimoPct != null ? Promise.resolve(dec(acrescimoPct)) : acrescimoDoCliente(cliente),
     ]);
     const ctx = { comItens, extras: extrasFinal, preparos: preparosFinal, acrescimoPct: acr, precoClientePorProduto, hoje: hojeSP() };
+    // v1.11.0: local de entrega de cada pedido. Recurso desligado → `ctx.locais` não existe e NENHUMA chave nova sai. Falhou → idem
+    // (a resposta é a de hoje; log sem endereço). `contextoLocal` já carregado pelo reconhecimento evita repetir config/loja.
+    try {
+        const locais = await localEntregaIA.locaisDoLote(entradas, cliente, contextoLocal);
+        if (locais) ctx.locais = locais;
+    } catch (e) {
+        console.error('[IaLocalEntrega] local de entrega dos pedidos não carregou (resposta segue sem o campo):', e.message);
+    }
     return entradas.map(({ fonte, reg }) => pedidoParaIA(fonte, reg, ctx));
 }
 

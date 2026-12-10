@@ -87,6 +87,12 @@ v1.post('/cliente/pedido/endereco-entrega', iaClienteCtrl.gravarEnderecoPedido);
 // tool da IA: e acao transacional provocada pelo cliente na conversa. Identifica por telefone (nunca CPF/CNPJ). Nao
 // envia WhatsApp nem altera o pedido; a informacao e interna (nao sai na nota, recibo nem vai ao cliente).
 v1.post('/cliente/pedido/observacao', iaClienteCtrl.acrescentarObservacaoPedido);
+// v1.11.0 — LOCAL DE ENTREGA pela Ana. Os dois PODEM ser tool da IA: sao acoes transacionais provocadas por um ato concreto do
+// cliente na conversa (quer receber em outra loja / quer mudar o local de um pedido). Identificam por telefone (nunca CPF/CNPJ).
+// Nao enviam WhatsApp. Com o recurso desligado respondem 409 LOCAL_ENTREGA_DESLIGADO e nao gravam nada. O campo opcional
+// `localEntrega` do POST /congelados/pedido e `locaisEntrega`/`localEntrega` das leituras so aparecem com o recurso ligado.
+v1.post('/cliente/local-entrega', iaClienteCtrl.cadastrarOutraLoja);          // cadastra a "outra loja" (so cria; nunca troca a que existe)
+v1.post('/cliente/pedido/local-entrega', iaClienteCtrl.alterarLocalPedido);   // muda o local de UM pedido (fila ou pedido) antes da carga
 
 // Cliente — busca/ficha para o PAINEL da equipe do bot (v1.5.0). NÃO entram nas tools da IA:
 // quem chama é o backend do bot a partir da tela logada da equipe, para vincular a conversa ao

@@ -28,6 +28,7 @@ const CACHE_FRAGMENTOS = [
     'controllers/iaClienteController.js', 'controllers/iaCatalogoController.js',
     'services/kitFestaService.js', 'services/congeladosService.js',
     'services/iaClienteService.js', 'services/iaCatalogoService.js',
+    'services/iaLocalEntregaService.js', 'services/iaLocalEntregaSerializer.js', 'services/iaPedidoService.js', 'services/localEntregaService.js',
 ];
 
 function montarApp() {

@@ -1,8 +1,8 @@
 # Ana: "onde entrego?" — instruções para ajustar o bot
 
-> **AINDA NÃO ESTÁ PUBLICADO.** Nada do que é "novo" aqui existe hoje na API.
-> A versão atual é **1.10.0**. Quando sair, a versão muda (prevista **1.11.0**) e `backend/docs/ia-consulta-api.md` do CA-Hardt passa a ser a fonte oficial.
-> **Não decida pela versão.** Decida pelo campo `locaisEntrega`: ausente ou `null` = comporte-se como hoje.
+> **Publicado na API 1.11.0 com o recurso DESLIGADO** (a equipe liga depois, por decisão do dono). Fonte oficial: `backend/docs/ia-consulta-api.md` do CA-Hardt (seção "Local de entrega (v1.11.0)").
+> **Não decida pela versão.** Decida pela **chave** `locaisEntrega`: **ausente** (a chave não existe) = recurso desligado, comporte-se como hoje. Com o recurso desligado, `localEntrega` no pedido e os dois endpoints novos respondem `409 LOCAL_ENTREGA_DESLIGADO` e nada é criado.
+> **Um endpoint de cada vez:** o bot atual, sem nenhuma mudança, continua fechando pedido. Dá para adotar primeiro só o `locaisEntrega` + `localEntrega` no pedido; `cadastrar_outra_loja` e `alterar_local_pedido` entram depois, cada um quando estiver pronto.
 
 Data: 08/12/2026. Bot: `~/dev-local/hardt-wpp-bot` (arquivos citados em `backend/src`; as linhas valem para a cópia de trabalho desta data, que tinha alterações não commitadas).
 
@@ -115,8 +115,8 @@ Sem outra loja:
 "locaisEntrega": { "perguntar": false, "cadastro": { "cidade": "Araquari", "resumo": "Rua das Palmeiras, 120, Centro" },
                    "outraLoja": null, "podeCadastrarOutraLoja": true }
 ```
-- `null`: recurso desligado.
-- Telefone ligado a mais de um cadastro: `podeCadastrarOutraLoja: false`.
+- **Chave ausente**: recurso desligado (nunca vem `null`). Trate "sem `locaisEntrega`" como hoje.
+- `podeCadastrarOutraLoja` é `true` só se o cadastro pela Ana estiver liberado no sistema **e** o cliente não tiver loja **e** o telefone estiver em um só cadastro. Telefone ligado a mais de um cadastro: `false`.
 
 ### 4.2 Campo novo ao criar pedido: `POST /congelados/pedido`
 
@@ -139,8 +139,9 @@ Resposta (os campos de hoje, mais `localEntrega`):
 { "id": "…", "numero": 123, "status": "AGUARDANDO", "total": 240.0, "origem": "WHATSAPP_IA", "itens": [ ],
   "localEntrega": { "modo": "OUTRA_LOJA", "cidade": "Joinville", "resumo": "Rua dos Ipês, 450, América", "faltaEscolher": false } }
 ```
-- `localEntrega` na resposta é `null` com o recurso desligado.
+- `localEntrega` na resposta **só existe com o recurso ligado** (desligado: a chave não vem; e enviar `localEntrega` com o recurso desligado dá `409 LOCAL_ENTREGA_DESLIGADO`, nada é criado).
 - `modo: "retirada"` ignora a escolha.
+- `endereco` é um **texto** ("Rua XV, 80, Centro"); a `cidade` vem padronizada na resposta ("joinville" → "Joinville").
 - Cliente novo (visitante) pode usar `OUTRO_ENDERECO`.
 - Retry com a mesma `idempotencyKey` devolve a escolha **já gravada** e ignora a nova. Para mudar, use 4.4 com `fonte:"FILA"`.
 
@@ -151,10 +152,12 @@ Erros (nada é criado):
 | 400 | `MODO_INVALIDO` | Erro de programação. Registre e avise a equipe. |
 | 400 | `ENDERECO_VAZIO` | Peça o endereço de novo. |
 | 400 | `ENDERECO_LONGO` | Máximo 500 caracteres. Resuma e confirme. |
+| 400 | `ENDERECO_INVALIDO` | `endereco` não é texto, tem caractere inválido ou a cidade é inválida. Peça de novo. |
 | 400 | `CIDADE_OBRIGATORIA` | Pergunte a cidade. |
 | 400 | `LINK_INVALIDO` | Reenvie sem `linkLocalizacao`. |
 | 409 | `SEM_OUTRA_LOJA` | A loja foi removida. Reconheça de novo e pergunte. |
 | 409 | `LOCAL_ENTREGA_DESLIGADO` | Reenvie sem `localEntrega` e ponha o endereço em `observacaoInterna`. |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | O sistema não leu a configuração agora; nada foi criado. Repita com a **mesma** `idempotencyKey`. |
 
 Os erros de hoje (`PROMOCAO_INVALIDA` etc.) não mudam.
 
@@ -169,7 +172,8 @@ Só cria quando o cliente **não tem** nenhuma. Nunca substitui.
   "linkLocalizacao": null,
   "confirmadoPeloCliente": true }
 ```
-Obrigatórios: `telefone`, `logradouro`, `cidade`, `confirmadoPeloCliente: true`. Mande `latitude` e `longitude` juntos quando tiver a localização.
+Obrigatórios: `telefone`, `logradouro`, `cidade`, `confirmadoPeloCliente: true` (o booleano `true`). Mande `latitude` e `longitude` juntos quando tiver a localização.
+`linkLocalizacao` **só serve para tirar a coordenada** quando não vieram `latitude`/`longitude`: link curto (maps.app.goo.gl) sem coordenada grava a loja **sem ponto no mapa** (`temPontoNoMapa:false`) — nada é cadastrado a mais.
 
 Resposta:
 ```json
@@ -184,15 +188,21 @@ Resposta:
 | 400 | `TELEFONE_OBRIGATORIO` | Erro de programação. |
 | 400 | `CONFIRMACAO_OBRIGATORIA` | Peça o "sim" do cliente antes. |
 | 400 | `ENDERECO_INCOMPLETO` | Pergunte rua e cidade. |
-| 400 | `PONTO_INVALIDO` | Reenvie sem latitude/longitude. |
+| 400 | `ENDERECO_INVALIDO` | CEP, UF ou tamanho inválido. Peça de novo. |
+| 400 | `PONTO_INVALIDO` | Só um dos dois, ou fora do Brasil. Reenvie sem latitude/longitude. |
+| 400 | `LINK_INVALIDO` | Reenvie sem `linkLocalizacao`. |
 | 409 | `JA_TEM_OUTRA_LOJA` | Não troque. Use `OUTRO_ENDERECO` neste pedido; se ele quer trocar a loja, passe para a equipe. |
 | 409 | `ENDERECO_IGUAL_CADASTRO` | É o endereço do cadastro. Use `CADASTRO` ou não envie nada. |
 | 409 | `TELEFONE_EM_VARIOS_CADASTROS` | Não cadastre. Use `OUTRO_ENDERECO` e passe para a equipe. |
-| 409 | `LOCAL_ENTREGA_DESLIGADO` | Ponha o endereço em `observacaoInterna`. |
+| 409 | `LOCAL_ENTREGA_DESLIGADO` | Recurso desligado **ou** cadastro pela Ana não liberado. Ponha o endereço em `observacaoInterna`. |
+| 409 | `CONFLITO` | Alguém mexeu ao mesmo tempo. Repita uma vez. |
 
 ### 4.4 Endpoint novo: `POST /cliente/pedido/local-entrega` (mudar o local de um pedido)
 
-Para pedido comum ou da fila, ainda não entregue.
+Para pedido comum ou da fila, ainda não entregue e **fora de carga**.
+- **Kit Festa não entra aqui** (`PEDIDO_KITFESTA`): use `POST /cliente/pedido/endereco-entrega`. Não misture os dois endpoints no mesmo pedido.
+- Pedido da fila **já aprovado depois**: a escolha é aplicada no **pedido real** (a resposta traz `fonte:"FILA"` e o `pedidoId` do pedido), com as mesmas travas: se já está em carga (`PEDIDO_EM_CARGA`) ou a entrega já andou (`ENTREGA_NAO_PENDENTE`), passe para a equipe.
+- Pedido que já tinha um endereço digitado antes de entrar na carga: a Ana **pode substituir** (o texto antigo fica no histórico).
 ```json
 { "telefone": "5547999998888", "fonte": "PEDIDO", "numero": 1234,
   "localEntrega": { "modo": "CADASTRO" } }
@@ -214,6 +224,7 @@ Número que não é do cliente do telefone: `200 { "encontrado": false }`.
 | 400 | os de endereço da tabela 4.2 | Igual a 4.2. |
 | 409 | `SEM_OUTRA_LOJA` | Reconheça de novo e pergunte. |
 | 409 | `PEDIDO_AMBIGUO` | Vem `candidatos[]`. Pergunte qual e repita com `pedidoId`. |
+| 409 | `PEDIDO_KITFESTA` | É Kit Festa: use `/cliente/pedido/endereco-entrega`. |
 | 409 | `PEDIDO_EM_CARGA`, `ENTREGA_NAO_PENDENTE` | Passe para a equipe. Não prometa a mudança. |
 | 409 | `PEDIDO_CANCELADO`, `PEDIDO_EXCLUIDO`, `PEDIDO_DEVOLVIDO`, `PEDIDO_ENCERRADO` | Explique que o pedido está encerrado; ofereça a equipe. |
 | 409 | `RETIRADA` | É retirada na loja, não tem local de entrega. |
@@ -232,7 +243,8 @@ Número que não é do cliente do telefone: `200 { "encontrado": false }`.
 
 - `POST /kitfesta/pedido` **não muda**. Envie em `enderecoEntrega` o endereço escolhido por extenso, **com a cidade**. Se for igual à loja (rua, número e cidade), o sistema reconhece.
 - Para mudar um Kit já criado: `POST /cliente/pedido/endereco-entrega` com `fonte:"KITFESTA"`.
-- Nesse endpoint, o campo `visivelParaMotorista` pode passar a vir `true`.
+- Nesse endpoint, o campo `visivelParaMotorista` **continua `false`** (o motorista e o mapa seguem no cadastro). Não conte ao cliente que "o motorista já viu".
+- Não misture `endereco-entrega` e `local-entrega` no mesmo pedido: escolha um dos dois conforme a regra acima.
 
 ## 5. O que mexer no bot
 
@@ -251,6 +263,12 @@ Número que não é do cliente do telefone: `200 { "encontrado": false }`.
 | `services/anaPedidosService.js` (fechamento por silêncio, ~925-1060) | regra 13 |
 | `controllers/carrinhoController.js` (`fechar`, ~127-165) | a equipe, no painel, também informa o local |
 | `MANUAL.md`, `PRD.md`, testes | atualizar |
+
+Notas para o bot (v1.11.0):
+- Trate `locaisEntrega` **ausente** como `null` (recurso desligado): conversa igual à de hoje.
+- Depois de `POST /cliente/local-entrega` com sucesso, chame `invalidarDossie(phone)` (o dossiê guarda 10 min e ainda mostraria "sem outra loja").
+- Guarde a `idempotencyKey` **por pedido** no rascunho: o retry (`LOCAL_ENTREGA_INDISPONIVEL`, timeout) reenvia a mesma chave e recebe a escolha já gravada.
+- `POST /congelados/pedido` devolve o `code` fechado no erro: o `criarPedido` do bot hoje descarta o `code` — passe a devolvê-lo para a Ana tratar `SEM_OUTRA_LOJA` e `LOCAL_ENTREGA_DESLIGADO`.
 
 Cuidado: o campo `local_entrega` que `salvar_etiqueta` já usa é uma **instrução** ("portão dos fundos"), não é este recurso. Não misture.
 

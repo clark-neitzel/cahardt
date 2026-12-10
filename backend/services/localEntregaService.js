@@ -377,13 +377,22 @@ function prepararGravacaoCliente(existente, novo) {
  * Só quem de fato gravou grava o log; quem não mudou nada responde gravado:false.
  * → { gravado, pontoPendente, local }
  */
-async function gravarDoClienteSemMarca({ clienteUuid, endereco, origem, autor, posicaoAutor, motivo }) {
+async function gravarDoClienteSemMarca({ clienteUuid, endereco, origem, autor, posicaoAutor, motivo, somenteSeNaoTem = false }) {
     await exigirCliente(clienteUuid);
     const novo = validarEndereco(endereco);
     const a = autorDe(autor);
 
     for (let tentativa = 0; tentativa < 5; tentativa++) {
         const existente = await obterDoCliente(clienteUuid);
+        // `somenteSeNaoTem` (API da Ana, v1.11.0): SÓ CRIA. Já existe outra loja valendo → o mesmo endereço é `gravado:false`
+        // (retry do bot); qualquer endereço diferente é 409 JA_TEM_OUTRA_LOJA e a loja guardada NÃO muda (só a equipe troca).
+        // Sem o parâmetro (tela do cadastro) nada disto roda: o caminho do PUT fica byte a byte como era.
+        if (somenteSeNaoTem && lojaAtiva(existente)) {
+            if (prepararGravacaoCliente(existente, novo).campos.length === 0) {
+                return { gravado: false, pontoPendente: !existente.pontoGps, local: existente };
+            }
+            throw erro(409, 'Este cliente já tem outra loja cadastrada. Só a equipe pode trocá-la.', 'JA_TEM_OUTRA_LOJA');
+        }
         const prep = prepararGravacaoCliente(existente, novo);
 
         if (existente && prep.campos.length === 0) {
@@ -402,7 +411,8 @@ async function gravarDoClienteSemMarca({ clienteUuid, endereco, origem, autor, p
             }
         } else {
             const r = await prisma.clienteLocalEntrega.updateMany({
-                where: { clienteUuid, updatedAt: existente.updatedAt },
+                // `somenteSeNaoTem`: só reativa/preenche a linha que continua como a lida (inativa/vazia) — nunca por cima de outra loja
+                where: { clienteUuid, updatedAt: existente.updatedAt, ...(somenteSeNaoTem ? { ativo: existente.ativo } : {}) },
                 data: { ...prep.dados, atualizadoPorNome: a.nome },
             });
             if (r.count === 0) continue; // alguém mexeu entre a leitura e a gravação: relê
