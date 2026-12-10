@@ -370,6 +370,30 @@ function prepararGravacaoCliente(existente, novo) {
 }
 
 /**
+ * `somenteSeNaoTem` (API da Ana): o retry do bot pode trazer o MESMO endereço com outra grafia ("rua dos cravos" x "Rua dos Cravos",
+ * acento, espaço/pontuação repetidos). Compara texto NORMALIZADO (caixa, acentos, pontuação e espaços) nos 8 campos de texto; campo que
+ * o novo não informou (undefined) vale o que já está guardado; `pontoGps` só conta se veio no corpo. Só decide "é a mesma loja" —
+ * não muda nada do que é gravado e não é usada pelo caminho da tela do cadastro.
+ */
+const chaveTexto = (v) => {
+    const bruto = v == null ? '' : String(v).trim();
+    const chave = bruto.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    // texto só de símbolos ("###") não pode virar '' (= "igual" a qualquer outro): nesse caso compara o texto como veio
+    return chave || (bruto ? `\u0000${bruto.toLowerCase()}` : '');
+};
+
+function mesmaLojaNormalizada(existente, novo) {
+    if (!existente || !novo) return false;
+    for (const c of CAMPOS_ENDERECO) {
+        if (novo[c] === undefined) continue;
+        if (chaveTexto(novo[c]) !== chaveTexto(existente[c])) return false;
+    }
+    if (novo.pontoGps !== undefined && (novo.pontoGps || null) !== (existente.pontoGps || null)) return false;
+    return true;
+}
+
+/**
  * Cria/atualiza o local de entrega do cliente (e o reativa). Não toca em `clientes`. Não geocodifica.
  * Atômico o bastante para não duplicar log sob PUTs paralelos, SEM $transaction:
  *   - criar = `create` (PK = cliente); quem perde a corrida (P2002) relê e trata como atualização;
@@ -388,7 +412,7 @@ async function gravarDoClienteSemMarca({ clienteUuid, endereco, origem, autor, p
         // (retry do bot); qualquer endereço diferente é 409 JA_TEM_OUTRA_LOJA e a loja guardada NÃO muda (só a equipe troca).
         // Sem o parâmetro (tela do cadastro) nada disto roda: o caminho do PUT fica byte a byte como era.
         if (somenteSeNaoTem && lojaAtiva(existente)) {
-            if (prepararGravacaoCliente(existente, novo).campos.length === 0) {
+            if (prepararGravacaoCliente(existente, novo).campos.length === 0 || mesmaLojaNormalizada(existente, novo)) {
                 return { gravado: false, pontoPendente: !existente.pontoGps, local: existente };
             }
             throw erro(409, 'Este cliente já tem outra loja cadastrada. Só a equipe pode trocá-la.', 'JA_TEM_OUTRA_LOJA');

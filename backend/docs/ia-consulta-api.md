@@ -1028,6 +1028,7 @@ Semântica **parcial**: chave ausente = não mexe; precisa de pelo menos uma das
 O cliente pode ter **uma "outra loja"** para entrega, além do endereço do cadastro. A Ana passa a **saber** onde entregar, **escolher o local ao fechar o pedido**, **cadastrar a outra loja** (com o "sim" do cliente) e **mudar o local de um pedido** que ainda não saiu. Nota fiscal e cobrança continuam no endereço do cadastro. Regras desta API (valem para tudo desta seção):
 
 - **Só o telefone identifica** quem está falando (CPF/CNPJ no body é ignorado). Pedido de **outro cliente**, número inexistente ou telefone que não bate → `200 { "encontrado": false }` (mesma resposta; não revela existência). Nenhuma resposta traz endereço de outro cliente e nenhum erro devolve o endereço da loja.
+- **`500 LOCAL_ENTREGA_INDISPONIVEL`** (banco não respondeu ao ler a configuração) só ocorre em **escrita**: `POST /congelados/pedido` com `localEntrega` no corpo **e `modo` diferente de `retirada`** (retirada ignora a escolha antes de ler a configuração) e os dois endpoints novos. **Leitura nunca falha por isso** e pedido sem `localEntrega` nunca recebe esse erro. O erro vem **antes de qualquer gravação** (nada é gravado), então o retry que dá certo devolve `gravado:true`, não `jaGravado:true`. Trate como retry — no pedido, com a **mesma** `idempotencyKey`, que deve ser **estável entre os retries do mesmo fechamento** (gerada uma vez por rascunho/pedido, nunca uma nova a cada tentativa).
 - **Recurso desligado no sistema = nada muda:** as chaves `locaisEntrega` e `localEntrega` **não existem** nas respostas (nem `null`) e os dois endpoints novos, e `localEntrega` no pedido, respondem `409 LOCAL_ENTREGA_DESLIGADO` **sem criar nada**. O bot de hoje, sem nenhuma mudança, continua fechando pedido normalmente.
 - **Vocabulário da API:** `modo` = `OUTRA_LOJA` (a loja guardada) · `CADASTRO` (o endereço do cadastro) · `OUTRO_ENDERECO` (um endereço só para este pedido, com cidade). Aceita maiúscula/minúscula e espaços. Nenhum campo novo é obrigatório.
 - Nada aqui envia WhatsApp, grava arquivo ou muda o cadastro do cliente. O motorista e o mapa continuam no cadastro até a equipe ligar o resto: `visivelParaMotorista` do endpoint `/cliente/pedido/endereco-entrega` **continua `false`**.
@@ -1071,7 +1072,7 @@ Três formatos (`null`/ausente = sem escolha = comportamento de sempre):
 { "modo": "OUTRO_ENDERECO", "endereco": "Rua XV, 80, Centro", "cidade": "Joinville", "linkLocalizacao": "https://www.google.com/maps?q=-26.30,-48.84" }
 ```
 
-Ordem das checagens (nada é criado se alguma falhar): retry idempotente (devolve o que já foi gravado e **ignora** a escolha nova) → `modo:"retirada"` ignora a escolha sem validar → recurso desligado → validação → `OUTRA_LOJA` exige loja ativa. Cliente novo (visitante) aceita `OUTRO_ENDERECO` e `CADASTRO`. `cidade` vem padronizada na resposta ("joinville" → "Joinville").
+Ordem das checagens (nada é criado se alguma falhar): retry idempotente (devolve o que já foi gravado e **ignora** a escolha nova) → `modo:"retirada"` ignora a escolha sem validar → recurso desligado → validação → `OUTRA_LOJA` exige loja ativa. Cliente novo (visitante) aceita `OUTRO_ENDERECO` e `CADASTRO`; `OUTRA_LOJA` para visitante é `409 SEM_OUTRA_LOJA`. `cidade` vem padronizada na resposta ("joinville" → "Joinville").
 
 | HTTP | `code` | Quando |
 |---|---|---|
@@ -1082,7 +1083,7 @@ Ordem das checagens (nada é criado se alguma falhar): retry idempotente (devolv
 | 400 | `LINK_INVALIDO` | `linkLocalizacao` fora do padrão (só http/https) |
 | 409 | `SEM_OUTRA_LOJA` | `OUTRA_LOJA` e o cliente não tem loja ativa (inclui visitante) |
 | 409 | `LOCAL_ENTREGA_DESLIGADO` | escolha enviada com o recurso desligado |
-| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | o sistema não conseguiu ler a configuração agora — nada foi criado; repita com a **mesma** `idempotencyKey` |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | o sistema não conseguiu ler a configuração agora — nada foi criado (só com `localEntrega` e `modo` diferente de `retirada`); repita com a **mesma** `idempotencyKey` |
 
 Os erros de hoje (`PROMOCAO_INVALIDA`, `VISITANTE_SEM_CPF`...) **não mudam** (continuam `400`).
 
@@ -1095,7 +1096,7 @@ Os erros de hoje (`PROMOCAO_INVALIDA`, `VISITANTE_SEM_CPF`...) **não mudam** (c
   "outraLoja": { "cidade": "Joinville", "resumo": "Rua dos Ipês, 450, América", "referencia": "ao lado do posto", "temPontoNoMapa": true } }
 ```
 
-Retry com o mesmo endereço: `gravado:false, jaGravado:true`. Telefone que não bate: `200 { "encontrado": false }`. Ordem das checagens: telefone → confirmação → recurso/cadastro pela Ana ligados → quem é → telefone em vários cadastros → validação → mesmo endereço do cadastro → grava. Fica no histórico da loja com origem `ANA`.
+Retry com o mesmo endereço: `gravado:false, jaGravado:true`. "Mesmo endereço" compara o texto **normalizado** (maiúscula/minúscula, acentos, espaços e pontuação repetidos não contam: `rua dos cravos` = `Rua dos Cravos`); o que está guardado nunca é reescrito pela grafia do retry. Endereço realmente diferente (outra rua, número, bairro, cidade...) = `409 JA_TEM_OUTRA_LOJA`. Telefone que não bate: `200 { "encontrado": false }`. Ordem das checagens: telefone → confirmação → recurso/cadastro pela Ana ligados → quem é → telefone em vários cadastros → validação → mesmo endereço do cadastro → grava. Fica no histórico da loja com origem `ANA`.
 
 | HTTP | `code` | Quando |
 |---|---|---|
@@ -1109,6 +1110,7 @@ Retry com o mesmo endereço: `gravado:false, jaGravado:true`. Telefone que não 
 | 409 | `TELEFONE_EM_VARIOS_CADASTROS` | o telefone bate com mais de um cadastro: não cadastre, passe para a equipe |
 | 409 | `LOCAL_ENTREGA_DESLIGADO` | recurso desligado **ou** cadastro pela Ana não liberado |
 | 409 | `CONFLITO` | alguém mexeu ao mesmo tempo (5 tentativas) — repita |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | não deu para ler a configuração agora — nada foi gravado; repita a mesma chamada (nada tinha sido gravado: o retry que dá certo devolve `gravado:true`) |
 
 ### `POST /cliente/pedido/local-entrega` — mudar o local de um pedido
 
@@ -1134,7 +1136,7 @@ Body: `telefone`, `fonte` (`PEDIDO` | `FILA`), `numero` (ou `pedidoId`, que vale
 | 409 | `PEDIDO_CANCELADO`, `PEDIDO_EXCLUIDO`, `PEDIDO_DEVOLVIDO`, `PEDIDO_ENCERRADO` | pedido encerrado |
 | 409 | `CONFLITO` | alguém mexeu ao mesmo tempo — repita |
 | 409 | `LOCAL_ENTREGA_DESLIGADO` | recurso desligado (checado antes de identificar o pedido) |
-| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | não deu para ler a configuração agora — repita |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | não deu para ler a configuração agora — nada foi gravado; repita a mesma chamada (o retry que dá certo devolve `gravado:true`) |
 
 **Janela conhecida:** se a equipe aprovar a fila no mesmo instante em que a Ana muda a escolha, o pedido pode nascer com a escolha antiga (ou "falta escolher", em vermelho para a equipe). É o lado seguro: nenhum pedido sai para o lugar errado sem aparecer para a equipe.
 

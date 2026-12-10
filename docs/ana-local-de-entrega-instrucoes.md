@@ -1,7 +1,7 @@
 # Ana: "onde entrego?" — instruções para ajustar o bot
 
 > **Publicado na API 1.11.0 com o recurso DESLIGADO** (a equipe liga depois, por decisão do dono). Fonte oficial: `backend/docs/ia-consulta-api.md` do CA-Hardt (seção "Local de entrega (v1.11.0)").
-> **Não decida pela versão.** Decida pela **chave** `locaisEntrega`: **ausente** (a chave não existe) = recurso desligado, comporte-se como hoje. Com o recurso desligado, `localEntrega` no pedido e os dois endpoints novos respondem `409 LOCAL_ENTREGA_DESLIGADO` e nada é criado.
+> **Não decida pela versão.** Decida pela **chave** `locaisEntrega`: **ausente** (a chave NÃO existe na resposta; a API **nunca** manda `locaisEntrega: null`) = recurso desligado, comporte-se como hoje. Só o teste "a chave existe?" vale — não teste `=== null`. Com o recurso desligado, `localEntrega` no pedido e os dois endpoints novos respondem `409 LOCAL_ENTREGA_DESLIGADO` e nada é criado.
 > **Um endpoint de cada vez:** o bot atual, sem nenhuma mudança, continua fechando pedido. Dá para adotar primeiro só o `locaisEntrega` + `localEntrega` no pedido; `cadastrar_outra_loja` e `alterar_local_pedido` entram depois, cada um quando estiver pronto.
 
 Data: 08/12/2026. Bot: `~/dev-local/hardt-wpp-bot` (arquivos citados em `backend/src`; as linhas valem para a cópia de trabalho desta data, que tinha alterações não commitadas).
@@ -96,6 +96,8 @@ Base: `/api/ia-consulta/v1`. Header: `x-ia-api-key`. Sucesso vem em `{ "meta": {
 
 Erros de todos os endpoints: `401` chave inválida, `429` mais de 60 por minuto, `503` chave não configurada (sem `code`).
 
+**`500 LOCAL_ENTREGA_INDISPONIVEL`** (com `code`): o banco não respondeu na hora de **ler a configuração do local de entrega**. Só acontece em **escrita**: `POST /congelados/pedido` com `localEntrega` no corpo **e `modo` diferente de `retirada`** (retirada ignora a escolha antes de ler a configuração, então nunca dá esse 500), e os dois endpoints novos (4.3 e 4.4). **Leitura nunca falha por isso** (reconhecimento e consulta de pedido seguem respondendo; na dúvida a chave `locaisEntrega`/`localEntrega` simplesmente não vem) e pedido **sem** `localEntrega` nunca recebe esse erro. O erro vem **antes de qualquer gravação**: nada é criado/gravado. Trate como **retry**: no pedido, reenvie com a **mesma** `idempotencyKey`; nos endpoints novos, repita a mesma chamada. Como nada tinha sido gravado, o retry que dá certo devolve `gravado:true` (não `jaGravado:true`); `jaGravado:true` só aparece se uma chamada anterior chegou a gravar (ex.: resposta perdida por timeout).
+
 ### 4.1 Campo novo no reconhecimento: `locaisEntrega`
 
 Em `POST /cliente/reconhecer-telefone` e `POST /congelados/reconhecer-telefone`.
@@ -115,7 +117,7 @@ Sem outra loja:
 "locaisEntrega": { "perguntar": false, "cadastro": { "cidade": "Araquari", "resumo": "Rua das Palmeiras, 120, Centro" },
                    "outraLoja": null, "podeCadastrarOutraLoja": true }
 ```
-- **Chave ausente**: recurso desligado (nunca vem `null`). Trate "sem `locaisEntrega`" como hoje.
+- **Chave ausente**: recurso desligado. A chave **não existe** na resposta — nunca vem `null`. Teste se a chave existe (`'locaisEntrega' in dados`), não `=== null`. Trate "sem `locaisEntrega`" como hoje. Quando a chave existe, `outraLoja` dentro dela é que pode ser `null` (cliente sem loja).
 - `podeCadastrarOutraLoja` é `true` só se o cadastro pela Ana estiver liberado no sistema **e** o cliente não tiver loja **e** o telefone estiver em um só cadastro. Telefone ligado a mais de um cadastro: `false`.
 
 ### 4.2 Campo novo ao criar pedido: `POST /congelados/pedido`
@@ -142,8 +144,9 @@ Resposta (os campos de hoje, mais `localEntrega`):
 - `localEntrega` na resposta **só existe com o recurso ligado** (desligado: a chave não vem; e enviar `localEntrega` com o recurso desligado dá `409 LOCAL_ENTREGA_DESLIGADO`, nada é criado).
 - `modo: "retirada"` ignora a escolha.
 - `endereco` é um **texto** ("Rua XV, 80, Centro"); a `cidade` vem padronizada na resposta ("joinville" → "Joinville").
-- Cliente novo (visitante) pode usar `OUTRO_ENDERECO`.
+- Cliente novo (visitante, ainda sem cadastro) pode usar `OUTRO_ENDERECO` e `CADASTRO`. `OUTRA_LOJA` para visitante é `409 SEM_OUTRA_LOJA` (visitante não tem loja guardada).
 - Retry com a mesma `idempotencyKey` devolve a escolha **já gravada** e ignora a nova. Para mudar, use 4.4 com `fonte:"FILA"`.
+- **A `idempotencyKey` tem de ser estável entre os retries do MESMO fechamento**: gere **uma vez** por rascunho/pedido, guarde, e reenvie a mesma em qualquer repetição (timeout, 500, `LOCAL_ENTREGA_INDISPONIVEL`). Chave nova a cada tentativa = pedido em dobro.
 
 Erros (nada é criado):
 
@@ -157,7 +160,7 @@ Erros (nada é criado):
 | 400 | `LINK_INVALIDO` | Reenvie sem `linkLocalizacao`. |
 | 409 | `SEM_OUTRA_LOJA` | A loja foi removida. Reconheça de novo e pergunte. |
 | 409 | `LOCAL_ENTREGA_DESLIGADO` | Reenvie sem `localEntrega` e ponha o endereço em `observacaoInterna`. |
-| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | O sistema não leu a configuração agora; nada foi criado. Repita com a **mesma** `idempotencyKey`. |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | O sistema não leu a configuração agora; nada foi criado (só ocorre com `localEntrega` e `modo` diferente de `retirada`). Repita com a **mesma** `idempotencyKey`. |
 
 Os erros de hoje (`PROMOCAO_INVALIDA` etc.) não mudam.
 
@@ -180,7 +183,7 @@ Resposta:
 { "encontrado": true, "gravado": true, "jaGravado": false,
   "outraLoja": { "cidade": "Joinville", "resumo": "Rua dos Ipês, 450, América", "referencia": "ao lado do posto", "temPontoNoMapa": true } }
 ```
-- Retry com o mesmo endereço: `gravado:false, jaGravado:true`.
+- Retry com o mesmo endereço: `gravado:false, jaGravado:true`. A comparação ignora maiúscula/minúscula, acento, espaços e pontuação repetidos (`rua dos cravos` = `Rua dos Cravos`).
 - Telefone desconhecido: `200 { "encontrado": false }`.
 
 | HTTP | `code` | O que fazer |
@@ -196,6 +199,7 @@ Resposta:
 | 409 | `TELEFONE_EM_VARIOS_CADASTROS` | Não cadastre. Use `OUTRO_ENDERECO` e passe para a equipe. |
 | 409 | `LOCAL_ENTREGA_DESLIGADO` | Recurso desligado **ou** cadastro pela Ana não liberado. Ponha o endereço em `observacaoInterna`. |
 | 409 | `CONFLITO` | Alguém mexeu ao mesmo tempo. Repita uma vez. |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | O sistema não leu a configuração agora; nada foi gravado. Repita a mesma chamada: como nada foi gravado, o retry que dá certo devolve `gravado:true` (`jaGravado:true` só se uma chamada anterior já tinha gravado). |
 
 ### 4.4 Endpoint novo: `POST /cliente/pedido/local-entrega` (mudar o local de um pedido)
 
@@ -230,6 +234,7 @@ Número que não é do cliente do telefone: `200 { "encontrado": false }`.
 | 409 | `RETIRADA` | É retirada na loja, não tem local de entrega. |
 | 409 | `CONFLITO` | Repita a chamada uma vez. |
 | 409 | `LOCAL_ENTREGA_DESLIGADO` | Passe para a equipe. |
+| 500 | `LOCAL_ENTREGA_INDISPONIVEL` | O sistema não leu a configuração agora; nada foi gravado. Repita a mesma chamada: como nada foi gravado, o retry que dá certo devolve `gravado:true` (`jaGravado:true` só se uma chamada anterior já tinha gravado). |
 
 ### 4.5 Campo novo no objeto de pedido
 
@@ -248,12 +253,12 @@ Número que não é do cliente do telefone: `200 { "encontrado": false }`.
 
 ## 5. O que mexer no bot
 
-**Primeiro (vale até sem este recurso):** `controllers/webhookController.js` (`receberWebhook`, ~147-181) não tem ramo para `payload.location`. Hoje a localização que o cliente manda numa conversa direta **é descartada sem aviso**. Criar o ramo, enfileirando um texto como `[localização] https://www.google.com/maps?q=<lat>,<lng>`. Confira os nomes dos campos num payload real (em grupo, `services/botService.js` ~2720 usa só `address`/`name`).
+**Primeiro (vale até sem este recurso):** `controllers/webhookController.js` (`receberWebhook`, ~147-181) **Atualização (este item estava desatualizado):** **a partir da versão do bot com o commit `53caff9`** (repo do bot, branches `feat/local-entrega-etapa1` e seguintes — **ainda não na `main` do bot**, então não conte com isso em produção até ser publicada) o bot recebe a localização do WhatsApp e a converte em texto `[localização] … https://maps.google.com/?q=<lat>,<lng>`. Nessa versão não é preciso criar o ramo: use o **link com coordenada** que chegou como `linkLocalizacao` (ou extraia `latitude`/`longitude` dele). Só confira num payload real que o link chega inteiro até a Ana. (Texto antigo: "não tem ramo para `payload.location`; a localização é descartada" — vale só para versões do bot sem o commit `53caff9`.)
 
 | Arquivo | Mudança |
 |---|---|
 | `services/iaConsultaService.js` | funções dos endpoints 4.3 e 4.4; `criarPedido` hoje descarta o `code` do erro, passe a devolvê-lo |
-| `services/caHardtService.js` (`buscarClientePorTelefone`, ~102-125) | repassar `locaisEntrega`; no plano B por SQL, tratar como `null` |
+| `services/caHardtService.js` (`buscarClientePorTelefone`, ~102-125) | repassar `locaisEntrega`; no plano B por SQL, tratar como ausente (recurso desligado) |
 | `services/anaPedidosService.js` (`dadosDoCliente` ~72, `montarDossie` ~134) | incluir os locais no dossiê; depois de cadastrar loja, `invalidarDossie(phone)` (cache de 10 min) |
 | `database/migrations.js` (`pedidos_rascunho` ~614-653) | colunas para a escolha (modo, endereço, cidade, link) |
 | `services/tools/` (3 ferramentas novas) | `definir_local_entrega`, `cadastrar_outra_loja`, `alterar_local_pedido` |
@@ -265,9 +270,9 @@ Número que não é do cliente do telefone: `200 { "encontrado": false }`.
 | `MANUAL.md`, `PRD.md`, testes | atualizar |
 
 Notas para o bot (v1.11.0):
-- Trate `locaisEntrega` **ausente** como `null` (recurso desligado): conversa igual à de hoje.
+- Trate `locaisEntrega` **ausente** como recurso desligado (a API nunca manda `null` nessa chave; se o bot quiser guardar `null` internamente, tudo bem): conversa igual à de hoje.
 - Depois de `POST /cliente/local-entrega` com sucesso, chame `invalidarDossie(phone)` (o dossiê guarda 10 min e ainda mostraria "sem outra loja").
-- Guarde a `idempotencyKey` **por pedido** no rascunho: o retry (`LOCAL_ENTREGA_INDISPONIVEL`, timeout) reenvia a mesma chave e recebe a escolha já gravada.
+- Gere a `idempotencyKey` **uma única vez por rascunho/pedido**, guarde no rascunho e reenvie a **mesma** em todo retry do mesmo fechamento (`LOCAL_ENTREGA_INDISPONIVEL`, timeout, 5xx): assim o retry recebe a escolha já gravada e não duplica o pedido. Nunca gere chave nova dentro do laço de retry.
 - `POST /congelados/pedido` devolve o `code` fechado no erro: o `criarPedido` do bot hoje descarta o `code` — passe a devolvê-lo para a Ana tratar `SEM_OUTRA_LOJA` e `LOCAL_ENTREGA_DESLIGADO`.
 
 Cuidado: o campo `local_entrega` que `salvar_etiqueta` já usa é uma **instrução** ("portão dos fundos"), não é este recurso. Não misture.
@@ -292,7 +297,7 @@ curl -s -X POST "$BASE/cliente/pedido/local-entrega" -H "x-ia-api-key: $CHAVE" -
 
 Roteiro:
 
-1. `locaisEntrega: null`: a conversa é igual à de hoje.
+1. Chave `locaisEntrega` **ausente** (recurso desligado): a conversa é igual à de hoje.
 2. Cliente sem loja: não pergunta nada.
 3. Diálogos A, B, C e D da seção 3.
 4. Cadastrar a mesma loja duas vezes (`jaGravado`) e outra diferente (`JA_TEM_OUTRA_LOJA`).

@@ -332,6 +332,90 @@ test('cadastrar outra loja: cria, é idempotente, nunca troca a que existe e nã
     });
 });
 
+// Loja completa (complemento, estado, cep e ponto) para exercitar CADA campo da comparação normalizada do retry.
+const LOJA_COMPLETA = { logradouro: 'Rua dos Cravos', numero: '12', complemento: 'Sala 2', bairro: 'América', cidade: 'Joinville', estado: 'SC', cep: '89201-000', latitude: -26.30, longitude: -48.84, confirmadoPeloCliente: true };
+// Cadastra a loja base (com `guardada` por cima) e repete com `retry` por cima da MESMA base; devolve as respostas e o estado final.
+async function cadastrarERepetir(guardada, retry, { semPontoNoRetry = false, corpoParcial = false } = {}) {
+    return rodar(ligado(), async (chamar, h) => {
+        const a = await chamar('POST', '/cliente/local-entrega', { telefone: T.A, ...LOJA_COMPLETA, ...guardada });
+        assert.equal(a.status, 200, JSON.stringify(a.body));
+        const logs = h.e.lojaLogs.length;
+        // corpoParcial: o retry traz SÓ o que está em `retry` (+ telefone e confirmação) — o resto vale o que está guardado
+        const corpo = corpoParcial ? { telefone: T.A, confirmadoPeloCliente: true, ...retry } : { telefone: T.A, ...LOJA_COMPLETA, ...guardada, ...retry };
+        if (semPontoNoRetry) { delete corpo.latitude; delete corpo.longitude; }
+        const r = await chamar('POST', '/cliente/local-entrega', corpo);
+        return { r, logs, h, antes: { ...h.e.lojas.find((l) => l.clienteUuid === 'cA') } };
+    });
+}
+const exigeJaGravado = (x, rotulo) => {
+    assert.equal(x.r.status, 200, `${rotulo}: ${JSON.stringify(x.r.body)}`);
+    assert.equal(x.r.body.dados.gravado, false, rotulo);
+    assert.equal(x.r.body.dados.jaGravado, true, rotulo);
+    assert.equal(x.h.e.lojaLogs.length, x.logs, `${rotulo}: não duplica histórico`);
+};
+const exige409 = (x, rotulo) => {
+    assert.equal(x.r.status, 409, `${rotulo}: ${JSON.stringify(x.r.body)}`);
+    assert.equal(x.r.body.code, 'JA_TEM_OUTRA_LOJA', rotulo);
+    assert.equal(x.h.e.lojaLogs.length, x.logs, `${rotulo}: não grava`);
+};
+
+test('cadastrar outra loja: retry com a MESMA loja em outra grafia (caixa, acento, espaço, pontuação) é jaGravado e não reescreve o guardado', async () => {
+    for (const [rotulo, retry] of [
+        ['caixa/acento', { logradouro: 'rua dos cravos', bairro: 'america', complemento: 'sala 2', cidade: 'joinville' }],
+        ['espaços repetidos e bordas', { logradouro: '  RUA   DOS  CRAVOS ', bairro: 'AMÉRICA', complemento: ' Sala   2 ' }],
+        ['pontuação final', { logradouro: 'Rua dos Cravos.', complemento: 'Sala 2.' }],
+    ]) {
+        const x = await cadastrarERepetir({}, retry);
+        exigeJaGravado(x, rotulo);
+        assert.equal(x.h.e.lojas.find((l) => l.clienteUuid === 'cA').logradouro, 'Rua dos Cravos', `${rotulo}: o guardado não é reescrito`);
+    }
+    // retry PARCIAL (só rua e cidade em outra grafia): o que o corpo não traz (número, complemento, cep, ponto...) vale o guardado
+    const parcial = await cadastrarERepetir({}, { logradouro: 'RUA DOS CRAVOS', cidade: 'joinville' }, { corpoParcial: true });
+    exigeJaGravado(parcial, 'retry parcial (só rua e cidade)');
+    assert.equal(parcial.h.e.lojas.find((l) => l.clienteUuid === 'cA').complemento, 'Sala 2');
+    // número: "10-A" e "10 A" são o mesmo número
+    exigeJaGravado(await cadastrarERepetir({ numero: '10-A' }, { numero: '10 A' }), '10-A x 10 A');
+});
+
+test('cadastrar outra loja: retry com loja realmente diferente é 409 JA_TEM_OUTRA_LOJA e nada muda (cada campo conta)', async () => {
+    for (const [rotulo, guardada, retry] of [
+        ['número 1-1 x 11', { numero: '11' }, { numero: '1-1' }],
+        ['Rua 1 x Rua 11', { logradouro: 'Rua 11' }, { logradouro: 'Rua 1' }],
+        ['outra rua', {}, { logradouro: 'Rua dos Cravinhos' }],
+        ['outro número', {}, { numero: '13' }],
+        ['outro bairro', {}, { bairro: 'Centro' }],
+        ['outro cep', {}, { cep: '89201-999' }],
+        ['outro estado', {}, { estado: 'PR' }],
+        ['outra cidade', {}, { cidade: 'Araquari' }],
+        ['outro complemento', {}, { complemento: 'Sala 3' }],
+        ['complemento vazio (o guardado tinha)', {}, { complemento: null }],
+        ['ponto diferente', {}, { latitude: -26.31, longitude: -48.85 }],
+    ]) {
+        const x = await cadastrarERepetir(guardada, retry);
+        exige409(x, rotulo);
+        const depois = x.h.e.lojas.find((l) => l.clienteUuid === 'cA');
+        for (const c of ['logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'estado', 'cep', 'pontoGps']) assert.equal(depois[c], x.antes[c], `${rotulo}: ${c} do guardado mudou`);
+    }
+});
+
+test('cadastrar outra loja: retry SEM ponto é jaGravado (ponto só conta se veio no corpo) e o ponto guardado fica', async () => {
+    const x = await cadastrarERepetir({}, {}, { semPontoNoRetry: true });
+    exigeJaGravado(x, 'retry sem ponto');
+    assert.equal(x.h.e.lojas.find((l) => l.clienteUuid === 'cA').pontoGps, x.antes.pontoGps);
+    assert.ok(x.antes.pontoGps, 'a loja base foi guardada com ponto');
+});
+
+test('cadastrar outra loja: texto só de símbolos não vira "" igual a tudo (a comparação usa letras/números de qualquer idioma)', async () => {
+    // guardado e retry sem nenhuma letra/número: normalizados ficariam '' = "iguais" — têm de continuar diferentes
+    exige409(await cadastrarERepetir({ complemento: '###' }, { complemento: '***' }), 'símbolos diferentes');
+    exigeJaGravado(await cadastrarERepetir({ complemento: '###' }, { complemento: '###' }), 'mesmos símbolos');
+    // letras fora do a-z (ç, ñ, grego) contam: "Ação" x "Aço" são lojas diferentes
+    exige409(await cadastrarERepetir({ complemento: 'Ação' }, { complemento: 'Aço' }), 'Ação x Aço');
+    // símbolo junto de texto: letras fora do a-z não podem sumir da comparação ("Sala Ω" x "Sala Ψ")
+    exige409(await cadastrarERepetir({ complemento: 'Sala Ω' }, { complemento: 'Sala Ψ' }), 'Sala Ω x Sala Ψ');
+    exigeJaGravado(await cadastrarERepetir({ complemento: 'Ação' }, { complemento: 'AÇÃO' }), 'Ação x AÇÃO');
+});
+
 test('cadastrar outra loja: corrida — outra requisição criou antes → 409 e a loja dela NÃO é sobrescrita', async () => {
     await rodar(ligado(), async (chamar, h) => {
         h.e.corridaLoja = (e) => { e.lojas.push(H.lojaDe('cA', { logradouro: 'Rua Do Outro Pedido', numero: '1' })); };
