@@ -730,6 +730,7 @@ const pedidoService = {
             if (promo) promocoesAtivasEdit[prodId] = promo;
         }
 
+        let trocouClienteDoPedido = false; // Fatia 5: avisa a rota salva do motorista (fora da transação)
         const pedidoEditado = await prisma.$transaction(async (tx) => {
             const pedidoAntigo = await tx.pedido.findUnique({
                 where: { id },
@@ -800,6 +801,7 @@ const pedidoService = {
             // transação — senão um "outra loja" passaria a apontar para a loja do cliente novo.
             if (clienteId && pedidoAntigo.clienteId && clienteId !== pedidoAntigo.clienteId) {
                 await tx.pedidoLocalEntrega.deleteMany({ where: { pedidoId: id } });
+                trocouClienteDoPedido = true;
             }
 
             // Exclui os itens anteriores
@@ -949,6 +951,10 @@ const pedidoService = {
 
             return pedidoAtualizado;
         }, { timeout: 20000, maxWait: 10000 });
+
+        // A escolha de local do pedido foi apagada junto com a troca de cliente → se alguma rota salva cita este pedido,
+        // ela fica velha. Só age com o Local de entrega ligado; nunca lança nem desfaz a edição (já commitada).
+        if (trocouClienteDoPedido) await require('./localEntregaService').marcarRotasSeLigado({ pedidoIds: [id] });
 
         // Agenda Produção: horário (ou data) mudou → atualiza o evento. Fora da transação, já commitada.
         if (horaEntregaNorm !== undefined || dataVenda) {

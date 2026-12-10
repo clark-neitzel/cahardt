@@ -8,6 +8,11 @@ const verificarAuth = require('../middlewares/authMiddleware');
 // com a divisão de cargas da expedição (um uso do OSRM por vez; o outro leva 423).
 const osrm = require('../services/osrmService');
 const { parsePontoGPS } = osrm;
+// Local de entrega (Fatia 5): a rota do motorista usa o ponto da ENTREGA (outra loja / outro endereço), nunca o do cadastro
+// quando o destino é outro. A regra de ponto e de parada é a MESMA função pura que o mapa da expedição usa.
+const localEntrega = require('../services/localEntregaService');
+const rotaSalvaService = require('../services/rotaSalvaService');
+const { entregaForaDoCadastro, pontoDaEntrega, chaveLocalDaEntrega } = require('../utils/enderecoEntrega');
 
 // Coordenada da base no formato OSRM "lng,lat" (mesmo valor hardcoded de antes,
 // agora com override por env BASE_EMPRESA_GPS).
@@ -18,6 +23,28 @@ const getPerms = async (userId) => {
     const v = await prisma.vendedor.findUnique({ where: { id: userId }, select: { permissoes: true } });
     return typeof v?.permissoes === 'string' ? JSON.parse(v.permissoes) : (v?.permissoes || {});
 };
+
+// Ponto de um pedido: entrega FORA do cadastro → ponto da loja/avulso ou coordenada do link (NUNCA o do cadastro);
+// senão o ponto do cadastro, como sempre. Sem geocodificar aqui (o lock do OSRM está tomado e o provedor é 1 req/s):
+// outro endereço sem ponto/link vai para "sem GPS" e o escritório cola o link no pedido.
+const pontoDoPedido = (p) => (entregaForaDoCadastro(p.localEntrega)
+    ? parsePontoGPS(pontoDaEntrega(p.localEntrega).ponto)
+    : parsePontoGPS(p.cliente?.Ponto_GPS));
+
+const chaveDoPedido = (p) => chaveLocalDaEntrega({ tipo: 'pedido', pedidoId: p.id, clienteId: p.clienteId }, p.localEntrega);
+
+const motivoSemGps = (p) => (entregaForaDoCadastro(p.localEntrega)
+    ? `Sem localização da entrega${p.localEntrega.cidade ? ` (${p.localEntrega.cidade})` : ''} — peça ao escritório para marcar o ponto`
+    : 'Sem GPS no cadastro');
+
+// Item de "sem GPS" da rota (cadastro: o mesmo objeto de sempre; fora do cadastro ganha `chaveLocal`, que o "cinto" do GET usa)
+const itemSemGps = (p) => ({
+    pedidoId: p.id,
+    numero: p.numero,
+    clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome,
+    motivo: motivoSemGps(p),
+    ...(entregaForaDoCadastro(p.localEntrega) ? { chaveLocal: chaveDoPedido(p) } : {})
+});
 
 const formatHorario = (date) => {
     return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' });
@@ -76,13 +103,28 @@ router.post('/', verificarAuth, async (req, res) => {
                         Ponto_GPS: true,
                         End_Logradouro: true,
                         End_Numero: true,
-                        End_Cidade: true
+                        End_Complemento: true,
+                        End_Bairro: true,
+                        End_Cidade: true,
+                        End_Estado: true,
+                        End_CEP: true
                     }
                 },
                 embarque: { select: { numero: true, responsavelId: true } },
                 itens: true
             }
         });
+
+        // Onde cada pedido vai ser entregue. Falha de leitura = erro claro (NUNCA seguir com o cadastro em silêncio:
+        // levaria a loja de Joinville para Araquari). O lock do OSRM é liberado antes de responder.
+        try {
+            if (pedidos.length) await localEntrega.anexarParaMapaERota(pedidos);
+        } catch (eLocal) {
+            osrm.liberarLock(lockToken);
+            console.error('[Roteirizacao] leitura do local de entrega falhou (rota não calculada):', eLocal.message);
+            const erroLocal = localEntrega.erroLocalIndisponivel();
+            return res.status(500).json({ error: erroLocal.message, codigo: erroLocal.codigo });
+        }
 
         if (pedidos.length === 0) {
             osrm.liberarLock(lockToken);
@@ -104,7 +146,7 @@ router.post('/', verificarAuth, async (req, res) => {
         const semGPS = [];
 
         for (const p of pedidos) {
-            const gps = parsePontoGPS(p.cliente?.Ponto_GPS);
+            const gps = pontoDoPedido(p);
             if (p.prioridadeEntrega) {
                 if (gps) {
                     comPrioridade.push({ pedido: p, gps });
@@ -139,12 +181,7 @@ router.post('/', verificarAuth, async (req, res) => {
             osrm.liberarLock(lockToken);
             return res.json({
                 sequencia: [],
-                semGPS: semGPS.map(p => ({
-                    pedidoId: p.id,
-                    numero: p.numero,
-                    clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome,
-                    motivo: 'Sem GPS no cadastro'
-                }))
+                semGPS: semGPS.map(itemSemGps)
             });
         }
 
@@ -312,7 +349,7 @@ router.post('/', verificarAuth, async (req, res) => {
             const chegada = new Date(horarioAtual.getTime() + duracaoTrajetoSeg * 1000);
             horarioAtual = new Date(chegada.getTime() + tempoParadaSegundos * 1000);
 
-            sequencia.push({
+            const item = {
                 sequencia: i + 1,
                 pedidoId: clienteEntry.pedido.id,
                 numero: clienteEntry.pedido.numero,
@@ -331,7 +368,15 @@ router.post('/', verificarAuth, async (req, res) => {
                 distanciaKm: (distanciaMetros / 1000).toFixed(1),
                 previsaoChegada: formatHorario(chegada),
                 previsaoSaida: formatHorario(horarioAtual)
-            });
+            };
+            // Entrega FORA do cadastro: o endereço é o do LOCAL (não o do cadastro), e a parada guarda de qual local é
+            if (entregaForaDoCadastro(clienteEntry.pedido.localEntrega)) {
+                const le = clienteEntry.pedido.localEntrega;
+                item.endereco = le.texto || '';
+                item.cidade = le.cidade || null;
+                item.chaveLocal = chaveDoPedido(clienteEntry.pedido);
+            }
+            sequencia.push(item);
         }
 
         // Sumário considera o total da Route (que vai perfeitamente até a Base no final) e soma o tempo em que o motorista ficou parado entregando
@@ -339,12 +384,7 @@ router.post('/', verificarAuth, async (req, res) => {
         const distanciaTotalRota = ((rota.distance || 0) / 1000).toFixed(1);
 
         const seq_final = sequencia;
-        const sem_final = semGPS.map(p => ({
-            pedidoId: p.id,
-            numero: p.numero,
-            clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome,
-            motivo: 'Sem GPS no cadastro'
-        }));
+        const sem_final = semGPS.map(itemSemGps);
         const resumo_final = {
             totalParadas: sequencia.length,
             totalSemGPS: semGPS.length,
@@ -401,6 +441,43 @@ router.get('/status', verificarAuth, (req, res) => {
     return res.json({ ocupado: false });
 });
 
+// A rota salva ainda vale para o local de entrega de hoje? Modo TOLERANTE: se a leitura falhar, não afirma nada (false) —
+// o GET só avisa, não decide nada. Só consulta algo com o recurso ligado.
+async function rotaDesatualizadaPeloLocal(rota) {
+    try {
+        if (!(await localEntrega.recursoLigado())) return false;
+        const ids = [...new Set([...(Array.isArray(rota.sequencia) ? rota.sequencia : []), ...(Array.isArray(rota.semGPS) ? rota.semGPS : [])]
+            .map(i => i && i.pedidoId).filter(Boolean))];
+        if (!ids.length) return false;
+        const pedidos = await prisma.pedido.findMany({
+            where: { id: { in: ids } },
+            select: {
+                id: true, clienteId: true, statusEntrega: true, statusEnvio: true, cancelado: true, createdAt: true,
+                cliente: {
+                    select: {
+                        UUID: true, Ponto_GPS: true, End_Logradouro: true, End_Numero: true, End_Complemento: true,
+                        End_Bairro: true, End_Cidade: true, End_Estado: true, End_CEP: true
+                    }
+                }
+            }
+        });
+        await localEntrega.anexarSeLigado(pedidos, { propagar: true }); // falhou → cai no catch (não conclui nada)
+        const atuais = new Map(pedidos.map(p => {
+            const fora = entregaForaDoCadastro(p.localEntrega);
+            return [p.id, {
+                pendente: p.statusEntrega === 'PENDENTE' && !p.cancelado,
+                fora,
+                chave: fora ? chaveDoPedido(p) : null,
+                ponto: fora ? pontoDaEntrega(p.localEntrega).ponto : null
+            }];
+        }));
+        return rotaSalvaService.estaDesatualizada(rota, atuais);
+    } catch (e) {
+        console.error('[Roteirizacao GET] conferência do local de entrega falhou (a rota segue como está):', e.message);
+        return false;
+    }
+}
+
 // ── GET /api/roteirizar ──────────────────────────────────────────────────────
 // Retorna a roteirização salva para o vendedor atual logado.
 router.get('/', verificarAuth, async (req, res) => {
@@ -428,12 +505,24 @@ router.get('/', verificarAuth, async (req, res) => {
         // verdade. Preferimos manter o número antigo (conservador) e avisar a
         // tela para pedir "Organizar Rota" de novo. Espelhado no topo da
         // resposta para a tela não precisar cavar dentro do resumo.
-        const resumo = rotaSalva.resumo;
+        let resumo = rotaSalva.resumo;
+        let recalcularNecessario = resumo?.recalcularNecessario === true;
+
+        // "Cinto" (Fatia 5): com o Local de entrega ligado, confere se a rota guardada ainda corresponde ao local de entrega
+        // de HOJE dos pedidos que ela cita. Pega o que escapou da marcação (ligar por fora, escrita que não passou pelos
+        // ganchos, corrida entre "Organizar rota" e uma troca de local). Flag desligada = nenhuma consulta nova.
+        if (!recalcularNecessario && await rotaDesatualizadaPeloLocal(rotaSalva)) {
+            recalcularNecessario = true;
+            resumo = { ...(resumo && typeof resumo === 'object' ? resumo : {}), recalcularNecessario: true };
+            try { await rotaSalvaService.marcarUma(rotaSalva); }
+            catch (eMarca) { console.error('[Roteirizacao GET] não consegui gravar a marca de rota desatualizada (a resposta já avisa):', eMarca.message); }
+        }
+
         return res.json({
             sequencia: rotaSalva.sequencia,
             semGPS: rotaSalva.semGPS,
             resumo,
-            recalcularNecessario: resumo?.recalcularNecessario === true,
+            recalcularNecessario,
             dadosConfig: rotaSalva.dadosConfig,
             updatedAt: rotaSalva.updatedAt
         });

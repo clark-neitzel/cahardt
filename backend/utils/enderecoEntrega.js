@@ -365,7 +365,69 @@ function resolverLocalEntrega({ cliente, clienteLocal, pedidoLocal, kitFesta, pe
  */
 const entregaForaDoCadastro = (le) => !!le && !le.faltaEscolher && (le.origem === 'PEDIDO' || le.origem === 'LOCAL_CLIENTE');
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Fatia 5 (mapa, divisão de cargas e rota): a PARADA e o PONTO da entrega. Funções PURAS, usadas pelas duas rotas que
+// decidem (mapa da expedição e roteirização do motorista) — uma regra só, nunca duas cópias.
+//
+// Caixa do Brasil (com folga) — a mesma do frontend (`dentroDoBrasil`): fora disso o "ponto" é erro de digitação.
+const dentroDoBrasil = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && lat >= -34 && lat <= 6 && lng >= -74 && lng <= -28;
+
+// Chave da PARADA. É o que mantém pedido+amostra+cobrança do mesmo lugar numa parada só.
+//   • sem `le` (flag desligada, cliente sem outra loja) ou origem CADASTRO/RETIRADA/"falta escolher" → a chave de SEMPRE
+//     (`c:<clienteId>` / `l:<leadId>` / `i:<id>`);
+//   • outra loja → `c:<clienteId>:loja` (dois pedidos para a mesma loja = uma parada);
+//   • outro endereço → `p:<pedidoId>` (um por pedido: não se normaliza endereço digitado para juntar paradas).
+// Amostra e cobrança (`item.tipo` ≠ pedido) ficam SEMPRE no cadastro (decisão do dono).
+function chaveLocalDaEntrega(item, le) {
+    const i = item || {};
+    const id = i.pedidoId || i.amostraId || i.cobrancaRotaId || i.id;
+    const base = i.clienteId ? `c:${i.clienteId}` : (i.leadId ? `l:${i.leadId}` : `i:${id}`);
+    if (i.tipo && i.tipo !== 'pedido') return base;
+    if (!entregaForaDoCadastro(le)) return base;
+    if (le.origem === 'LOCAL_CLIENTE') return `${base}:loja`;
+    return `p:${i.pedidoId || i.id}`;
+}
+
+// "lat,lng" de um link de mapa SEM rede (Google Maps, WhatsApp, Waze, Apple). Link curto (maps.app.goo.gl, goo.gl) → null:
+// seguir o redirecionamento é chamada de rede dentro da requisição, fora de escopo. Coordenada fora do Brasil → null.
+// Ordem: o pino (`!3d..!4d..`), parâmetros (`q`, `query`, `ll`...), o centro do mapa (`@lat,lng`), o caminho (`/place/lat,lng`).
+const NUM = '(-?\\d{1,3}\\.\\d+)';
+const SEP = '\\s*,[+\\s]*';
+const PADROES_LINK = [
+    new RegExp(`!3d${NUM}!4d${NUM}`),
+    new RegExp(`[?&](?:q|query|ll|sll|destination|daddr|center|saddr)=[+\\s]*${NUM}${SEP}${NUM}`, 'i'),
+    new RegExp(`@${NUM},${NUM}`),
+    new RegExp(`/(?:place|search|dir)/${NUM}${SEP}${NUM}`, 'i'),
+];
+function coordenadaDoLink(link) {
+    const bruto = limpo(link);
+    if (!bruto || !/^https?:\/\//i.test(bruto)) return null;
+    let texto = bruto;
+    try { texto = decodeURIComponent(bruto); } catch { /* % solto: usa o texto como veio */ }
+    for (const re of PADROES_LINK) {
+        const m = re.exec(texto);
+        if (!m) continue;
+        const lat = Number(m[1]);
+        const lng = Number(m[2]);
+        if (dentroDoBrasil(lat, lng)) return `${lat},${lng}`;
+    }
+    return null;
+}
+
+// Onde fica a entrega QUANDO ELA NÃO É NO CADASTRO: o ponto da loja/avulso → a coordenada do link → nada.
+// NUNCA devolve o ponto do cadastro (quem chama usa o do cadastro só para origem CADASTRO).
+// → { ponto: "lat,lng" | null, origem: 'ponto' | 'link' | null }
+function pontoDaEntrega(le) {
+    if (!entregaForaDoCadastro(le)) return { ponto: null, origem: null };
+    const direto = pontoValido(le.ponto);
+    if (direto) return { ponto: direto, origem: 'ponto' };
+    const doLink = coordenadaDoLink(le.linkLocalizacao);
+    if (doLink) return { ponto: doLink, origem: 'link' };
+    return { ponto: null, origem: null };
+}
+
 module.exports = {
+    chaveLocalDaEntrega, coordenadaDoLink, pontoDaEntrega, dentroDoBrasil,
     entregaForaDoCadastro,
     divergeDoCadastro, resumoKitFesta, normalizar,
     resolverLocalEntrega, pontoValido, montarTexto, enderecoDe, lojaAtiva, configLigada, pedidoAnteriorALoja,

@@ -61,6 +61,9 @@ const { diaEntrega, urgencia: urgenciaAmostra } = require('../services/amostraSe
 const { getDataReferencia } = require('../utils/dataReferenciaBrasilia');
 const { particionarParadas } = require('../services/divisaoCargasService');
 const { geocodeEndereco } = require('../services/gpsClientesService');
+const localEntrega = require('../services/localEntregaService');
+const { rotasComPedidos } = require('../services/rotaSalvaService');
+const { entregaForaDoCadastro, pontoDaEntrega, chaveLocalDaEntrega } = require('../utils/enderecoEntrega');
 
 // Constantes da estimativa degradada (linha reta) — configuráveis por env.
 const FATOR_ROTA_APROX = parseFloat(process.env.DIVISAO_FATOR_ROTA) || 1.3;
@@ -104,15 +107,19 @@ const etiquetaCobranca = (c) => {
 const idDoItem = (i) => i.pedidoId || i.amostraId || i.cobrancaRotaId;
 
 // Campos do cliente usados para posicionar qualquer tipo de item
+// (End_Complemento completa o cadastro para o resolvedor do local de entrega; não vai para a resposta)
 const SELECT_CLIENTE_GPS = {
     UUID: true, NomeFantasia: true, Nome: true, Ponto_GPS: true,
-    End_Logradouro: true, End_Numero: true, End_Bairro: true,
+    End_Logradouro: true, End_Numero: true, End_Complemento: true, End_Bairro: true,
     End_Cidade: true, End_Estado: true, End_CEP: true
 };
 
+// statusEnvio/cancelado/createdAt: insumo do resolvedor do local de entrega ("falta escolher" e pedido aberto antes da loja).
+// Sem eles o carregador faria +1 consulta. A resposta é montada à mão — nada disso vaza.
 const SELECT_PEDIDO_MAPA = {
     id: true, numero: true, especial: true, bonificacao: true,
     clienteId: true, embarqueId: true, statusEntrega: true, dataVenda: true,
+    statusEnvio: true, cancelado: true, createdAt: true,
     cliente: { select: SELECT_CLIENTE_GPS },
     // Só para o Σ valor×quantidade — os itens NÃO vão no payload da resposta.
     itens: { select: { valor: true, quantidade: true } }
@@ -154,6 +161,26 @@ const enderecoDoCliente = (c) =>
     [c?.End_Logradouro, c?.End_Numero, c?.End_Cidade].filter(Boolean).join(', ') || null;
 
 const montarEntrega = (p) => {
+    const le = p.localEntrega;
+    // Entrega FORA do cadastro (outra loja / outro endereço): cidade, endereço e ponto são os da ENTREGA — nunca os do cadastro.
+    // Só estes itens ganham `localEntrega` e `chaveLocal`; o resto sai exatamente como sempre.
+    if (entregaForaDoCadastro(le)) {
+        const { ponto } = pontoDaEntrega(le);
+        const gpsFora = osrm.parsePontoGPS(ponto);
+        return {
+            ...montarEntregaDoCadastro(p),
+            cidade: le.cidade || null,
+            endereco: le.texto || '',
+            gps: gpsFora,
+            origemGps: gpsFora ? 'gps' : null,
+            localEntrega: le,
+            chaveLocal: chaveLocalDaEntrega({ tipo: 'pedido', pedidoId: p.id, clienteId: p.clienteId }, le)
+        };
+    }
+    return montarEntregaDoCadastro(p);
+};
+
+const montarEntregaDoCadastro = (p) => {
     const gps = osrm.parsePontoGPS(p.cliente?.Ponto_GPS);
     return {
         tipo: 'pedido',
@@ -227,14 +254,29 @@ const montarCobranca = (c) => {
 // posição, com motivo. NUNCA estoura erro: quem falhar fica sem gps, com motivo.
 // `clientePorItem` é um Map indexado pelo PRÓPRIO objeto do item (serve para os
 // três tipos, sem depender do nome do campo de id).
+//
+// Local de entrega (Fatia 5): `clientePorItem.get(item) === NAO_GEOCODIFICAR` = "este item NÃO se geocodifica" (outra loja sem
+// ponto, outro endereço sem cidade): o motivo já foi posto na montagem e é mantido. É um sentinela PRÓPRIO (não `null`):
+// amostra de lead e cobrança sem cliente chegam como `null`/`undefined` e têm que continuar caindo no motivo de sempre
+// ("sem ponto GPS e sem endereço utilizável no cadastro"), igual ao comportamento anterior à Fatia 5. Para entrega em OUTRO endereço o
+// "cliente" é o ENDEREÇO DIGITADO (nunca o do cadastro) e a falha diz isso com as palavras certas.
+const motivoNaoLocalizadoDigitado = (e) => {
+    const cidade = e.localEntrega && e.localEntrega.cidade;
+    return `Endereço de entrega${cidade ? ` (${cidade})` : ''} não localizado no mapa — informe o link da localização no pedido`;
+};
+const NAO_GEOCODIFICAR = Symbol('nao-geocodificar');
 async function completarComGeocode(itens, clientePorItem, budgetMs = GEOCODE_BUDGET_MS) {
     const inicio = Date.now();
     let pendentes = 0;
     for (const e of itens) {
         if (e.gps) continue;
         const c = clientePorItem.get(e);
+        if (c === NAO_GEOCODIFICAR) {
+            if (!e.motivo) e.motivo = 'sem localização no mapa';
+            continue;
+        }
         if (!c || (!c.End_Logradouro && !c.End_CEP)) {
-            e.motivo = 'sem ponto GPS e sem endereço utilizável no cadastro';
+            e.motivo = e.localEntrega ? motivoNaoLocalizadoDigitado(e) : 'sem ponto GPS e sem endereço utilizável no cadastro';
             continue;
         }
         if (Date.now() - inicio > budgetMs) {
@@ -251,7 +293,7 @@ async function completarComGeocode(itens, clientePorItem, budgetMs = GEOCODE_BUD
                 e.gps = geo;
                 e.origemGps = 'endereco';
             } else {
-                e.motivo = 'endereço não localizado no mapa';
+                e.motivo = e.localEntrega ? motivoNaoLocalizadoDigitado(e) : 'endereço não localizado no mapa';
             }
         } catch (err) {
             console.error('[EmbarquesMapa] Geocode falhou (segue sem posição):', err.message);
@@ -260,6 +302,73 @@ async function completarComGeocode(itens, clientePorItem, budgetMs = GEOCODE_BUD
     }
     return { pendentes };
 }
+
+// ── Local de entrega (Fatia 5) ───────────────────────────────────────────────
+// Lê ONDE cada pedido vai ser entregue (outra loja / outro endereço / cadastro / "falta escolher") e anexa `localEntrega`
+// nos pedidos. É a ÚNICA porta: `anexarParaMapaERota` — se a leitura falhar (e o último valor conhecido não era DESLIGADO), a rota
+// responde ERRO claro (LOCAL_ENTREGA_INDISPONIVEL) em vez de posicionar Joinville em Araquari em silêncio. Flag desligada = nenhuma consulta
+// além da config em cache e nenhum campo novo na resposta. → { ligado }
+async function lerLocalDosPedidos(pedidos) {
+    try {
+        return await localEntrega.anexarParaMapaERota(pedidos); // → { ligado }
+    } catch (e) {
+        console.error('[EmbarquesMapa] leitura do local de entrega falhou (a rota responde erro, não usa o cadastro):', e.message);
+        throw localEntrega.erroLocalIndisponivel();
+    }
+}
+const respostaErroLocal = (error, res) => {
+    if (!error || error.codigo !== 'LOCAL_ENTREGA_INDISPONIVEL') return false;
+    res.status(500).json({ error: error.message, codigo: error.codigo });
+    return true;
+};
+
+const SEM_CIDADE_DIGITADO = 'Endereço digitado sem cidade — não dá para localizar no mapa';
+const semPontoDaLoja = (le) => `A outra loja${le.cidade ? ` (${le.cidade})` : ''} ainda não tem o ponto marcado no mapa`;
+
+// O endereço DIGITADO no pedido (nunca o do cadastro) no formato que o geocodificador lê. Texto livre vai como logradouro.
+function enderecoDigitadoParaGeocode(le) {
+    const e = le.endereco || {};
+    const temRua = !!(e.logradouro || e.cep);
+    return {
+        End_Logradouro: temRua ? e.logradouro : le.texto, End_Numero: e.numero, End_Bairro: e.bairro,
+        End_Cidade: le.cidade, End_Estado: e.estado, End_CEP: e.cep
+    };
+}
+
+// Decide de onde sai a posição de um pedido que ficou sem ponto e registra em `clientePorItem` (quem o geocodificador usa):
+//   cadastro → o cliente (igual a sempre) · outra loja sem ponto → NAO_GEOCODIFICAR (nunca geocodifica; vira "sem localização")
+//   outro endereço → só com CIDADE: o endereço digitado; sem cidade → NAO_GEOCODIFICAR + motivo.
+function registrarGeocodeDoPedido(p, item, clientePorItem) {
+    const le = p.localEntrega;
+    if (!entregaForaDoCadastro(le)) { clientePorItem.set(item, p.cliente); return; }
+    if (item.gps) { clientePorItem.set(item, NAO_GEOCODIFICAR); return; }
+    if (le.origem === 'LOCAL_CLIENTE') {
+        item.motivo = semPontoDaLoja(le);
+        clientePorItem.set(item, NAO_GEOCODIFICAR);
+        return;
+    }
+    if (!le.cidade || !String(le.cidade).trim()) {
+        item.motivo = SEM_CIDADE_DIGITADO;
+        clientePorItem.set(item, NAO_GEOCODIFICAR);
+        return;
+    }
+    clientePorItem.set(item, enderecoDigitadoParaGeocode(le));
+}
+
+// "Falta escolher o local": o pedido NÃO vira pino, não se move e não entra na divisão — fica numa lista própria, travada.
+const montarFaltaEscolher = (p) => ({
+    tipo: 'pedido',
+    pedidoId: p.id,
+    numero: p.numero,
+    etiqueta: etiquetaPedido(p),
+    clienteId: p.clienteId,
+    clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || null,
+    cidade: p.cliente?.End_Cidade || null, // a do cadastro: ainda não se sabe onde vai ser entregue
+    valorTotal: Number(totalPedido(p.itens).toFixed(2)),
+    dataVenda: p.dataVenda,
+    embarqueId: p.embarqueId || null,
+    localEntrega: p.localEntrega
+});
 
 // Busca pedidos livres + pedidos/amostras/cobranças das cargas informadas,
 // monta os itens e resolve as posições (Ponto_GPS → geocode do endereço).
@@ -275,14 +384,14 @@ async function carregarItens(embarqueIds, periodoEntrega = null, { incluirNaoLib
             lte: new Date(`${periodoEntrega.ate}T23:59:59.999-03:00`)
         };
     }
-    const livres = await prisma.pedido.findMany({
+    const livresBrutos = await prisma.pedido.findMany({
         where: whereLivres,
         orderBy: { dataVenda: 'asc' },
         select: SELECT_PEDIDO_MAPA
     });
     // Nas cargas: também inclui especial/bonificação aprovados (são paradas reais
     // do motorista) e exclui cancelado/devolvido/excluído (não são entrega).
-    const emCargas = embarqueIds.length ? await prisma.pedido.findMany({
+    const emCargasBrutos = embarqueIds.length ? await prisma.pedido.findMany({
         where: {
             ...whereElegivelNaCarga(),
             embarqueId: { in: embarqueIds }
@@ -290,6 +399,16 @@ async function carregarItens(embarqueIds, periodoEntrega = null, { incluirNaoLib
         orderBy: { dataVenda: 'asc' },
         select: SELECT_PEDIDO_MAPA
     }) : [];
+
+    // Local de entrega: anexa `localEntrega` e separa os "falta escolher" (fora do mapa e da divisão — ver acima).
+    const { ligado } = await lerLocalDosPedidos([...livresBrutos, ...emCargasBrutos]);
+    const faltaEscolher = [];
+    const semFalta = (p) => {
+        if (p.localEntrega && p.localEntrega.faltaEscolher) { faltaEscolher.push(montarFaltaEscolher(p)); return false; }
+        return true;
+    };
+    const livres = livresBrutos.filter(semFalta);
+    const emCargas = emCargasBrutos.filter(semFalta);
 
     // Amostras: LIBERADAS livres (sem carga) + as das cargas do dia (LIBERADO/ENTREGUE)
     const amostrasDb = await prisma.amostra.findMany({
@@ -326,7 +445,7 @@ async function carregarItens(embarqueIds, periodoEntrega = null, { incluirNaoLib
     const itensCobranca = cobrancasDb.map(montarCobranca);
 
     const clientePorItem = new Map();
-    pedidos.forEach((p, i) => clientePorItem.set(itensPedido[i], p.cliente));
+    pedidos.forEach((p, i) => registrarGeocodeDoPedido(p, itensPedido[i], clientePorItem));
     amostrasDb.forEach((a, i) => clientePorItem.set(itensAmostra[i], a.cliente)); // lead: sem endereço p/ geocode
     cobrancasDb.forEach((c, i) => clientePorItem.set(itensCobranca[i], c.parcela?.contaReceber?.cliente));
 
@@ -338,8 +457,12 @@ async function carregarItens(embarqueIds, periodoEntrega = null, { incluirNaoLib
         amostras: itensAmostra.filter(e => e.gps),
         cobrancas: itensCobranca.filter(e => e.gps),
         semGps: todos.filter(e => !e.gps),
-        geocodificadas: todos.filter(e => e.origemGps === 'endereco').length,
-        geocodePendentes: pendentes
+        // cadastro (como sempre) × endereço digitado no pedido (Fatia 5): o aviso de cada um diz de onde veio a posição
+        geocodificadas: todos.filter(e => e.origemGps === 'endereco' && !e.localEntrega).length,
+        geocodificadasDigitado: todos.filter(e => e.origemGps === 'endereco' && e.localEntrega).length,
+        geocodePendentes: pendentes,
+        faltaEscolher,
+        recursoLigado: ligado
     };
 }
 
@@ -441,7 +564,10 @@ async function medirGrupo(gpsParadas, precisaoMatriz, avisos) {
 // Local único do cliente — a chave que mantém pedido+amostra+cobrança do mesmo
 // cliente SEMPRE juntos (1 parada). Amostra de lead agrupa pelo lead; item sem
 // cliente nem lead vira um local próprio.
-const chaveLocal = (i) => i.clienteId ? `c:${i.clienteId}` : (i.leadId ? `l:${i.leadId}` : `i:${idDoItem(i)}`);
+// Local de entrega (Fatia 5): pedido entregue em OUTRA loja = `c:<cliente>:loja`; em OUTRO endereço = `p:<pedido>`.
+// A regra é a MESMA função pura que a roteirização do motorista usa (utils/enderecoEntrega.js). Sem `localEntrega` no item
+// (flag desligada, cliente sem outra loja, amostra, cobrança) a chave é a de sempre.
+const chaveLocal = (i) => chaveLocalDaEntrega(i, i.localEntrega);
 
 // Agrupa itens posicionados em locais (paradas): [{ gps, itens: [...] }]
 function agruparPorLocal(itens) {
@@ -460,45 +586,7 @@ function agruparPorLocal(itens) {
     return locais;
 }
 
-// Roteirizações salvas que PODEM conter os pedidos remanejados.
-// Antes isto era um `findMany()` sem `where`: trazia a rota de TODOS os
-// vendedores (cada linha carrega a sequência inteira em JSON) a cada aplicação
-// da divisão. Agora são duas peneiras somadas:
-//   1) as rotas dos MOTORISTAS das cargas envolvidas — a rota salva do motorista
-//      é montada com os pedidos das cargas dele (routes/roteirizacao.js);
-//   2) as rotas que citam algum dos pedidos movidos, filtradas DENTRO do banco
-//      (jsonb). Cobre o caso da carga que trocou de motorista depois que a rota
-//      foi organizada. Se esta consulta falhar, sobra a peneira 1 (best-effort).
-async function rotasComPedidos(pedidoIds, cargasAfetadas) {
-    const filtros = [];
-
-    if (cargasAfetadas?.length) {
-        const cargas = await prisma.embarque.findMany({
-            where: { id: { in: cargasAfetadas } },
-            select: { responsavelId: true }
-        });
-        const vendedorIds = [...new Set(cargas.map(c => c.responsavelId).filter(Boolean))];
-        if (vendedorIds.length) filtros.push({ vendedorId: { in: vendedorIds } });
-    }
-
-    try {
-        const linhas = await prisma.$queryRaw`
-            SELECT id FROM roteirizacoes
-             WHERE (jsonb_typeof(sequencia) = 'array'
-                    AND EXISTS (SELECT 1 FROM jsonb_array_elements(sequencia) it
-                                 WHERE it->>'pedidoId' = ANY(${pedidoIds})))
-                OR (jsonb_typeof("semGPS") = 'array'
-                    AND EXISTS (SELECT 1 FROM jsonb_array_elements("semGPS") it
-                                 WHERE it->>'pedidoId' = ANY(${pedidoIds})))`;
-        const ids = linhas.map(l => l.id);
-        if (ids.length) filtros.push({ id: { in: ids } });
-    } catch (err) {
-        console.error('[EmbarquesMapa] Filtro jsonb das roteirizações falhou (segue pelas cargas):', err.message);
-    }
-
-    if (!filtros.length) return [];
-    return prisma.roteirizacao.findMany({ where: filtros.length === 1 ? filtros[0] : { OR: filtros } });
-}
+// (rotasComPedidos — roteirizações salvas que podem conter os pedidos remanejados — mora em services/rotaSalvaService.js)
 
 // ==========================================
 // GET /mapa?data=YYYY-MM-DD — leitura pura (sem OSRM)
@@ -537,7 +625,7 @@ router.get('/mapa', verificarAuth, checkAcessoEmbarque, async (req, res) => {
             }
         });
 
-        const { entregas, amostras, cobrancas, semGps } =
+        const { entregas, amostras, cobrancas, semGps, faltaEscolher, recursoLigado } =
             await carregarItens(cargasDb.map(c => c.id), { de: entregaDe, ate: entregaAte }, { incluirNaoLiberadas: true });
 
         res.json({
@@ -556,10 +644,13 @@ router.get('/mapa', verificarAuth, checkAcessoEmbarque, async (req, res) => {
             amostras,
             cobrancas,
             semGps,
+            // Só com o Local de entrega ligado (desligado, a resposta é a de sempre): pedidos que ainda não disseram onde entregar.
+            ...(recursoLigado ? { faltaEscolher } : {}),
             filtros: { dataEmbarque: data, entregaDe, entregaAte },
             base: osrm.BASE_EMPRESA
         });
     } catch (error) {
+        if (respostaErroLocal(error, res)) return;
         console.error('[EmbarquesMapa] Erro no GET /mapa:', error);
         res.status(500).json({ error: 'Erro ao montar o mapa de entregas.' });
     }
@@ -610,11 +701,17 @@ router.post('/sugerir-divisao', verificarAuth, checkAcessoEmbarque, async (req, 
         // lock durante ela fazia o "Organizar Rota" do motorista levar 423 por até
         // 15s à toa. O lock só cobre as chamadas de OSRM (Table/Trip), abaixo.
         const avisos = [];
-        const { entregas, amostras, cobrancas, semGps, geocodificadas, geocodePendentes } =
+        const { entregas, amostras, cobrancas, semGps, geocodificadas, geocodificadasDigitado, geocodePendentes, faltaEscolher } =
             await carregarItens(embarqueIds, { de: entregaDe, ate: entregaAte });
 
         if (geocodificadas > 0) {
             avisos.push(`${geocodificadas} item(ns) posicionado(s) pelo endereço escrito do cadastro (posição aproximada, cliente sem ponto GPS).`);
+        }
+        if (geocodificadasDigitado > 0) {
+            avisos.push(`${geocodificadasDigitado} entrega(s) em outro endereço posicionada(s) pelo endereço digitado no pedido (posição aproximada).`);
+        }
+        if (faltaEscolher.length > 0) {
+            avisos.push(`${faltaEscolher.length} pedido(s) sem local de entrega escolhido ficaram fora da divisão — veja "Falta escolher o local".`);
         }
         if (geocodePendentes > 0) {
             avisos.push(`${geocodePendentes} endereço(s) ainda não geocodificado(s) — tente de novo em instantes para incluí-los.`);
@@ -974,6 +1071,7 @@ router.post('/sugerir-divisao', verificarAuth, checkAcessoEmbarque, async (req, 
             osrm.liberarLock(lockToken);
         }
     } catch (error) {
+        if (respostaErroLocal(error, res)) return;
         console.error('[EmbarquesMapa] Erro no sugerir-divisao:', error);
         res.status(500).json({ error: 'Erro ao calcular a sugestão de divisão.' });
     }
@@ -1028,12 +1126,18 @@ router.post('/estimar-rotas', verificarAuth, checkAcessoEmbarque, async (req, re
             }) : []
         ]);
 
+        // Local de entrega (mesmo tratamento do /mapa e do /sugerir-divisao: senão o "Recalcular preciso" mediria a parada
+        // de Joinville em Araquari). Pedido em "falta escolher" que chegue por engano não é medido: vai para semGps.
+        await lerLocalDosPedidos(pedidos);
+        const faltaEscolherIds = new Set(pedidos.filter(p => p.localEntrega && p.localEntrega.faltaEscolher).map(p => p.id));
+
         const itemPorChave = new Map();
         const clientePorItem = new Map();
         for (const p of pedidos) {
+            if (faltaEscolherIds.has(p.id)) continue;
             const it = montarEntrega(p);
             itemPorChave.set(`pedido:${p.id}`, it);
-            clientePorItem.set(it, p.cliente);
+            registrarGeocodeDoPedido(p, it, clientePorItem);
         }
         for (const a of amostrasDb) {
             const it = montarAmostra(a);
@@ -1058,9 +1162,13 @@ router.post('/estimar-rotas', verificarAuth, checkAcessoEmbarque, async (req, re
         const avisos = [];
         // Posiciona quem não tem Ponto_GPS pelo endereço (mesma régua do /mapa)
         await completarComGeocode([...itemPorChave.values()], clientePorItem);
-        const geocodificadas = [...itemPorChave.values()].filter(e => e.origemGps === 'endereco').length;
+        const geocodificadas = [...itemPorChave.values()].filter(e => e.origemGps === 'endereco' && !e.localEntrega).length;
         if (geocodificadas > 0) {
             avisos.push(`${geocodificadas} item(ns) posicionado(s) pelo endereço escrito do cadastro (posição aproximada, cliente sem ponto GPS).`);
+        }
+        const geocodificadasDigitado = [...itemPorChave.values()].filter(e => e.origemGps === 'endereco' && e.localEntrega).length;
+        if (geocodificadasDigitado > 0) {
+            avisos.push(`${geocodificadasDigitado} entrega(s) em outro endereço posicionada(s) pelo endereço digitado no pedido (posição aproximada).`);
         }
 
         const lockToken = osrm.adquirirLock(`expedicao:${req.user.id}`, LOCK_TTL_DIVISAO_MS);
@@ -1080,7 +1188,9 @@ router.post('/estimar-rotas', verificarAuth, checkAcessoEmbarque, async (req, re
                 const posicionados = [];
                 for (const ref of g.itens) {
                     const e = itemPorChave.get(`${ref.tipo}:${ref.id}`);
-                    if (!e) {
+                    if (!e && ref.tipo === 'pedido' && faltaEscolherIds.has(ref.id)) {
+                        semGps.push({ tipo: 'pedido', pedidoId: ref.id, motivo: 'falta escolher o local de entrega' });
+                    } else if (!e) {
                         // Compat: para pedido mantém o formato antigo { pedidoId, motivo }
                         semGps.push(ref.tipo === 'pedido'
                             ? { tipo: 'pedido', pedidoId: ref.id, motivo: 'pedido não encontrado' }
@@ -1113,6 +1223,7 @@ router.post('/estimar-rotas', verificarAuth, checkAcessoEmbarque, async (req, re
             osrm.liberarLock(lockToken);
         }
     } catch (error) {
+        if (respostaErroLocal(error, res)) return;
         console.error('[EmbarquesMapa] Erro no estimar-rotas:', error);
         res.status(500).json({ error: 'Erro ao estimar as rotas.' });
     }

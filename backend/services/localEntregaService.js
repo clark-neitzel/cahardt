@@ -23,6 +23,7 @@ const {
     validarTextoEndereco, validarLinkLocalizacao, divergeDoCadastro, pedidoAnteriorALoja, entregaForaDoCadastro,
 } = require('../utils/enderecoEntrega');
 const { normalizarCidade } = require('../utils/cidade');
+const rotaSalva = require('./rotaSalvaService'); // só importa o banco: sem ciclo com este arquivo
 
 const CONFIG_KEY = 'local_entrega_config';
 const FLAGS = ['editor', 'exibir', 'operacao', 'mapa'];
@@ -43,6 +44,8 @@ const escolhaVazia = () => ({
 
 const CONFIG_PADRAO = Object.freeze({ editor: false, exibir: false, operacao: false, mapa: false });
 let _cacheConfig = null; // { em, valor }
+// Último valor lido COM SUCESSO (não expira com o cache de 30s). Só serve às rotas de LEITURA do mapa/rota (ver `aceitarUltimoOff`).
+let _ultimoConhecido = null;
 
 // Leitura fresca e ESTRITA (propaga erro) — só para gravar. Quem consome flag usa lerConfig (que falha fechado).
 const lerConfigEstrita = async () => {
@@ -69,7 +72,10 @@ const publica = (valor) => {
 // `{ estrito: true }` (travas: carga e Delivery): falha de leitura PROPAGA o erro — a trava recusa em vez de liberar
 // ("falha fechada" de verdade; sem isto um solavanco no banco deixaria passar pedido "falta escolher").
 // Carimbo preguiçoso: as três ligadas e sem `ligadoEm` (alguém ligou direto no banco) → carimba na 1ª leitura.
-const lerConfigInterna = async ({ estrito = false } = {}) => {
+// `aceitarUltimoOff:true` (SÓ com `estrito`; só as rotas de leitura de mapa/rota — NUNCA trava de carga nem Delivery): se a
+// leitura falhar e o ÚLTIMO valor conhecido era DESLIGADO, segue como desligado (comportamento de sempre, sem 500 — o
+// recurso desligado não pode passar a falhar por causa da leitura nova). Último conhecido LIGADO, ou nenhum → propaga (fail-closed).
+const lerConfigInterna = async ({ estrito = false, aceitarUltimoOff = false } = {}) => {
     if (_cacheConfig && Date.now() - _cacheConfig.em < CACHE_MS) return { ..._cacheConfig.valor };
     try {
         let valor = await lerConfigEstrita();
@@ -82,9 +88,14 @@ const lerConfigInterna = async ({ estrito = false } = {}) => {
             }
         }
         _cacheConfig = { em: Date.now(), valor };
+        _ultimoConhecido = { ...valor };
         return { ...valor };
     } catch (e) {
         console.error('[LocalEntrega] falha ao ler config:', e.message);
+        if (estrito && aceitarUltimoOff && _ultimoConhecido && !configLigada(_ultimoConhecido)) {
+            console.error('[LocalEntrega] último valor conhecido = DESLIGADO: a rota segue como desligada (não vai para o cache)');
+            return { ..._ultimoConhecido };
+        }
         if (estrito) throw e;
         return { ...CONFIG_PADRAO };
     }
@@ -112,16 +123,68 @@ const gravarConfig = async (patch, autor) => {
         create: { key: CONFIG_KEY, value: novo },
     });
     _cacheConfig = null;
+    _ultimoConhecido = { ...novo }; // acabou de ser gravado: é o valor mais fresco que existe
     const a = autorDe(autor);
     for (const f of FLAGS) {
         if (atual[f] !== novo[f]) {
             console.log('[LocalEntrega] flag alterada ' + JSON.stringify({ flag: f, de: atual[f], para: novo[f], autorId: a.id, autorNome: a.nome, em: new Date().toISOString() }));
         }
     }
+    // Ligar/desligar muda o SIGNIFICADO do ponto de quem tem outra loja → rotas salvas desses clientes ficam velhas (Fatia 5)
+    if (configLigada(atual) !== configLigada(novo)) await marcarRotasDeQuemTemLoja();
     return publica(novo);
 };
 
 const flagLigada = async (nome) => (await lerConfig())[nome] === true;
+
+// O recurso (exibir+operacao+mapa JUNTAS) está ligado? `estrito:true` → falha de leitura PROPAGA (rota que decide: mapa/rota).
+const recursoLigado = async ({ estrito = false } = {}) => configLigada(await lerConfigInterna({ estrito }));
+
+// Rotas de LEITURA do mapa da expedição e da rota do motorista: anexa `localEntrega` nos pedidos e diz se o recurso está
+// ligado. Falha de leitura → propaga (a rota responde `erroLocalIndisponivel`), EXCETO se o último valor conhecido da config era
+// DESLIGADO: aí segue como desligado (hoje, sem o recurso, essas rotas não falham por causa do banco lento). → { ligado }
+async function anexarParaMapaERota(pedidos) {
+    const config = await lerConfigInterna({ estrito: true, aceitarUltimoOff: true });
+    if (!configLigada(config)) return { ligado: false };
+    const lista = (Array.isArray(pedidos) ? pedidos : [pedidos]).filter(Boolean);
+    if (lista.length) await anexarLocalEntrega(pedidos, { config });
+    return { ligado: true };
+}
+
+// Erro padrão das rotas que DECIDEM com o local (mapa da expedição, divisão, rota do motorista) quando a leitura falha:
+// responde erro claro — NUNCA segue com o endereço do cadastro em silêncio (levaria o motorista à cidade errada).
+const erroLocalIndisponivel = () => erro(500, 'Não deu para ler o local de entrega dos pedidos agora. Tente de novo.', 'LOCAL_ENTREGA_INDISPONIVEL');
+
+// ── Rota salva do motorista: marca "organize de novo" quando o local de entrega muda (Fatia 5) ─────────────────
+// Só age com o recurso LIGADO (flag desligada = zero consulta, zero escrita em roteirizacoes). Roda DEPOIS da gravação,
+// fora de qualquer transação, em try/catch: falha aqui nunca desfaz nem atrasa a gravação (só vai para o log).
+async function marcarRotasSeLigado({ pedidoIds, clienteUuids } = {}) {
+    try {
+        if (!configLigada(await lerConfigInterna())) return;
+        if (pedidoIds && pedidoIds.length) await rotaSalva.marcarRecalcularPorPedidos(pedidoIds);
+        if (clienteUuids && clienteUuids.length) await rotaSalva.marcarRecalcularPorClientes(clienteUuids);
+    } catch (e) {
+        console.error('[LocalEntrega] não consegui marcar as rotas salvas (a gravação já está feita):', e.message);
+    }
+}
+
+// Ligou/desligou o recurso: marca as rotas de TODOS os clientes que têm outra loja ativa
+async function marcarRotasDeQuemTemLoja() {
+    try {
+        const lojas = await prisma.clienteLocalEntrega.findMany({ where: { ativo: true }, select: { clienteUuid: true } });
+        await rotaSalva.marcarRecalcularPorClientes(lojas.map((l) => l.clienteUuid));
+    } catch (e) {
+        console.error('[LocalEntrega] não consegui marcar as rotas salvas na ligação/desligamento (a config já está gravada):', e.message);
+    }
+}
+
+// Envolve uma gravação: depois dela, SE gravou de verdade, marca as rotas afetadas. `quem(args, resultado)` → { pedidoIds, clienteUuids } | null
+const comMarcaDeRotas = (fn, quem) => async (...args) => {
+    const r = await fn(...args);
+    const alvo = quem(args[0] || {}, r);
+    if (alvo) await marcarRotasSeLigado(alvo);
+    return r;
+};
 
 // ── Validação ────────────────────────────────────────────────────────────────
 
@@ -265,7 +328,7 @@ function prepararGravacaoCliente(existente, novo) {
  * Só quem de fato gravou grava o log; quem não mudou nada responde gravado:false.
  * → { gravado, pontoPendente, local }
  */
-async function gravarDoCliente({ clienteUuid, endereco, origem, autor, posicaoAutor, motivo }) {
+async function gravarDoClienteSemMarca({ clienteUuid, endereco, origem, autor, posicaoAutor, motivo }) {
     await exigirCliente(clienteUuid);
     const novo = validarEndereco(endereco);
     const a = autorDe(autor);
@@ -355,7 +418,7 @@ async function pedidosAfetadosPelaLoja(clienteUuid, lojaInformada) {
  * mesma transação: senão uma loja cadastrada depois herdaria a escolha antiga.
  * → { desativado, local, pedidosAfetados }
  */
-async function desativar({ clienteUuid, origem, autor, posicaoAutor, motivo }) {
+async function desativarSemMarca({ clienteUuid, origem, autor, posicaoAutor, motivo }) {
     await exigirCliente(clienteUuid);
     const existente = await obterDoCliente(clienteUuid);
     if (!existente || existente.ativo === false) return { desativado: false, local: existente || null, pedidosAfetados: [] };
@@ -396,7 +459,7 @@ async function desativar({ clienteUuid, origem, autor, posicaoAutor, motivo }) {
  * Grava só o ponto GPS do local (o texto precisa existir). Ponto novo zera selo/sugestão (voto recomeça).
  * `pontoGps` null limpa o ponto. → { gravado, local }
  */
-async function gravarPontoDoCliente({ clienteUuid, pontoGps, origem, autor, posicaoAutor, motivo }) {
+async function gravarPontoDoClienteSemMarca({ clienteUuid, pontoGps, origem, autor, posicaoAutor, motivo }) {
     await exigirCliente(clienteUuid);
     let ponto = null;
     if (pontoGps !== null && pontoGps !== '' && pontoGps !== undefined) {
@@ -427,6 +490,11 @@ async function gravarPontoDoCliente({ clienteUuid, pontoGps, origem, autor, posi
     }
     throw erro(409, 'O local de entrega foi alterado por outra pessoa ao mesmo tempo. Tente de novo.', 'CONFLITO');
 }
+
+// Com a marca de rota salva (Fatia 5): só quando a gravação de fato mudou algo
+const gravarDoCliente = comMarcaDeRotas(gravarDoClienteSemMarca, (a, r) => (r && r.gravado ? { clienteUuids: [a.clienteUuid] } : null));
+const desativar = comMarcaDeRotas(desativarSemMarca, (a, r) => (r && r.desativado ? { clienteUuids: [a.clienteUuid] } : null));
+const gravarPontoDoCliente = comMarcaDeRotas(gravarPontoDoClienteSemMarca, (a, r) => (r && r.gravado ? { clienteUuids: [a.clienteUuid] } : null));
 
 // ── Local de entrega do PEDIDO ───────────────────────────────────────────────
 
@@ -502,7 +570,7 @@ async function auditarTrocaDeLocal({ pedidoId, antes, depois, autor, origem, ext
  * calcula). Sem ela → 403 SEM_PERMISSAO e nada é gravado. Quando apaga, o valor anterior vai para o AuditLog.
  * → { gravado, local }
  */
-async function gravarDoPedido({ pedidoId, modo, endereco, autor, podeApagarEndereco = false, origem = 'EQUIPE' }) {
+async function gravarDoPedidoSemMarca({ pedidoId, modo, endereco, autor, podeApagarEndereco = false, origem = 'EQUIPE' }) {
     const dados = prepararGravacaoPedido(modo, endereco);
     const pedido = await exigirPedidoEditavel(pedidoId);
     if (dados.modo === 'LOJA' && !lojaAtiva(await obterDoCliente(pedido.clienteId))) {
@@ -549,7 +617,7 @@ async function gravarDoPedido({ pedidoId, modo, endereco, autor, podeApagarEnder
 }
 
 /** Desfaz a escolha do pedido (volta a ficar "sem escolha"). → { limpo } */
-async function limparDoPedido({ pedidoId, autor }) {
+async function limparDoPedidoSemMarca({ pedidoId, autor }) {
     await exigirPedidoEditavel(pedidoId);
     const existente = await obterDoPedido(pedidoId);
     if (!existente) return { limpo: false };
@@ -569,6 +637,9 @@ async function limparDoPedido({ pedidoId, autor }) {
     }
     return { limpo: true };
 }
+
+const gravarDoPedido = comMarcaDeRotas(gravarDoPedidoSemMarca, (a, r) => (r && r.gravado ? { pedidoIds: [a.pedidoId] } : null));
+const limparDoPedido = comMarcaDeRotas(limparDoPedidoSemMarca, (a, r) => (r && r.limpo ? { pedidoIds: [a.pedidoId] } : null));
 
 // ── Endereço de entrega DIGITADO + link da localização (12/2026) ─────────────
 //
@@ -608,7 +679,7 @@ async function auditarEndereco({ entidade, entidadeId, antes, depois, autor, ori
  *  - só o link (texto undefined ou igual ao já gravado): não mexe no resto da linha;
  *  - texto e link vazios e linha sem mais nada de útil: apaga a linha.
  */
-async function gravarEnderecoDoPedido({ pedidoId, texto, link, autor, origem = 'EQUIPE', extra }) {
+async function gravarEnderecoDoPedidoSemMarca({ pedidoId, texto, link, autor, origem = 'EQUIPE', extra }) {
     const novoTexto = texto === undefined ? undefined : validarTextoEndereco(texto);
     const novoLink = link === undefined ? undefined : validarLinkLocalizacao(link);
     await exigirPedidoEditavel(pedidoId);
@@ -683,7 +754,7 @@ async function gravarEnderecoDoPedido({ pedidoId, texto, link, autor, origem = '
  *  - origem EQUIPE carimba `enderecoEditadoEquipeEm` SÓ quando o texto muda (o dados-cadastro da Ana deixa de reescrever o endereço);
  *    origem ANA zera o carimbo quando ela muda o texto (a palavra mais recente do cliente vale).
  */
-async function gravarEnderecoDoKit(args) {
+async function gravarEnderecoDoKitSemMarca(args) {
     // Outros processos (agenda Google, quitação) também atualizam o Kit: se a guarda otimista perder, relê e tenta de novo.
     for (let tentativa = 0; ; tentativa++) {
         try { return await _gravarEnderecoDoKitUmaVez(args); }
@@ -750,6 +821,10 @@ async function _gravarEnderecoDoKitUmaVez({ kitId, texto, link, autor, origem = 
     }
     return { gravado: true, texto: textoFinal, link: linkFinal, kit };
 }
+
+const gravarEnderecoDoPedido = comMarcaDeRotas(gravarEnderecoDoPedidoSemMarca, (a, r) => (r && r.gravado ? { pedidoIds: [a.pedidoId] } : null));
+// Kit: o pedido só existe depois da conversão (`kit.pedidoId`); antes disso não há rota que cite nada
+const gravarEnderecoDoKit = comMarcaDeRotas(gravarEnderecoDoKitSemMarca, (a, r) => (r && r.gravado && r.kit && r.kit.pedidoId ? { pedidoIds: [r.kit.pedidoId] } : null));
 
 /**
  * Anexa `enderecoEntregaPedido = { texto, link, divergeCadastro }` aos pedidos COMUNS (sem Kit) que têm algo digitado.
@@ -1165,7 +1240,9 @@ async function gravarDaFila({ pedidoId, clienteUuid, fila, autor }) {
 
 module.exports = {
     // config
-    lerConfig, lerConfigInterna, gravarConfig, flagLigada, FLAGS,
+    lerConfig, lerConfigInterna, gravarConfig, flagLigada, FLAGS, recursoLigado, anexarParaMapaERota, erroLocalIndisponivel,
+    // Fatia 5: marca de rota salva desatualizada (pedidoService usa ao trocar o cliente do pedido)
+    marcarRotasSeLigado,
     // cliente
     obterDoCliente, historicoDoCliente, gravarDoCliente, desativar, gravarPontoDoCliente, pedidosAfetadosPelaLoja,
     // pedido
@@ -1177,7 +1254,8 @@ module.exports = {
     // Fatia 4 (motorista + proteção do GPS)
     destinoForaDoCadastro, carimbarConclusao, carimbarConclusaoDoCiclo, carimbarComReforco, limparConclusao, entregaCarimbadaFora, entregasForaDoCadastro,
     // utilitários / funções puras (testadas sem banco)
-    _limparCacheConfig: () => { _cacheConfig = null; }, // só para testes
+    _limparCacheConfig: () => { _cacheConfig = null; _ultimoConhecido = null; }, // só para testes
+    _expirarCacheConfig: () => { _cacheConfig = null; }, // só para testes (vence o cache de 30s, mantém o último valor conhecido)
     _configurarReforco: (c) => { _reforco = c ? { ...REFORCO_PADRAO, ...c } : { ...REFORCO_PADRAO }; }, // só para testes
     validarEndereco, prepararGravacaoCliente, prepararGravacaoPedido,
 };
