@@ -1024,6 +1024,236 @@ router.post('/limpar-pedidos-abertos-antigos', async (req, res) => {
     }
 });
 
+// ── Padronizar a grafia da cidade dos CLIENTES (12/2026) ─────────────────────────────
+// O filtro de cidade da lista de Clientes já agrupa as grafias por `chaveCidade`, mas o dado
+// continua misto no banco ("joinville", "JOINVILLE", "JARAGUA DO SUL"...). O que vai para a
+// NF-e (`municipio_destinatario`), metas e dashboards é o texto cru de `End_Cidade`.
+// Regra: só toca cliente cuja CHAVE bate com uma cidade OFICIAL ATIVA da tabela `cidades` e
+// cuja grafia gravada difere do nome oficial (inclui espaço nas pontas). Cidade que não existe
+// na tabela fica de fora (só aparece em `semOficial`, informativo).
+// Reaproveita `chaveCidade` (utils/cidade.js) — a mesma regra do filtro. Só escreve `End_Cidade`
+// (o Prisma ainda carimba `updated_at` por causa do @updatedAt; ninguém lê esse campo no cliente).
+async function levantarClientesCidadeGrafia() {
+    const { chaveCidade } = require('../utils/cidade');
+    const oficiaisRows = await prisma.cidade.findMany({ where: { ativo: true }, select: { chave: true, nome: true } });
+    const oficiais = new Map(oficiaisRows.map(r => [r.chave, r.nome]));
+
+    const grupos = await prisma.cliente.groupBy({ by: ['End_Cidade'], _count: { _all: true } });
+    const valoresADiferir = []; // grafias gravadas != nome oficial
+    const semOficialMap = new Map(); // chave -> { chave, grafias: {valor: n}, total }
+    for (const g of grupos) {
+        const chave = chaveCidade(g.End_Cidade);
+        if (!chave) continue; // null, '' e só-espaços: não é cidade
+        const oficial = oficiais.get(chave);
+        if (oficial === undefined) {
+            const it = semOficialMap.get(chave) || { chave, grafias: {}, total: 0 };
+            it.grafias[g.End_Cidade] = g._count._all;
+            it.total += g._count._all;
+            semOficialMap.set(chave, it);
+        } else if (g.End_Cidade !== oficial) {
+            valoresADiferir.push({ de: g.End_Cidade, para: oficial });
+        }
+    }
+
+    const lista = [];
+    if (valoresADiferir.length) {
+        const clientes = await prisma.cliente.findMany({
+            where: { End_Cidade: { in: valoresADiferir.map(v => v.de) } },
+            select: { UUID: true, Nome: true, End_Cidade: true },
+            orderBy: [{ End_Cidade: 'asc' }, { Nome: 'asc' }]
+        });
+        const paraPorDe = new Map(valoresADiferir.map(v => [v.de, v.para]));
+        for (const c of clientes) {
+            lista.push({ uuid: c.UUID, nome: c.Nome, cidadeAtual: c.End_Cidade, cidadeNova: paraPorDe.get(c.End_Cidade) });
+        }
+    }
+
+    const resumoMap = new Map();
+    for (const c of lista) {
+        const k = JSON.stringify([c.cidadeAtual, c.cidadeNova]);
+        const r = resumoMap.get(k) || { de: c.cidadeAtual, para: c.cidadeNova, clientes: 0 };
+        r.clientes++;
+        resumoMap.set(k, r);
+    }
+    const resumo = [...resumoMap.values()].sort((a, b) => b.clientes - a.clientes || a.para.localeCompare(b.para, 'pt-BR'));
+    const semOficial = [...semOficialMap.values()].sort((a, b) => b.total - a.total);
+    return { total: lista.length, resumo, clientes: lista, semOficial };
+}
+
+// GET /api/admin-exec/diag-clientes-cidade-grafia — SOMENTE LEITURA.
+router.get('/diag-clientes-cidade-grafia', async (req, res) => {
+    try {
+        const r = await levantarClientesCidadeGrafia();
+        res.json({ total: r.total, resumo: r.resumo, clientes: r.clientes, semOficial: r.semOficial });
+    } catch (e) {
+        console.error('[diag-clientes-cidade-grafia]', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Separa o levantamento em: grupos que PODEM ser gravados e `ignorados` (com motivo, sem gravar).
+// Defesa extra: só grava grupo cuja chave de `para` é a mesma de `de` (é só grafia, nunca outra cidade),
+// e cujo `para` não está vazio nem tem espaço nas pontas (não trocar um defeito por outro).
+// `total`/`clientes`/`resumo` devolvidos já são SÓ o que será gravado.
+function planejarPadronizacaoCidade(r) {
+    const { chaveCidade } = require('../utils/cidade');
+    const grupos = [];
+    const ignorados = [];
+    for (const g of r.resumo) {
+        let motivo = null;
+        if (typeof g.para !== 'string' || !g.para) motivo = 'nome oficial vazio';
+        else if (g.para !== g.para.trim()) motivo = 'nome oficial com espaço nas pontas';
+        else if (chaveCidade(g.para) !== chaveCidade(g.de)) motivo = 'nome oficial tem chave diferente da grafia gravada';
+        if (motivo) ignorados.push({ de: g.de, para: g.para, clientes: g.clientes, motivo });
+        else grupos.push(g);
+    }
+    const chavesOk = new Set(grupos.map(g => JSON.stringify([g.de, g.para])));
+    const clientes = r.clientes.filter(c => chavesOk.has(JSON.stringify([c.cidadeAtual, c.cidadeNova])));
+    return { total: clientes.length, resumo: grupos, clientes, semOficial: r.semOficial, ignorados };
+}
+
+// POST /api/admin-exec/clientes-padronizar-cidade            -> SIMULAÇÃO (não grava nada, nem histórico)
+// POST /api/admin-exec/clientes-padronizar-cidade?aplicar=1  -> grava (ou body { "aplicar": true })
+//   + `esperado=<n>` (query ou body): só grava se o total do levantamento feito AGORA for n
+//     (o número visto na simulação). Diferente -> 409 e nada é gravado.
+// Aplicar: atualiza SÓ End_Cidade para o nome oficial, por grupo (de -> para), restrito aos UUIDs
+// que o levantamento listou (nada além do que a simulação mostrou). Registro para desfazer:
+//   1) console.log "[clientes-padronizar-cidade] ANTES" com o JSON {uuid, cidadeAtual, cidadeNova}
+//      de TODOS os clientes, ANTES do primeiro update (fica no log do servidor);
+//   2) uma linha por cliente em `cliente_alteracoes` (campo End_Cidade, autor sistema), gravada
+//      DEPOIS do update, fora de transação e em try/catch próprio — falha ali só vira aviso;
+//   3) a resposta traz antes e depois por cliente.
+// Idempotente: rodar de novo encontra 0 (e não cria histórico).
+router.post('/clientes-padronizar-cidade', async (req, res) => {
+    const TAG = '[clientes-padronizar-cidade]';
+    try {
+        const aplicar = req.query.aplicar === '1' || req.body?.aplicar === true;
+        const esperadoBruto = req.query.esperado ?? req.body?.esperado;
+        let esperado = null;
+        if (esperadoBruto !== undefined && esperadoBruto !== null && esperadoBruto !== '') {
+            esperado = Number(esperadoBruto);
+            if (!Number.isInteger(esperado) || esperado < 0) {
+                return res.status(400).json({ error: '`esperado` deve ser um número inteiro (o total visto na simulação).' });
+            }
+        }
+        const r = planejarPadronizacaoCidade(await levantarClientesCidadeGrafia());
+        if (!aplicar) {
+            return res.json({
+                aplicado: false, total: r.total, alterados: 0, resumo: r.resumo, clientes: r.clientes,
+                ignorados: r.ignorados, semOficial: r.semOficial
+            });
+        }
+        if (esperado !== null && esperado !== r.total) {
+            console.warn(`${TAG} ABORTADO (nada gravado): esperado=${esperado}, levantamento atual=${r.total}`);
+            return res.status(409).json({
+                error: `O levantamento mudou desde a simulação (esperado ${esperado}, agora ${r.total}). Nada foi gravado. Rode a simulação de novo.`,
+                codigo: 'ESPERADO_DIFERENTE', esperado, totalAtual: r.total,
+                levantamento: { total: r.total, resumo: r.resumo, clientes: r.clientes, ignorados: r.ignorados, semOficial: r.semOficial }
+            });
+        }
+
+        // Registro durável do "antes" — ANTES do primeiro update. Se nem isso o log conseguir, segue (é console).
+        console.log(`${TAG} ANTES ${JSON.stringify({ total: r.total, clientes: r.clientes.map(c => ({ uuid: c.uuid, cidadeAtual: c.cidadeAtual, cidadeNova: c.cidadeNova })) })}`);
+
+        let alterados = 0;
+        const porGrupo = [];
+        const divergencias = [];
+        const gruposAplicados = []; // grupos cujo updateMany terminou (base do histórico e da resposta parcial)
+        let falha = null;
+        // Cada grupo é um updateMany atômico por si; um grupo que falhe não desfaz os já feitos
+        // (idempotente: rodar de novo só pega o que sobrou). Sem log/rede dentro de transação (não há transação).
+        for (const g of r.resumo) {
+            const uuids = r.clientes.filter(c => c.cidadeAtual === g.de && c.cidadeNova === g.para).map(c => c.uuid);
+            try {
+                const out = await prisma.cliente.updateMany({
+                    where: { End_Cidade: g.de, UUID: { in: uuids } },
+                    data: { End_Cidade: g.para }
+                });
+                alterados += out.count;
+                const reg = { de: g.de, para: g.para, esperados: g.clientes, alterados: out.count };
+                porGrupo.push(reg);
+                gruposAplicados.push({ ...g, uuids });
+                console.log(`${TAG} grupo gravado: ${JSON.stringify(reg)}`);
+                if (out.count !== g.clientes) divergencias.push({ ...reg, motivo: 'alterados diferente de esperados' });
+            } catch (e) {
+                falha = { de: g.de, para: g.para, erro: e.message };
+                console.error(`${TAG} FALHA no grupo ${JSON.stringify({ de: g.de, para: g.para })}:`, e);
+                break;
+            }
+        }
+
+        // Relê do banco o que ficou de fato (aplicados + o que não foi tentado).
+        const avisos = [];
+        const uuidsAplicados = new Set(gruposAplicados.flatMap(g => g.uuids));
+        const aplicadosLista = r.clientes.filter(c => uuidsAplicados.has(c.uuid));
+        const relidos = new Map();
+        try {
+            const rows = await prisma.cliente.findMany({
+                where: { UUID: { in: r.clientes.map(c => c.uuid) } },
+                select: { UUID: true, End_Cidade: true }
+            });
+            rows.forEach(x => relidos.set(x.UUID, x.End_Cidade));
+        } catch (e) {
+            console.error(`${TAG} não conseguiu reler os clientes:`, e);
+            avisos.push(`Não foi possível reler os clientes após gravar: ${e.message}`);
+        }
+        const comDepois = (c) => ({ ...c, cidadeDepois: relidos.has(c.uuid) ? relidos.get(c.uuid) : undefined });
+        const clientesResp = r.clientes.map(comDepois);
+        for (const c of aplicadosLista) {
+            if (relidos.has(c.uuid) && relidos.get(c.uuid) !== c.cidadeNova) {
+                divergencias.push({ uuid: c.uuid, esperado: c.cidadeNova, noBanco: relidos.get(c.uuid), motivo: 'cidade no banco diferente da nova após gravar' });
+            }
+        }
+
+        // Histórico do cliente (secundário): depois do update, em try/catch próprio, só quem de fato ficou com o valor novo.
+        let historicoGravado = 0, historicoEsperado = 0;
+        try {
+            const historico = require('../services/clienteHistoricoService');
+            for (const c of aplicadosLista) {
+                if (relidos.has(c.uuid) && relidos.get(c.uuid) !== c.cidadeNova) continue;
+                historicoEsperado++;
+                historicoGravado += await historico.registrar({
+                    clienteId: c.uuid,
+                    ator: { sistema: 'Padronização automática de grafia da cidade' },
+                    tela: 'admin-exec/clientes-padronizar-cidade',
+                    mudancas: [{ campo: 'End_Cidade', de: c.cidadeAtual, para: c.cidadeNova }]
+                });
+            }
+        } catch (e) {
+            console.error(`${TAG} histórico falhou (padronização já efetivada):`, e);
+        }
+        if (historicoGravado !== historicoEsperado) {
+            avisos.push(`Histórico gravado em ${historicoGravado} de ${historicoEsperado} cliente(s); a padronização em si foi efetivada. O "antes" completo está no log do servidor (${TAG} ANTES).`);
+        }
+
+        console.log(`${TAG} fim: ${alterados} cliente(s) em ${porGrupo.length} grupo(s)${falha ? ' — INTERROMPIDO POR FALHA' : ''}; histórico ${historicoGravado}/${historicoEsperado}; divergências ${divergencias.length}`);
+
+        if (falha) {
+            const feitos = new Set(gruposAplicados.map(g => JSON.stringify([g.de, g.para])));
+            return res.status(500).json({
+                error: `Falhou no grupo "${falha.de}" -> "${falha.para}": ${falha.erro}. Os grupos já gravados NÃO foram desfeitos (rode de novo: é idempotente).`,
+                aplicado: 'parcial', total: r.total, alterados, porGrupo, grupoQueFalhou: falha,
+                gruposNaoTentados: r.resumo.filter(g => !feitos.has(JSON.stringify([g.de, g.para])) && !(g.de === falha.de && g.para === falha.para))
+                    .map(g => ({ de: g.de, para: g.para, clientes: g.clientes })),
+                clientesAplicados: aplicadosLista.map(comDepois),
+                divergencias, historico: { gravados: historicoGravado, esperados: historicoEsperado }, avisos
+            });
+        }
+        res.json({
+            aplicado: true, total: r.total, alterados,
+            porGrupo, divergencias, ignorados: r.ignorados,
+            historico: { gravados: historicoGravado, esperados: historicoEsperado },
+            avisos,
+            // Registro para desfazer: cidadeAtual = valor ANTES; cidadeNova = valor pretendido;
+            // cidadeDepois = o que a RELEITURA do banco mostrou depois de gravar.
+            clientes: clientesResp
+        });
+    } catch (e) {
+        console.error(TAG, e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // POST /api/admin-exec/corrigir-especiais-entregues-abertos { "confirmar": true }
 // Especiais ABERTOS que já foram entregues e pagos na prática (têm pagamento real /
 // conta a receber) ganham o status de especial aprovado (RECEBIDO/FATURADO) —
