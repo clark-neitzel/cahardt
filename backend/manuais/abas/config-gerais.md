@@ -170,8 +170,12 @@ O sistema faz backup sozinho para o **Google Drive** (a mesma conta conectada pa
 | Permissão | Efeito |
 |-----------|--------|
 | `admin` | Acesso total às configurações gerais |
-| `configuracoes.edit` | Também pode instalar/consultar o certificado digital, ligar/desligar as capturas de NF-e e NFS-e e alterar a **referência por item da NF-e de devolução** |
+| `configuracoes.edit` | Também pode instalar/consultar o certificado digital, ligar/desligar as capturas de NF-e e NFS-e, alterar a **referência por item da NF-e de devolução** e a **tolerância do aviso de preço** (seção Pedidos) |
 | *(qualquer usuário logado)* | A rota que informa o estado da referência por item (`GET /config-notas/devolucao-ref-item`) responde a qualquer usuário logado — é ela que alimenta o lembrete na tela. Hoje a **seção** só aparece dentro do bloco "Notas & Certificado", que é de `admin`/`configuracoes.edit` |
+
+### Pedidos — tolerância do aviso de preço (novo — 12/2026)
+
+Seção **Pedidos** em Configurações. Campo **"Tolerância do aviso de preço (%)"** (padrão **1**, aceita de 0 a 100, com vírgula ou ponto). Define quanto o preço de um item pode fugir do preço de tabela do cliente antes de a equipe ver o aviso "acima/abaixo da tabela" na fila do Site (Ana) e na lista/detalhe de Pedidos. O aviso é só interno e não aparece em bonificação, Kit Festa, item de valor zero nem em pedido da fila já entregue/cancelado (ver manual de Pedidos). Com **0**, qualquer diferença (1 centavo) já avisa. Quem **edita** é quem tem `admin`, `configuracoes: true` ou `configuracoes.edit`; quem só **vê** Configurações vê o valor sem poder salvar. Valor fora de 0–100 é recusado. Cada mudança fica registrada (quem e quando). Rota: `GET/PUT /api/config/pedidos`.
 
 ### Venda a inadimplente (card só para admin)
 

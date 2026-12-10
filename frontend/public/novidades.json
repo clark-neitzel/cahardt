@@ -1,5 +1,11 @@
 [
   {
+    "slug": "aviso-preco-tabela",
+    "titulo": "Aviso de preço acima/abaixo da tabela",
+    "resumo": "Nos pedidos da Ana e na tela de Pedidos, uma tarja avisa quando o preço está acima ou abaixo da tabela do cliente, e os itens em promoção ficam marcados. Dentro do pedido cada item mostra a diferença em % e em R$ e o preço de tabela. Só a equipe vê — o cliente nunca. A tolerância (padrão 1%) se ajusta em Configurações → Pedidos.",
+    "data": "2026-12-10"
+  },
+  {
     "slug": "detalhe-despesa",
     "titulo": "Despesa: tela maior e mais clara",
     "resumo": "Ao clicar numa despesa no Contas a Pagar, a janela agora é larga, com o total e a situação em destaque, os botões no topo (Baixar parcela é o principal), o histórico de quem lançou e pagou e os anexos em lista. No celular vira uma coluna só, com a barra Baixar / Editar / ⋯ embaixo. A tecla Esc fecha.",

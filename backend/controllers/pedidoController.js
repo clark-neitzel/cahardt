@@ -194,6 +194,15 @@ const pedidoController = {
                 console.error('Falha ao calcular podeConverterEspecial na listagem (segue sem):', e.message);
             }
 
+            // Aviso INTERNO de preço acima/abaixo da tabela (só modo paginado = tela de Pedidos). Só ADIÇÃO; falha segue sem o campo.
+            try {
+                if (!Array.isArray(pedidos) && Array.isArray(pedidos?.items)) {
+                    await require('../services/avisoPrecoService').anexarEmPedidos(pedidos.items);
+                }
+            } catch (e) {
+                console.error('Falha ao anexar aviso de preço na listagem (segue sem):', e.message);
+            }
+
             // Informações acrescentadas até a entrega (selo/última na lista). Só ADIÇÃO; falha segue com [].
             await observacaoSvc.anexarEmPedidos(Array.isArray(pedidos) ? pedidos : (pedidos?.items || pedidos?.pedidos || []), { contexto: 'pedidos' });
 
@@ -769,6 +778,9 @@ const pedidoController = {
                 console.error('Falha ao montar a entrega do pedido (segue sem):', e.message);
                 pedido.entregaCaixa = null;
             }
+            // Aviso INTERNO de preço acima/abaixo da tabela. Só ADIÇÃO; falha segue sem o campo.
+            try { await require('../services/avisoPrecoService').anexarEmPedidos([pedido]); }
+            catch (e) { console.error('Falha ao anexar aviso de preço no detalhe (segue sem):', e.message); }
             await observacaoSvc.anexarEmPedidos([pedido], { contexto: 'detalhe' });
             res.json(pedido);
         } catch (error) {

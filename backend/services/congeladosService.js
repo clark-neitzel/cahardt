@@ -1479,6 +1479,14 @@ const congeladosService = {
             console.error('[Congelados] Falha ao anexar inadimplência na fila (segue sem):', e.message);
         }
 
+        // Aviso INTERNO de preço (acima/abaixo da tabela do cliente + promoção). Só nesta rota admin:
+        // nunca vai para site público, IA, WhatsApp, NF-e ou recibo. Aditivo; falha segue sem o campo.
+        try {
+            await require('./avisoPrecoService').anexarNaFila(pedidos, p => PENDENTES.includes(p.status));
+        } catch (e) {
+            console.error('[Congelados] Falha ao anexar aviso de preço na fila (segue sem):', e.message);
+        }
+
         // Tipo sugerido (NORMAL/ESPECIAL) pelo histórico do cliente — aditivo, falha segue sem o campo.
         // `permiteEspecial` = o mesmo teste que adminAprovarPedido faz na tabela de preço do pedido.
         try {

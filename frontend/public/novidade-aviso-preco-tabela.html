@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Aviso de preço acima/abaixo da tabela — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp -->
+<meta property="og:title" content="🏷️ Novidade no Hardt App: aviso de preço acima/abaixo da tabela">
+<meta property="og:description" content="Quem aprova o pedido agora vê uma tarja quando o preço está acima ou abaixo da tabela do cliente, e os itens em promoção ficam marcados. Só a equipe vê.">
+<meta property="og:type" content="website">
+<style>
+
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  .mock {
+    max-width: 440px;
+    margin: -68px auto 28px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28);
+    overflow: hidden;
+    text-align: left;
+  }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 14px 16px 16px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* ── tarja e chips (réplica do app) ── */
+  .tarja { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 2px; }
+  .tchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.25; }
+  .tchip.acima { background: #fef3c7; color: #92400e; }
+  .tchip.abaixo { background: #fee2e2; color: #b91c1c; }
+  .tchip.promo { background: #f3e8ff; color: #7e22ce; }
+  .caixa { display: flex; align-items: flex-start; gap: 8px; border-radius: 10px; border: 1px solid; padding: 8px 11px; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; }
+  .caixa.acima { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+  .caixa.abaixo { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+  .caixa.promo { background: #faf5ff; border-color: #e9d5ff; color: #7e22ce; }
+  .tol-nota { font-size: 10.5px; color: #6b756f; margin: 2px 2px 10px; }
+  .ped-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ped-num { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe; }
+  .ped-nome { font-size: 13px; font-weight: 800; flex: 1; min-width: 0; }
+  .ped-valor { font-size: 13px; font-weight: 800; }
+  .ped-info { font-size: 11px; color: #6b756f; margin-top: 3px; }
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #f3f4f6; color: #374151; margin-top: 6px; }
+  .item { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #ecebe5; font-size: 12.5px; }
+  .item:last-child { border-bottom: 0; }
+  .item b { color: var(--ink); }
+  .item small { display: block; font-size: 10.5px; color: #6b756f; }
+  .item .tchip { margin-top: 4px; font-size: 10.5px; }
+  .item-val { font-weight: 800; white-space: nowrap; }
+  .app-input.num { display: inline-block; width: 84px; text-align: right; font-weight: 800; margin: 0; }
+  .cfg-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #f7f6f2; border: 1px solid #edece6; border-radius: 10px; padding: 10px 12px; }
+  .cfg-linha .txt { flex: 1 1 180px; font-size: 12.5px; }
+  .cfg-linha .txt small { display: block; font-size: 10.5px; color: #6b756f; margin-top: 2px; }
+  .cfg-ctl { display: flex; align-items: center; gap: 6px; }
+  .aviso-int { background: var(--mint); color: var(--primary-dark); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; font-weight: 700; margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Preço fora da tabela<br>agora aparece na hora</h1>
+    <p>Ao aprovar ou consultar um pedido, uma tarja avisa se o preço está acima ou abaixo da tabela do cliente — e os itens em promoção ficam marcados. É só para a equipe: o cliente nunca vê.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- mock flutuando sobre o hero -->
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">🏷️</span>
+      <div>
+        <small>Pedidos · exemplo</small>
+        <strong>Panificadora Exemplo LTDA</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="tarja">
+        <span class="tchip abaixo">↓ 1 item abaixo da tabela</span>
+        <span class="tchip acima">↑ 2 itens acima da tabela</span>
+        <span class="tchip promo">🏷 1 item em promoção</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🚦</span>
+      <strong>Uma tarja avisa quando o preço foge da tabela</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Aparece nos <b>pedidos da Ana / do site</b> (a fila de pedidos aguardando) e na <b>tela de Pedidos</b>, na lista e dentro do pedido.</li>
+        <li><b style="color:#92400e">Âmbar, "Preço ACIMA da tabela"</b>: algum item está mais caro que a tabela do cliente.</li>
+        <li><b style="color:#b91c1c">Vermelha, "Preço ABAIXO da tabela"</b>: algum item está mais barato que a tabela do cliente.</li>
+        <li>As duas podem aparecer juntas no mesmo pedido, sempre com a quantidade de itens.</li>
+        <li>Dentro do pedido, cada item mostra a diferença em porcentagem e em reais, junto com o preço de tabela.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🏷️</span>
+      <strong>Item em promoção fica marcado</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>O item em promoção ganha uma marca <b style="color:#7e22ce">roxa "Promoção"</b> (na tela de Pedidos, com o nome da promoção).</li>
+        <li><b>Promoção não conta como "abaixo da tabela"</b>: pagar menos numa promoção é esperado, então não acende a tarja vermelha. Ela aparece como "item em promoção".</li>
+        <li>Se o item em promoção estiver <b>acima</b> da tabela, a tarja âmbar continua avisando.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📐</span>
+      <strong>Comparado com o quê? E quando avisa?</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>A referência é a <b>tabela do cliente</b>: o preço do produto mais o <b>acréscimo da condição de pagamento</b> dele.</li>
+        <li>Nos pedidos da Ana, a comparação é com a <b>tabela de hoje</b> e o aviso vale <b>só até a entrega</b> do pedido.</li>
+        <li>Só avisa quando a diferença passa da <b>tolerância</b> (padrão <b>1%</b>). Diferença pequena, como centavos de arredondamento, não incomoda.</li>
+        <li>Se não houver como comparar (produto sem preço de tabela, por exemplo), nada aparece.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔒</span>
+      <strong>É só para a equipe — o cliente nunca vê</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>O aviso <b>não vai</b> no WhatsApp do cliente, no site, na nota fiscal, no recibo nem em nenhuma impressão.</li>
+        <li>Ele também <b>não é gravado</b> no pedido: é só um alerta na tela para quem aprova e confere.</li>
+        <li>A tarja é só um aviso: <b>não bloqueia nada</b>. Quem aprova decide se o preço está certo.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Lista de pedidos — a tarja no card</div>
+    <div class="tela-corpo">
+      <div class="app-card"><div class="app-card-body">
+        <div class="ped-head">
+          <span class="ped-num">#65</span>
+          <span class="ped-nome">PANIFICADORA E CONFEITARIA LEMKE</span>
+          <span class="ped-valor">R$ 116,85</span>
+        </div>
+        <div class="ped-info">Entrega: 25/11/2026 · 7 dias - Boleto · Joinville</div>
+        <div class="tarja">
+          <span class="tchip abaixo">↓ 1 item abaixo da tabela<span class="pin">1</span></span>
+        </div>
+        <span class="badge">Aguardando</span>
+      </div></div>
+      <div class="app-card"><div class="app-card-body">
+        <div class="ped-head">
+          <span class="ped-num" style="background:#faf5ff;color:#7e22ce;border-color:#e9d5ff">ZZ#777777</span>
+          <span class="ped-nome">MERCADO DA FAMÍLIA</span>
+          <span class="ped-valor">R$ 179,82</span>
+        </div>
+        <div class="ped-info">Entrega: 13/05/2026 · Guaramirim</div>
+        <div class="tarja">
+          <span class="tchip acima">↑ 4 itens acima da tabela</span>
+          <span class="tchip promo">🏷 4 em promoção<span class="pin">2</span></span>
+        </div>
+        <span class="badge">Recebido</span>
+      </div></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>A <b>tarja fica no card do pedido</b>, numa linha só, com a quantidade de itens. Vermelha = abaixo da tabela. Âmbar = acima. Pedido sem diferença não mostra tarja nenhuma.</span></div>
+      <div><span class="pin">2</span><span>As tarjas podem vir <b>juntas</b>: aqui o pedido tem itens acima da tabela e itens em promoção. Na fila de pedidos da Ana (Pedidos online), o card tem a mesma tarja.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Dentro do pedido — tarja completa e chip por item</div>
+    <div class="tela-corpo">
+      <div class="caixa abaixo">
+        <span>↓</span><span>Preço ABAIXO da tabela do cliente (1 item)<span class="pin">1</span></span>
+      </div>
+      <div class="caixa acima">
+        <span>↑</span><span>Preço ACIMA da tabela do cliente (1 item)</span>
+      </div>
+      <div class="caixa promo">
+        <span>🏷</span><span>Item em promoção (1 item)</span>
+      </div>
+      <div class="tol-nota">Tolerância de 1% — só avisa quando a diferença passa disso. Aviso interno: o cliente não vê.<span class="pin">2</span></div>
+      <div class="app-card"><div class="app-card-body">
+        <div class="app-card-head" style="padding:0 0 8px;border:0">Itens</div>
+        <div class="item">
+          <div><b>1-G-COXINHA TRADICIONAL FRANGO C/20 130GR</b>
+            <small>3 un x R$ 38,95</small>
+            <span class="tchip abaixo">▼ 9,59% (−R$ 4,13) abaixo · tabela R$ 43,08<span class="pin">3</span></span></div>
+          <span class="item-val">R$ 116,85</span>
+        </div>
+        <div class="item">
+          <div><b>G-MINI BOLINHA QUEIJO 500GR</b>
+            <small>4 un x R$ 9,99</small>
+            <span class="tchip acima">▲ 11% (+R$ 0,99) acima · tabela R$ 9,00<span class="pin">4</span></span></div>
+          <span class="item-val">R$ 39,96</span>
+        </div>
+        <div class="item">
+          <div><b>G-MINI EMPADA FRANGO 500GR</b>
+            <small>6 un x R$ 8,00</small>
+            <span class="tchip promo">🏷 Promoção: Semana da Empada · ▼ 11% (−R$ 1,00) abaixo · tabela R$ 9,00<span class="pin">5</span></span></div>
+          <span class="item-val">R$ 48,00</span>
+        </div>
+      </div></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>No topo do pedido, uma <b>caixa para cada tipo de aviso</b> (abaixo, acima, promoção), com a quantidade de itens.</span></div>
+      <div><span class="pin">2</span><span>A linha pequena lembra a <b>tolerância</b> em uso e que o aviso é interno.</span></div>
+      <div><span class="pin">3</span><span><b>Chip vermelho:</b> preço abaixo da tabela. Mostra a % de diferença, quanto isso dá <b>em reais por unidade</b> e o <b>preço de tabela</b> do cliente.</span></div>
+      <div><span class="pin">4</span><span><b>Chip âmbar:</b> preço acima da tabela, no mesmo formato.</span></div>
+      <div><span class="pin">5</span><span><b>Chip roxo:</b> item em promoção, com o <b>nome da promoção</b>. Por ser promoção, a diferença é esperada e não conta como "abaixo".</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Configurações → Pedidos — a tolerância</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head" style="background:var(--mint);color:var(--primary-dark)">📋 Pedidos</div>
+        <div class="app-card-body">
+          <div class="cfg-linha">
+            <div class="txt"><b>Tolerância do aviso de preço (%)</b><span class="pin">1</span>
+              <small>Só avisa quando o preço do pedido diferir da tabela do cliente por mais que isso. Padrão 1%.</small></div>
+            <div class="cfg-ctl">
+              <span class="app-input num">1</span><span style="font-size:13px;color:#6b756f">%</span>
+              <span class="app-btn">💾 Salvar<span class="pin">2</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Em <b>Configurações</b>, o cartão <b>Pedidos</b> tem o campo da tolerância. Aceita de <b>0 a 100</b>, com vírgula ou ponto. Com <b>0</b>, qualquer diferença, até de 1 centavo, já avisa.</span></div>
+      <div><span class="pin">2</span><span>O botão <b>Salvar</b> só fica ativo quando o valor muda. Quem não tem permissão para alterar <b>vê o valor, mas não consegue mexer</b>. A mudança vale na hora para todos e fica registrada (quem mudou e quando).</span></div>
+    </div>
+  </div>
+
+  <div class="aviso-int">💡 Para alterar a tolerância é preciso ter permissão para <b>editar as Configurações</b>. Quem só consulta Configurações enxerga o valor, sem poder salvar.</div>
+
+  <!-- ══════════ COMO USAR ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app:</b> toque no ícone de atualizar ↻ (ou feche e abra o app).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div>Abra <b>Pedidos</b> (ou os pedidos da Ana em <b>Pedidos online</b>) e olhe os cards: a tarja aparece sozinha quando houver diferença de preço.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>Toque em <b>Detalhes</b> para ver, item por item, quanto está acima ou abaixo da tabela e qual é o preço de tabela.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div>Achou o aviso demais (ou de menos)? Quem tem permissão ajusta em <b>Configurações → Pedidos → Tolerância do aviso de preço</b>.</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece a novidade.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

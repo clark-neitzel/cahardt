@@ -22,6 +22,7 @@ import asaasService from '../../services/asaasService';
 import BoletosAsaasModal from '../Financeiro/BoletosAsaasModal';
 import LinhaDoTempoPedido from '../../components/historico/LinhaDoTempoPedido';
 import ObservacoesPedido, { SeloObservacoes } from '../../components/ObservacoesPedido';
+import { TarjaAvisoPreco, SeloPrecoItem } from '../../components/AvisoPrecoTabela';
 import PixAvulsoModal from './PixAvulsoModal';
 import EnviarNotaEmailModal from './EnviarNotaEmailModal';
 import ImprimirLoteModal from './ImprimirLoteModal';
@@ -1858,6 +1859,9 @@ const ListaPedidos = () => {
                                     {/* Informações acrescentadas depois (app/Ana): quantas + a última; tocar abre o pedido */}
                                     <SeloObservacoes observacoes={pedido.observacoesAdicionais} onClick={() => setSelectedPedido(pedido)} className="mb-2" />
 
+                                    {/* Aviso INTERNO: preço acima/abaixo da tabela do cliente + promoção (uma linha de chips) */}
+                                    <TarjaAvisoPreco aviso={pedido.avisoPreco} compacto className="mb-2" />
+
                                     {/* Bonificação: escolha do vendedor + estado da NF-e, em LINHA PRÓPRIA.
                                         Na linha 3 os selos disputam espaço com até 5 botões e, a 375px,
                                         "📄 Com nota" ficava escondido por baixo deles. */}
@@ -2605,17 +2609,24 @@ const ListaPedidos = () => {
                                 />
                             )}
 
+                            {/* Aviso INTERNO de preço (só a equipe vê; fora de qualquer impressão). O detalhe completo, quando chega, manda. */}
+                            <TarjaAvisoPreco aviso={detalheExtra?.avisoPreco ?? selectedPedido.avisoPreco} />
+
                             <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-2">
                                 <p className="text-[10px] uppercase font-bold text-gray-500">Itens</p>
-                                {selectedPedido.itens?.map(item => (
+                                {selectedPedido.itens?.map(item => {
+                                    const avisoItem = item.avisoPreco ?? detalheExtra?.itens?.find(x => x.id === item.id)?.avisoPreco ?? null;
+                                    return (
                                     <div key={item.id} className="flex justify-between text-sm py-1 border-b border-gray-200 last:border-0">
-                                        <div className="pr-4">
+                                        <div className="pr-4 min-w-0">
                                             <p className="font-bold text-gray-800">{item.produto?.nome || item.descricao}</p>
                                             <p className="text-[10px] text-gray-500">{Number(item.quantidade)} un x R$ {Number(item.valor).toFixed(2).replace('.', ',')}</p>
+                                            {avisoItem && <SeloPrecoItem aviso={avisoItem} className="mt-0.5" />}
                                         </div>
                                         <span className="font-bold whitespace-nowrap">R$ {(Number(item.quantidade) * Number(item.valor)).toFixed(2).replace('.', ',')}</span>
                                     </div>
-                                ))}
+                                    );
+                                })}
                                 {Number(selectedPedido.valorFrete) > 0 && (
                                     <div className="flex justify-between text-sm py-1 border-t border-gray-200 mt-1 pt-2">
                                         <span className="font-bold text-gray-700">Frete</span>

@@ -72,6 +72,21 @@ router.get('/ia/uso', verConfig, async (req, res) => {
     catch (e) { console.error('[config/ia] uso:', e); res.status(500).json({ erro: 'Erro ao ler o uso da IA.', codigo: 'ERRO_INTERNO' }); }
 });
 
+// ── Pedidos (Configurações → Pedidos): tolerância do aviso interno "preço acima/abaixo da tabela" ──
+// GET: quem vê Configurações; PUT: quem edita Configurações (admin | configuracoes:true | configuracoes.edit).
+// Valida (número 0–100) e grava quem mudou no AuditLog. Vem ANTES de '/:key'.
+router.get('/pedidos', verConfig, async (req, res) => {
+    try { res.json(await require('../config/pedidosConfig').get({ fresh: true })); }
+    catch (e) { console.error('[config/pedidos] GET:', e); res.status(500).json({ erro: 'Erro ao ler a configuração de Pedidos.', codigo: 'ERRO_INTERNO' }); }
+});
+router.put('/pedidos', editarConfig, async (req, res) => {
+    try {
+        const r = await require('../config/pedidosConfig').salvar(req.body || {}, { id: req.user?.id, nome: req.user?.nome });
+        if (r.erros.length) return res.status(400).json({ erro: r.erros.join(' '), error: r.erros.join(' '), codigo: 'VALOR_INVALIDO', erros: r.erros });
+        res.json(r.cfg);
+    } catch (e) { console.error('[config/pedidos] PUT:', e); res.status(500).json({ erro: 'Erro ao salvar a configuração de Pedidos.', codigo: 'ERRO_INTERNO' }); }
+});
+
 // Guarda no genérico: chaves `ia_*` (config e preços da IA) exigem Configurações — o genérico é aberto a qualquer logado.
 const guardaChavesIa = (req, res, next) => {
     if (!String(req.params.key || '').startsWith('ia_')) return next();
