@@ -15,13 +15,14 @@ const dataBr = (v) => {
 };
 
 /**
- * dados = { etiqueta:'#904512', cliente, cidade, cargaNumero, dataSaida:'YYYY-MM-DD', motorista }
+ * dados = { etiqueta:'#904512', cliente, cidade, rotuloLocal?, cargaNumero, dataSaida:'YYYY-MM-DD', motorista }
  * Devolve { estilos, etiquetas:[html × total], corpo }.
  */
 export function montarEtiquetaBolsa(dados = {}, total = 1) {
     const n = Math.max(1, Math.min(MAX_BOLSAS, parseInt(total, 10) || 1));
     const cliente = limpo(dados.cliente).toLocaleUpperCase('pt-BR') || 'CLIENTE';
     const cidade = limpo(dados.cidade);
+    const rotuloLocal = limpo(dados.rotuloLocal); // só quando a entrega NÃO vai ao cadastro (OUTRA LOJA / OUTRO ENDEREÇO)
     const entrega = dataBr(dados.dataSaida);
     // nome do cliente: o maior corpo (pt) em que cabe em até 3 linhas
     const nome = ajustarTexto(cliente, { larguraMm: 90, alturaMm: 30, maxLinhas: 3, tetoPt: 26, minPt: 12 });
@@ -40,6 +41,7 @@ export function montarEtiquetaBolsa(dados = {}, total = 1) {
         <div class="num">${i}<small> de ${n}</small></div>
         <div class="cli" style="font-size:${nome.pt}pt">${(nome.linhas.length ? nome.linhas : [cliente]).map((l) => `<div class="ln">${escaparHtml(l)}</div>`).join('')}</div>
         ${cidade ? `<div class="cid">${escaparHtml(cidade)}</div>` : ''}
+        ${rotuloLocal ? `<div class="cid2">${escaparHtml(rotuloLocal)}</div>` : ''}
         <div class="rod">${escaparHtml(rodape)}</div>
     </div>`);
     }
@@ -56,6 +58,7 @@ export function montarEtiquetaBolsa(dados = {}, total = 1) {
         #area-impressao .bolsa .cli { flex: none; margin-top: 4mm; border-top: 0.9mm solid #000; padding-top: 3mm; font-weight: 800; line-height: 1.08; letter-spacing: -0.01em; }
         #area-impressao .bolsa .cli .ln { white-space: nowrap; }
         #area-impressao .bolsa .cid { flex: none; margin-top: 2mm; font-size: 17pt; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #area-impressao .bolsa .cid2 { flex: none; margin-top: 1mm; font-size: 12pt; font-weight: 800; letter-spacing: 0.12em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         #area-impressao .bolsa .rod { margin-top: auto; flex: none; border-top: 0.4mm solid #000; padding-top: 2mm; font-size: 10pt; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
     `;
     return { estilos, etiquetas, corpo: etiquetas.join(''), paginas: n };

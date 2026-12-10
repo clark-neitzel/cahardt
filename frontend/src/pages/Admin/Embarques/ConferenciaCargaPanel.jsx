@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import embarqueService from '../../../services/embarqueService';
 import { interpretarCodigoCarga, identidadeDoCodigo } from '../../../utils/codigoCarga';
 import { sinalizar, JANELA_REPETICAO_MS } from '../../../utils/feedbackBipe';
+import { foraDoCadastro, rotuloDaFaixa } from '../../../components/LocalEntrega/lojaUtils';
 
 /**
  * CONFERÊNCIA DE CARGA POR BIPAGEM — painel da doca.
@@ -70,7 +71,21 @@ const chaveItem = (tipo, id) => `${tipo}:${id}`;
  * "#904293 não está nesta carga" sozinho não ajuda ninguém. Campos podem vir nulos
  * (o `filter(Boolean)` é o que impede um "undefined" na tela).
  */
-const quemEh = (item) => [item?.cliente, item?.cidade].filter(Boolean).join(' · ');
+const quemEh = (item) => [item?.cliente, item?.cidade, rotuloLocalItem(item)].filter(Boolean).join(' · ');
+
+/**
+ * "OUTRA LOJA" / "OUTRO ENDEREÇO" quando o volume NÃO vai ao endereço do cadastro ('' no caso normal).
+ * A `cidade` do item já é a da ENTREGA — é ela que a doca usa para escolher o caminhão; o rótulo avisa que não é a do cadastro.
+ */
+const rotuloLocalItem = (item) => (item && foraDoCadastro(item.localEntrega) ? rotuloDaFaixa(item.localEntrega) : '');
+
+/** Chip laranja do rótulo (nada no caso normal) */
+const ChipLocalItem = ({ item }) => {
+    const r = rotuloLocalItem(item);
+    return r ? (
+        <span className="inline-block text-[10px] font-bold text-orange-900 bg-orange-100 border border-orange-300 px-1.5 py-0.5 rounded-full whitespace-nowrap" data-testid="chip-local-entrega">{r}</span>
+    ) : null;
+};
 
 /** Junta a explicação do servidor com o "de quem é", sem inventar travessão sobrando. */
 const comQuem = (mensagem, item) => [mensagem, quemEh(item)].filter(Boolean).join(' — ');
@@ -206,7 +221,7 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
             if (r?.item?.id && r?.item?.tipo) {
                 const alvo = chaveItem(r.item.tipo, r.item.id);
                 if (itens.some(i => chaveItem(i.tipo, i.id) === alvo)) {
-                    itens = itens.map(i => (chaveItem(i.tipo, i.id) === alvo ? { ...i, ...r.item } : i));
+                    itens = itens.map(i => (chaveItem(i.tipo, i.id) === alvo ? { ...i, ...r.item, localEntrega: r.item.localEntrega } : i));
                 }
             }
             return {
@@ -606,7 +621,14 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
                                         )}
                                     </div>
                                     <div className="mt-1.5 text-sm font-semibold text-gray-900 break-words">{item.cliente || '—'}</div>
-                                    <div className="text-xs text-gray-600">{item.cidade || '—'}</div>
+                                    {rotuloLocalItem(item) ? (
+                                        <div className="text-xs text-gray-600 flex flex-wrap items-center gap-1.5">
+                                            <span>{item.cidade || '—'}</span>
+                                            <ChipLocalItem item={item} />
+                                        </div>
+                                    ) : (
+                                        <div className="text-xs text-gray-600">{item.cidade || '—'}</div>
+                                    )}
                                     {item.conferidaEm && (
                                         <div className="mt-1.5 flex items-center justify-between gap-2">
                                             <span className="text-[11px] text-green-700 font-semibold">
@@ -647,7 +669,10 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
                                                 <span className={`text-sm font-mono font-bold px-1.5 py-0.5 rounded ${corEtiqueta(item)}`}>{item.etiqueta}</span>
                                             </td>
                                             <td className="px-4 py-3 font-semibold text-gray-900">{item.cliente || '—'}</td>
-                                            <td className="px-4 py-3 text-gray-600">{item.cidade || '—'}</td>
+                                            <td className="px-4 py-3 text-gray-600">
+                                                {item.cidade || '—'}
+                                                {rotuloLocalItem(item) ? <> <ChipLocalItem item={item} /></> : null}
+                                            </td>
                                             <td className="px-4 py-3 text-center">
                                                 {item.conferidaEm ? (
                                                     <div className="flex flex-col items-center gap-0.5">
@@ -687,7 +712,7 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
                                 <div className="mt-1.5 text-sm text-amber-900 leading-relaxed break-words">
                                     {faltantes.map(f => (
                                         <div key={chaveItem(f.tipo, f.id)}>
-                                            <b className="font-mono">{f.etiqueta}</b>{f.cliente ? ` — ${f.cliente}` : ''}{f.cidade ? ` · ${f.cidade}` : ''}
+                                            <b className="font-mono">{f.etiqueta}</b>{f.cliente ? ` — ${f.cliente}` : ''}{f.cidade ? ` · ${f.cidade}` : ''}{rotuloLocalItem(f) ? ` · ${rotuloLocalItem(f)}` : ''}
                                         </div>
                                     ))}
                                 </div>

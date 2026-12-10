@@ -10,7 +10,8 @@ const ACAO_LABELS = {
     PEDIDO_REMOVIDO: 'Saiu da carga',
     AMOSTRAS_ADICIONADAS: 'Amostra entrou',
     AMOSTRA_REMOVIDA: 'Amostra saiu',
-    CRIADA: 'Carga criada'
+    CRIADA: 'Carga criada',
+    LOCAL_ENTREGA_ALTERADO: 'Local de entrega mudou'
 };
 
 const descreverMudanca = (log) => {
@@ -19,7 +20,14 @@ const descreverMudanca = (log) => {
     if (alt.dataSaida) linhas.push({ tag: 'MUDOU', texto: `Saída: ${alt.dataSaida.de} → ${alt.dataSaida.para}` });
     if (alt.motorista && alt.motorista.de) linhas.push({ tag: 'MUDOU', texto: `Motorista: ${alt.motorista.de} → ${alt.motorista.para}` });
     const tag = log.acao === 'PEDIDO_REMOVIDO' || log.acao === 'AMOSTRA_REMOVIDA' ? 'SAIU' : 'ENTROU';
-    if (Array.isArray(alt.pedidos)) {
+    if (Array.isArray(alt.pedidos) && log.acao === 'LOCAL_ENTREGA_ALTERADO') {
+        // Troca de local de um pedido que já está na carga: não "entrou" nem "saiu" — mudou
+        alt.pedidos.forEach(p => {
+            const num = p && typeof p === 'object' ? p.numero : p;
+            const cli = p && typeof p === 'object' && p.cliente ? ` — ${p.cliente}` : '';
+            linhas.push({ tag: 'MUDOU', texto: `Local de entrega mudou: Pedido ${num != null ? num : ''}${cli}`.trim() }); // aqui não há título separado: a linha precisa dizer o que mudou
+        });
+    } else if (Array.isArray(alt.pedidos)) {
         alt.pedidos.forEach(p => linhas.push({ tag, texto: `Pedido ${p.numero}${p.cliente ? ` — ${p.cliente}` : ''}` }));
     }
     if (Array.isArray(alt.amostras)) {

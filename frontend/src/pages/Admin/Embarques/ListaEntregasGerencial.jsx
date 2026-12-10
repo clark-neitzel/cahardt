@@ -7,6 +7,14 @@ import SelectBusca from '../../../components/SelectBusca';
 import { opcoesVendedorFiltro } from '../../../utils/vendedoresFiltro';
 import ModalDetalheEntrega from './ModalDetalheEntrega';
 import { useFiltroSalvo } from '../../../hooks/useFiltrosSalvos';
+import { cidadeDaEntrega, foraDoCadastro, rotuloDaFaixa } from '../../../components/LocalEntrega/lojaUtils';
+
+// Chip "OUTRA LOJA" / "OUTRO ENDEREÇO" ao lado da cidade — só quando a entrega não vai ao endereço do cadastro
+const ChipLocal = ({ entrega }) => (foraDoCadastro(entrega.localEntrega) ? (
+    <span className="text-[10px] font-bold text-orange-900 bg-orange-100 border border-orange-300 px-1.5 py-0.5 rounded-full whitespace-nowrap" data-testid="chip-local-entrega">
+        {rotuloDaFaixa(entrega.localEntrega)}
+    </span>
+) : null);
 
 const ListaEntregasGerencial = () => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -259,9 +267,10 @@ const ListaEntregasGerencial = () => {
                                     </td>
                                     <td className="px-6 py-4">
                                         <div className="text-sm font-bold text-gray-900">{entrega.cliente?.NomeFantasia || entrega.cliente?.Nome}</div>
-                                        <div className="flex gap-2 items-center mt-1">
+                                        <div className={`flex ${foraDoCadastro(entrega.localEntrega) ? 'flex-wrap ' : ''}gap-2 items-center mt-1`}>
                                             <span className="text-[11px] font-mono bg-gray-100 px-1 rounded text-gray-500">{entrega.cliente?.Documento || 'Sem Documento'}</span>
-                                            {entrega.cliente?.End_Cidade && <span className="text-[11px] text-gray-500">{entrega.cliente.End_Cidade}</span>}
+                                            {cidadeDaEntrega(entrega) && <span className="text-[11px] text-gray-500">{cidadeDaEntrega(entrega)}</span>}
+                                            <ChipLocal entrega={entrega} />
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap">
@@ -338,8 +347,15 @@ const ListaEntregasGerencial = () => {
                         <h3 className="font-bold text-gray-900 text-[15px] leading-tight mb-1">
                             {entrega.cliente?.NomeFantasia || entrega.cliente?.Nome}
                         </h3>
-                        {entrega.cliente?.End_Cidade && (
-                            <p className="text-[11px] text-gray-500 mb-2.5">{entrega.cliente.End_Cidade}</p>
+                        {cidadeDaEntrega(entrega) && (
+                            foraDoCadastro(entrega.localEntrega) ? (
+                                <p className="text-[11px] text-gray-500 mb-2.5 flex flex-wrap items-center gap-1.5">
+                                    <span className="min-w-0 break-words">{cidadeDaEntrega(entrega)}</span>
+                                    <ChipLocal entrega={entrega} />
+                                </p>
+                            ) : (
+                                <p className="text-[11px] text-gray-500 mb-2.5">{cidadeDaEntrega(entrega)}</p>
+                            )
                         )}
 
                         <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-100">

@@ -3,6 +3,11 @@ import LinhaSeparacao from './LinhaSeparacao';
 import FicouFaltando from './FicouFaltando';
 import { classe, celula, faltas, pedidoPronto, proximoPedido, separado, statusPedido } from './separacaoCalculo';
 import { TEXTOS_SEPARACAO } from './textos';
+import { foraDoCadastro, rotuloDaFaixa } from '../../../components/LocalEntrega/lojaUtils';
+
+// "Joinville · OUTRA LOJA" — rótulo só quando o pedido vai para fora do cadastro (sem localEntrega = texto de sempre)
+const rotuloDoLocal = (x) => (x && foraDoCadastro(x.localEntrega) ? rotuloDaFaixa(x.localEntrega) : '');
+const cidadeComRotulo = (x) => [x.cidade, rotuloDoLocal(x)].filter(Boolean).join(' · ');
 
 // Modo "Por pedido": lista dos pedidos (com a ordem para separar) + detalhe do pedido aberto
 // (linhas, "Ficou faltando", bolsas/etiquetas e "Próximo pedido").
@@ -42,7 +47,7 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
                             )}
                             <button type="button" className={`pc ${ped && ped.id === x.id ? 'on' : ''}`} onClick={() => { setAberto(x.id); aoAbrir?.(); }}>
                                 <div className="c">{x.cliente}</div>
-                                <div className="d">{x.cidade}</div>
+                                <div className="d">{foraDoCadastro(x.localEntrega) ? cidadeComRotulo(x) : x.cidade}</div>
                                 <div className="l"><span className="nn">{x.etiqueta} · {x.itens.length} produto{x.itens.length > 1 ? 's' : ''}</span><span className={`bd ${st.cor}`}>{st.texto}</span></div>
                             </button>
                         </div>
@@ -64,7 +69,7 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
             <>
                 <div className="dh">
                     <div className="c">{ped.cliente}</div>
-                    <div className="d">{[ped.cidade, `Pedido ${ped.etiqueta}`, `Carga #${carga.numero}`].filter(Boolean).join(' · ')}</div>
+                    <div className="d">{[foraDoCadastro(ped.localEntrega) ? cidadeComRotulo(ped) : ped.cidade, `Pedido ${ped.etiqueta}`, `Carga #${carga.numero}`].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div className="lst">
                     {ks.filter((k) => !soFalta || classe(estado, idx, k) !== 'ok').map((k) => {

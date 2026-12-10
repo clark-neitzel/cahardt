@@ -13,6 +13,7 @@ import {
     celula, chaveCarga, chavePedido, diffCarga, estadoVazio, indexarCarga, mesclarEstado, MOTIVO_NAO_TEM, cargasObsoletas,
 } from './separacaoCalculo';
 import { dadosVazios } from './separacaoStorage';
+import { foraDoCadastro, rotuloDaFaixa } from '../../../components/LocalEntrega/lojaUtils';
 import { CONFIG_SEPARACAO } from './config';
 import { garantirOffline } from '../../../utils/garantirOffline';
 import { redeViva } from '../../../utils/redeViva';
@@ -618,7 +619,7 @@ export default function useSeparacaoCarga({ impressoraId, impressorasProntas = f
         const existente = R.dados.etiquetas.find((e) => e.pedidoId === ped.id);
         if (existente?.status === 'ENVIANDO') { toast('Estas etiquetas já estão sendo enviadas.'); return; }
         mutar((d) => {
-            const dadosEtq = { etiqueta: ped.etiqueta, cliente: ped.cliente, cidade: ped.cidade, cargaNumero: R.info.carga.numero, dataSaida: R.info.carga.dataSaida, motorista: R.info.carga.motorista || '' };
+            const dadosEtq = { etiqueta: ped.etiqueta, cliente: ped.cliente, cidade: ped.cidade, ...(foraDoCadastro(ped.localEntrega) ? { rotuloLocal: rotuloDaFaixa(ped.localEntrega) } : {}), cargaNumero: R.info.carga.numero, dataSaida: R.info.carga.dataSaida, motorista: R.info.carga.motorista || '' };
             const i = d.etiquetas.findIndex((e) => e.pedidoId === ped.id);
             if (i >= 0) {
                 // quantidade mudou com o item ainda na fila: id NOVO (senão o servidor acha que é repetido e imprime a quantidade antiga);

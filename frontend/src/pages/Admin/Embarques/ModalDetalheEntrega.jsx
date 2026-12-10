@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { X, Truck, User, Package, DollarSign, AlertTriangle, CheckCircle, Clock, RotateCcw, MapPin } from 'lucide-react';
 import entregasService from '../../../services/entregasService';
 import { diaMes, diaMesHora } from '../../../utils/entregaCaixa';
+import { FaixaOutraLoja } from '../../../components/LocalEntrega/SeletorLocalEntrega';
+import { foraDoCadastro, rotuloDaFaixa, linhaEnderecoCartaoLocal } from '../../../components/LocalEntrega/lojaUtils';
 
 const STATUS_LABEL = {
     ENTREGUE: { label: 'Entregue', cls: 'bg-green-100 text-green-800' },
@@ -109,6 +111,18 @@ const ModalDetalheEntrega = ({ entregaId, onClose }) => {
                                         <MapPin className="h-3 w-3" />
                                         {dados.cliente.End_Logradouro}{dados.cliente.End_Numero ? `, ${dados.cliente.End_Numero}` : ''} — {dados.cliente.End_Cidade}
                                     </p>
+                                )}
+                                {/* Entrega fora do cadastro (outra loja / outro endereço): o endereço do cliente acima NÃO é onde a entrega vai */}
+                                {foraDoCadastro(dados.localEntrega) && (
+                                    <div className="pt-2" data-testid="bloco-entregue-em">
+                                        <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">
+                                            {dados.statusEntrega === 'PENDENTE' ? 'Entregar em' : (dados.statusEntrega === 'ENTREGUE' || dados.statusEntrega === 'ENTREGUE_PARCIAL') ? 'Entregue em' : 'Local da entrega'}
+                                        </p>
+                                        <FaixaOutraLoja cidade={dados.localEntrega.cidade} rotulo={rotuloDaFaixa(dados.localEntrega)} semCidade />
+                                        {linhaEnderecoCartaoLocal(dados.localEntrega) && (
+                                            <p className="text-xs text-gray-700 mt-1.5 break-words">{linhaEnderecoCartaoLocal(dados.localEntrega)}</p>
+                                        )}
+                                    </div>
                                 )}
                             </div>
                             <div className="bg-gray-50 rounded-xl p-4 space-y-1">

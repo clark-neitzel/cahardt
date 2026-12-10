@@ -238,7 +238,8 @@ export function textoAvisoMapa(le, cidadeCadastro) {
     const cidade = texto(le && le.cidade) || texto(le && le.endereco && le.endereco.cidade);
     const completo = enderecoCompletoDoLocal(le);
     if (!cidade) {
-        return { caso: 'SEM_CIDADE', titulo: 'Atenção: esta entrega não é no endereço do cadastro', endereco: completo };
+        const cadSem = texto(cidadeCadastro);
+        return { caso: 'SEM_CIDADE', titulo: `Atenção: esta entrega não é no endereço do cadastro${cadSem ? ` (${cadSem})` : ''}`, endereco: completo };
     }
     if (mesmaCidade(cidade, cidadeCadastro)) {
         const linha = enderecoLinhaDoLocal(le);

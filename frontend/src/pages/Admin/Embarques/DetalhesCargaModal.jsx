@@ -30,7 +30,8 @@ const ACAO_VERSAO_LABELS = {
     COBRANCAS_ADICIONADAS: 'Cobranças adicionadas',
     COBRANCA_REMOVIDA: 'Cobrança removida',
     IMPRESSA: 'Folha impressa',
-    CONFERENCIA_CONCLUIDA: 'Conferência concluída'
+    CONFERENCIA_CONCLUIDA: 'Conferência concluída',
+    LOCAL_ENTREGA_ALTERADO: 'Local de entrega mudou'
 };
 
 // Hora curta do bipe da conferência (só o relógio — a data é a da própria carga)
@@ -47,7 +48,14 @@ const descreverAlteracoes = (log) => {
     if (alt.dataSaida) linhas.push(`Saída: ${alt.dataSaida.de} → ${alt.dataSaida.para}`);
     if (alt.motorista && alt.motorista.de) linhas.push(`Motorista: ${alt.motorista.de} → ${alt.motorista.para}`);
     const sinal = log.acao === 'PEDIDO_REMOVIDO' || log.acao === 'AMOSTRA_REMOVIDA' ? '−' : '+';
-    if (Array.isArray(alt.pedidos)) {
+    if (Array.isArray(alt.pedidos) && log.acao === 'LOCAL_ENTREGA_ALTERADO') {
+        // Troca de local de um pedido que já está na carga (não é pedido novo: sem o "+")
+        alt.pedidos.forEach(p => {
+            const num = p && typeof p === 'object' ? p.numero : p;
+            const cli = p && typeof p === 'object' && p.cliente ? ` — ${p.cliente}` : '';
+            linhas.push(`Pedido ${num != null ? num : ''}${cli}`.trim());
+        });
+    } else if (Array.isArray(alt.pedidos)) {
         alt.pedidos.forEach(p => linhas.push(`${sinal} Pedido ${p.numero}${p.cliente ? ` — ${p.cliente}` : ''}`));
     }
     if (Array.isArray(alt.amostras)) {

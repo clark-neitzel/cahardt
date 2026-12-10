@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import qz from 'qz-tray';
 import { formatarDoc } from '../../utils/documento'; // CNPJ/CPF (inclui alfanumérico)
 import { obsParaCliente } from '../../utils/obsInterna'; // tira a anotação interna de inadimplência (não vai ao cliente)
+import { foraDoCadastro, rotuloDaFaixa, linhaEnderecoCartaoLocal } from '../../components/LocalEntrega/lojaUtils';
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-';
@@ -14,6 +15,15 @@ const fmtEndereco = (c) => {
     if (!c) return null;
     const parts = [c.End_Logradouro, c.End_Numero, c.End_Bairro].filter(Boolean).join(', ');
     return parts ? `${parts}${c.End_Cidade ? ` - ${c.End_Cidade}` : ''}` : null;
+};
+
+// "OUTRA LOJA — Rua X, 450 — Bairro (Joinville)": só quando o pedido NÃO vai ao endereço do cadastro (senão null = folha de sempre).
+// O endereço do cadastro continua impresso normalmente; esta linha é ACRESCENTADA.
+const linhaEntregarEm = (pedido) => {
+    const le = pedido && pedido.localEntrega;
+    if (!foraDoCadastro(le)) return null;
+    const detalhe = linhaEnderecoCartaoLocal(le);
+    return [rotuloDaFaixa(le), detalhe].filter(Boolean).join(' — ');
 };
 
 // Fantasia só quando existe e é diferente da razão social (sem acento, caixa e espaços duplos)
@@ -86,6 +96,9 @@ const PedidoA4 = ({ pedido }) => {
                             <div style={{ fontSize: '11px', marginTop: '1px' }}>CNPJ/CPF: {formatarDoc(pedido.cliente.CpfCnpj)}</div>
                         )}
                         {endereco && <div style={{ fontSize: '11px', marginTop: '2px' }}>{endereco}</div>}
+                        {linhaEntregarEm(pedido) && (
+                            <div style={{ fontSize: '12px', fontWeight: 'bold', marginTop: '2px' }}>ENTREGAR EM: {linhaEntregarEm(pedido)}</div>
+                        )}
                     </div>
                     {fone && (
                         <div style={{ textAlign: 'right', fontSize: '13px', fontWeight: 'bold' }}>{fone}</div>
@@ -196,6 +209,9 @@ const PedidoCupom = ({ pedido, isLast }) => {
                 {fantasiaDistinta(pedido.cliente) && pedido.cliente?.Nome && <p style={{ margin: '0 0 3px', fontSize: '0.85em' }}>{pedido.cliente.Nome}</p>}
                 {fmtEndereco(pedido.cliente) && (
                     <p style={{ margin: '3px 0', fontSize: '12px' }}><strong>End.:</strong> {fmtEndereco(pedido.cliente)}</p>
+                )}
+                {linhaEntregarEm(pedido) && (
+                    <p style={{ margin: '3px 0', fontSize: '12px', fontWeight: 'bold' }}>ENTREGAR EM: {linhaEntregarEm(pedido)}</p>
                 )}
                 <p style={{ margin: '3px 0' }}><strong>Emissao:</strong> {fmtData(pedido.createdAt)}</p>
                 <p style={{ margin: '3px 0' }}><strong>Entrega:</strong> {fmtData(pedido.dataVenda)}{pedido.horaEntrega ? ` ${pedido.horaEntrega}` : ''}</p>
