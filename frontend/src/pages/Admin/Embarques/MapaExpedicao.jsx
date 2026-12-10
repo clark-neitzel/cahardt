@@ -10,6 +10,12 @@ import SelectBusca from '../../../components/SelectBusca';
 import { useFiltrosSalvos, useFiltroSalvo } from '../../../hooks/useFiltrosSalvos';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../../components/FiltroPeriodo';
 import CampoNumero from '../../../components/CampoNumero';
+import localEntregaService, { mensagemErroLocal } from '../../../services/localEntregaService';
+import { FaixaOutraLoja } from '../../../components/LocalEntrega/SeletorLocalEntrega';
+import { FaixaFaltaEscolher } from '../../../components/LocalEntrega/BlocoLocalEntrega';
+import ModalPontoLoja from '../../../components/LocalEntrega/ModalPontoLoja';
+import { useModalLocalEntrega } from '../../../components/LocalEntrega/useModalLocalEntrega';
+import { foraDoCadastro, rotuloDaFaixa, centroDaCidade, nomeDaLoja } from '../../../components/LocalEntrega/lojaUtils';
 import ClientePopup from '../../Rota/ClientePopup';                 // ficha do cliente (a mesma da Rota/Pedidos)
 import ModalPedidoConsulta from '../../Atendimentos/ModalPedidoConsulta'; // popup de consulta do pedido
 
@@ -17,8 +23,9 @@ import ModalPedidoConsulta from '../../Atendimentos/ModalPedidoConsulta'; // pop
 // Mapa de divisão de cargas: a expedição vê TUDO que vai para a rua no dia —
 // pedidos, bonificações (BN#), especiais (ZZ#), amostras e cobranças — e decide
 // QUEM leva o quê (a ORDEM continua sendo do motorista, no painel dele).
-// Um pino por CLIENTE: badges mostram o que vai para ele, e mover leva o
-// conjunto inteiro (itens não-travados) junto — regra do dono.
+// Um pino por LOCAL de entrega (por cliente, salvo quando o pedido vai para a outra
+// loja ou outro endereço: aí o mesmo cliente tem outro pino): badges mostram o que vai
+// para ele, e mover leva o conjunto inteiro daquele local (itens não-travados) junto.
 // Modelo rascunho: mover só recolore localmente; nada grava até o operador
 // clicar em "Confirmar". 16:30 é referência visual, nunca trava.
 // A sugestão e o mapa NUNCA dependem do OSRM — sem ele, os números saem
@@ -113,7 +120,13 @@ const fmtDur = (min) => {
     return h ? `${h}h${String(m % 60).padStart(2, '0')}` : `${m} min`;
 };
 
+// O servidor não conseguiu ler o local de entrega dos pedidos: NUNCA cair em silêncio (o mapa não pode
+// posicionar a entrega da outra loja no endereço do cadastro).
+const MSG_LOCAL_INDISPONIVEL = 'Não deu para ler o local de entrega agora. Tente de novo.';
+const erroLocalIndisponivel = (e) => e?.response?.data?.codigo === 'LOCAL_ENTREGA_INDISPONIVEL';
+
 const mensagemErro = (e, fallback) => {
+    if (erroLocalIndisponivel(e)) return MSG_LOCAL_INDISPONIVEL;
     const data = e.response?.data;
     if (e.response?.status === 400) {
         const detalhe = data?.erro || data?.error || data?.message || data?.mensagem;
@@ -169,11 +182,22 @@ const normalizarItem = (raw) => {
 // `c:id`, amostra de lead → `l:id`, item solto → um local próprio. Agrupar pelo
 // NOME juntava dois leads homônimos num pino só (e "mover levava tudo" arrastava
 // amostra do lead errado).
+// Local de entrega: com o recurso ligado o servidor MANDA a chave (`c:<cliente>:loja` para a outra loja,
+// `p:<pedido>` para outro endereço) — o mesmo cliente com dois pedidos em lugares diferentes vira DOIS pinos.
+// Sem `chaveLocal` (cadastro, amostra, cobrança, recurso desligado) vale a chave de sempre.
 const chaveCliente = (p) => (
-    p.clienteId != null ? `c:${p.clienteId}`
-        : p.leadId != null ? `l:${p.leadId}`
-            : `i:${p.chave}`
+    p.chaveLocal
+        || (p.clienteId != null ? `c:${p.clienteId}`
+            : p.leadId != null ? `l:${p.leadId}`
+                : `i:${p.chave}`)
 );
+
+// "-26.30,-48.84" → { lat, lng } (ou null)
+const paraLatLng = (ponto) => {
+    const [lat, lng] = String(ponto == null ? '' : ponto).split(',').map(x => parseFloat(x));
+    return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0) ? { lat, lng } : null;
+};
+const deLatLng = (g) => `${g.lat.toFixed(6)},${g.lng.toFixed(6)}`;
 
 export default function MapaExpedicao() {
     const [data, setData] = useState(hojeISO); // padrão calculado (hoje) — NÃO persiste
@@ -259,7 +283,9 @@ export default function MapaExpedicao() {
     const [sheetAberta, setSheetAberta] = useState(false); // bottom-sheet no celular
     const [fichaCliente, setFichaCliente] = useState(null); // { UUID, Nome } — ficha aberta pelo cartão do pino
     const [pedidoAberto, setPedidoAberto] = useState(null); // item (pedido) aberto pelo cartão do pino
-    const [gpsAjustado, setGpsAjustado] = useState({});     // clienteId -> {lat,lng} salvo na ficha (só local; não recarrega o mapa)
+    const [gpsAjustado, setGpsAjustado] = useState({});     // clienteId -> {lat,lng} salvo na ficha (só local; não recarrega o mapa) — vale só para itens do CADASTRO
+    const [pontoLojaAjustado, setPontoLojaAjustado] = useState({}); // clienteId -> {lat,lng} da OUTRA LOJA marcado nesta sessão — vale só para itens de loja
+    const [pontoLojaAlvo, setPontoLojaAlvo] = useState(null);   // { clienteId, cidade, estado, pontoAtual } — janela "Marcar o ponto da loja"
     const requisicaoMapa = useRef(0);
     // Espelho do rascunho para uso DENTRO do `carregar` (que não pode depender dele:
     // entrar na lista de dependências recriaria o callback e o efeito rodaria em laço).
@@ -341,7 +367,30 @@ export default function MapaExpedicao() {
                 [...(r.entregas || []), ...(r.amostras || []), ...(r.cobrancas || []), ...(r.semGps || [])]
                     .map(raw => normalizarItem(raw).chave)
             );
-            const podadas = Object.keys(rascunhoRef.current).filter(ch => !chavesDoDia.has(ch));
+            // Pedido que passou a vir só em "falta escolher o local" (recurso ligado) não saiu do período:
+            // saiu do mapa até o escritório escolher o local — mensagem própria, não a do período.
+            const chavesSemLocal = new Set(
+                (Array.isArray(r.faltaEscolher) ? r.faltaEscolher : [])
+                    .map(f => (f && f.pedidoId != null ? `pedido:${f.pedidoId}` : (f && f.chave) || null))
+                    .filter(Boolean)
+            );
+            const naoNoDia = Object.keys(rascunhoRef.current).filter(ch => !chavesDoDia.has(ch));
+            const podadasSemLocal = naoNoDia.filter(ch => chavesSemLocal.has(ch));
+            const podadas = naoNoDia.filter(ch => !chavesSemLocal.has(ch));
+            if (podadasSemLocal.length) {
+                setRascunho(prev => {
+                    const nx = { ...prev };
+                    podadasSemLocal.forEach(ch => { delete nx[ch]; });
+                    return nx;
+                });
+                podadasSemLocal.forEach(ch => chavesDaSugestao.current.delete(ch));
+                toast(
+                    podadasSemLocal.length === 1
+                        ? '1 pedido que você tinha mexido ficou sem local de entrega — escolha o local para poder mover. A alteração dele foi descartada; o resto do rascunho continua aqui.'
+                        : `${podadasSemLocal.length} pedidos que você tinha mexido ficaram sem local de entrega — escolha o local para poder mover. As alterações deles foram descartadas; o resto do rascunho continua aqui.`,
+                    { icon: '📍', duration: 9000 }
+                );
+            }
             if (podadas.length) {
                 setRascunho(prev => {
                     const nx = { ...prev };
@@ -359,21 +408,30 @@ export default function MapaExpedicao() {
         } catch (e) {
             if (requisicao !== requisicaoMapa.current) return;
             setDados(null);
-            setErroCarregamento('Não deu para carregar o mapa das entregas. Verifique a conexão e tente de novo.');
+            setErroCarregamento(erroLocalIndisponivel(e)
+                ? MSG_LOCAL_INDISPONIVEL
+                : 'Não deu para carregar o mapa das entregas. Verifique a conexão e tente de novo.');
         } finally {
             if (requisicao === requisicaoMapa.current) setCarregando(false);
         }
     }, [data, periodoEntrega.de, periodoEntrega.ate]);
     useEffect(() => { carregar(); }, [carregar]);
 
+    // "Escolher local" de um pedido que ficou sem local de entrega (ou "Alterar local" do outro endereço).
+    // Salvou: recarrega o mapa SEM zerar o rascunho (o que o operador já mexeu continua aqui).
+    const { abrir: abrirLocalDoPedido, modal: modalLocalDoPedido } = useModalLocalEntrega(() => { carregar(); });
+
     // ── Itens do dia (pedidos + amostras + cobranças), dedup por chave ──
     const todas = useMemo(() => {
         const m = new Map();
         const add = (raw) => {
             let it = normalizarItem(raw);
-            // ponto GPS salvo na ficha nesta sessão: vale para TODOS os itens do cliente
-            // (sai de "Sem localização" e entra nas estimativas sem recarregar o mapa)
-            const aj = it.clienteId ? gpsAjustado[it.clienteId] : null;
+            // ponto GPS salvo na ficha nesta sessão: vale só para itens do CADASTRO do cliente
+            // (sai de "Sem localização" e entra nas estimativas sem recarregar o mapa).
+            // Item de outra loja / outro endereço NUNCA usa o ponto do cadastro: o da loja vem de `pontoLojaAjustado`.
+            const fora = foraDoCadastro(it.localEntrega);
+            const lojaAj = fora && it.localEntrega.origem === 'LOCAL_CLIENTE' && it.clienteId ? pontoLojaAjustado[it.clienteId] : null;
+            const aj = !fora && it.clienteId ? gpsAjustado[it.clienteId] : lojaAj;
             if (aj) it = { ...it, gps: aj, origemGps: 'gps' };
             if (!m.has(it.chave)) m.set(it.chave, it);
         };
@@ -382,8 +440,13 @@ export default function MapaExpedicao() {
         (dados?.cobrancas || []).forEach(add);
         (dados?.semGps || []).forEach(add);
         return [...m.values()];
-    }, [dados, gpsAjustado]);
+    }, [dados, gpsAjustado, pontoLojaAjustado]);
     const semLocalizacao = useMemo(() => todas.filter(e => !e.gps), [todas]);
+    // Pedidos que ainda não disseram onde entregar (só existe com o Local de entrega ligado): FORA de `todas`
+    // de propósito — não viram pino, não entram no rascunho nem no que vai para sugerir/recalcular.
+    const faltaEscolher = useMemo(() => (Array.isArray(dados?.faltaEscolher) ? dados.faltaEscolher : []), [dados]);
+    // O backend só manda `faltaEscolher` (mesmo vazio) com o Local de entrega ligado; desligado, os textos são os de sempre.
+    const localEntregaLigado = Array.isArray(dados?.faltaEscolher);
 
     // ── Rascunho: onde cada item está AGORA na tela ──
     const embarqueEfetivo = useCallback(
@@ -454,6 +517,8 @@ export default function MapaExpedicao() {
                 });
             }
             const g = m.get(k);
+            // entrega fora do cadastro (outra loja / outro endereço): o grupo carrega o local para a faixa e os botões
+            if (!g.localEntrega && foraDoCadastro(p.localEntrega)) g.localEntrega = p.localEntrega;
             if (!g.clienteId && p.clienteId) g.clienteId = p.clienteId;
             g.itens.push(p);
             if (!g.cidade && p.cidade) g.cidade = p.cidade;
@@ -1144,6 +1209,8 @@ export default function MapaExpedicao() {
             // esmaecido (a opacidade fica no círculo, não nele) nem briga com o anel
             // dourado de "movido no rascunho".
             const chipsPino = [
+                // entrega fora do cadastro: o pino diz que é a outra loja / outro endereço (mesmo cliente, outro lugar)
+                ...(g.localEntrega ? [chip('#fed7aa', '#7c2d12', g.localEntrega.origem === 'PEDIDO' ? 'OUTRO END.' : 'LOJA')] : []),
                 ...(cargaFora ? [chip('#e5e7eb', '#374151', 'FORA')] : []),
                 ...(algumaNaoLiberada ? [chip('#fee2e2', '#b91c1c', 'PREPARAR')] : []),
                 ...(soPedido ? [] : tipos.map(t => chip(BADGE_TIPO[t].bg, BADGE_TIPO[t].fg, BADGE_TIPO[t].t)))
@@ -1240,6 +1307,45 @@ export default function MapaExpedicao() {
         setSelecionado(g.chave);
         if (g.gps && mapObj.current) mapObj.current.flyTo([g.gps.lat, g.gps.lng], Math.max(mapObj.current.getZoom(), 14));
     }, []);
+
+    // ── Local de entrega: ações do escritório sobre uma parada fora do cadastro ──
+    // "Alterar local do pedido" / "Escolher local": abre a janela do pedido (quem pode mexer o servidor decide).
+    const abrirLocalDoItem = useCallback((i) => {
+        if (!i || i.pedidoId == null) return;
+        abrirLocalDoPedido({
+            id: i.pedidoId,
+            numero: i.numero ?? i.etiqueta,
+            clienteId: i.clienteId,
+            // a cidade do CADASTRO só é conhecida quando o item ainda aponta para ele (ex.: "falta escolher")
+            cliente: { UUID: i.clienteId, NomeFantasia: i.clienteNome, End_Cidade: foraDoCadastro(i.localEntrega) ? '' : (i.cidade || '') }
+        });
+    }, [abrirLocalDoPedido]);
+
+    // "Marcar / Ajustar o ponto da loja": a janela só devolve o ponto; quem grava é a loja do cliente
+    // (PUT /clientes/:uuid/local-entrega/ponto) — NUNCA o GPS do cadastro (`clientes.Ponto_GPS`).
+    const abrirMarcarPontoLoja = useCallback((item, pontoAtual = null) => {
+        if (!item || !item.clienteId) return;
+        const le = item.localEntrega || {};
+        setPontoLojaAlvo({
+            clienteId: item.clienteId,
+            cidade: le.cidade || item.cidade || '',
+            estado: (le.endereco && le.endereco.estado) || '',
+            pontoAtual
+        });
+    }, []);
+    const gravarPontoLoja = async (ponto) => {
+        const alvo = pontoLojaAlvo;
+        if (!alvo) return;
+        try {
+            await localEntregaService.salvarPontoLoja(alvo.clienteId, ponto);
+        } catch (e) {
+            throw new Error(mensagemErroLocal(e, 'Não foi possível salvar o ponto da loja.')); // a janela fica aberta mostrando o motivo
+        }
+        const g = paraLatLng(ponto);
+        if (g) setPontoLojaAjustado(prev => ({ ...prev, [alvo.clienteId]: g }));
+        setEstimApi(null); // o ponto mudou: km/horário que vieram do servidor já não valem (voltam a ≈ até "Recalcular preciso")
+        toast.success('Ponto da outra loja salvo.');
+    };
 
     // `key` sempre presente: o badge é usado dentro de .map() (lista de tipos do cliente)
     // e sem ela o React reclama "Each child in a list should have a unique key" a cada
@@ -1656,10 +1762,12 @@ export default function MapaExpedicao() {
 
                     {/* Cartão do pino selecionado (cliente + tudo que vai para ele) */}
                     {sel && (
-                        <div className="absolute bottom-16 left-3 right-3 md:bottom-auto md:top-3 md:right-3 md:left-auto md:w-80 z-[1050] bg-white rounded-xl border border-gray-200 shadow-lg p-3">
+                        <div className="absolute bottom-16 left-3 right-3 md:bottom-auto md:top-3 md:right-3 md:left-auto md:w-80 z-[1050] bg-white rounded-xl border border-gray-200 shadow-lg p-3 max-h-[70%] md:max-h-[calc(100%-1.5rem)] overflow-y-auto">
                             <div className="flex items-start justify-between gap-2 mb-1">
                                 <div className="min-w-0">
-                                    <p className="font-semibold text-gray-900 text-sm truncate">{sel.clienteNome || 'Cliente'}</p>
+                                    <p className="font-semibold text-gray-900 text-sm truncate">
+                                        {sel.clienteNome || 'Cliente'}{sel.localEntrega && sel.cidade ? ` · ${sel.cidade}` : ''}
+                                    </p>
                                     <p className="text-xs text-gray-500 truncate">
                                         {sel.itens.length === 1
                                             ? `${sel.itens[0].etiqueta || sel.itens[0].numero || ''}${sel.cidade ? ` · ${sel.cidade}` : ''}`
@@ -1670,6 +1778,10 @@ export default function MapaExpedicao() {
                                     <X className="h-4 w-4" />
                                 </button>
                             </div>
+
+                            {sel.localEntrega && (
+                                <FaixaOutraLoja cidade={sel.localEntrega.cidade || sel.cidade} rotulo={rotuloDaFaixa(sel.localEntrega)} semCidade className="mb-2" />
+                            )}
 
                             {/* Item a item: tipo, etiqueta, valor (quando houver), cadeado */}
                             <div className="mb-2 divide-y divide-gray-100 max-h-40 overflow-y-auto">
@@ -1719,9 +1831,38 @@ export default function MapaExpedicao() {
                                     <User className="h-4 w-4" /> Dados do cliente
                                 </button>
                             )}
+                            {sel.localEntrega && (
+                                <>
+                                    <p className="text-[11px] text-gray-600 mb-2">
+                                        {sel.localEntrega.origem === 'PEDIDO'
+                                            ? 'O ponto desta parada é do endereço digitado no pedido: ajustar o GPS na ficha muda só o cadastro.'
+                                            : 'O ponto desta parada é da outra loja: ajustar o GPS na ficha muda só o cadastro.'}
+                                    </p>
+                                    {sel.localEntrega.origem === 'LOCAL_CLIENTE' && sel.clienteId && (
+                                        <button
+                                            type="button"
+                                            onClick={() => abrirMarcarPontoLoja(sel.itens.find(i => i.localEntrega) || sel.itens[0], sel.gps && sel.origemGps !== 'endereco' ? deLatLng(sel.gps) : null)}
+                                            className="mb-2 w-full min-h-[44px] md:min-h-0 px-4 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm flex items-center justify-center gap-1.5"
+                                        >
+                                            <MapPin className="h-4 w-4" /> Ajustar o ponto da loja
+                                        </button>
+                                    )}
+                                    {sel.localEntrega.origem === 'PEDIDO' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => abrirLocalDoItem(sel.itens.find(i => i.localEntrega) || sel.itens[0])}
+                                            className="mb-2 w-full min-h-[44px] md:min-h-0 px-4 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm flex items-center justify-center gap-1.5"
+                                        >
+                                            <MapPin className="h-4 w-4" /> Alterar local do pedido
+                                        </button>
+                                    )}
+                                </>
+                            )}
                             {sel.origemGps === 'endereco' && (
                                 <p className="text-[11px] text-gray-500 mb-2">
-                                    📍 posição pelo endereço do cadastro (aproximada) — o ponto GPS ainda não foi confirmado
+                                    {sel.localEntrega
+                                        ? '📍 posição pelo endereço digitado (aproximada) — informe o link da localização no pedido para fixar o ponto'
+                                        : '📍 posição pelo endereço do cadastro (aproximada) — o ponto GPS ainda não foi confirmado'}
                                 </p>
                             )}
 
@@ -1776,7 +1917,7 @@ export default function MapaExpedicao() {
                     >
                         <span className="w-10 h-1.5 rounded-full bg-gray-300" />
                         <span className="text-xs font-semibold text-gray-600">
-                            {sheetAberta ? 'Fechar painel' : `Cargas e ajustes${mudancas.length ? ` · ${mudancas.length} pendente${mudancas.length > 1 ? 's' : ''}` : ''}`}
+                            {sheetAberta ? 'Fechar painel' : `Cargas e ajustes${mudancas.length ? ` · ${mudancas.length} pendente${mudancas.length > 1 ? 's' : ''}` : ''}${faltaEscolher.length ? ` · ${faltaEscolher.length} sem local` : ''}`}
                         </span>
                     </button>
 
@@ -2209,7 +2350,14 @@ export default function MapaExpedicao() {
                                         >
                                             <span aria-hidden="true" className="w-3 h-3 rounded-full shrink-0" style={{ background: corDaCarga(embarqueEfetivo(g.itens[0])) }} />
                                             <span className="min-w-0 flex-1">
-                                                <span className="block text-sm font-semibold text-gray-800 truncate">{g.clienteNome || 'Cliente'}</span>
+                                                <span className="block text-sm font-semibold text-gray-800 truncate">
+                                                    {g.clienteNome || 'Cliente'}{g.localEntrega && g.cidade ? ` · ${g.cidade}` : ''}
+                                                </span>
+                                                {g.localEntrega && (
+                                                    <span className="inline-block max-w-full truncate align-top bg-orange-500 text-orange-950 rounded px-1.5 py-0.5 text-[10px] font-black tracking-wide">
+                                                        {rotuloDaFaixa(g.localEntrega)}{g.localEntrega.cidade ? `: ${String(g.localEntrega.cidade).toLocaleUpperCase('pt-BR')}` : ''}
+                                                    </span>
+                                                )}
                                                 <span className="block text-xs text-gray-500 truncate">
                                                     {g.itens.map(i => `${i.etiqueta || i.numero || NOME_TIPO[i.tipoItem]}${i.naoLiberada ? ' (falta preparar)' : ''}`).join(' · ')}{g.cidade ? ` · ${g.cidade}` : ''}
                                                 </span>
@@ -2226,6 +2374,41 @@ export default function MapaExpedicao() {
                             </div>
                         )}
 
+                        {/* Falta escolher o local: pedido de cliente com outra loja que ainda não disse onde entregar.
+                            Não vira pino, não se move e fica FORA da divisão — só "Escolher local". */}
+                        {faltaEscolher.length > 0 && (
+                            <div className="space-y-2" data-testid="secao-falta-escolher">
+                                <p className="text-xs font-bold uppercase tracking-widest text-red-700 px-1 flex items-center gap-1.5">
+                                    <AlertTriangle className="h-3.5 w-3.5" /> Falta escolher o local ({faltaEscolher.length})
+                                </p>
+                                <p className="text-xs text-gray-600 px-1">
+                                    Estes pedidos ficam fora do mapa e da divisão sugerida até alguém dizer onde entregar.
+                                </p>
+                                {faltaEscolher.map(f => {
+                                    const carga = f.embarqueId != null ? (dados?.cargas || []).find(c => c.id === f.embarqueId) : null;
+                                    return (
+                                        <div key={`falta-${f.pedidoId}`} className="bg-white rounded-xl border border-red-200 shadow-sm p-3">
+                                            <div className="flex items-start justify-between gap-2 mb-2">
+                                                <div className="min-w-0">
+                                                    <p className="font-semibold text-gray-900 text-sm truncate">{f.clienteNome || 'Cliente'}{f.cidade ? ` · ${f.cidade}` : ''}</p>
+                                                    <p className="text-xs text-gray-500 truncate">
+                                                        {NOME_TIPO.pedido} {f.etiqueta || f.numero || ''}
+                                                        {carga ? ` · já está na Carga #${carga.numero}` : ''}
+                                                    </p>
+                                                </div>
+                                                {f.valorTotal != null && <span className="text-xs font-semibold text-gray-700 shrink-0">{fmtBRL(f.valorTotal)}</span>}
+                                            </div>
+                                            <FaixaFaltaEscolher
+                                                compacto
+                                                texto={carga ? 'Fica na carga onde está, mas sem posição no mapa até escolher.' : 'Não entra na carga nem na divisão até escolher.'}
+                                                onEscolher={() => abrirLocalDoItem(f)}
+                                            />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
                         {/* Sem localização (falhou GPS e endereço) — esses itens nunca somem da divisão */}
                         <div className="space-y-2">
                             <p className="text-xs font-bold uppercase tracking-widest text-gray-600 px-1 flex items-center gap-1.5">
@@ -2233,12 +2416,14 @@ export default function MapaExpedicao() {
                             </p>
                             {semLocalizacao.length === 0 ? (
                                 <p className="text-xs text-gray-500 px-1">
-                                    Todos os itens do dia têm posição no mapa (por GPS ou pelo endereço do cadastro).
+                                    Todos os itens do dia têm posição no mapa (por GPS ou pelo endereço{localEntregaLigado ? '' : ' do cadastro'}).
                                 </p>
                             ) : (
                                 <>
                                     <p className="text-xs text-gray-500 px-1">
-                                        Sem ponto GPS e sem endereço localizável — atribua a carga aqui (eles entram na divisão normalmente).
+                                        {localEntregaLigado
+                                            ? 'Sem posição no mapa — atribua a carga aqui (eles entram na divisão normalmente). O motivo aparece em cada item.'
+                                            : 'Sem ponto GPS e sem endereço localizável — atribua a carga aqui (eles entram na divisão normalmente).'}
                                     </p>
                                     {gruposSemLocalizacao.map(({ chave, grupo, representante, clienteNome, cidade, semGps }) => {
                                         const conjunto = grupo && grupo.itens.length > 1;
@@ -2249,6 +2434,27 @@ export default function MapaExpedicao() {
                                                 <p className="font-semibold text-gray-900 text-sm truncate">
                                                     {clienteNome || 'Cliente'}{cidade ? ` · ${cidade}` : ''}
                                                 </p>
+                                                {grupo?.localEntrega && (
+                                                    <FaixaOutraLoja cidade={grupo.localEntrega.cidade || cidade} rotulo={rotuloDaFaixa(grupo.localEntrega)} semCidade className="mt-1.5" />
+                                                )}
+                                                {grupo?.localEntrega?.origem === 'LOCAL_CLIENTE' && representante.clienteId && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => abrirMarcarPontoLoja(representante, null)}
+                                                        className="mt-2 w-full min-h-[44px] md:min-h-0 px-4 py-2 bg-primary hover:bg-primaryDark text-white rounded-full font-semibold text-sm shadow-sm flex items-center justify-center gap-1.5"
+                                                    >
+                                                        <MapPin className="h-4 w-4" /> Marcar o ponto da loja
+                                                    </button>
+                                                )}
+                                                {grupo?.localEntrega?.origem === 'PEDIDO' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => abrirLocalDoItem(semGps.find(i => i.localEntrega) || representante)}
+                                                        className="mt-2 w-full min-h-[44px] md:min-h-0 px-4 py-2 bg-primary hover:bg-primaryDark text-white rounded-full font-semibold text-sm shadow-sm flex items-center justify-center gap-1.5"
+                                                    >
+                                                        <MapPin className="h-4 w-4" /> Alterar local do pedido
+                                                    </button>
+                                                )}
                                                 {representante.clienteId && (
                                                     <button
                                                         type="button"
@@ -2302,6 +2508,17 @@ export default function MapaExpedicao() {
                     </div>
                 </div>
             </div>
+
+            {/* Janelas do Local de entrega (têm portal e z-index próprios, por cima de tudo) */}
+            {modalLocalDoPedido}
+            <ModalPontoLoja
+                aberto={!!pontoLojaAlvo}
+                onFechar={() => setPontoLojaAlvo(null)}
+                titulo={nomeDaLoja({ cidade: pontoLojaAlvo?.cidade })}
+                pontoAtual={pontoLojaAlvo?.pontoAtual || null}
+                centro={pontoLojaAlvo ? centroDaCidade({ cidade: pontoLojaAlvo.cidade, estado: pontoLojaAlvo.estado }) : null}
+                onEscolher={gravarPontoLoja}
+            />
 
             {/* Popups por cima de tudo (mapa z Leaflet, cartão 1050, painel 1100). O wrapper
                 `relative z-[2000]` cria o contexto de empilhamento; os modais (fixed) ficam

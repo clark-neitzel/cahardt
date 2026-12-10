@@ -46,6 +46,7 @@ import { PEDIDO_ENVIO, rotuloStatus } from '../../constants/statusLabels';
 import CampoNumero from '../../components/CampoNumero';
 import { FaixaOutraLoja } from '../../components/LocalEntrega/SeletorLocalEntrega';
 import { useAvisoMapaEntrega } from '../../components/LocalEntrega/AvisoMapaEntrega';
+import localEntregaService, { operacaoLigada } from '../../services/localEntregaService';
 import { foraDoCadastro, rotuloDaFaixa, linhaEnderecoCartaoLocal } from '../../components/LocalEntrega/lojaUtils';
 
 const DIAS_SIGLA = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB', 'N/D'];
@@ -1579,6 +1580,14 @@ const RotaLeads = () => {
     const [alertasAtivos, setAlertasAtivos] = useState([]); // atendimentos com alertaVisualAtivo
 
     // Roteirizador
+    // Local de entrega ligado? Só então o aviso "rota desatualizada" cita também o local de uma entrega.
+    // Desligado (ou sem resposta) = texto de sempre.
+    const [localEntregaLigado, setLocalEntregaLigado] = useState(() => operacaoLigada(localEntregaService.cfgProvisoria()));
+    useEffect(() => {
+        let vivo = true;
+        localEntregaService.config().then(c => { if (vivo) setLocalEntregaLigado(operacaoLigada(c)); }).catch(() => {});
+        return () => { vivo = false; };
+    }, []);
     const [rotaOrganizada, setRotaOrganizada] = useState(null); // { sequencia: [...], semGPS: [...], resumo: {...} }
     const [showOrganizarRota, setShowOrganizarRota] = useState(false);
     const [isRoteirizando, setIsRoteirizando] = useState(false);
@@ -2555,7 +2564,7 @@ const RotaLeads = () => {
                                                     {rotaOrganizada.resumo?.recalcularNecessario ? (
                                                         <span className="basis-full text-[11px] text-amber-800 font-semibold bg-amber-50 border border-amber-200 px-2 py-1.5 rounded-lg flex items-start gap-1">
                                                             <span aria-hidden="true">⚠️</span>
-                                                            <span>A expedição mudou sua carga — km e tempo acima são da rota anterior. Organize a rota de novo para atualizar.</span>
+                                                            <span>{localEntregaLigado ? 'A expedição mudou sua carga ou o local de uma entrega' : 'A expedição mudou sua carga'} — km e tempo acima são da rota anterior. Organize a rota de novo para atualizar.</span>
                                                         </span>
                                                     ) : null}
                                                 </>
