@@ -50,9 +50,17 @@ Um pedido por vez, para montar a bolsa de cada cliente. Cada pedido mostra o sta
 - Os dois modos são **independentes**: o que você separa em "Carga inteira" não preenche o "Por pedido", e vice-versa.
 
 ### Ordem dos pedidos
-Em "Por pedido" você escolhe a ordem: **Da carga** (a mesma da folha), **Por cidade** ou **Eu escolho** (toque nos pedidos para numerar 1º, 2º, 3º…; tocar de novo tira o número; quem ficou sem número vai depois; **Limpar ordem** zera). A ordem **fica guardada na carga** — vale em qualquer aparelho e continua ao recarregar.
+Em "Por pedido" você escolhe a ordem: **Da carga** (a mesma da folha), **Por cidade** (a cidade é a da **entrega**, ver "Cidade e local de entrega" abaixo) ou **Eu escolho** (toque nos pedidos para numerar 1º, 2º, 3º…; tocar de novo tira o número; quem ficou sem número vai depois; **Limpar ordem** zera). A ordem **fica guardada na carga** — vale em qualquer aparelho e continua ao recarregar.
 
 ---
+
+## Cidade e local de entrega (novo — 12/2026)
+
+Para o cliente que tem **outra loja para entrega** (ex.: cadastro em Araquari, loja em Joinville), a cidade que aparece em cada pedido é a **da entrega**, não a do cadastro:
+- Na lista e no cabeçalho do pedido a cidade vem com o rótulo, por exemplo **"Joinville · OUTRA LOJA"** (ou **"OUTRO ENDEREÇO"**), para o separador saber que aquela bolsa vai para outro lugar. Pedido entregue no cadastro continua só com a cidade, como sempre.
+- A ordem **"Por cidade"** agrupa pela cidade da entrega (o pedido de Joinville fica junto dos de Joinville).
+- A **etiqueta da bolsa** ("BOLSA i de N") mostra a cidade da entrega e, **só nesses pedidos**, uma **linha extra em letras grandes** com `OUTRA LOJA` / `OUTRO ENDEREÇO` abaixo da cidade (o nome do cliente nunca é cortado). Etiqueta que já estava na fila sem sinal e foi montada antes dessa informação sai como antes.
+- **A cidade é lida quando a carga é baixada para o aparelho.** Se o escritório trocar o local de um pedido depois que você baixou a carga, o texto só atualiza ao **baixar a carga de novo** (com internet). A troca de local **não invalida** a separação que você já fez nem apaga o que foi contado.
 
 ## Bolsas e etiquetas
 

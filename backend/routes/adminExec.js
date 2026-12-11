@@ -103,7 +103,7 @@ router.get('/ping', (req, res) => {
         ok: true,
         // Marcador de deploy: bumpar a cada mudança de backend que precise de confirmação
         // em produção (não há outro jeito de saber de fora qual versão está no ar).
-        deployMarker: 'local-entrega-fatia7-2026-12-10',
+        deployMarker: 'local-entrega-ligar-2026-12-11',
         uptimeSegundos: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
         openaiConfigurada: !!process.env.OPENAI_API_KEY,
@@ -115,6 +115,54 @@ router.get('/ping', (req, res) => {
         botWhatsappConfigurado: !!(process.env.BOT_WHATSAPP_URL && process.env.BOT_WHATSAPP_API_KEY),
         node: process.version,
     });
+});
+
+// GET  /api/admin-exec/local-entrega-config   -> estado atual das chaves do "local de entrega" (sem segredo)
+// POST /api/admin-exec/local-entrega-config   { editor?, exibir?, operacao?, mapa? }  (booleanos)
+// Liga/desliga o recurso em produção SEM tela e sem login de admin do app (só o x-admin-secret). É a MESMA gravação da rota
+// autenticada (POST /api/local-entrega/config): service.gravarConfig (carimbo único de ligadoEm, zera cache, log da flag
+// alterada com autor 'Admin-exec (dono)'). Mais estrita que a rota do app: exibir/operacao/mapa só entram JUNTAS (as três no
+// mesmo corpo, com o mesmo valor) — ligação parcial não faz sentido e aqui é recusada. Reversível: tudo false desliga.
+const CHAVES_LOCAL_ENTREGA = ['editor', 'exibir', 'operacao', 'mapa'];
+const TRIO_LOCAL_ENTREGA = ['exibir', 'operacao', 'mapa'];
+const respostaLocalEntrega = async (svc) => {
+    const publica = await svc.lerConfig();
+    const interna = await svc.lerConfigInterna();
+    return { ok: true, config: publica, interna, recursoLigado: !!(interna.exibir && interna.operacao && interna.mapa) };
+};
+router.get('/local-entrega-config', async (req, res) => {
+    try {
+        res.json(await respostaLocalEntrega(require('../services/localEntregaService')));
+    } catch (err) {
+        console.error('[admin-exec] local-entrega-config (GET):', err);
+        res.status(500).json({ ok: false, error: err.message });
+    }
+});
+router.post('/local-entrega-config', async (req, res) => {
+    try {
+        const b = req.body;
+        if (!b || typeof b !== 'object' || Array.isArray(b)) return res.status(400).json({ ok: false, error: 'Envie um objeto JSON com editor/exibir/operacao/mapa (true ou false).' });
+        const chaves = Object.keys(b);
+        if (!chaves.length) return res.status(400).json({ ok: false, error: 'Envie ao menos uma chave: editor, exibir, operacao, mapa.' });
+        const estranha = chaves.find((k) => !CHAVES_LOCAL_ENTREGA.includes(k));
+        if (estranha) return res.status(400).json({ ok: false, error: `Chave desconhecida: "${String(estranha).slice(0, 40)}". Use só editor, exibir, operacao, mapa.` });
+        const naoBool = chaves.find((k) => typeof b[k] !== 'boolean');
+        if (naoBool) return res.status(400).json({ ok: false, error: `"${naoBool}" deve ser true ou false (booleano).` });
+        const noTrio = TRIO_LOCAL_ENTREGA.filter((k) => k in b);
+        if (noTrio.length && (noTrio.length !== 3 || new Set(TRIO_LOCAL_ENTREGA.map((k) => b[k])).size !== 1)) {
+            return res.status(400).json({ ok: false, error: 'exibir, operacao e mapa só ligam (ou desligam) juntas: envie as três, com o mesmo valor.' });
+        }
+        const patch = {};
+        for (const k of chaves) patch[k] = b[k];
+        const svc = require('../services/localEntregaService');
+        await svc.gravarConfig(patch, { id: null, nome: 'Admin-exec (dono)' });
+        console.log('[admin-exec] local-entrega-config gravado ' + JSON.stringify({ patch, em: new Date().toISOString() }));
+        res.json(await respostaLocalEntrega(svc));
+    } catch (err) {
+        if (err && err.status) return res.status(err.status).json({ ok: false, error: err.message });
+        console.error('[admin-exec] local-entrega-config (POST):', err);
+        res.status(500).json({ ok: false, error: err.message });
+    }
 });
 
 // GET  /api/admin-exec/delivery-permissoes

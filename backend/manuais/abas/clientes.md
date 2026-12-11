@@ -246,6 +246,8 @@ Exibe os leads que foram associados a este cliente — geralmente leads converti
 | Ver a tela | `clientes` (view) |
 | Cadastrar cliente novo | `clientes.edit` ou `admin` |
 | Editar cadastro (identificação, contato, fiscal, endereço) | `clientes.edit` ou `Pode_Editar_GPS` ou `admin` |
+| Cadastrar, editar e remover a **outra loja para entrega** | `clientes.edit` ou `Pode_Editar_GPS` ou `admin` (mesma regra do cadastro) |
+| Marcar/ajustar **só o ponto** da outra loja | na ficha: as de cima; no Mapa das Entregas: `Pode_Acessar_Embarque` (a API aceita também `Pode_Executar_Entregas`, mas não há tela para o motorista) |
 | Filtrar por vendedor (lote e lista) | `pedidos.clientes = "todos"` ou `admin` |
 | Ver e editar todos os clientes | `admin` |
 
@@ -254,6 +256,7 @@ Exibe os leads que foram associados a este cliente — geralmente leads converti
 ## Depende de / Interfere em
 
 - **Rota** — os clientes desta lista aparecem nos cards da Rota com base no vendedor e dias de venda
+- **Pedidos / Delivery / Embarque / Mapa das Entregas / Minhas Entregas** — com a "Outra loja para entrega" cadastrada, o pedido pergunta onde entregar e as telas de logística passam a mostrar e usar o local escolhido (nota fiscal e cobrança seguem no cadastro)
 - **Pedidos** — condição de pagamento padrão pré-preenche o formulário de pedido
 - **Emissão de NF-e (Focus NFe)** — a nota usa a Inscrição Estadual e o endereço do cadastro do cliente; IE errada/faltando é a causa da rejeição "IE do destinatário não informada"
 - **Config: Categorias de Cliente** — as categorias definem ciclo padrão e regras de flex/desconto
@@ -269,6 +272,7 @@ Exibe os leads que foram associados a este cliente — geralmente leads converti
 |---------|-------|
 | `frontend/src/pages/Clientes/ListaClientes.jsx` | Lista principal com filtros e ações em lote |
 | `frontend/src/pages/Clientes/DetalheCliente.jsx` | Tela de detalhe com sub-abas Cadastro, Admin, Histórico e Lead |
+| `frontend/src/components/LocalEntrega/CartaoOutraLoja.jsx` e `ModalPontoLoja.jsx` | Cartão "Outra loja para entrega" e o mapa para marcar o ponto da loja |
 | `frontend/src/services/clienteService.js` | Chamadas de API para clientes |
 | `frontend/src/services/clienteInsightService.js` | Chamadas de API para insights do cliente |
 | `backend/src/routes/clientes.js` | Rotas do backend |
@@ -287,6 +291,30 @@ Exibe os leads que foram associados a este cliente — geralmente leads converti
 No card **Logística**, logo abaixo da Localização GPS, uma caixa verde-clara mostra **quem atualizou o ponto atual e quando**: nome de quem mexeu (cargo ao lado quando dá para saber — hoje só aparece "MOTORISTA" para quem ajustou pela tela de entregas), data e hora, a tela usada (cadastro do cliente, Rota, tela de entregas, Saúde dos pontos ou pedido) e quantos metros/km o ponto se moveu. Se o ponto nunca foi mexido por um caminho registrado, aparece "Ponto do cadastro original · sem alterações registradas".
 
 Logo abaixo, **"Histórico do endereço"** (mesmo cartão da aba Qualidade, em modo compacto; o link "ver todas" leva para a aba Qualidade dos dados) lista as 2 últimas mudanças do endereço e do ponto (quem, o que mudou, quando e a tela); o link **"ver todas (N)"** leva para a aba Qualidade dos dados, onde ficam todas as versões com Ver no mapa e Restaurar. Se a busca falhar, aparece o erro com "Tentar de novo". Essa mesma caixa "Atualizado por..." também aparece na ficha rápida do cliente, na Rota (toque no nome do cliente).
+
+## Outra loja para entrega (novo — 12/2026)
+
+**O que é:** alguns clientes compram com o CNPJ de uma cidade (ex.: Araquari) e às vezes recebem em outra (ex.: Joinville). Para isso o cliente pode ter **uma outra loja de entrega** guardada na ficha. Ela vale **só para a entrega**: a nota fiscal, o boleto, a cobrança e o endereço do cadastro **não mudam**. Cliente sem outra loja continua exatamente como sempre — nada é perguntado nem aparece diferente.
+
+**Onde fica:** ficha do cliente → sub-aba **Cadastro** → cartão **"Outra loja para entrega"**, no fim da página (logo acima da barra "Salvar Alterações"). Só aparece para quem pode editar o cadastro do cliente (`clientes.edit`, "Pode editar GPS" ou administrador) e enquanto o recurso estiver liberado pelo administrador.
+
+**Como cadastrar:**
+1. No cartão, toque em **Adicionar outra loja** (quando o cliente ainda não tem).
+2. Preencha **Rua** e **Cidade** (obrigatórios), e se quiser Número, Complemento, Bairro, UF, CEP e Ponto de referência. A cidade é escolhida na lista (o sistema padroniza o nome).
+3. Toque em **Marcar o ponto no mapa (recomendado)**: abre um mapa; **arraste o mapa até a porta da loja** (o alfinete fica parado no meio), aproxime até enxergar a rua (enquanto estiver longe demais o botão não libera), use **Minha posição** se estiver no local e toque em **Usar este ponto**.
+4. Toque em **Salvar loja**. Ela é gravada **na hora** — não depende do botão "Salvar Alterações" do cadastro. Se faltar o ponto, o aviso diz "Outra loja salva. Falta marcar o ponto no mapa."
+
+**Depois de salva**, o cartão mostra o nome ("Outra loja (Joinville)"), o endereço, a referência, um mini-mapa e o selo verde **Ponto marcado** ou vermelho **Sem ponto no mapa** (nesse caso a entrega dessa loja aparece como **"sem localização"** no mapa da expedição, até alguém marcar o ponto). Botões do cartão:
+- **Editar**: muda o endereço. **Atenção:** se mudar a rua ou a cidade e não marcar o ponto de novo, o ponto antigo é apagado (ele já não valeria). Mudar só o complemento ou a referência mantém o ponto (rua, número, bairro, cidade, UF e CEP são os que apagam). Os pedidos ainda não entregues que apontam para essa loja acompanham a edição.
+- **Ajustar ponto no mapa** / **Marcar o ponto agora**: abre o mesmo mapa e grava o ponto da loja na hora. **Este ponto vale só para a outra loja — o ponto GPS do endereço do cadastro não muda.**
+- **Remover**: abre a pergunta **"Remover a outra loja?"**, que **lista os pedidos ainda não entregues** que vão voltar para o endereço do cadastro (número, data de entrega, se é especial/bonificação e "já está na carga #N"). Confirmando em **Remover loja**, esses pedidos passam para o cadastro; pedidos que já foram entregues na loja continuam mostrando onde foram entregues. O botão **Conferir de novo** aparece se a lista não carregou.
+
+**Regras:**
+- É **uma outra loja por cliente.** Quer outro lugar só uma vez? No pedido existe a opção **"Outro endereço"** (veja o manual de Pedidos).
+- Cadastrar a loja **não muda pedidos que já estavam abertos**: eles continuam indo ao endereço do cadastro e não ficam travados. Só os pedidos feitos **depois** de a loja existir perguntam onde entregar.
+- **Entregas feitas na outra loja nunca mexem no ponto GPS do cadastro:** o motorista concluir a entrega em Joinville não gera sinal, não muda o ponto de Araquari, não pergunta "você está na porta?" (ver Minhas Entregas e Saúde dos Pontos GPS).
+- Na tela, o ponto da loja é marcado/ajustado em dois lugares: **neste cartão da ficha do cliente** (quem edita o cadastro) e pelo **Mapa das Entregas** (quem tem "Acessar Embarque", na expedição). O **motorista não tem tela para isso**: se a entrega fica "sem localização", ele pede ao escritório para marcar o ponto (a permissão "Executar Entregas" existe só na API).
+- Cada alteração fica registrada (quem, quando, antes e depois).
 
 ## WhatsApp do cliente obrigatório (novo — 08/2026)
 

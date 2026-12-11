@@ -94,6 +94,7 @@ análise), alerta de retorno, transferência e observação do atendimento.
 4. O sistema calcula a sequência ótima e exibe o número de paradas, distância e duração
 5. Cada card de entrega passa a mostrar o número de sequência e o ETA estimado
 6. Para limpar a rota organizada, clique no X ao lado do resumo
+7. **Entrega em outra loja/outro endereço (12/2026):** cada pedido do cliente com **outra loja para entrega** é uma parada própria, posicionada pelo **local escolhido** (ponto da loja, ou ponto/link do pedido) — nunca pelo ponto do cadastro. Dois pedidos do mesmo cliente em lugares diferentes viram **duas paradas**. Entrega sem ponto nem link localizável vai para o **fim da lista** como "sem localização" (com o motivo: peça ao escritório para marcar o ponto). A estrela de prioridade usa a mesma régua
 
 **Se a expedição mexer na sua carga depois que você organizou a rota** (Mapa das
 Entregas → Confirmar), o app marca a rota como desatualizada e pede para tocar em
@@ -104,6 +105,10 @@ Entregas → Confirmar), o app marca a rota como desatualizada e pede para tocar
   *“⚠️ A expedição mudou sua carga — km e tempo acima são da rota anterior.
   Organize a rota de novo para atualizar.”* Os números continuam à vista; o aviso
   só diz que eles envelheceram.
+  **(12/2026)** Quando o escritório muda o **local de entrega** de um pedido (ou edita a
+  outra loja do cliente), o aviso passa a dizer *“A expedição mudou sua carga ou o local
+  de uma entrega — km e tempo acima são da rota anterior. Organize a rota de novo para
+  atualizar.”* O remédio é o mesmo: **Organizar Rota**.
 - O **número de paradas atualiza na hora**; a **parada que saiu da sua carga some**
   da lista imediatamente, e a **parada que entrou só aparece** depois que você
   organizar de novo.
@@ -176,6 +181,7 @@ Lista de pedidos faturados em embarques que ainda precisam ser entregues fisicam
 - Botão de estrela para marcar prioridade (o backend calcula o número sequencial)
 - ETA estimado e sequência de entrega (quando a rota está organizada)
 - Botão **Maps** — abre Google Maps com a localização do cliente (usa GPS cadastrado ou endereço)
+- **Entrega em outra loja/outro endereço (12/2026):** o card mostra a **faixa laranja `OUTRA LOJA: JOINVILLE`** (ou `OUTRO ENDEREÇO`) com o endereço de lá, no lugar do endereço do cadastro; o botão do mapa (o **ícone de navegação**, sem texto — o rótulo "Maps" é da tela Minhas Entregas) abre **uma janela de aviso** ("Atenção: esta entrega é em Joinville, não em Araquari") e só então o mapa, no ponto/link/endereço **da entrega** (nunca o do cadastro); o **selo GPS × endereço** não aparece nessa entrega (ele compararia o cadastro). Não há janela ao finalizar
 - Botão **Fazer Check-in (Entregar)** — abre o modal de checkout para registrar a baixa
 - **Selo GPS × endereço** (aparece depois de organizar a rota) — compara o ponto GPS cadastrado com o endereço escrito e mostra no card: verde "GPS no endereço", âmbar "GPS a ~X do endereço", vermelho "GPS longe do endereço (~X)" (ver seção própria abaixo)
 - **Selo de WhatsApp** ao lado do nome do cliente, quando a chave "Mostrar selo nas listas" estiver ligada (ver seção própria abaixo) — vale também para as **amostras de cliente cadastrado** que estão na carga; **amostra de lead não tem selo**

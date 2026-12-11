@@ -9,6 +9,8 @@
 - **📍✅ Confirmado:** 3 ou mais sinais de GPS, **de dias diferentes**, agrupados num raio de ~100 m, com o ponto cadastrado dentro desse grupo. Não usa Google nem CEP — a certeza vem da repetição das visitas reais.
 - **📍⚠️ Suspeito:** existe um grupo de sinais, mas o ponto cadastrado está longe dele (>300 m) ou nem existe. O sistema **sugere o centro do grupo** como ponto correto.
 - **Filtros anti-engano:** sinal dentro do raio da empresa nunca conta; "checkout em lote" (motorista concluindo várias entregas paradas no mesmo lugar, em minutos) é descartado; sinais do mesmo dia contam como 1.
+- **Entrega em outra loja ou outro endereço não conta (12/2026):** a entrega concluída num **local diferente do cadastro** (cliente com "outra loja para entrega" — Clientes → ficha → "Outra loja para entrega") **não vira sinal** para o ponto do cadastro, e o motorista **não recebe** a pergunta "você está na porta?" nem o botão de corrigir GPS nessa entrega. Assim concluir uma entrega em Joinville nunca "puxa" o ponto de Araquari para lá. O pedido de confirmação "estou na porta" de uma entrega assim é recusado ("Esta entrega foi feita em outro local… O ponto do cliente não é alterado por ela").
+- **O ponto da outra loja não é gerenciado nesta tela:** ele é marcado na ficha do cliente (cartão "Outra loja para entrega") ou pelo Mapa das Entregas; esta tela de saúde cuida só do ponto do **cadastro**.
 
 ## O que a tela mostra
 

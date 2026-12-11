@@ -20,6 +20,7 @@ Histórico gerencial de todas as entregas realizadas pelo sistema. Mostra cada b
 - Ver status de cada entrega: Entregue, Entregue Parcial, Devolvido, Pendente
 - Entregas do **Delivery/balcão** (sem carga) aparecem com o selo **Delivery / Balcão**; o filtro de entregador também as encontra por quem recebeu
 - Abrir o detalhe de uma entrega para ver os pagamentos registrados, valor cobrado e observações
+- Ver **onde a entrega foi/vai ser feita** quando não é no endereço do cadastro (cliente com **outra loja para entrega**, 12/2026): ao lado da cidade aparece o chip laranja **`OUTRA LOJA`** ou **`OUTRO ENDEREÇO`**, e a cidade mostrada é a **da entrega** (ex.: Joinville), não a do cadastro (Araquari)
 
 ---
 
@@ -47,6 +48,12 @@ Histórico gerencial de todas as entregas realizadas pelo sistema. Mostra cada b
 ### Ver detalhes de uma entrega
 1. Clique na linha da entrega
 2. O modal de detalhe abre com: cliente, pedido, valor, pagamentos registrados e observações
+
+**Local da entrega (cliente com outra loja, 12/2026):** na lista (tabela e cartões no celular) a cidade é a da entrega e vem com o chip `OUTRA LOJA` / `OUTRO ENDEREÇO` quando a entrega não foi no cadastro. No detalhe, o bloco **Cliente** continua com o endereço do **cadastro** (é o dado do cliente — e é o que vai na nota fiscal), e logo abaixo aparece o bloco do local, com a faixa laranja e o endereço de lá:
+- **"Entregar em"** — entrega ainda pendente;
+- **"Entregue em"** — entrega concluída (mostra o lugar onde foi entregue; nas entregas concluídas pelo motorista o endereço da loja fica guardado no pedido, então não muda se a loja for editada depois);
+- **"Local da entrega"** — devolvida ou em outra situação.
+Entrega no endereço do cadastro continua igual a sempre, sem chip nem bloco extra. A entrega concluída em outra loja **não conta** como visita ao ponto GPS do cadastro do cliente.
 
 **PIX (QR Code) da entrega:** ao fechar o QR sem pagamento, o motorista cancela a cobrança no Asaas na hora. Se o celular estava sem sinal e o cancelamento não saiu, o QR continua pagável (QR com vencimento vale por meses) — mas assim que o **Caixa** quitar aquele título na conferência, o sistema **cancela o QR sozinho**. Baixa **parcial** não cancela: o cliente ainda pode pagar o saldo por ele.
 

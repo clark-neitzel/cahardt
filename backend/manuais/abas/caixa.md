@@ -558,6 +558,8 @@ Cada entrega listada na conferência do dia mostra um emoji ao lado do nome do c
 - **📍➖** o aparelho não informou GPS na conclusão;
 - **📍❓** cliente sem ponto GPS cadastrado.
 
+**Entrega em outra loja ou outro endereço (12/2026):** o selo compara com o **ponto do local de entrega**, não com o do cadastro, e o texto diz "Entrega concluída no ponto do local de entrega (a X do ponto do local)" ou "Atenção: entrega concluída a X do ponto do local de entrega". Se o local de entrega **não tem ponto marcado**, a entrega fica **sem selo** (não compara com o cadastro). Essas entregas **não geram** o selo "ponto confirmado" do cliente. Entrega no cadastro segue como acima.
+
 Cliente balcão não mostra selo. Tocar no emoji abre o detalhe com a distância. Entregas concluídas no ponto vão, com a repetição, gerando o selo "ponto confirmado" do cliente automaticamente.
 
 ---

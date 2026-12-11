@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Local de entrega no pedido — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp -->
+<meta property="og:title" content="📍 Novidade no Hardt App: Local de entrega no pedido">
+<meta property="og:description" content="Cliente que recebe em outra loja? Agora cada pedido diz onde entregar — e o motorista é avisado. A nota fiscal continua com o endereço do cadastro.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  /* mock da tela flutuando sobre o hero */
+  .mock {
+    max-width: 420px;
+    margin: -68px auto 28px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28);
+    overflow: hidden;
+    text-align: left;
+  }
+  .mock-top {
+    background: var(--house);
+    color: #fff;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mock-top small {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    color: rgba(255,255,255,.55);
+  }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+  .mock-label {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--ink-soft);
+    margin-bottom: 4px;
+  }
+  .mock-input {
+    border: 1.5px solid #d8d5cc;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 15px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--ink);
+    background: #fff;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .mock-input.focado { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,117,74,.14); }
+  .cursor { display: inline-block; width: 2px; height: 18px; background: var(--primary); margin-left: 2px; animation: pisca 1s steps(1) infinite; }
+  @keyframes pisca { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+  .mock-campos { margin-top: 14px; display: grid; gap: 9px; }
+  .campo {
+    background: #f6f5f1;
+    border-radius: 9px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #b9b5aa;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background .4s, color .4s;
+  }
+  .campo b { font-weight: 700; }
+  .campo.cheio { background: var(--mint); color: var(--primary-dark); }
+  .campo .ck { opacity: 0; transition: opacity .4s; }
+  .campo.cheio .ck { opacity: 1; }
+  .mock-status {
+    margin-top: 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .mock-status.ok { color: var(--primary-dark); }
+
+  /* botão de demo */
+  .demo-cta {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto 8px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    padding: 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,117,74,.35);
+  }
+  .demo-cta:hover { background: var(--primary-dark); }
+  .demo-cta:focus-visible, .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .demo-hint { text-align: center; font-size: 12px; color: var(--ink-soft); margin: 0 0 34px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* ── específicos desta página ── */
+  .faixa { display:flex; align-items:center; gap:8px; border-radius:8px; padding:8px 12px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }
+  .faixa.laranja { background:#f97316; color:#431407; }
+  .faixa.vermelha { background:#fef2f2; border:2px solid #ef4444; color:#b91c1c; flex-direction:column; align-items:flex-start; text-transform:none; letter-spacing:0; font-weight:700; gap:3px; }
+  .faixa.vermelha small { font-size:11.5px; font-weight:500; color:#b91c1c; }
+  .linha-end { font-size:12px; font-weight:700; margin:7px 0; color:var(--ink); }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; }
+  .app-btn.peq { font-size:11.5px; padding:7px 12px; }
+  .app-btn.perigo { background:#fff; border:1.5px solid #fca5a5; color:#b91c1c; }
+  .selo { background:#dcfce7; color:#166534; font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; text-transform:none; letter-spacing:0; margin-left:auto; white-space:nowrap; }
+  .ped { background:#fff; border:1px solid #e5e3dc; border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .ped-topo { display:flex; justify-content:space-between; gap:8px; font-size:12.5px; font-weight:700; }
+  .ped-topo span:last-child { font-weight:600; color:var(--ink-soft); white-space:nowrap; }
+  .ped small { display:block; font-size:10.5px; color:#8a948f; margin-bottom:6px; }
+  .opcao { display:flex; gap:10px; align-items:flex-start; border:1.5px solid #d8d5cc; border-radius:12px; padding:10px 12px; margin-bottom:8px; background:#fff; }
+  .opcao.on { border-color:var(--primary); background:#eaf5f0; }
+  .radio { width:16px; height:16px; border-radius:50%; border:2px solid #b9b5aa; flex-shrink:0; margin-top:2px; }
+  .opcao.on .radio { border:5px solid var(--primary); }
+  .opcao b { font-size:13px; display:block; }
+  .opcao small { font-size:11px; color:#6b756f; }
+  .modal-mock { background:#fff; border-radius:14px; border:1px solid #e5e3dc; padding:14px; }
+  .modal-mock h4 { margin:0 0 2px; font-size:14px; }
+  .modal-mock .sub { font-size:11px; color:#8a948f; margin-bottom:10px; }
+  .lista-cid { font-size:10.5px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:#6b756f; margin:10px 0 6px; }
+  .sep { background:#fff; border:1px solid #e5e3dc; border-radius:10px; padding:9px 12px; margin-bottom:7px; font-size:12.5px; }
+  .sep b { display:block; font-size:13px; }
+  .sep span { color:#6b756f; font-size:11.5px; }
+  .sep .out { color:#c2410c; font-weight:800; }
+  .celular { max-width:300px; margin:0 auto; background:#e9e7e0; border-radius:14px; padding:10px; }
+  .dialogo { background:#fff; border-radius:16px; padding:14px; }
+  .dialogo .aviso { display:flex; gap:8px; align-items:flex-start; font-size:13.5px; font-weight:800; margin:10px 0 6px; line-height:1.3; }
+  .dialogo p { font-size:12.5px; color:var(--ink-soft); margin:0 0 10px; }
+  .dialogo .app-btn { display:flex; justify-content:center; width:100%; margin-bottom:6px; padding:11px; }
+  .folha { background:#fff; border:1px solid #cfcbc0; padding:12px; font-family: ui-monospace, Menlo, monospace; font-size:11px; }
+  .folha .caixa { border:1px solid #111; padding:8px 10px; margin-top:8px; line-height:1.5; }
+  .folha .entregar { font-weight:700; }
+  .folha table { width:100%; border-collapse:collapse; margin-top:8px; font-size:10.5px; }
+  .folha td, .folha th { border:1px solid #bbb; padding:3px 5px; text-align:left; }
+  .dica { background:#fff8e6; border:1px solid #f0d98c; border-radius:14px; padding:14px 16px; font-size:14px; color:#6b5410; margin-top:12px; }
+  .dica b { color:#4a3a08; }
+  .regra { background:var(--mint); border-radius:14px; padding:14px 16px; font-size:14px; color:var(--primary-dark); margin-bottom:10px; }
+  .hero-mock { max-width:420px; margin:-68px auto 28px; background:#fff; border-radius:20px; box-shadow:0 18px 44px rgba(20,40,34,.28); overflow:hidden; text-align:left; }
+
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Local de entrega<br>em cada pedido</h1>
+    <p>O cliente compra com um CNPJ, mas às vezes recebe em outra loja. Agora o pedido diz <b>onde entregar</b> — o motorista, a expedição e a etiqueta já sabem. A nota fiscal e a cobrança seguem com o endereço do cadastro.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- mock de destaque -->
+  <div class="hero-mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">📍</span>
+      <div><small>Pedidos · Pedido do Café Exemplo</small><strong>Onde entregar?</strong></div>
+    </div>
+    <div class="mock-body">
+      <div class="faixa laranja">🏪 Outra loja: Joinville</div>
+      <div class="linha-end">Rua dos Ipês, 450, América, Joinville - SC</div>
+      <div class="linha-end" style="font-weight:500;color:var(--ink-soft);margin-top:0;">Nota fiscal: Araquari (cadastro) — não muda.</div>
+    </div>
+  </div>
+
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🏪</span>
+      <strong>Uma compra, duas lojas</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Alguns clientes compram com <b>um CNPJ</b> (ex.: Café Exemplo, cadastro em Araquari) mas recebem em <b>outra loja</b> (ex.: Joinville).</li>
+        <li>Antes não tinha como dizer isso no pedido. Agora tem: cada pedido escolhe <b>onde será entregue</b>.</li>
+        <li>A <b>nota fiscal (DANFE) e a cobrança continuam com o endereço do cadastro</b>, e o recibo também. Só a entrega muda de lugar.</li>
+        <li>Cliente que tem só um endereço? <b>Nada muda para ele.</b></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧑‍💼</span>
+      <strong>Escritório: cadastrar a loja e escolher no pedido</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Na <b>ficha do cliente</b> tem o bloco novo <b>"Outra loja para entrega"</b>: rua, número, bairro, cidade, CEP e uma referência. O botão <b>Salvar loja</b> grava na hora.</li>
+        <li>Marque o <b>ponto no mapa</b> — é ele que põe a loja no <b>Mapa das Entregas</b>. Dá para <b>Editar</b> ou <b>Remover</b> a loja quando quiser.</li>
+        <li>No <b>pedido</b>, a janela <b>"Local de entrega"</b> tem 3 opções: <b>outra loja</b>, <b>endereço do cadastro</b> ou <b>outro endereço só para este pedido</b> (pede a cidade). <b>Nada vem marcado</b> — você escolhe de propósito.</li>
+        <li>O pedido ganha uma <b>faixa laranja</b> ("Outra loja: Joinville" ou "Outro endereço: Itajaí") e os botões <b>Abrir no mapa</b> e <b>Alterar local</b>.</li>
+        <li>Se faltar escolher, aparece uma <b>faixa vermelha</b>: "Falta escolher o local — não entra na carga até escolher", com o botão <b>Escolher local</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📦</span>
+      <strong>Expedição e logística: o mapa e a carga já respeitam o local</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Mapa de expedição:</b> o mesmo cliente pode aparecer com <b>dois pinos</b>, cada um na sua cidade.</li>
+        <li><b>Divisão de cargas:</b> usa o local escolhido, não o endereço do cadastro.</li>
+        <li><b>Separação da carga "Por cidade":</b> o pedido da outra loja cai na cidade certa e mostra <b>"Joinville · OUTRA LOJA"</b>.</li>
+        <li><b>Etiqueta da bolsa</b> ganha a linha do local de entrega.</li>
+        <li><b>Conferência da carga (bipe)</b> mostra a cidade e a etiqueta certas.</li>
+        <li>Se o local mudar <b>depois</b> de o romaneio ser impresso, a expedição vê um <b>aviso amarelo para reimprimir</b>, e o motorista vê <b>"Folha desatualizada!"</b> ao conferir a folha pelo celular.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🚚</span>
+      <strong>Motorista: aviso na hora de abrir o mapa</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Ao tocar em <b>"Maps"</b> numa entrega que não é no cadastro, aparece <b>uma janela só</b>: "Atenção: esta entrega é em Joinville, não em Araquari", com o endereço da loja e o botão <b>Abrir mapa</b>.</li>
+        <li>Ao <b>concluir a entrega</b>, nenhuma janela atrapalha.</li>
+        <li>A <b>estrela de prioridade</b> aceita entrega com link do Google com coordenada.</li>
+        <li>A <b>folha impressa do pedido</b> ganha a linha <b>"ENTREGAR EM: OUTRA LOJA — rua, cidade"</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧾</span>
+      <strong>O que NÃO muda</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <div class="regra">A <b>nota fiscal (DANFE)</b>, a <b>cobrança</b> e o <b>recibo</b> seguem o endereço do cadastro do cliente. O local de entrega só diz para onde o produto vai — a folha do pedido ganha a linha <b>"ENTREGAR EM"</b>.</div>
+      <ul>
+        <li>Cliente sem outra loja cadastrada: <b>nada muda</b> — o pedido segue como sempre foi.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Ficha do cliente — cadastrar a outra loja</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">🏪 Outra loja para entrega <span class="selo">Ponto marcado<span class="pin">1</span></span></div>
+        <div class="app-card-body">
+          <div style="font-size:14px;font-weight:800;margin-bottom:2px;">Outra loja (Joinville)</div>
+          <div style="font-size:12.5px;">Rua dos Ipês, 450 · América · Joinville/SC · CEP 89200-000<span class="pin">2</span></div>
+          <div style="font-size:11px;color:#6b756f;margin:3px 0 10px;">Referência: ao lado da farmácia</div>
+          <div class="btns">
+            <span class="app-btn claro peq">✏️ Editar<span class="pin">3</span></span>
+            <span class="app-btn perigo peq">🗑 Remover</span>
+          </div>
+          <div style="background:#e8efe4;border-radius:10px;height:70px;margin-top:10px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#5f6b66;">🗺 mapa com o ponto marcado<span class="pin">4</span></div>
+        </div>
+      </div>
+      <div style="text-align:right;"><span class="app-btn">💾 Salvar Alterações</span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O selo verde <b>"Ponto marcado"</b> mostra que a loja já tem lugar no mapa. Sem ele, a loja cai em <b>"sem localização"</b> no Mapa das Entregas.</span></div>
+      <div><span class="pin">2</span><span>Preencha rua, número, bairro, cidade, CEP e uma referência. <b>"Salvar loja"</b> grava na hora, sem precisar salvar a ficha toda.</span></div>
+      <div><span class="pin">3</span><span><b>Editar</b> muda os dados. <b>Remover</b> apaga a loja: os pedidos <b>ainda não entregues</b> voltam para o endereço do cadastro (a janela mostra quais são) e os <b>já entregues</b> continuam mostrando onde foram entregues.</span></div>
+      <div><span class="pin">4</span><span>No mapa o alfinete fica <b>fixo no centro</b>: <b>arraste o mapa</b> até a porta da loja, aproximando até a rua. Só então o botão <b>"Usar este ponto"</b> libera.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Pedido — a janela "Local de entrega"</div>
+    <div class="tela-corpo">
+      <div class="modal-mock">
+        <h4>📍 Local de entrega</h4>
+        <div class="sub">Pedido #990003 · Café Exemplo</div>
+        <div style="font-size:11.5px;font-weight:700;margin-bottom:6px;">Entregar em <span style="color:#dc2626;">*</span><span class="pin">1</span></div>
+        <div class="opcao on"><span class="radio"></span><span><b>Outra loja (Joinville)</b><small>Rua dos Ipês, 450 · América</small></span><span class="pin">2</span></div>
+        <div class="opcao"><span class="radio"></span><span><b>Endereço do cadastro (Araquari)</b><small>Rua do cadastro, 100 · Centro</small></span><span class="pin">3</span></div>
+        <div class="opcao"><span class="radio"></span><span><b>Outro endereço</b><small>Vale só para este pedido</small></span><span class="pin">4</span></div>
+        <div class="faixa laranja">🏪 Outra loja: Joinville</div>
+        <div style="font-size:11.5px;color:#6b756f;margin:6px 0 10px;">A nota fiscal sai com Araquari.<span class="pin">5</span></div>
+        <div class="btns"><span class="app-btn claro peq">Cancelar</span><span class="app-btn peq">✓ Salvar</span></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Nada vem marcado.</b> Você precisa escolher — assim ninguém entrega no lugar errado sem querer.</span></div>
+      <div><span class="pin">2</span><span><b>Outra loja:</b> usa a loja cadastrada na ficha do cliente.</span></div>
+      <div><span class="pin">3</span><span><b>Endereço do cadastro:</b> o de sempre.</span></div>
+      <div><span class="pin">4</span><span><b>Outro endereço:</b> vale só para este pedido e pede a <b>cidade</b>.</span></div>
+      <div><span class="pin">5</span><span>A faixa laranja resume a escolha e lembra que a <b>nota fiscal sai com o cadastro</b>.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Lista de Pedidos — faixas e atalhos</div>
+    <div class="tela-corpo">
+      <div class="ped">
+        <div class="ped-topo"><span>#990005 · Café Exemplo</span><span>R$ 10,00</span></div>
+        <small>Araquari · Centro</small>
+        <div class="faixa vermelha">⚠️ Falta escolher o local<small>Não entra na carga até escolher.</small></div>
+        <div class="btns" style="margin-top:8px;"><span class="app-btn peq">📍 Escolher local<span class="pin">1</span></span></div>
+      </div>
+      <div class="ped">
+        <div class="ped-topo"><span>#990003 · Café Exemplo</span><span>R$ 10,00</span></div>
+        <small>Joinville · América</small>
+        <div class="faixa laranja">🏪 Outra loja: Joinville<span class="pin">2</span></div>
+        <div class="linha-end">Rua dos Ipês, 450, América, Joinville - SC</div>
+        <div class="btns"><span class="app-btn claro peq">🗺 Abrir no mapa<span class="pin">3</span></span><span class="app-btn claro peq">✏️ Alterar local<span class="pin">4</span></span></div>
+      </div>
+      <div class="ped" style="margin-bottom:0;">
+        <div class="ped-topo"><span>#990004 · Café Exemplo</span><span>R$ 10,00</span></div>
+        <small>Itajaí · Centro</small>
+        <div class="faixa laranja">🏪 Outro endereço: Itajaí</div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Faixa vermelha:</b> o pedido ainda não tem local escolhido e <b>não entra na carga</b>. Toque em <b>Escolher local</b>.</span></div>
+      <div><span class="pin">2</span><span><b>Faixa laranja:</b> avisa de cara que a entrega não é no cadastro.</span></div>
+      <div><span class="pin">3</span><span><b>Abrir no mapa:</b> mostra o ponto da entrega.</span></div>
+      <div><span class="pin">4</span><span><b>Alterar local:</b> abre a janela da Tela 2 para trocar a escolha.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 4 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 4 · Separação de Carga (Logística) — ordem "Por cidade"</div>
+    <div class="tela-corpo">
+      <div class="app-pills" style="margin-bottom:6px;">
+        <span class="app-pill">Da carga</span><span class="app-pill on">Por cidade</span><span class="app-pill">Eu escolho</span>
+      </div>
+      <div class="lista-cid">Araquari</div>
+      <div class="sep"><b>Café Exemplo</b><span>Araquari</span></div>
+      <div class="lista-cid">Joinville</div>
+      <div class="sep"><b>Café Exemplo</b><span>Joinville · <span class="out">OUTRA LOJA</span></span><span class="pin">1</span></div>
+      <div class="sep" style="margin-bottom:0;"><b>Café Exemplo</b><span>Itajaí · <span class="out">OUTRO ENDEREÇO</span></span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O mesmo cliente aparece na <b>cidade onde vai ser entregue</b>, com a etiqueta <b>OUTRA LOJA</b>. A etiqueta da bolsa e a conferência por bipe seguem a mesma cidade.</span></div>
+      <div><span class="pin">★</span><span>No <b>mapa de expedição</b> o cliente tem um pino em cada cidade, e a divisão de cargas usa o local escolhido.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 5 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 5 · Meu Roteiro — o aviso do motorista</div>
+    <div class="tela-corpo">
+      <div class="celular">
+        <div class="dialogo">
+          <div class="faixa laranja">🏪 Outra loja: Joinville</div>
+          <div class="aviso">⚠️ <span>Atenção: esta entrega é em Joinville, não em Araquari<span class="pin">1</span></span></div>
+          <p>Rua dos Ipês, 450, América, Joinville - SC, 89200-000<span class="pin">2</span></p>
+          <span class="app-btn">➤ Abrir mapa<span class="pin">3</span></span>
+          <span class="app-btn claro">Voltar</span>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Aparece <b>uma única vez</b>, quando o motorista toca em <b>"Maps"</b> numa entrega fora do cadastro. Ao concluir a entrega <b>não aparece nada</b>.</span></div>
+      <div><span class="pin">2</span><span>O <b>endereço certo</b> da entrega.</span></div>
+      <div><span class="pin">3</span><span><b>Abrir mapa</b> leva direto ao local escolhido no pedido.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 6 -->
+  <div class="tela">
+    <div class="tela-titulo">🖨 Tela 6 · Folha impressa do pedido</div>
+    <div class="tela-corpo">
+      <div class="folha">
+        <div style="display:flex;justify-content:space-between;gap:8px;"><span>11/12/2026</span><b>PEDIDO #9961007</b></div>
+        <div class="caixa">
+          <div><b>CAFÉ EXEMPLO</b></div>
+          <div>Rua do cadastro, 100 - Centro - Araquari</div>
+          <div class="entregar">ENTREGAR EM: OUTRA LOJA — Rua dos Ipês, 450, América, Joinville - SC<span class="pin">1</span></div>
+        </div>
+        <table><tr><th>Produto</th><th>Qtd</th><th>Total</th></tr><tr><td>Empadinha frango c/24</td><td>1</td><td>R$ 10,00</td></tr></table>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>A linha <b>"ENTREGAR EM"</b> só aparece quando a entrega não é no cadastro. O endereço de cima continua sendo o do cadastro (o da nota).</span></div>
+    </div>
+  </div>
+
+  <!-- ══════════ PARA COMEÇAR ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app</b> (ícone ↻). Na <b>ficha do cliente</b>, cadastre a <b>outra loja</b> e <b>marque o ponto no mapa</b>.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div>Ao fazer o <b>pedido</b>, abra <b>Local de entrega</b> e escolha: outra loja, endereço do cadastro ou outro endereço.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>Viu a <b>faixa vermelha</b> "Falta escolher o local"? Toque em <b>Escolher local</b> — sem isso o pedido não entra na carga.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div><b>Motorista:</b> toque em <b>Maps</b>, leia o aviso e confira o endereço antes de abrir o mapa.</div>
+    </div>
+  </div>
+
+  <div class="dica">⚠️ <b>Importante:</b> sem o <b>ponto marcado no mapa</b>, a loja aparece como <b>"sem localização"</b> no Mapa das Entregas e a estrela de prioridade só funciona com link. Ao cadastrar a loja, marque sempre o ponto.</div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece a novidade.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

@@ -148,7 +148,7 @@ Central de consulta e gerenciamento de todos os pedidos lançados no sistema. Aq
 
 ### Endereço de entrega e link da localização (novo — 12/2026)
 - Logo **abaixo do horário de entrega**, no **Novo pedido** (e ao editar), há dois campos opcionais: **Endereço de entrega** (texto livre, até 500 caracteres) e **Link da localização** (link do Google Maps, Waze etc.; até 500 caracteres). Serve para o dia em que a entrega é num lugar diferente do cadastro (obra, casa do dono, evento).
-- **Atenção:** esse endereço e esse link aparecem **só para o escritório/Delivery**. O **motorista, o mapa de entregas, a roteirização, o romaneio, a etiqueta e a nota fiscal continuam usando o endereço do CADASTRO do cliente** — quem digita aqui não está mudando a rota do motorista.
+- **Atenção:** para o cliente **sem "outra loja para entrega"**, esse endereço e esse link aparecem **só para o escritório/Delivery**. O **motorista, o mapa de entregas, a roteirização, o romaneio, a etiqueta e a nota fiscal continuam usando o endereço do CADASTRO do cliente** — quem digita aqui não está mudando a rota do motorista. Para o cliente **com outra loja**, esses campos soltos não existem: o bloco **"Entregar em"** (seção abaixo) os substitui, e aí a escolha **vale** para o motorista e o mapa.
 - **Link:** só vale `http://` ou `https://`. Se o link vier sem o começo (ex.: `maps.app.goo.gl/abc`), o sistema acrescenta `https://`. Link com espaço, `javascript:`, `data:`, `usuario:senha@` ou com mais de 500 caracteres é recusado com aviso. Deixar o campo em branco **apaga** o link.
 - Ao **Enviar/Salvar**, o pedido é gravado primeiro e o endereço/link em seguida. Se só o endereço falhar, o pedido **fica salvo** e aparece o aviso "Pedido salvo, mas o endereço não foi gravado. Abra o pedido e informe de novo." Não é copiado no "repetir último pedido".
 - **Onde aparece:** no detalhe do pedido e no card da lista, no bloco **"Entregar em"** (com a etiqueta "Endereço do pedido" e o aviso "Diferente do cadastro" quando for o caso). O botão **Abrir no mapa** abre o **link** quando existe (selo "link informado"); sem link, pesquisa o texto do endereço no Google Maps.
@@ -156,6 +156,36 @@ Central de consulta e gerenciamento de todos os pedidos lançados no sistema. Aq
 - **Trava:** só edita enquanto a **entrega está pendente**. Pedido cancelado, excluído, com devolução finalizada, entregue ou em rota não aceita (a janela explica o motivo).
 - No pedido que veio do **Kit Festa**, o endereço digitado aqui é o **mesmo** do pedido do Kit (aba Pedidos do Kit Festa): corrigir num lugar corrige no outro, e o texto **não pode ficar vazio** (só o link pode ser apagado).
 - A **Ana (WhatsApp)** também grava esses dois campos quando o cliente informa o endereço/link na conversa; fica registrado "Ana (WhatsApp)" como autor e a equipe vê o resultado aqui.
+
+### Local de entrega: cliente com "outra loja" (novo — 12/2026)
+
+**Para que serve:** cliente que compra com o CNPJ de uma cidade e às vezes recebe em outra (ex.: cadastro em Araquari, entrega em Joinville). A outra loja é cadastrada na ficha do cliente (ver manual de Clientes → "Outra loja para entrega"). **Cliente sem outra loja: nada muda, nada é perguntado.**
+
+**No Novo Pedido (e ao editar):** quando o cliente tem outra loja, no lugar dos campos soltos "Endereço de entrega"/"Link da localização" aparece o bloco **"Entregar em"**, com **três opções e nenhuma marcada** (você precisa escolher):
+- **Outra loja (Joinville)** — mostra o endereço da loja;
+- **Endereço do cadastro (Araquari)** — mostra o endereço do cadastro;
+- **Outro endereço** — vale só para este pedido: endereço de entrega + **Cidade (obrigatória)** + link da localização (opcional). Se o mapa não achar o lugar, a entrega aparece como "sem localização" (o app **nunca** usa o ponto do cadastro no lugar).
+- Ao escolher "Outra loja" ou "Outro endereço", aparece a **faixa laranja `OUTRA LOJA: JOINVILLE`** (ou `OUTRO ENDEREÇO: …`). Só em **"Outra loja"** aparece também a frase "A nota fiscal sai com Araquari" (a cidade do cadastro); em **"Outro endereço"** aparece o aviso de localização: "Se o mapa não achar o lugar, a entrega aparece como \"sem localização\". O app nunca usa o ponto do cadastro no lugar."
+- **Pedido novo:** sem escolher, o **Salvar/Enviar é bloqueado** com o aviso **"Escolha onde entregar para salvar o pedido."** (o bloco fica em vermelho e a tela rola até ele). Se algo já estava digitado nos campos soltos, ele é guardado em "Outro endereço" **sem marcar nada por você**.
+- **Edição:** o bloco abre mostrando o que está salvo. Pedido que já existia antes da loja ser cadastrada abre com "Cadastro" marcado.
+- O pedido é gravado **primeiro** e o local **em seguida**. Se só o local falhar, o pedido **continua salvo**: pedido novo fica com **"Falta escolher o local"** (abra-o em Pedidos e escolha); na edição vale o local anterior. Falhou até para carregar a loja? O pedido salva normalmente e o app avisa para conferir o local depois.
+- Pedido de **retirada** (Kit Festa) não tem local de entrega.
+
+**Na lista e no detalhe do pedido** (também no Delivery e na carga):
+- **Faixa laranja fixa `OUTRA LOJA: JOINVILLE`** / **`OUTRO ENDEREÇO`** no bloco "Entregar em", com o endereço de lá, o botão **Abrir no mapa** (abre fora do app: link informado > endereço digitado > ponto) e o botão **Alterar local**.
+- **Faixa vermelha "Falta escolher o local"** com o botão **Escolher local** — é o pedido de cliente com outra loja que chegou **sem escolha** (pedido do site ou da Ana, ou pedido cujo local não chegou a ser gravado). **Esse pedido não entra em carga** e, no Delivery, não sai da etapa "Pedido", até alguém escolher.
+- No **detalhe**, cliente com outra loja e **Cadastro já escolhido** mostra um botão discreto **Alterar local** — para corrigir uma escolha feita por engano.
+- A lista passa a mostrar **a cidade e o bairro da entrega** (ex.: "JOINVILLE - AMÉRICA"), e a **busca** da lista acha o pedido tanto pela cidade da entrega quanto pela do cadastro. O **Relatório de Vendas** continua pela cidade do cadastro (venda é do cliente, não do local).
+- Pedido que **já estava aberto** quando a loja foi cadastrada **continua no endereço do cadastro** e **não fica travado** (se precisar mudar, use "Alterar local").
+
+**A janela "Local de entrega"** (botões Escolher local / Alterar local): mostra as mesmas três opções; o **Salvar** só acende depois de escolher algo diferente do que já estava; embaixo aparece **"Última alteração: Nome da pessoa, 09/12 14:32"**. Se a pessoa não pode mexer ou o pedido não pode mais mudar, a janela abre só para leitura e explica o motivo ("O pedido já está numa carga…", entregue, cancelado etc.). Cada troca fica registrada (quem, quando, antes e depois).
+- **Quem pode escolher/alterar:** administrador, quem tem acesso ao **Delivery**, quem tem **Acessar Embarque** (a expedição monta a carga e precisa escolher) e o **vendedor/quem lançou o pedido — este só até o pedido entrar numa carga**.
+- **Só enquanto a entrega está pendente.** Pedido já em carga: só administrador/Delivery/Embarque. Se a escolha for **apagar** um endereço/link digitado antes no pedido, é preciso ter também a permissão de editar esse endereço (a janela avisa 403 se não tiver).
+- Trocar o local de um pedido que **já está numa carga** sobe a versão da carga e registra **"Local de entrega mudou"** no histórico (aparece o aviso de reimprimir o romaneio), atualiza o evento da agenda Google e marca como desatualizada a rota já organizada do motorista.
+
+**O que continua no CADASTRO:** a nota fiscal (NF-e/DANFE) e a cobrança (boleto/Pix) saem com o endereço do cadastro, e o Relatório de Vendas segue pela cidade do cadastro. A frase "A nota fiscal sai com Araquari" (só na opção "Outra loja") existe para o vendedor não se confundir.
+
+**Impressos:** a **etiqueta do pedido** sai com o endereço e a cidade do local (`JOINVILLE · OUTRA LOJA · bairro`); pedido ainda "Falta escolher" sai com o endereço do cadastro e a linha **"*** ENDEREÇO A CONFIRMAR ***"** (a janela da etiqueta avisa em vermelho). A **folha impressa do pedido** (A4 e térmica) continua com o endereço do cadastro e **ganha uma linha acrescentada** `ENTREGAR EM: OUTRA LOJA — Rua X, 450 — Bairro (Joinville)` quando a entrega não é no cadastro.
 
 ### Informações acrescentadas ao pedido, até a entrega (novo — 12/2026)
 Serve para o que o cliente avisa **depois** que o pedido já foi lançado ("deixar na portaria", "falar com a Maria", "levar máquina de cartão").
@@ -295,6 +325,7 @@ Ao clicar em qualquer pedido, além dos itens e valores, o app mostra (desde jul
 - **Nota fiscal recusada (12/2026)**: se a SEFAZ recusou a NF-e e não há nota autorizada, o topo do bloco mostra uma **faixa vermelha** ("Nota fiscal recusada pela SEFAZ — a nota NÃO foi emitida") com o motivo; o resumo ganha o selo vermelho "Nota recusada" (verde "Nota nº X autorizada" quando autorizada, âmbar em processamento) e a linha do tempo traz a recusa em vermelho. Na lista, o pedido que consta faturado mas com nota recusada mostra "FATURADO · NOTA RECUSADA" e o botão vira "Nota recusada" (em vez de DANFE): não existe DANFE sem nota autorizada; tocar mostra o motivo. DANFE e XML de nota autorizada aparecem como botões na própria linha da nota.
 - Se o pedido nasceu especial, uma **faixa âmbar** no topo mostra o ZZ# de origem, quando foi convertido e quanto já tinha sido recebido
 - **Entregar em (pedido comum com endereço digitado, 12/2026):** quando alguém informou **Endereço de entrega** e/ou **Link da localização** no pedido, o detalhe também mostra o bloco "Entregar em" com esse endereço, o botão **Abrir no mapa** (abre o link, se houver) e o botão para editar. Pedido sem nada digitado continua sem esse bloco. Ver "Endereço de entrega e link da localização".
+- **Entregar em (cliente com outra loja, 12/2026):** o bloco mostra a **faixa laranja** `OUTRA LOJA: <CIDADE>` / `OUTRO ENDEREÇO` com o endereço do local, ou a **faixa vermelha "Falta escolher o local"** com **Escolher local**; os botões **Alterar local** e **Abrir no mapa** ficam ali. Ver "Local de entrega: cliente com outra loja".
 - **Entregar em (pedido do Kit Festa):** o detalhe mostra o bloco **"Entregar em"** com o endereço do pedido, a etiqueta "Endereço do pedido", o botão **Abrir no mapa** (Google Maps, abre fora do app) e, **só quando for diferente do cadastro**, o aviso amarelo "Diferente do cadastro: …". Kit Festa de retirada mostra "Retirada na loja". (O pedido comum só ganha esse bloco quando tem endereço/link digitado — ver o item logo acima.)
 
 ### Aviso de preço: acima ou abaixo da tabela do cliente (novo — 12/2026, SÓ INTERNO)
@@ -357,6 +388,7 @@ Lista todos os pedidos normais (`especial = false`, `bonificacao = false`). Incl
 - Filtros por data de entrega, criação, vencimento, embarque e motorista
 - Filtros por status rápido clicáveis no painel de pendências
 - Seleção em lote para impressão (pedidos FATURADO)
+- **Cliente com outra loja (12/2026):** o card mostra a cidade/bairro **da entrega**, a faixa laranja `OUTRA LOJA: …` com o endereço de lá, ou a faixa vermelha **"Falta escolher o local"** com o botão **Escolher local**; o botão **Alterar local** muda a escolha sem sair da lista
 - **Pedido que veio do Kit Festa** (site) mostra no card da lista o bloco **"Entregar em"** (compacto): quadro verde com o **endereço do pedido** (o que o cliente digitou no site), ou cinza **"Retirada na loja"** quando é retirada, com um aviso amarelo **"Diferente do cadastro"** quando o endereço do pedido não é o do cadastro. Pedido normal de vendedor continua mostrando só "Cidade - Bairro" do cadastro, como antes
 
 ### Especiais
@@ -542,6 +574,7 @@ completo.
 | Cancelar amostra (com motivo) | mesma regra de liberar amostra, ou `Pode_Excluir_Amostra`, ou `admin`, ou o próprio solicitante |
 | Cancelar pedido (normal / especial / bonificação) | mesma permissão de excluir do tipo: `Pode_Excluir_Pedido` / `Pode_Excluir_Especial` / `Pode_Excluir_Bonificacao` ou `admin` |
 | Acrescentar informação ao pedido (até a entrega) | `pedidos` com **Criar/Editar** (`pedidos.edit`) ou `admin`; sem "ver todos os pedidos", só nos próprios. Ler: quem abre o pedido |
+| Escolher/alterar o **local de entrega** do pedido (cliente com outra loja) | `admin`, acesso ao **Delivery**, `Pode_Acessar_Embarque`, ou o vendedor/quem lançou o pedido (este só até entrar numa carga). Só com entrega pendente |
 | Ver pedidos de todos os vendedores | `pedidos.clientes = "todos"` ou `admin` |
 | Reatribuir vendedor | `Pode_Reatribuir_Vendedor` ou `admin` |
 | Ver sub-aba Devoluções | `Pode_Fazer_Devolucao` ou `admin` |

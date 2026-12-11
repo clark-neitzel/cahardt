@@ -20,7 +20,7 @@ Tela exclusiva do motorista, usada no celular. Mostra o roteiro de entrega do di
 - Ver as entregas já concluídas do dia
 - Ler as **informações acrescentadas ao pedido** depois da venda (pela equipe ou pela Ana): aparecem numa **faixa amarela no topo do cartão** da entrega pendente, com quem escreveu e a hora. É só leitura aqui (quem acrescenta usa a aba Pedidos). Puxe/atualize a tela antes de sair: informação nova só aparece ao recarregar
 - Marcar prioridade de entrega com estrela (ordena a sequência de visitas)
-- Abrir o endereço do cliente no Google Maps (usa GPS cadastrado ou o endereço completo)
+- Abrir o endereço do cliente no Google Maps (usa GPS cadastrado ou o endereço completo). Entrega em **outra loja/outro endereço** mostra a faixa laranja, o endereço de lá e um aviso ao abrir o mapa
 - Dar baixa na entrega via modal de checkout (informar status físico e pagamento recebido)
 - **Entregar uma amostra** que está na carga (AM#) — tela própria, sem dinheiro: registra a localização e uma observação do que aconteceu na porta
 - **Conferir a folha impressa** (botão **Folha** no header): escaneia o QR do romaneio e o app diz se aquela impressão ainda é a versão atual da carga
@@ -42,11 +42,13 @@ Tela exclusiva do motorista, usada no celular. Mostra o roteiro de entrega do di
 3. O card fica com borda âmbar e exibe o número de prioridade em destaque
 4. Para remover: clique em **Tirar**
 5. O total de entregas com prioridade aparece no header (badge âmbar)
+6. **Entrega em outra loja/outro endereço (12/2026):** a estrela olha o ponto **da entrega**, não o do cadastro. Sem ponto nem link com coordenada, o app responde *"A entrega deste pedido (Joinville) não tem localização no mapa. Peça ao escritório para marcar o ponto."* — o escritório marca o ponto da loja no Mapa das Entregas ou na ficha do cliente
 
 ### Abrir endereço no Google Maps
 1. No card da entrega pendente, clique em **Maps** (botão azul)
 2. Se o cliente tem GPS cadastrado (lat,lng), o Maps abre diretamente na coordenada
 3. Se não tem GPS, o Maps abre com o endereço completo como busca de texto
+4. **Entrega em outra loja ou outro endereço (12/2026):** quando o pedido é de um cliente com **outra loja para entrega** e a entrega **não é no endereço do cadastro**, o card mostra a **faixa laranja `OUTRA LOJA: JOINVILLE`** (ou `OUTRO ENDEREÇO`) com o endereço de lá — **não** o do cadastro. Ao tocar em **Maps** aparece **uma única janela de aviso**, por exemplo *"Atenção: esta entrega é em Joinville, não em Araquari"* (mesma cidade, outro endereço: *"…é em outro endereço de Araquari: Rua X, 450, Bairro"*; sem cidade: *"…não é no endereço do cadastro"*), com **Voltar** e **Abrir mapa**. O mapa abre no **ponto marcado da loja**; sem ponto, no **link** informado no pedido; sem link, numa **busca pelo endereço + cidade**. **Nunca** abre o endereço do cadastro. Se não houver nada que o mapa consiga achar, a janela diz *"Esta entrega ainda não tem localização no mapa. Confirme com o escritório."* e o botão Abrir mapa fica desligado. **Não há nenhuma janela ao finalizar a entrega** — o aviso é só ao tocar no mapa.
 
 ### Dar baixa em uma entrega (Check-in)
 1. Clique em **Fazer Check-in (Entregar)** no card da entrega pendente
@@ -146,6 +148,7 @@ de pedido).
    - **Verde — "Folha confere!"**: a folha é a versão atual (pode carregar/separar/conferir com ela)
    - **Amarelo — "Folha desatualizada!"**: alguém mexeu na carga depois da impressão; a tela mostra exatamente o que mudou (pedido que entrou/saiu, data/motorista alterado). Peça a folha nova na expedição — o que vale é o que está no app
    - O veredito verde/amarelo aparece para **qualquer pessoa** que escaneie (motorista, separação, conferência). Se a carga for de outro motorista, aparece um **aviso complementar** ("Esta carga é do motorista X") — útil para não sair com a folha trocada quando várias cargas saem juntas
+   - Se o escritório **trocou o local de entrega** de um pedido da carga depois da impressão, o amarelo mostra **"Local de entrega mudou: Pedido N — cliente"** (peça a folha nova: a folha antiga ainda tem o endereço de antes)
 4. Se o motorista tem duas cargas no dia, escaneia uma folha de cada vez ("Escanear outra folha")
 5. Se a câmera não abrir, libere o acesso à câmera para o app nas configurações do celular
 
@@ -255,7 +258,7 @@ Ao concluir uma entrega **longe do ponto GPS cadastrado** do cliente (ou de clie
 - **Não** → nada acontece (você só registrou a entrega de outro lugar).
 - **Sim** → o app pede uma **foto da fachada** do cliente (obrigatória). A confirmação vira um sinal de correção do cadastro; se o cliente não tinha ponto nenhum, o lugar já vira o primeiro ponto dele. A foto fica no cadastro para o próximo entregador reconhecer a loja.
 
-Quem conclui a entrega no lugar certo nunca vê essa pergunta. Sem internet, a confirmação fica guardada e sobe quando o sinal voltar.
+Quem conclui a entrega no lugar certo nunca vê essa pergunta. **Entrega em outra loja ou outro endereço (12/2026) também nunca faz essa pergunta:** concluir em Joinville um pedido de cliente de Araquari **não** mexe no ponto GPS do cadastro, não vira "sinal" de correção, e o alerta "cliente sem GPS — Atualizar GPS do cliente" também não aparece no check-in dessa entrega (o app não tenta "corrigir" o cadastro com um ponto que é de outro lugar). Amostra continua sempre no endereço do cadastro, como antes. Sem internet, a confirmação fica guardada e sobe quando o sinal voltar.
 
 ## Aviso de cliente em atraso na entrega
 Na etapa de pagamentos do checkout aparece uma faixa amarela "Este cliente tem R$ X em atraso... Ofereça receber agora". É só informativa, não bloqueia a entrega, e só aparece se o administrador deixar ligada a chave "Motorista vê o atraso na entrega" (Configurações › Venda a inadimplente).

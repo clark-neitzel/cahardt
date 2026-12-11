@@ -101,6 +101,8 @@ Mostra **quanto a inteligência artificial custou, por dia, quem usou e onde gas
 - **Próxima parada** em destaque com botões "Abrir no mapa" e "Fazer check-in" (leva ao Painel de Entregas)
 - Dinheiro a receber na entrega (quais clientes pagam na hora), devoluções e divergências do dia
 - Próximas paradas em ordem de prioridade e finalizadas hoje
+- **Cidades da rota de hoje:** a lista de cidades no cartão da rota é a das **entregas** (12/2026) — se um cliente de Araquari tem pedido para a loja de Joinville, aparece **Joinville**, não Araquari
+- **Entrega em outra loja/outro endereço (12/2026):** no cartão **"Próxima parada"** aparece a **faixa laranja `OUTRA LOJA: JOINVILLE`** (ou `OUTRO ENDEREÇO`) e o endereço de lá; na lista **"Depois da próxima"** só o **endereço** passa a ser o da entrega (sem faixa). O botão **Abrir no mapa** mostra **uma janela de aviso** ("Atenção: esta entrega é em Joinville, não em Araquari") com **Voltar** / **Abrir mapa**, e abre o mapa no ponto/link/endereço **da entrega** — nunca no cadastro. Só esse toque no mapa avisa; **ao fazer o check-in não aparece janela nenhuma**
 - Minha semana: entregas, devoluções e divergências, comparadas à semana passada
 
 ---

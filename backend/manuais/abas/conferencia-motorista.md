@@ -26,6 +26,9 @@ O que se marca aqui **não muda** pedido, nota, estoque nem a carga, e **não bl
 - **Carga inteira**: soma de todos os pedidos por produto.
 - **Por pedido**: um pedido por vez (ordem Da carga / Por cidade / Eu escolho). **Falta por cliente só existe neste modo.** Informe as **bolsas** (0 a 20) e imprima **Imprimir N etiquetas** ("BOLSA i de N") na impressora de etiqueta 100×120 (impressão só com a permissão; offline só em "Imprimir agora"). A contagem de bolsas é independente da feita na Separação (se os dois imprimirem, saem duas séries).
 
+## Cidade e local de entrega (novo — 12/2026)
+No modo **Por pedido**, para cliente com **outra loja para entrega**, a cidade de cada pedido é a **da entrega** e vem com o rótulo **"· OUTRA LOJA"** / **"· OUTRO ENDEREÇO"** (ex.: "Joinville · OUTRA LOJA"); a ordem **Por cidade** agrupa pela cidade da entrega, e a **etiqueta da bolsa** leva a cidade da entrega mais uma linha extra com o rótulo. Pedido entregue no endereço do cadastro continua igual. A cidade é lida quando a carga é **baixada**: se o escritório trocar o local depois, baixe a carga de novo para atualizar; a troca **não** apaga a contagem já feita.
+
 ## Onde aparece o resultado
 - **Embarque**: "Conferida por <nome> às HH:MM · N faltas" no card e no detalhe, ou o selo âmbar "Saiu sem conferência".
 - **Minhas Entregas / Rota → Entregas**: "N bolsas" e "Faltou: …" no cartão do pedido (conferência por pedido).

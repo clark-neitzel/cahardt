@@ -1,5 +1,11 @@
 [
   {
+    "slug": "local-de-entrega",
+    "titulo": "Local de entrega no pedido",
+    "resumo": "Cliente que recebe em outra loja? Agora cada pedido diz onde entregar: outra loja, endereço do cadastro ou outro endereço. O motorista é avisado ao abrir o mapa e a etiqueta e a carga seguem o local. A nota fiscal e a cobrança continuam com o endereço do cadastro.",
+    "data": "2026-12-11"
+  },
+  {
     "slug": "aviso-preco-tabela",
     "titulo": "Aviso de preço acima/abaixo da tabela",
     "resumo": "Nos pedidos da Ana e na tela de Pedidos, uma tarja avisa quando o preço está acima ou abaixo da tabela do cliente, e os itens em promoção ficam marcados. Dentro do pedido cada item mostra a diferença em % e em R$ e o preço de tabela. Só a equipe vê — o cliente nunca. A tolerância (padrão 1%) se ajusta em Configurações → Pedidos.",
