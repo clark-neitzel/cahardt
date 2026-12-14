@@ -119,6 +119,21 @@ const estadoNotaBonificacao = (pedido) => {
 // Nota viva (autorizada ou a caminho da SEFAZ): a escolha com/sem nota não muda mais
 const notaBonificacaoViva = (pedido) => ['AUTORIZADO', 'PROCESSANDO'].includes(pedido.notaApp?.status);
 
+// Selo de devolução do pedido (lista e popup). Só conta devolução ATIVA (a revertida some; o servidor também
+// zera devolucaoFinalizada na reversão). Escopo vem de pedido.devolucoes[]; se há devolução finalizada mas
+// as devoluções não vieram, rótulo neutro (não afirmar total sem saber).
+const seloDevolucao = (pedido) => {
+    if (!pedido) return null;
+    const ativas = (pedido.devolucoes || []).filter(d => !d.status || d.status === 'ATIVA');
+    if (ativas.length > 0) {
+        return ativas.some(d => d.escopo === 'TOTAL')
+            ? { texto: 'DEVOLVIDO', cls: 'bg-red-100 text-red-700', dica: 'Pedido devolvido por inteiro' }
+            : { texto: 'DEVOLVIDO PARCIAL', cls: 'bg-amber-100 text-amber-700', dica: 'Parte dos itens do pedido foi devolvida' };
+    }
+    if (pedido.devolucaoFinalizada) return { texto: 'COM DEVOLUÇÃO', cls: 'bg-amber-100 text-amber-700', dica: 'Este pedido tem devolução registrada' };
+    return null;
+};
+
 const fmtMoeda = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtDataHora = (d) => d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
@@ -1900,6 +1915,18 @@ const ListaPedidos = () => {
                                                     <Ban className="h-2.5 w-2.5" /> CANCELADO
                                                 </span>
                                             )}
+                                            {(() => {
+                                                const selo = seloDevolucao(pedido);
+                                                return selo ? (
+                                                    <span
+                                                        data-selo-devolucao
+                                                        className={`px-2 py-1 flex-shrink-0 inline-flex items-center gap-1 text-[10px] leading-tight font-semibold rounded-full ${selo.cls}`}
+                                                        title={selo.dica}
+                                                    >
+                                                        <Undo2 className="h-2.5 w-2.5" /> {selo.texto}
+                                                    </span>
+                                                ) : null;
+                                            })()}
                                             <StatusBadge status={pedido.statusEnvio} title={pedido.statusEnvio === 'ERRO' ? (pedido.erroEnvio || 'Sem detalhes do erro') : undefined} />
                                             {pedido.statusEnvio === 'ERRO' && pedido.erroEnvio && (
                                                 <span className="text-[9px] text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded max-w-[220px] truncate" title={pedido.erroEnvio}>
@@ -2176,6 +2203,18 @@ const ListaPedidos = () => {
                                 <h2 className="text-base sm:text-lg font-black text-gray-900 truncate">
                                     Pedido {fmtNumero(selectedPedido)}
                                 </h2>
+                                {(() => {
+                                    const selo = seloDevolucao(selectedPedido);
+                                    return selo ? (
+                                        <span
+                                            data-selo-devolucao-popup
+                                            className={`mt-0.5 mb-0.5 px-2 py-1 inline-flex items-center gap-1 text-[10px] leading-tight font-semibold rounded-full ${selo.cls}`}
+                                            title={selo.dica}
+                                        >
+                                            <Undo2 className="h-2.5 w-2.5" /> {selo.texto}
+                                        </span>
+                                    ) : null;
+                                })()}
                                 {selectedPedido.cliente ? (
                                     <button
                                         type="button"

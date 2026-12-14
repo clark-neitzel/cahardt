@@ -264,6 +264,7 @@ Para o escritório/gerência registrar a devolução sem passar pela conferênci
 - **Boleto/PIX em aberto** no Asaas são cancelados (inclusive o QR da entrega).
 - **Nota fiscal:** pedido com NF de venda emite a **NF-e de devolução no mesmo clique** (bonificação só com NF autorizada). **Especial nunca emite.** Pedido sem NF de venda: a devolução é registrada sem nota (a janela avisa antes). Se a nota falhar, a devolução continua registrada e dá para emitir na aba Devoluções.
 - A **taxa de entrega** não faz parte da devolução.
+- **Selo no pedido:** depois de devolvido, o cartão da lista e o topo dos **Detalhes** mostram o selo **DEVOLVIDO** (vermelho, pedido inteiro) ou **DEVOLVIDO PARCIAL** (âmbar, só parte dos itens). Por um instante (ou se a tela não conseguiu carregar o detalhe da devolução) pode aparecer **COM DEVOLUÇÃO** (âmbar): o pedido tem devolução, mas a tela ainda não sabe se foi inteira ou parcial — atualizar a lista resolve. Devolução revertida tira o selo. Vale para qualquer devolução registrada (pelo pedido ou pela conferência do Caixa).
 - **Kit Festa devolvido antes da entrega:** a reserva é **cancelada** e o horário fica livre (não gera crédito de indicação).
 - No **Caixa** nada muda: o valor a prestar do motorista continua igual e não aparece falta de mercadoria.
 - **Flex:** pedido com devolução **total** ativa (já entregue ou não) deixa de contar no orçamento de flex do vendedor; devolução parcial continua contando como antes. Revertida a devolução, volta a contar.
