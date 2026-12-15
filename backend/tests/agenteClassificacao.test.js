@@ -58,9 +58,9 @@ test('os 13 bloqueios fixos por chave são exatamente os da seção 7 do plano',
 test('só-admin (grupo A do plano) e funções que sempre pedem estão marcadas', () => {
     const soAdmin = Object.entries(classificacao.CLASSIFICACAO).filter(([, c]) => c.soAdmin).map(([k]) => k).sort();
     assert.deepEqual(soAdmin, [
-        'PATCH /api/categorias-estoque/:p', 'POST /api/caixa/reabrir-pendentes', 'POST /api/contas-receber/admin/sincronizar',
+        'PATCH /api/categorias-estoque/:p', 'POST /api/caixa/reabrir-pendentes', 'POST /api/contas-financeiras', 'POST /api/contas-receber/admin/sincronizar',
         'POST /api/estoque/produto/:p/recalcular', 'POST /api/pedidos/avisos-pagamento-apos-quitacao/:p/ciente',
-        'PUT /api/caixa/conferencia-dinheiro/config', 'PUT /api/indicadores-gestao/config', 'PUT /api/indicadores-gestao/metas',
+        'PUT /api/caixa/conferencia-dinheiro/config', 'PUT /api/contas-financeiras/:p', 'PUT /api/indicadores-gestao/config', 'PUT /api/indicadores-gestao/metas',
     ].sort());
     for (const k of ['POST /api/notas-entrada/:p/registrar-entrada', 'POST /api/conciliacao-bancaria/despesas-lote', 'POST /api/conciliacao-bancaria/:p/criar-receita',
         'POST /api/financeiro-gerencial/por-conta/ajuste', 'POST /api/financeiro-gerencial/grupos-dre']) {

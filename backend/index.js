@@ -317,6 +317,10 @@ const startServer = async () => {
         try { await require('./services/categoriaReceitaService').garantirSeed(); }
         catch (e) { console.error('[CategoriaReceita] seed no boot falhou:', e.message); }
 
+        // Conta do sócio ("Banco Clarkson"): cria se não existir, nunca sobrescreve. Falha NUNCA derruba o boot.
+        try { await require('./services/contaFinanceiraCadastroService').garantirContaSocio(); }
+        catch (e) { console.error('[ContaSocio] garantir no boot falhou:', e.message); }
+
         app.listen(PORT, () => {
             console.log(`Servidor rodando na porta ${PORT}`);
 

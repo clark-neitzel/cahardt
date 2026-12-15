@@ -225,13 +225,16 @@ async function listarContasFinanceirasSeguro() {
         if (locais.length > 0) {
             let padraoId = null;
             try { padraoId = await resolverContaFinanceiraPadrao(); } catch (_) { /* sem padrão */ }
-            return locais.map((c) => ({
+            // A conta do sócio (Banco Clarkson) nunca é a "padrão" e vai para o FIM da lista: as telas
+            // usam `padrao` ou o 1º item como conta inicial (Conciliação, baixa) e não pode ser ela.
+            const lista = locais.map((c) => ({
                 id: c.id,
                 nome: c.nomeBanco || 'Conta',
                 banco: null,
                 tipo: c.tipoUso || null,
-                padrao: c.id === padraoId
+                padrao: c.id === padraoId && c.tipoUso !== 'CONTA_SOCIO'
             }));
+            return [...lista.filter((c) => c.tipo !== 'CONTA_SOCIO'), ...lista.filter((c) => c.tipo === 'CONTA_SOCIO')];
         }
         if (!(await temTokenCA())) return [];
         return await contaAzulService.listarContasFinanceiras();
@@ -282,7 +285,8 @@ async function resolverContaFinanceiraPadrao() {
     }
 
     // 3) Fallback: mesma tabela local usada pelos pedidos
-    const local = await prisma.contaFinanceira.findFirst({ where: { ativo: true }, orderBy: { createdAt: 'asc' } });
+    // (a conta do sócio nunca vira a padrão das despesas)
+    const local = await prisma.contaFinanceira.findFirst({ where: { ativo: true, tipoUso: { not: 'CONTA_SOCIO' } }, orderBy: { createdAt: 'asc' } });
     if (local?.id) {
         _contaPadraoCache = { id: local.id, em: Date.now() };
         return local.id;

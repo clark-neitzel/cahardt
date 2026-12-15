@@ -78,6 +78,37 @@ const financeiroGerencialService = {
         const response = await api.delete(`/financeiro-gerencial/por-conta/ajuste/${id}`);
         return response.data;
     },
+    // Relatório da "conta do sócio" para a contabilidade: { conta, de, ate, transferencias, despesas, ajustes, totais, saldo }
+    // (404 quando não existe conta do sócio cadastrada)
+    contaSocio: async (de, ate, contaId) => {
+        const params = { de, ate };
+        if (contaId) params.contaId = contaId;
+        const response = await api.get('/financeiro-gerencial/conta-socio', { params });
+        return response.data;
+    },
+    // Mesmo relatório em CSV: baixa pelo axios (com o token) e dispara o download — nunca window.open
+    baixarContaSocioCsv: async (de, ate, contaId) => {
+        const params = { de, ate, formato: 'csv' };
+        if (contaId) params.contaId = contaId;
+        let response;
+        try {
+            response = await api.get('/financeiro-gerencial/conta-socio', { params, responseType: 'blob' });
+        } catch (err) {
+            // Com responseType 'blob' o erro do servidor também chega como Blob: devolve como objeto { error }
+            if (err.response?.data instanceof Blob) {
+                try { err.response.data = JSON.parse(await err.response.data.text()); } catch { /* corpo não era JSON */ }
+            }
+            throw err;
+        }
+        const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/csv;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `conta-socio-${de}-a-${ate}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    },
     // Margem por produto: { de, ate, linhas:[{produtoId, nome, quantidade, receita, custoUnitario, fonteCusto, margem, margemPct}], totais }
     margemProdutos: async (de, ate) => {
         const response = await api.get('/financeiro-gerencial/margem-produtos', { params: { de, ate } });

@@ -1,9 +1,14 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import financeiroGerencialService from '../../services/financeiroGerencialService';
-import { Landmark, Loader2, RefreshCw, ArrowDownLeft, ArrowUpRight, X, ChevronRight, ArrowLeftRight, Trash2, SlidersHorizontal } from 'lucide-react';
+import { Landmark, Loader2, RefreshCw, ArrowDownLeft, ArrowUpRight, X, ChevronRight, ChevronDown, ArrowLeftRight, Trash2, SlidersHorizontal, Plus, Pencil, FileText } from 'lucide-react';
 import SelectBusca from '../../components/SelectBusca';
 import toast from 'react-hot-toast';
 import CampoNumero from '../../components/CampoNumero';
+import { useAuth } from '../../contexts/AuthContext';
+import contaFinanceiraService from '../../services/contaFinanceiraService';
+import ContaFinanceiraModal from './ContaFinanceiraModal';
+import RelatorioContaSocioModal from './RelatorioContaSocioModal';
+import { rotuloTipoUso } from './contaFinanceiraTipos';
 
 // ── Helpers ──
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -44,11 +49,31 @@ const KpiCard = ({ titulo, valor, cor = 'text-gray-900', sub }) => (
     </div>
 );
 
+const BadgeAtiva = ({ ativo }) => (
+    ativo
+        ? <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Ativa</span>
+        : <span className="px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-700">Inativa</span>
+);
+
+const SeloSocio = () => (
+    <span className="px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-700 whitespace-nowrap">Conta do sócio</span>
+);
+
 const ContasBancosPage = () => {
+    const { user } = useAuth();
+    // Mesma regra do backend: só admin cria/edita conta (permissoes.admin === true)
+    const isAdmin = user?.permissoes?.admin === true;
     const opcoesPeriodo = useMemo(periodos, []);
     const [periodo, setPeriodo] = useState(opcoesPeriodo[0]);
     const [dados, setDados] = useState(null);
     const [loading, setLoading] = useState(false);
+
+    // Contas cadastradas (todas, inclusive inativas) + modais de cadastro e do relatório do sócio
+    const [contasCad, setContasCad] = useState([]);
+    const [loadingCad, setLoadingCad] = useState(false);
+    const [cadAberto, setCadAberto] = useState(true);
+    const [modalConta, setModalConta] = useState(null); // null = fechado | { conta: null } = nova | { conta } = editar
+    const [relatorioSocio, setRelatorioSocio] = useState(null); // { id, nome } da conta do sócio
 
     // Extrato (drill-down) da conta selecionada
     const [contaSel, setContaSel] = useState(null); // { id, nome }
@@ -74,6 +99,28 @@ const ContasBancosPage = () => {
     }, []);
 
     useEffect(() => { carregar(periodo); }, [periodo, carregar]);
+
+    const carregarContasCad = useCallback(async () => {
+        setLoadingCad(true);
+        try {
+            const lista = await contaFinanceiraService.listar();
+            setContasCad(Array.isArray(lista) ? lista : []);
+        } catch (e) {
+            toast.error(e.response?.data?.error || 'Erro ao carregar as contas cadastradas');
+        } finally {
+            setLoadingCad(false);
+        }
+    }, []);
+
+    useEffect(() => { carregarContasCad(); }, [carregarContasCad]);
+
+    // Depois de criar/editar uma conta: recarrega a lista e os saldos do período atual
+    const aoSalvarConta = useCallback(async () => {
+        await Promise.all([carregarContasCad(), carregar(periodo)]);
+    }, [carregarContasCad, carregar, periodo]);
+
+    // O extrato só traz { id, nome }: o tipo vem de cruzar o id com a lista cadastrada
+    const ehContaSocio = useCallback((id) => !!id && contasCad.some(c => c.id === id && c.tipoUso === 'CONTA_SOCIO'), [contasCad]);
 
     const abrirExtrato = useCallback(async (conta) => {
         setContaSel(conta);
@@ -171,19 +218,31 @@ const ContasBancosPage = () => {
         <div className="max-w-full overflow-x-hidden -mx-4 sm:-mx-6 lg:-mx-8">
             {/* Topbar */}
             <div className="flex items-center justify-between p-3 md:p-6 bg-white border-b border-gray-200">
-                <div className="flex items-center gap-2">
-                    <div className="bg-amber-100 p-1.5 md:p-2 rounded-lg">
+                <div className="flex items-center gap-2 min-w-0">
+                    <div className="bg-amber-100 p-1.5 md:p-2 rounded-lg shrink-0">
                         <Landmark className="h-4 w-4 md:h-5 md:w-5 text-amber-600" />
                     </div>
-                    <h1 className="text-base md:text-2xl font-bold text-gray-900">Saldos por Conta</h1>
+                    <h1 className="text-base md:text-2xl font-bold text-gray-900 truncate">Saldos por Conta</h1>
                 </div>
-                <button
-                    onClick={() => carregar(periodo)}
-                    disabled={loading}
-                    className="px-3 py-1.5 md:px-4 md:py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md text-xs md:text-sm font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
-                >
-                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Atualizar
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                    <button
+                        onClick={() => { carregar(periodo); carregarContasCad(); }}
+                        disabled={loading}
+                        aria-label="Atualizar"
+                        className="px-3 py-1.5 min-h-[44px] md:min-h-0 md:px-4 md:py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-md text-xs md:text-sm font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                        <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> <span className="hidden sm:inline">Atualizar</span>
+                    </button>
+                    {isAdmin && (
+                        <button
+                            onClick={() => setModalConta({ conta: null })}
+                            aria-label="Nova conta"
+                            className="px-3 py-1.5 min-h-[44px] md:min-h-0 md:px-4 md:py-2 bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm text-xs md:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        >
+                            <Plus className="h-4 w-4" /> <span className="md:hidden">Nova</span><span className="hidden md:inline">Nova conta</span>
+                        </button>
+                    )}
+                </div>
             </div>
 
             <div className="p-3 md:p-6 space-y-4">
@@ -317,6 +376,116 @@ const ContasBancosPage = () => {
                     </div>
                 )}
 
+                {/* Contas cadastradas (todas, inclusive inativas) */}
+                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <button
+                        onClick={() => setCadAberto(v => !v)}
+                        className="w-full flex items-center justify-between gap-2 px-4 md:px-5 py-3.5 min-h-[48px] text-left hover:bg-gray-50"
+                        aria-expanded={cadAberto}
+                    >
+                        <span className="flex items-center gap-2 min-w-0">
+                            <Landmark className="h-4 w-4 text-primary shrink-0" />
+                            <span className="text-xs font-bold uppercase tracking-widest text-gray-600">Contas cadastradas</span>
+                            <span className="text-xs text-gray-500">({contasCad.length})</span>
+                        </span>
+                        <ChevronDown className={`h-4 w-4 text-gray-400 shrink-0 transition-transform ${cadAberto ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {cadAberto && (
+                        <div className="border-t border-gray-100">
+                            {loadingCad && contasCad.length === 0 && (
+                                <div className="text-center text-gray-500 text-sm py-6 flex items-center justify-center gap-2">
+                                    <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
+                                </div>
+                            )}
+                            {!loadingCad && contasCad.length === 0 && (
+                                <div className="text-center text-gray-500 text-sm py-6">Nenhuma conta cadastrada.</div>
+                            )}
+
+                            {contasCad.length > 0 && (
+                                <>
+                                    {/* Mobile: cards */}
+                                    <div className="md:hidden divide-y divide-gray-100">
+                                        {contasCad.map(c => (
+                                            <div key={c.id} className="p-4">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="font-semibold text-gray-900 break-words">{c.nomeBanco || 'Sem nome'}</div>
+                                                        <div className="text-xs text-gray-500 mt-0.5">{rotuloTipoUso(c.tipoUso)}</div>
+                                                    </div>
+                                                    <BadgeAtiva ativo={c.ativo} />
+                                                </div>
+                                                {c.tipoUso === 'CONTA_SOCIO' && (
+                                                    <div className="mt-2"><SeloSocio /></div>
+                                                )}
+                                                {c.obs && <div className="text-xs text-gray-600 mt-2 break-words">{c.obs}</div>}
+                                                {(c.tipoUso === 'CONTA_SOCIO' || isAdmin) && (
+                                                    <div className="flex flex-wrap gap-2 mt-3">
+                                                        {c.tipoUso === 'CONTA_SOCIO' && (
+                                                            <button onClick={() => setRelatorioSocio({ id: c.id, nome: c.nomeBanco })}
+                                                                className="px-3 py-2 min-h-[44px] bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-medium inline-flex items-center gap-1.5">
+                                                                <FileText className="h-4 w-4" /> Relatório para a contabilidade
+                                                            </button>
+                                                        )}
+                                                        {isAdmin && (
+                                                            <button onClick={() => setModalConta({ conta: c })}
+                                                                className="px-3 py-2 min-h-[44px] bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-full text-xs font-medium inline-flex items-center gap-1.5">
+                                                                <Pencil className="h-4 w-4" /> Editar
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    {/* Desktop: tabela */}
+                                    <div className="hidden md:block overflow-x-auto">
+                                        <table className="min-w-full divide-y divide-gray-200">
+                                            <thead className="bg-gray-50">
+                                                <tr>
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Conta</th>
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Tipo</th>
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Situação</th>
+                                                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Observação</th>
+                                                    <th className="px-5 py-3"></th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="bg-white divide-y divide-gray-200 text-sm">
+                                                {contasCad.map(c => (
+                                                    <tr key={c.id} className="hover:bg-gray-50">
+                                                        <td className="px-5 py-3 text-gray-900 font-medium">
+                                                            {c.nomeBanco || 'Sem nome'}
+                                                            {c.tipoUso === 'CONTA_SOCIO' && <span className="ml-2"><SeloSocio /></span>}
+                                                        </td>
+                                                        <td className="px-5 py-3 text-gray-600">{rotuloTipoUso(c.tipoUso)}</td>
+                                                        <td className="px-5 py-3"><BadgeAtiva ativo={c.ativo} /></td>
+                                                        <td className="px-5 py-3 text-gray-600 max-w-xs break-words">{c.obs || <span className="text-gray-300">—</span>}</td>
+                                                        <td className="px-5 py-3 text-right whitespace-nowrap">
+                                                            {c.tipoUso === 'CONTA_SOCIO' && (
+                                                                <button onClick={() => setRelatorioSocio({ id: c.id, nome: c.nomeBanco })}
+                                                                    className="px-3 py-1.5 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-medium inline-flex items-center gap-1.5 mr-2">
+                                                                    <FileText className="h-3.5 w-3.5" /> Relatório
+                                                                </button>
+                                                            )}
+                                                            {isAdmin && (
+                                                                <button onClick={() => setModalConta({ conta: c })} title="Editar conta"
+                                                                    className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 inline-flex">
+                                                                    <Pencil className="h-4 w-4" />
+                                                                </button>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
+
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-sm text-blue-900">
                     <span className="font-semibold">Como ler:</span>{' '}
                     <span className="font-semibold text-green-700">Entradas</span> = recebimentos,{' '}
@@ -350,6 +519,18 @@ const ContasBancosPage = () => {
                                 </button>
                             </div>
                         </div>
+
+                        {ehContaSocio(contaSel.id) && (
+                            <div className="px-4 md:px-5 py-2.5 border-b border-gray-100 bg-mint/20 flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-xs text-gray-600">Conta do sócio: veja o que a contabilidade precisa.</span>
+                                <button
+                                    onClick={() => setRelatorioSocio({ id: contaSel.id, nome: contaSel.nome })}
+                                    className="px-3 py-2 min-h-[44px] md:min-h-0 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full text-xs font-medium inline-flex items-center gap-1.5"
+                                >
+                                    <FileText className="h-4 w-4" /> Relatório para a contabilidade
+                                </button>
+                            </div>
+                        )}
 
                         {/* Formulário de ajuste manual */}
                         {showAjuste && (
@@ -489,6 +670,23 @@ const ContasBancosPage = () => {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {modalConta && (
+                <ContaFinanceiraModal
+                    conta={modalConta.conta}
+                    contas={contasCad}
+                    onClose={() => setModalConta(null)}
+                    onSalvo={aoSalvarConta}
+                />
+            )}
+
+            {relatorioSocio && (
+                <RelatorioContaSocioModal
+                    conta={relatorioSocio}
+                    periodo={periodo}
+                    onClose={() => setRelatorioSocio(null)}
+                />
             )}
         </div>
     );

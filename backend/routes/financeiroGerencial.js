@@ -117,6 +117,40 @@ router.get('/por-conta/extrato', verificarAuth, checkAcesso, async (req, res) =>
     }
 });
 
+// ── GET /conta-socio?de=YYYY-MM-DD&ate=YYYY-MM-DD&contaId=UUID&formato=json|csv ──
+// Relatório para a contabilidade da conta do sócio (Banco Clarkson): transferências, despesas da
+// empresa pagas por ela (com situação da nota), ajustes e saldo. SOMENTE leitura.
+// contaId ausente = a primeira conta ativa do tipo CONTA_SOCIO. formato=csv baixa o arquivo.
+router.get('/conta-socio', verificarAuth, checkAcesso, async (req, res) => {
+    try {
+        const { de, ate } = req.query;
+        if (!YMD.test(String(de)) || !YMD.test(String(ate))) {
+            return res.status(400).json({ error: 'Informe de e ate no formato YYYY-MM-DD.' });
+        }
+        if (String(ate) < String(de)) {
+            return res.status(400).json({ error: 'A data final precisa ser maior ou igual à inicial.' });
+        }
+        const formato = String(req.query.formato || 'json').toLowerCase();
+        if (formato !== 'json' && formato !== 'csv') {
+            return res.status(400).json({ error: 'formato deve ser json ou csv.' });
+        }
+        const contaSocioRelatorio = require('../services/contaSocioRelatorioService');
+        const dados = await contaSocioRelatorio.montar({
+            de: String(de), ate: String(ate), contaId: req.query.contaId ? String(req.query.contaId) : null
+        });
+        if (formato === 'csv') {
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="conta-socio-${de}-a-${ate}.csv"`);
+            return res.send(contaSocioRelatorio.montarCsv(dados));
+        }
+        res.json(dados);
+    } catch (error) {
+        if (error.status) return res.status(error.status).json({ error: error.message });
+        console.error('Erro no relatório da conta do sócio:', error);
+        res.status(500).json({ error: 'Erro ao montar o relatório da conta do sócio.' });
+    }
+});
+
 // Resolve o contaId vindo do frontend ('sem' | uuid) e valida que a conta existe.
 // Retorna { ok, contaId } ou { ok: false, erro }.
 const resolverContaId = async (bruto) => {
