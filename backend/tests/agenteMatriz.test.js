@@ -473,7 +473,7 @@ test('GET/PUT /api/agentes/:id/matriz: só admin humano; (d) trocar a célula mu
         assert.ok(celula(m, 'contas_pagar', 'ver').funcoes > 5);
         assert.deepEqual(m.sempreBloqueado.map((g) => g.grupo), ['FIXO_DURO', 'EFEITO_EXTERNO', 'SO_ADMIN', 'FORA_DE_ESCOPO']);
         assert.equal(m.sempreBloqueado[1].funcoes.length, 13);
-        assert.equal(m.sempreBloqueado[2].funcoes.length, 8);
+        assert.equal(m.sempreBloqueado[2].funcoes.length, 10); // 8 + POST/PUT /api/contas-financeiras (cadastro de conta: só admin)
         assert.deepEqual(m.naoClassificadas, []);
 
         // (d) editar a despesa: PEDE -> SIM -> NAO, e a API obedece na chamada seguinte

@@ -2,6 +2,26 @@
 
 Registro de cada mudança relevante (mais recente primeiro). Cada PR acrescenta a sua entrada aqui, no mesmo PR.
 
+## 15/12/2026 — Cadastrar conta financeira no app e conta do sócio ("Banco Clarkson") com relatório para a contabilidade
+
+**Por quê:** o dono paga despesas da empresa no cartão pessoal (Nubank) e repassa dinheiro da Hardt para a conta dele. A contabilidade precisa enxergar isso separado: quanto a empresa transferiu, quanto o sócio gastou **pela empresa** (com a nota de cada gasto) e quem deve a quem. Até aqui as contas só nasciam do seed ou do sync com o Conta Azul — não havia como cadastrar uma nova pelo app.
+
+**O que mudou (tudo aditivo)**
+- `POST /api/contas-financeiras` (cria) e `PUT /api/contas-financeiras/:id` (nome, ativa/inativa, observação). **Só admin humano** (agente com token e usuário comum levam 403 `SEM_PERMISSAO`). **Não existe exclusão**: para tirar de uso, inativa. Regras: tipo da lista fechada — podem ser criados `CONTA_CORRENTE, BOLETO_BANCARIO, ASAAS, CARTAO_CREDITO, APLICACAO, POUPANCA, OUTROS, CONTA_SOCIO` (`DINHEIRO` existe só na Caixinha e não se cria outro); o tipo **não muda depois de criada** a conta (400 `TIPO_NAO_EDITAVEL`); nome obrigatório (até 80), único sem contar acento/caixa/espaços repetidos (409 `NOME_DUPLICADO`); nome novo não pode conter "caixinha" nem "conta azul" (400 `NOME_RESERVADO` — há rotinas que acham essas contas pelo nome); observação vazia vira "sem observação". O `GET /api/contas-financeiras` não mudou.
+- **Conta "Banco Clarkson"** (tipo `CONTA_SOCIO`, id fixo) criada sozinha no boot se não existir (`garantirContaSocio`): nunca sobrescreve, não recria se o dono renomear ou inativar. Ela é uma conta como as outras: serve de destino de **Transferência entre contas** na Conciliação Bancária e de **banco da baixa** no Contas a Pagar. Transferência continua fora de DRE e Fluxo de Caixa. Nas listas de seleção de banco (baixa, Conciliação) ela vai para o **fim** e **nunca é a conta padrão**.
+- `GET /api/financeiro-gerencial/conta-socio?de=&ate=&contaId=&formato=json|csv` (mesma permissão de Saldos por Conta; só leitura): transferências que entraram/saíram, despesas da empresa pagas pela conta (com situação da nota: anexada ou **PENDENTE**), IOF em destaque, ajustes e o **saldo** (`recebidas − enviadas − despesas + ajustes`, negativo = a empresa deve ao sócio). O saldo bate, centavo a centavo, com o resultado da conta em Saldos por Conta. O CSV sai com BOM, `;`, vírgula decimal, linhas de resumo no fim e proteção contra fórmula de planilha.
+- Seed das 4 contas iniciais (Caixinha, Conta Azul, Acredicoop, Sicoob) passou de "atualiza a cada boot" para **"só cria se faltar"** — senão renomear/inativar pelo app era desfeito no deploy seguinte.
+- Classificação do agente: as duas rotas novas são `soAdmin` (o Luke nunca cria nem edita conta).
+- **Contas protegidas (em linguagem simples):** a **Caixinha** e a **Conta Azul** não podem ser inativadas nem perder a palavra do nome pela tela, escrita igual, sem trocar acento (400 `CONTA_PROTEGIDA`), porque o sistema as encontra pelo nome (a Caixinha recebe todo o dinheiro vivo; a Conta Azul fica ativa para consulta). **Não se cria outra conta de "Dinheiro"** (400 `TIPO_DINHEIRO_NAO_CRIAVEL`) e **só existe uma "Conta do sócio"** (409 `CONTA_SOCIO_JA_EXISTE`, mesmo que a primeira esteja inativa). Nome e observação só aceitam texto (objeto/lista = 400 `NOME_INVALIDO` / `OBS_INVALIDA`).
+- Criar/editar conta roda em transação com trava do banco (`pg_advisory_xact_lock`): vários cliques/POSTs ao mesmo tempo com o mesmo nome criam **uma só** conta (os demais levam 409).
+- CSV do relatório: 3ª coluna agora se chama "Origem / Destino / Fornecedor" (na transferência enviada mostra o destino).
+
+**O que foi removido:** nada (nenhum campo, rota ou tela; schema inalterado).
+
+**O que ficou igual:** `GET /api/contas-financeiras`, transferir/desfazer da Conciliação, DRE, Fluxo de Caixa, Saldos por Conta e extrato por conta, baixa de Contas a Pagar, lançamentos e distribuição/antecipação de lucros existentes, API da IA.
+
+**Como usar:** Financeiro → Saldos por Conta → **Nova conta** (admin) → tipo **Conta do sócio** (ou use a "Banco Clarkson" que já existe). Na Conciliação, marque a saída como Transferência entre contas e escolha "Banco Clarkson"; no Contas a Pagar, dê baixa escolhendo "Banco Clarkson" quando o sócio pagou a despesa. No extrato da conta do sócio: **Relatório para a contabilidade → Baixar CSV**.
+
 ## 07/12/2026 — Cadastrar receita pela Conciliação Bancária (entrada que não é venda)
 
 **Por quê:** dinheiro que entra no banco sem venda no app (ressarcimento, indenização, saldo do sistema antigo) não tinha como ser registrado nem conciliado.

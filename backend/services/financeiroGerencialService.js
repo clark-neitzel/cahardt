@@ -1016,6 +1016,8 @@ module.exports = {
     margemProdutos,
     agingRecebiveis,
     dashboardFinanceiro,
+    // helpers de dia/fuso SP e arredondamento (reuso: contaSocioRelatorioService)
+    ymdSP, inicioDiaSP, fimDiaSP, round2,
     // puras (testáveis offline)
     gerarBuckets,
     agregarFluxo,

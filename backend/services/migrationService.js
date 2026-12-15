@@ -164,19 +164,15 @@ const migrationService = {
             );`,
 
             // Seed Contas Financeiras
+            // ON CONFLICT DO NOTHING (era DO UPDATE): este seed roda a CADA boot. Com DO UPDATE, renomear ou
+            // inativar uma dessas 4 contas pelo app (PUT /api/contas-financeiras/:id) era desfeito no
+            // próximo deploy. Agora o seed só semeia o que falta — o que o dono editou fica.
             `INSERT INTO "contas_financeiras" ("id", "nome_banco", "tipo_uso", "ativo", "ultima_captura_em", "fonte_venda_id", "opcao_condicao", "updated_at") VALUES
             ('1dc7f96e-7658-4e0c-8d0a-5c5980234c90', 'Caixinha', 'DINHEIRO', true, '2026-02-01T12:58:20.667Z', '5bf9e998-34bf-4e6a-8e20-9e4b34c4b053', 'À vista', NOW()),
             ('ed4798c2-f8e3-4e87-9ff3-8f264dcf6aa0', 'Conta Azul', 'BOLETO_BANCARIO', true, '2026-01-22T20:45:40.396Z', '4e83e2f3-3950-47f5-9d5d-c43974506dfa', '1x', NOW()),
             ('dc83b583-4a49-47c4-b238-c7d14ab77d5f', 'Acredicoop', 'BOLETO_BANCARIO', true, '2026-01-22T20:48:03.238Z', '4e83e2f3-3950-47f5-9d5d-c43974506dfa', '1x', NOW()),
             ('f756dd56-4946-493e-9343-0a2e2fdfe681', 'Sicoob', 'BOLETO_BANCARIO', true, '2026-01-28T23:14:10.915Z', '4e83e2f3-3950-47f5-9d5d-c43974506dfa', '1x', NOW())
-            ON CONFLICT ("id") DO UPDATE SET
-                "nome_banco" = EXCLUDED."nome_banco",
-                "tipo_uso" = EXCLUDED."tipo_uso",
-                "ativo" = EXCLUDED."ativo",
-                "ultima_captura_em" = EXCLUDED."ultima_captura_em",
-                "fonte_venda_id" = EXCLUDED."fonte_venda_id",
-                "opcao_condicao" = EXCLUDED."opcao_condicao",
-                "updated_at" = NOW();`,
+            ON CONFLICT ("id") DO NOTHING;`,
 
             // Update 06: Campos NCM e Data Conta Azul Atualizada em Produtos
             `ALTER TABLE "produtos" ADD COLUMN IF NOT EXISTS "ncm" TEXT;`,

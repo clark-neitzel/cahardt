@@ -97,6 +97,9 @@ const CLASSIFICACAO = Object.freeze({
     'PUT /api/financeiro-gerencial/grupos-dre/ordem': f('editar'),
     'PUT /api/financeiro-gerencial/grupos-dre/:p': f('editar'),
     'DELETE /api/financeiro-gerencial/grupos-dre/:p': f('excluir'),
+    // /api/contas-financeiras (cadastro de banco/caixa: só admin humano — o agente nunca cria nem edita conta)
+    'POST /api/contas-financeiras': f('criar', { soAdmin: true }),
+    'PUT /api/contas-financeiras/:p': f('editar', { soAdmin: true }),
     // /api/contas-receber
     'POST /api/contas-receber/:p/anexos': f('criar'),
     'POST /api/contas-receber/baixa-lote': f('baixar', { aviso: AV.ASAAS }),

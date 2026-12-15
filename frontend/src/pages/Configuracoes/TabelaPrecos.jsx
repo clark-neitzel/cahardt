@@ -36,7 +36,8 @@ const TabelaPrecos = () => {
                 api.get('/categorias-estoque').then(r => r.data).catch(() => [])
             ]);
             setCondicoes(dados);
-            setBancos(bancosData.filter(b => b.ativo));
+            // a conta do sócio não pode ser "banco padrão" de condição de pagamento de cliente
+            setBancos(bancosData.filter(b => b.ativo && b.tipoUso !== 'CONTA_SOCIO'));
             // /produtos/categorias-ca devolve TODAS as categorias, inclusive as que não vão à venda
             // (Imobilizado). Marcar uma delas aqui daria lista vazia ao vendedor, sem explicação —
             // então nem chegam a ser oferecidas. Se a chamada falhar, a lista fica como era antes.

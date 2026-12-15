@@ -150,6 +150,7 @@ Para **tarifas repetidas** — taxa de boleto, taxa de PIX do Asaas, cada uma co
 Para lançamentos que são dinheiro **da própria empresa trocando de conta** (ex.: "PIX RECEBIDO - OUTRA IF - MESMA TIT.", TED entre os bancos da casa) — **não é receita nem despesa** e não deve ser conciliado com boleto nenhum:
 
 - **Buscar… → "Transferência entre contas"**: escolha **de qual conta veio** (se o dinheiro entrou) ou **para qual conta foi** (se saiu). Se a outra conta não estiver cadastrada, escolha **"Conta fora do sistema"**. Observação é opcional.
+- A conta de destino/origem pode ser a **conta do sócio ("Banco Clarkson")**: é assim que se registra o dinheiro da empresa repassado ao sócio. Ela aparece no fim da lista de contas e nunca vem pré-selecionada. Vai para o **Relatório para a contabilidade** (Financeiro → Saldos por Conta) e, como toda transferência, **não entra na DRE nem no Fluxo de Caixa**
 - A linha sai dos pendentes com a etiqueta roxa **"Transferência"** (mostra de/para qual conta) e pode ser **desfeita** pela setinha — desfazer apaga a transferência junto.
 - A transferência aparece na tela **Saldos por Conta**: coluna própria **"Transf. ±"** por conta (entra no Resultado) e linha roxa **"transferência"** no extrato da conta — separada de recebimentos e pagamentos, do jeito que a contabilidade espera.
 - Linhas pendentes cujo texto do banco indica transferência ("MESMA TIT.", "TRANSF") mostram uma dica roxa apontando esse botão.
