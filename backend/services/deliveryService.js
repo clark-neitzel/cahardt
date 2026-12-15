@@ -149,7 +149,9 @@ const deliveryService = {
 
     // Backfill: cria delivery_status em PEDIDO para todos os pedidos elegiveis
     // (item de categoria ativa) que ainda não têm registro.
-    backfillStatus: async () => {
+    // `dispararAgenda: false` = quem chama (a conferência de 10 min da agenda Google) cria os eventos ele mesmo,
+    // em seguida; evita a fila paralela de sincronização e qualquer chance de evento em dobro.
+    backfillStatus: async ({ dispararAgenda = true } = {}) => {
         const filtros = await deliveryService._produtoWhereFiltros();
         if (!filtros.length) return 0;
 
@@ -176,6 +178,7 @@ const deliveryService = {
         });
 
         // Agenda Google Produção: o pedido ENTRA no quadro agora — cria o evento (best-effort, fora de transação)
+        if (!dispararAgenda) return faltantes.length;
         try {
             const gcal = require('./googleCalendarService');
             const ids = faltantes.map(p => p.id);

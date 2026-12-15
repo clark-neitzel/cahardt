@@ -465,6 +465,12 @@ async function reconciliarQuadroDelivery() {
     try {
         const c = await _contexto();
         if (!c.cal) return { ...r, motivo: c.motivo };
+        // 0) Cria a ficha do quadro (DeliveryStatus, etapa PEDIDO) dos pedidos elegíveis que ainda não têm — antes isso só
+        //    acontecia quando alguém abria a aba Delivery, e o pedido ficava fora da agenda até lá. `dispararAgenda: false`:
+        //    os eventos são criados logo abaixo, por esta própria rotina (uma só fila, sem evento em dobro).
+        //    Falha aqui não derruba a conferência (segue com o que já existe no quadro).
+        try { r.fichasCriadas = await require('./deliveryService').backfillStatus({ dispararAgenda: false }); }
+        catch (e) { console.error('[GoogleCalendar] reconciliarQuadroDelivery (criar fichas):', e?.message || e); r.erros++; }
         const desde = new Date(Date.now() - JANELA_RECONCILIA_MS);
         const dss = await prisma.deliveryStatus.findMany({ select: { pedidoId: true, etapa: true, updatedAt: true } });
         const todosDs = dss.map(x => x.pedidoId);
@@ -512,7 +518,7 @@ async function reconciliarQuadroDelivery() {
             if (!x.id) r.removidos++; else if (it.tipo === 'cri') r.criados++; else r.atualizados++;
             await pausa();
         }
-        if (r.criados || r.atualizados || r.removidos || r.erros) console.log(`[GoogleCalendar] reconciliarQuadroDelivery: ${JSON.stringify(r)}`);
+        if (r.criados || r.atualizados || r.removidos || r.erros || r.fichasCriadas) console.log(`[GoogleCalendar] reconciliarQuadroDelivery: ${JSON.stringify(r)}`);
         return r;
     } catch (e) {
         console.error('[GoogleCalendar] reconciliarQuadroDelivery:', e?.message || e);
