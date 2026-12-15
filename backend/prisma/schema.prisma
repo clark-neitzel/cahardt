@@ -2404,6 +2404,26 @@ model CaixaContagem {
   @@map("caixa_contagens")
 }
 
+// Cliente da rota SEM atendimento que o Caixa finalizou em lote como "não atendido" (com motivo),
+// para zerar a pendência do dia — mesmo retroativo. NÃO é Atendimento (não aparece no painel,
+// não conta como visita). Sem FK de propósito (aditivo, não trava cadastro/exclusão).
+model CaixaAtendimentoFinalizado {
+  id                String   @id @default(uuid())
+  vendedorId        String   @map("vendedor_id")
+  clienteId         String   @map("cliente_id")
+  dataReferencia    String   @map("data_referencia") // 'YYYY-MM-DD' do caixa
+  motivo            String // NAO_ATENDEU | NAO_FOI_ATRAS | JA_ATENDIDO_SEM_REGISTRO | CLIENTE_SEM_RESPOSTA | ROTA_NAO_RODOU | OUTRO
+  observacao        String?  @db.Text
+  finalizadoPorId   String   @map("finalizado_por_id")
+  finalizadoPorNome String   @map("finalizado_por_nome")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@unique([vendedorId, clienteId, dataReferencia])
+  @@index([vendedorId, dataReferencia])
+  @@index([clienteId])
+  @@map("caixa_atendimentos_finalizados")
+}
+
 model CaixaDiario {
   id             String @id @default(uuid())
   vendedorId     String @map("vendedor_id")

@@ -25,6 +25,19 @@ const caixaService = {
         return response.data;
     },
 
+    // Finalizar em lote os clientes da rota sem atendimento (registra "não atendido"; não cria atendimento).
+    // payload: { vendedorId, data, clienteIds[], motivo, observacao? }
+    finalizarAtendimentos: async (payload) => {
+        const response = await api.post('/caixa/atendimentos-finalizar', payload);
+        return response.data;
+    },
+
+    // payload: { vendedorId, data, clienteId }
+    desfazerFinalizacaoAtendimento: async (payload) => {
+        const response = await api.post('/caixa/atendimentos-finalizar/desfazer', payload);
+        return response.data;
+    },
+
     conferirCaixa: async (dados) => {
         const response = await api.post('/caixa/conferir', dados);
         return response.data;

@@ -216,6 +216,10 @@ const CLASSIFICACAO = Object.freeze({
     'POST /api/caixa/conferencia-dinheiro/conferir': f('baixar'),
     'POST /api/caixa/contagem-dinheiro': f('criar'),
     'POST /api/caixa/conferencia-dinheiro/desfazer': f('estornar'),
+    // Finaliza em lote "clientes da rota sem atendimento" (zera pendência do dia; NÃO cria Atendimento)
+    // semprePede: finalizar LIBERA a trava de Pendências de Rota do vendedor (iniciar o dia) — o dono decide sempre
+    'POST /api/caixa/atendimentos-finalizar': f('baixar', { semprePede: 'finalizar libera a trava de Pendências de Rota do vendedor (ele volta a poder iniciar o dia)' }),
+    'POST /api/caixa/atendimentos-finalizar/desfazer': f('estornar', { semprePede: 'desfazer a finalização devolve o cliente às pendências de rota do vendedor' }),
     'POST /api/caixa/fechar': f('baixar'),
     'POST /api/caixa/conferir': f('baixar'),
     'POST /api/caixa/reverter-conferencia': f('estornar'),

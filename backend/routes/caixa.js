@@ -29,10 +29,9 @@ const {
 } = require('../services/condicaoRecebimentoService');
 const cfgConferencia = require('../config/caixaConferenciaConfig');
 // Caixa só de segunda a sexta: o movimento de sáb/dom é prestado na segunda.
-const { intervaloDoCaixa, ehFimDeSemana, dataCaixaDe, hojeStr, diaUtilSeguinte } = require('../utils/diasUteisCaixa');
-// Rota "como era no dia" (reconstrói Dia_de_venda/idVendedor pelo audit_log) — usada para
-// não cobrar em caixa retroativo cliente que só entrou na rota depois do dia.
-const rotaHistoricaService = require('../services/rotaHistoricaService');
+const { intervaloDoCaixa, ehFimDeSemana, dataCaixaDe } = require('../utils/diasUteisCaixa');
+// Clientes da rota sem atendimento + finalização em lote pelo Caixa (não é Atendimento)
+const caixaAtendimentoService = require('../services/caixaAtendimentoService');
 
 // ── Helpers ──
 // Status de ContaReceber que NÃO representam dinheiro a prestar no caixa.
@@ -885,56 +884,17 @@ router.get('/resumo', async (req, res) => {
             orderBy: { createdAt: 'asc' }
         });
 
-        // Clientes do dia da rota do vendedor que NÃO foram atendidos/pedidos/entregues.
-        // Caixa de HOJE: cadastro atual já É a rota do dia (mais rápido, sem tocar audit_logs).
-        // Caixa RETROATIVO: reconstruído como a rota ERA no dia (rotaHistoricaService) — senão
-        // cobra cliente que só entrou na rota (Dia_de_venda/vendedor) depois, pelo Mapa de
-        // Clientes (regra do dono: "como aconteceu depois, não pode envolver no retroativo").
-        let clientesDoDia;
-        if (data === hojeStr()) {
-            const DIAS_SIGLA_BE = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'];
-            const siglaDoDia = DIAS_SIGLA_BE[new Date(data + 'T12:00:00').getDay()];
-            const clientesHoje = await prisma.cliente.findMany({
-                where: {
-                    idVendedor: targetVendedor,
-                    Ativo: true,
-                    Dia_de_venda: { contains: siglaDoDia, mode: 'insensitive' }
-                },
-                select: { UUID: true, NomeFantasia: true, Nome: true, Dia_de_venda: true }
-            });
-            clientesDoDia = clientesHoje
-                // Dia_de_venda é "SEG,QUA" — validar match exato para evitar falso-positivo (ex: "DOMINGO")
-                .filter(c => (c.Dia_de_venda || '').toUpperCase().split(',').map(s => s.trim()).includes(siglaDoDia))
-                .map(c => ({ clienteId: c.UUID, clienteNome: c.NomeFantasia || c.Nome, diaVenda: c.Dia_de_venda }));
-        } else {
-            clientesDoDia = await rotaHistoricaService.clientesDaRotaNoDia(targetVendedor, data);
-        }
-        // Atendimento de COMPENSAÇÃO: a trava de Pendências de Rota obriga o vendedor a
-        // registrar o atendimento (ou "Sem resposta / Ausente") do cliente de ontem ANTES de
-        // iniciar o dia seguinte — então esse registro nasce com a data de HOJE, não a de ontem.
-        // O caixa de ontem tem que enxergá-lo, senão fica "26 clientes sem atendimento" para
-        // sempre e ninguém imprime/fecha o caixa (caso real: Jociel, 09/10/2026). Mesma janela
-        // da trava (atendimentoService.buscarPendenciasRota): até o fim do dia útil seguinte.
-        let atendimentosCompensacao = [];
-        if (clientesDoDia.length > 0) {
-            const ultimoDiaDoCaixa = diasDoCaixaAtual[diasDoCaixaAtual.length - 1];
-            const fimCompensacao = new Date(`${diaUtilSeguinte(ultimoDiaDoCaixa)}T23:59:59.999Z`);
-            atendimentosCompensacao = await prisma.atendimento.findMany({
-                where: {
-                    clienteId: { in: clientesDoDia.map(c => c.clienteId) },
-                    criadoEm: { gt: fimDia, lte: fimCompensacao },
-                    tipo: { not: 'FINANCEIRO' },
-                },
-                select: { clienteId: true }
-            });
-        }
-        const atendidosIds = new Set([
-            ...atendimentosDia.filter(a => a.clienteId).map(a => a.clienteId),
-            ...atendimentosCompensacao.map(a => a.clienteId),
-            ...pedidosDoVendedorDia.map(p => p.clienteId),
-            ...entregas.filter(e => e.clienteId).map(e => e.clienteId)
-        ]);
-        const clientesNaoAtendidos = clientesDoDia.filter(c => !atendidosIds.has(c.clienteId));
+        // Clientes do dia da rota do vendedor que NÃO foram atendidos/pedidos/entregues (e que o
+        // Caixa ainda não finalizou como "não atendido"). A conta mora em caixaAtendimentoService
+        // — a mesma da rota POST /atendimentos-finalizar (o servidor nunca confia no navegador).
+        const {
+            clientesNaoAtendidos,
+            finalizadosSemAtendimento: clientesFinalizadosSemAtendimento
+        } = await caixaAtendimentoService.calcularClientesNaoAtendidos({
+            vendedorId: targetVendedor,
+            data,
+            contexto: { diasDoCaixa: diasDoCaixaAtual, inicioDia, fimDia, atendimentosDia, pedidosDoVendedorDia, entregas }
+        });
 
         // Pendências para "deixar o dia certo" (escondem o VALOR A PRESTAR até serem resolvidas)
         // Só o que faz o dia estar incompleto operacionalmente — NÃO inclui financeiro (baixas/devoluções).
@@ -1064,6 +1024,7 @@ router.get('/resumo', async (req, res) => {
                 hora: a.criadoEm
             })),
             clientesNaoAtendidos,
+            clientesFinalizadosSemAtendimento,
             pedidosVendedor: pedidosDoVendedorDia.map(p => ({
                 pedidoId: p.id,
                 numero: p.numero,
@@ -1360,6 +1321,41 @@ router.post('/conferencia-dinheiro/desfazer', async (req, res) => {
     } catch (e) {
         if (!e.status) console.error('Erro ao desfazer conferência:', e);
         res.status(e.status || 500).json({ error: e.message || 'Erro ao desfazer a conferência.' });
+    }
+});
+
+// ── POST /atendimentos-finalizar — Finaliza em lote "clientes da rota sem atendimento" ──
+// Marca como NÃO atendidos (com motivo) para zerar a pendência do caixa do dia — mesmo
+// retroativo. NÃO cria Atendimento. O servidor recalcula os pendentes (não confia no navegador)
+// e só grava quem ainda está pendente. Idempotente. Só editor do Caixa (admin ou Pode_Editar_Caixa).
+router.post('/atendimentos-finalizar', checkEditor, async (req, res) => {
+    try {
+        const { vendedorId, data, clienteIds, motivo, observacao } = req.body || {};
+        const resultado = await caixaAtendimentoService.finalizar({
+            vendedorId: vendedorId || req.user.id, // mesma regra de alvo do /resumo
+            data, clienteIds, motivo, observacao,
+            usuario: { id: req.user.id, nome: req.user.nome }
+        });
+        res.json(resultado);
+    } catch (e) {
+        if (!e.status) console.error('Erro ao finalizar atendimentos do caixa:', e);
+        res.status(e.status || 500).json({ error: e.status ? e.message : 'Erro ao finalizar os atendimentos.' });
+    }
+});
+
+// ── POST /atendimentos-finalizar/desfazer — Volta um cliente a aparecer como pendente ──
+router.post('/atendimentos-finalizar/desfazer', checkEditor, async (req, res) => {
+    try {
+        const { vendedorId, data, clienteId } = req.body || {};
+        const resultado = await caixaAtendimentoService.desfazer({
+            vendedorId: vendedorId || req.user.id,
+            data, clienteId,
+            usuario: { id: req.user.id, nome: req.user.nome }
+        });
+        res.json(resultado);
+    } catch (e) {
+        if (!e.status) console.error('Erro ao desfazer finalização de atendimento do caixa:', e);
+        res.status(e.status || 500).json({ error: e.status ? e.message : 'Erro ao desfazer a finalização.' });
     }
 });
 

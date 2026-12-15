@@ -135,6 +135,25 @@ const PEDIDO_VALIDO = () => ({
 });
 const FILTRO_NAO_PAUSADO = () => ({ OR: [{ pausa: { is: null } }, { pausa: { is: { pausadoAte: { lte: new Date() } } } }] });
 
+// Clientes que o CAIXA finalizou como "não atendido" para (vendedor dono da rota, dia cobrado):
+// contam como resolvidos na trava de Pendências de Rota (tela PendenciaRotaGateway e recusa de
+// iniciar o dia em diarioService, ambos via buscarPendenciasRota). Desfazer a finalização apaga a
+// linha e o cliente volta a ser pendência. Se a consulta falhar, cai no comportamento antigo
+// (ninguém finalizado) — a trava nunca pode ficar indisponível por causa disso.
+async function idsFinalizadosPeloCaixa(vendedorId, dataISO, clienteIds) {
+    if (!clienteIds.length) return new Set();
+    try {
+        const linhas = await prisma.caixaAtendimentoFinalizado.findMany({
+            where: { vendedorId, dataReferencia: dataISO, clienteId: { in: clienteIds } },
+            select: { clienteId: true },
+        });
+        return new Set(linhas.map(l => l.clienteId));
+    } catch (e) {
+        console.error('[atendimentoService] consulta de finalizados pelo caixa falhou:', e.message);
+        return new Set();
+    }
+}
+
 const atendimentoService = {
 
     // Registra um atendimento (para Lead ou Cliente)
@@ -517,9 +536,11 @@ const atendimentoService = {
             })
         ]);
 
+        const finalizadosCaixa = await idsFinalizadosPeloCaixa(vendedorId, diaAnteriorISO, uuids);
         const clientesAtendidos = new Set([
             ...atendimentos.map(a => a.clienteId),
-            ...pedidos.map(p => p.clienteId)
+            ...pedidos.map(p => p.clienteId),
+            ...finalizadosCaixa // caixa finalizou como "não atendido": libera a trava
         ]);
 
         const clientesPendentes = clientesDoDia.filter(c => !clientesAtendidos.has(c.UUID));
@@ -557,7 +578,9 @@ const atendimentoService = {
             prisma.atendimento.count({ where: { clienteId, criadoEm: { gte: inicioDia, lte: fimHoje }, tipo: { not: 'FINANCEIRO' } } }),
             prisma.pedido.count({ where: { clienteId, ...PEDIDO_VALIDO(), createdAt: { gte: inicioPedidos, lte: fimHoje } } }),
         ]);
-        return nAt === 0 && nPed === 0;
+        if (nAt !== 0 || nPed !== 0) return false;
+        const finalizados = await idsFinalizadosPeloCaixa(vendedorId, ref.diaAnteriorISO, [clienteId]);
+        return !finalizados.has(clienteId);
     },
 
     // Retoma as visitas de um cliente pausado (apaga a pausa). Idempotente.
@@ -721,5 +744,8 @@ const atendimentoService = {
         return { data, total, page, limit, totalPages: Math.ceil(total / limit) || 1, clientesComPedido, resumo };
     }
 };
+
+// Reaproveitado pelo Caixa (caixaAtendimentoService) para cobrar clientes pelo MESMO critério de pausa.
+atendimentoService.FILTRO_NAO_PAUSADO = FILTRO_NAO_PAUSADO;
 
 module.exports = atendimentoService;

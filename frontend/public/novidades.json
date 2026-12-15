@@ -1,5 +1,11 @@
 [
   {
+    "slug": "finalizar-atendimentos-caixa",
+    "titulo": "Caixa: finalizar clientes sem atendimento",
+    "resumo": "Sobrou cliente da rota sem atendimento travando o dia? No Caixa, agora dá para marcar vários de uma vez, escolher o motivo e finalizar. Não cria atendimento — só registra que o cliente não foi atendido — e dá para desfazer. Quem opera o caixa usa pela linha laranja do 'Falta para fechar o dia'. Finalizar também tira a pendência de rota do vendedor, o Caixa passa a contar o atendimento registrado por qualquer pessoa e cliente com visitas pausadas não é mais cobrado.",
+    "data": "2026-12-15"
+  },
+  {
     "slug": "local-de-entrega",
     "titulo": "Local de entrega no pedido",
     "resumo": "Cliente que recebe em outra loja? Agora cada pedido diz onde entregar: outra loja, endereço do cadastro ou outro endereço. O motorista é avisado ao abrir o mapa e a etiqueta e a carga seguem o local. A nota fiscal e a cobrança continuam com o endereço do cadastro.",

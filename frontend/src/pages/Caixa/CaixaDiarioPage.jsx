@@ -4,7 +4,7 @@ import caixaService from '../../services/caixaService';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     Wallet, Truck, Fuel, Package, CheckCircle, AlertTriangle,
-    Lock, Printer, ClipboardCheck, ChevronDown, ChevronUp, ReceiptText, Plus, Undo2, FlaskConical, Edit3, RotateCcw, Home, MapPin, DollarSign, Loader2, RefreshCcw
+    Lock, Printer, ClipboardCheck, ChevronDown, ChevronUp, ReceiptText, Plus, Undo2, FlaskConical, Edit3, RotateCcw, Home, MapPin, DollarSign, Loader2, RefreshCcw, Ban
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
@@ -21,6 +21,7 @@ import SeloInadimplencia from '../../components/SeloInadimplencia';
 import PopupContasEmAberto from '../../components/PopupContasEmAberto';
 import useInadimplenciaLote from '../../hooks/useInadimplenciaLote';
 import CampoNumero from '../../components/CampoNumero';
+import AtendimentosPendentesCaixa from './AtendimentosPendentesCaixa';
 import { diaMes } from '../../utils/entregaCaixa';
 
 const SESSION_KEY = '@CAHardt:CaixaFiltros';
@@ -39,6 +40,15 @@ const fmtDataCurtaSemFuso = (data) => {
     const d = new Date(data);
     if (isNaN(d.getTime())) return '';
     return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+// 'dd/mm HH:mm' no fuso de São Paulo (vazio se a data vier ausente/inválida)
+const fmtDiaHora = (valor) => {
+    if (!valor) return '';
+    const d = new Date(valor);
+    if (isNaN(d.getTime())) return '';
+    const dia = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+    const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+    return `${dia} ${hora}`;
 };
 const SeloGps = ({ selo }) => {
     if (!selo?.status) return null;
@@ -338,6 +348,8 @@ const CaixaDiarioPage = () => {
     const [expandedEntregas, setExpandedEntregas] = useState(false);
     const [expandedAmostras, setExpandedAmostras] = useState(false);
     const [expandedAtendimentos, setExpandedAtendimentos] = useState(false);
+    const [showFinalizarAtend, setShowFinalizarAtend] = useState(false); // modal "Clientes sem atendimento"
+    const [desfazendoAtend, setDesfazendoAtend] = useState(null); // clienteId em desfazer
     const [showDespesaModal, setShowDespesaModal] = useState(false);
     const [veiculoFichaId, setVeiculoFichaId] = useState(null);
     const [editandoKm, setEditandoKm] = useState(false);
@@ -565,6 +577,23 @@ const CaixaDiarioPage = () => {
             }
         }
         irParaImpressao();
+    };
+
+    // Desfaz a finalização "sem atendimento" de um cliente (volta a ser pendente do dia)
+    const desfazerFinalizacao = async (c) => {
+        if (desfazendoAtend) return;
+        const nome = c?.clienteNome || 'este cliente';
+        if (!confirm(`Desfazer a finalização de ${nome}? Ele volta a aparecer como cliente sem atendimento e como pendência de rota do vendedor.`)) return;
+        setDesfazendoAtend(c.clienteId);
+        try {
+            await caixaService.desfazerFinalizacaoAtendimento({ vendedorId: vendedorId || user?.id, data, clienteId: c.clienteId });
+            toast.success('Finalização desfeita.');
+            fetchResumo();
+        } catch (error) {
+            toast.error(error.response?.data?.error || 'Erro ao desfazer a finalização.');
+        } finally {
+            setDesfazendoAtend(null);
+        }
     };
 
     // Abre a lista de entregas e rola até ela (usado pelos avisos de pendência,
@@ -1499,6 +1528,9 @@ const CaixaDiarioPage = () => {
                             }))
                         ].sort((a, b) => new Date(a.hora) - new Date(b.hora));
 
+                        const naoAtend = resumo.clientesNaoAtendidos || [];
+                        const finalizadosAtend = resumo.clientesFinalizadosSemAtendimento || [];
+
                         return (
                             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
                                 <div className="flex items-center justify-between mb-3">
@@ -1532,6 +1564,26 @@ const CaixaDiarioPage = () => {
                                         <p className="text-xs text-red-600">Não atendidos</p>
                                     </div>
                                 </div>
+
+                                {/* Aparece mesmo com o card recolhido: quem opera o caixa acha sem expandir */}
+                                {naoAtend.length > 0 && (
+                                    isAdmin ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowFinalizarAtend(true)}
+                                            className="mt-3 w-full min-h-[44px] px-4 py-2 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm inline-flex items-center justify-center gap-2"
+                                        >
+                                            <Ban className="h-4 w-4" /> Finalizar sem atendimento ({naoAtend.length})
+                                        </button>
+                                    ) : (
+                                        <p className="mt-3 text-xs text-gray-500 text-center">Quem opera o caixa pode finalizar os clientes sem atendimento.</p>
+                                    )
+                                )}
+                                {!expandedAtendimentos && finalizadosAtend.length > 0 && (
+                                    <p className="mt-2 text-xs text-gray-500 text-center">
+                                        {finalizadosAtend.length} finalizado{finalizadosAtend.length > 1 ? 's' : ''} pelo caixa sem atendimento
+                                    </p>
+                                )}
 
                                 {expandedAtendimentos && linhas.length > 0 && (
                                     <div className="border-t border-gray-200 pt-3 mt-3 space-y-2">
@@ -1602,6 +1654,43 @@ const CaixaDiarioPage = () => {
                                         </div>
                                     </div>
                                 )}
+
+                                {expandedAtendimentos && finalizadosAtend.length > 0 && (
+                                    <div className="border-t border-gray-200 pt-3 mt-3">
+                                        <p className="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">
+                                            Finalizados pelo caixa ({finalizadosAtend.length})
+                                        </p>
+                                        <div className="space-y-1.5">
+                                            {finalizadosAtend.map((f) => {
+                                                const quando = fmtDiaHora(f.criadoEm);
+                                                const quem = f.finalizadoPorNome || '';
+                                                const motivoTxt = f.motivoLabel || f.motivo || '';
+                                                const rodape = [quem ? `por ${quem}` : '', quando].filter(Boolean).join(' · ');
+                                                return (
+                                                    <div key={f.id || f.clienteId} className="flex items-start justify-between gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="text-sm font-medium text-gray-900 truncate">{f.clienteNome || '—'}</p>
+                                                            {motivoTxt && <p className="text-xs text-gray-600">{motivoTxt}</p>}
+                                                            {f.observacao && <p className="text-xs text-gray-600 break-words">{f.observacao}</p>}
+                                                            {rodape && <p className="text-[11px] text-gray-500 mt-0.5">{rodape}</p>}
+                                                        </div>
+                                                        {isAdmin && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => desfazerFinalizacao(f)}
+                                                                disabled={desfazendoAtend === f.clienteId}
+                                                                className="shrink-0 min-h-[44px] px-3 text-xs font-medium text-primary border border-primary rounded-full hover:bg-mint/40 disabled:opacity-50 inline-flex items-center gap-1"
+                                                            >
+                                                                {desfazendoAtend === f.clienteId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
+                                                                Desfazer
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         );
                     })()}
@@ -1634,12 +1723,29 @@ const CaixaDiarioPage = () => {
                                     </li>
                                 )}
                                 {resumo.finalizacaoDia?.atendimentosPendentes > 0 && (
-                                    <li className="flex items-center gap-3 bg-white border border-orange-200 rounded-lg px-4 py-3">
-                                        <MapPin className="h-5 w-5 text-orange-500 flex-shrink-0" />
-                                        <span className="text-sm font-medium text-gray-800">
-                                            {resumo.finalizacaoDia.atendimentosPendentes} cliente{resumo.finalizacaoDia.atendimentosPendentes > 1 ? 's' : ''} da rota sem atendimento
-                                        </span>
-                                    </li>
+                                    isAdmin ? (
+                                        <li>
+                                            <button
+                                                onClick={() => setShowFinalizarAtend(true)}
+                                                className="w-full flex items-center gap-3 bg-white border border-orange-200 rounded-lg px-4 py-3 hover:bg-orange-100/60 hover:border-orange-300 text-left min-h-[44px]"
+                                            >
+                                                <MapPin className="h-5 w-5 text-orange-500 flex-shrink-0" />
+                                                <span className="text-sm font-medium text-gray-800">
+                                                    {resumo.finalizacaoDia.atendimentosPendentes} cliente{resumo.finalizacaoDia.atendimentosPendentes > 1 ? 's' : ''} da rota sem atendimento
+                                                    <span className="block text-xs font-normal text-orange-600 mt-0.5">Toque aqui — escolha os clientes e finalize sem atendimento</span>
+                                                </span>
+                                                <ChevronDown className="h-4 w-4 text-orange-400 ml-auto flex-shrink-0" />
+                                            </button>
+                                        </li>
+                                    ) : (
+                                        <li className="flex items-center gap-3 bg-white border border-orange-200 rounded-lg px-4 py-3">
+                                            <MapPin className="h-5 w-5 text-orange-500 flex-shrink-0" />
+                                            <span className="text-sm font-medium text-gray-800">
+                                                {resumo.finalizacaoDia.atendimentosPendentes} cliente{resumo.finalizacaoDia.atendimentosPendentes > 1 ? 's' : ''} da rota sem atendimento
+                                                <span className="block text-xs font-normal text-orange-600 mt-0.5">Quem opera o caixa pode finalizar</span>
+                                            </span>
+                                        </li>
+                                    )
                                 )}
                                 {resumo.pendencias?.devolucoesNaoFeitas > 0 && (
                                     <li>
@@ -1832,6 +1938,17 @@ const CaixaDiarioPage = () => {
                         )}
                     </div>
                 </div>
+            )}
+            {showFinalizarAtend && isAdmin && (
+                <AtendimentosPendentesCaixa
+                    clientes={resumo?.clientesNaoAtendidos || []}
+                    data={data}
+                    hoje={today}
+                    vendedorId={vendedorId || user?.id}
+                    vendedorNome={vendedores.find(v => v.id === (vendedorId || user?.id))?.nome || user?.nome}
+                    onClose={() => setShowFinalizarAtend(false)}
+                    onFinalizado={() => { fetchResumo(); bumpPilulas(); }}
+                />
             )}
             {showDespesaModal && (
                 <NovaDespesaModal

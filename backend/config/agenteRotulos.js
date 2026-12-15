@@ -218,6 +218,8 @@ const ROTULOS = {
     'POST /api/caixa/conferencia-dinheiro/conferir': 'Conferir o dinheiro de um caixa',
     'POST /api/caixa/contagem-dinheiro': 'Registrar a contagem do dinheiro do caixa',
     'POST /api/caixa/conferencia-dinheiro/desfazer': 'Desfazer a conferência do dinheiro',
+    'POST /api/caixa/atendimentos-finalizar': 'Finalizar clientes da rota sem atendimento no caixa',
+    'POST /api/caixa/atendimentos-finalizar/desfazer': 'Desfazer a finalização de cliente sem atendimento no caixa',
     'POST /api/caixa/fechar': 'Fechar o caixa do dia',
     'POST /api/caixa/conferir': 'Conferir o caixa de um motorista/vendedor',
     'POST /api/caixa/reverter-conferencia': 'Reverter a conferência do caixa',
