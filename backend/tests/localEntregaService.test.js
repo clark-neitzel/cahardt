@@ -540,7 +540,7 @@ test('gravarEnderecoDoPedido: apagar o texto de um "outro endereço" com cidade 
 function simularRemocao() {
     const lojaRow = { clienteUuid: 'c1', ativo: true, logradouro: 'Rua Dona Francisca', numero: '500', cidade: 'Joinville', pontoGps: null };
     const base = (id, extra) => ({ id, numero: Number(id.slice(1)), especial: false, bonificacao: false, dataVenda: new Date('2026-12-20'), embarque: null, localEntrega: null, kitFestaPedido: null, ...extra });
-    const estado = { loja: lojaRow, logs: [], atualizados: null, where: null, opcoesTx: null };
+    const estado = { loja: lojaRow, logs: [], atualizados: null, where: null, wheres: [], opcoesTx: null };
     const candidatos = [
         base('p1', { localEntrega: { modo: 'LOJA' }, embarque: { numero: 123 } }),                       // volta (em carga)
         base('p2', { localEntrega: { modo: 'AVULSO', cidade: 'Blumenau', enderecoTexto: 'Rua Z' } }),   // tem cidade: continua
@@ -560,7 +560,16 @@ function simularRemocao() {
         if (!estado.loja.ativo) return { count: 0 };
         estado.loja = { ...estado.loja, ...data }; return { count: 1 };
     };
-    prisma.pedido.findMany = async ({ where }) => { estado.where = where; return candidatos; };
+    // `estado.where` = o where de pedidosAfetadosPelaLoja (1ª consulta), de onde quer que venham as chamadas seguintes.
+    // Com o recurso de rotas ligado, `desativar` ainda consulta os pedidos em carga do cliente para marcar as rotas salvas
+    // (rotaSalva.marcarRecalcularPorClientes, where com `embarqueId`): essa NÃO é a consulta conferida e devolve [] (sem
+    // pedidos → nenhuma rota é tocada, nada bate no banco real).
+    prisma.pedido.findMany = async ({ where }) => {
+        estado.wheres.push(where);
+        if (where && Object.prototype.hasOwnProperty.call(where, 'embarqueId')) return [];
+        if (!estado.where) estado.where = where;
+        return candidatos;
+    };
     prisma.pedidoLocalEntrega.findMany = async () => [{ pedidoId: 'p1' }];
     prisma.pedidoLocalEntrega.updateMany = async (args) => { estado.atualizados = args; return { count: 1 }; };
     prisma.clienteLocalEntregaLog.create = async ({ data }) => { estado.logs.push(data); return data; };
