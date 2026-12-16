@@ -509,6 +509,9 @@ export default function useSeparacaoCarga({ impressoraId, impressorasProntas = f
 
     const mais = (k) => tocarLinha(k, (l, q) => { l.q = Math.min(q, arred(l.q) + 1); l.t = true; });
     const menos = (k) => tocarLinha(k, (l) => { l.q = Math.max(0, arred(l.q) - 1); l.t = true; });
+    // por CAIXA: soma/tira `porCaixa` unidades de uma vez (continua guardado em unidades; mesmo teto 0..pedido)
+    const maisCx = (k, porCaixa) => { const pc = Number(porCaixa) || 0; if (pc > 0) tocarLinha(k, (l, q) => { l.q = Math.min(q, arred(arred(l.q) + pc)); l.t = true; }); };
+    const menosCx = (k, porCaixa) => { const pc = Number(porCaixa) || 0; if (pc > 0) tocarLinha(k, (l) => { l.q = Math.max(0, arred(arred(l.q) - pc)); l.t = true; }); };
     const tudo = (k) => tocarLinha(k, (l, q) => {
         if (arred(l.q) >= q && l.t) { l.q = 0; l.t = false; } else { l.q = q; l.t = true; }
         l.m = null;
@@ -643,7 +646,7 @@ export default function useSeparacaoCarga({ impressoraId, impressorasProntas = f
         online, navOnline, semRede, sincronizando, pendentes, erroServidor, tentarDeNovo, memoriaCheia, semControladorSW, prontoParaCamara, offline,
         cargas, erroLista, baixadas, abrindo,
         listar, abrirCarga, abrirBaixada, trocarCarga, sincronizar,
-        mais, menos, tudo, digitar, motivo, mudarBolsas, trocarRegra, numerar, limparOrdem, concluir,
+        mais, menos, maisCx, menosCx, tudo, digitar, motivo, mudarBolsas, trocarRegra, numerar, limparOrdem, concluir,
         imprimirBolsas, imprimirAgora, confirmarMudanca,
         etiquetas: dados.etiquetas || [],
         celula: (k) => celula(dados.estado, k),

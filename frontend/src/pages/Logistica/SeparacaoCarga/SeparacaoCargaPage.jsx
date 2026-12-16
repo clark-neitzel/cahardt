@@ -5,6 +5,7 @@ import { ClipboardCheck, Loader2 } from 'lucide-react';
 import { useFiltroSalvo } from '../../../hooks/useFiltrosSalvos';
 import impressaoEtiquetasService from '../../../services/impressaoEtiquetasService';
 import useSeparacaoCarga from './useSeparacaoCarga';
+import useAncoraRolagem from './useAncoraRolagem';
 import BarraCarga, { AvisosCarga, CartaoCarga, FaixaEtiquetas, juntarCargas } from './BarraCarga';
 import LinhaSeparacao from './LinhaSeparacao';
 import ListaPorPedido from './ListaPorPedido';
@@ -38,6 +39,9 @@ export default function SeparacaoCargaPage() {
     const [erroImpressoras, setErroImpressoras] = useState(''); // falha PERMANENTE da lista (403/500…): motivo + "Tentar de novo"
     const [tentativaImp, setTentativaImp] = useState(0);
     const avisoRef = useRef(null);
+    const raizRef = useRef(null);
+    const [capturarAncora, espacadorRef] = useAncoraRolagem(raizRef, soFalta, `${modo}|${aberto}`);   // "Só o que falta" não faz a tela pular (nem perto do fim da lista)
+    const alternarSoFalta = () => { capturarAncora(); setSoFalta((v) => !v); };
 
     // Em tela estreita (320–375 px) letra 29 deixaria a barra fixa ocupando quase tudo: o tamanho EFETIVO é limitado
     // pela largura (a escolha salva continua a mesma e vale inteira em tablet/computador).
@@ -179,13 +183,13 @@ export default function SeparacaoCargaPage() {
         const c = celula(estado, k);
         return (
             <LinhaSeparacao key={k} k={k} nome={p.nome} unidade={p.unidade} porCaixa={p.quantidadePorCaixa} pedir={idx.pedir.get(k)}
-                sep={separado(estado, idx, k)} cl={classe(estado, idx, k)} tocada={c.t} motivo={c.m} h={h} />
+                sep={separado(estado, idx, k)} cl={classe(estado, idx, k)} tocada={c.t} motivo={c.m} h={h} permiteCaixa />
         );
     };
 
     const conc = estado.conclusao;
     return (
-        <div className="sepc py-3 md:p-6" style={{ fontSize: `${letra}px` }}>
+        <div ref={raizRef} className="sepc py-3 md:p-6" style={{ fontSize: `${letra}px` }}>
             <div className="sepc-q">
                 <div className={`fixo ${painel ? 'ab' : ''}`} style={{ fontSize: `${letraFixo}px` }}>
                     <BarraCarga
@@ -199,7 +203,7 @@ export default function SeparacaoCargaPage() {
                         <div className="l1">
                             {vt}
                             <div className="txt">{txt}</div>
-                            <button type="button" className={`so ${soFalta ? 'on' : ''}`} onClick={() => setSoFalta((v) => !v)}>Só o que falta</button>
+                            <button type="button" className={`so ${soFalta ? 'on' : ''}`} onClick={alternarSoFalta}>Só o que falta</button>
                         </div>
                         <div className="bar"><i style={{ width: `${pct}%`, background: corBarra(pct) }} /></div>
                     </div>
@@ -230,16 +234,18 @@ export default function SeparacaoCargaPage() {
                             {carga.produtos.filter((p) => !soFalta || classe(estado, idx, h.chaveCarga(p.produtoId)) !== 'ok').map(linhaProduto)}
                             {soFalta && carga.produtos.every((p) => classe(estado, idx, h.chaveCarga(p.produtoId)) === 'ok') && <div className="vazio">Tudo separado.</div>}
                         </div>
-                        <div className="fim">
+                        <div className="fim" data-ancora="fim">
                             <FicouFaltando itens={faltas(estado, idx, ksCarga)} />
                             <button type="button" className="big" onClick={pedirConcluir}>Concluir separação da carga</button>
                         </div>
                     </>
                 ) : (
                     <ListaPorPedido carga={carga} idx={idx} estado={estado} ordenados={ordenados} aberto={aberto} setAberto={setAberto}
-                        soFalta={soFalta} h={h} onConcluir={pedirConcluir} aoAbrir={() => window.scrollTo({ top: 0 })} />
+                        soFalta={soFalta} h={h} onConcluir={pedirConcluir} aoAbrir={() => window.scrollTo({ top: 0 })} permiteCaixa />
                 )}
             </div>
+            {/* espaçador do "Só o que falta" perto do fim da lista: altura controlada pelo useAncoraRolagem (0 quase sempre) */}
+            <div ref={espacadorRef} className="sepc-esp" aria-hidden="true" />
 
             <AvisoCargaMudou mudou={h.dados.mudou} onOk={h.confirmarMudanca} />
             {confirmar && (

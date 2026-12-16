@@ -101,6 +101,13 @@
 .sepc .rd{width:3em;height:3em;border-radius:999px;border:2px solid #6b7280;background:#fff;font-size:1.15em;font-weight:800;cursor:pointer;color:#111;flex-shrink:0;line-height:1}
 .sepc .tudo{min-height:3.3em;border-radius:999px;border:2px solid var(--primary);background:#fff;color:var(--primaryDark);font-weight:800;cursor:pointer;padding:.35em 1em;font-size:.95em;line-height:1.15}
 .sepc .it.ok .tudo{background:#16a34a;border-color:#16a34a;color:#fff}
+/* produto com caixa: 2 andares sempre (nome em cima, 3 números, botões embaixo: "± cx", "± pacote" e "Separei tudo") */
+.sepc .it.tcx{grid-template-columns:repeat(3,minmax(0,9em)) minmax(0,1fr)}
+.sepc .it.tcx .nm,.sepc .it.tcx .acts{grid-column:1/-1}
+.sepc .it.tcx .acts .tudo{flex:1 1 auto}
+.sepc .acts .gr{display:flex;gap:.4em;flex-shrink:0}
+.sepc .rd.cxb{width:auto;min-width:3.9em;padding:0 .7em;font-size:1em;border-color:var(--primary);background:var(--mint);color:var(--primaryDark)}
+.sepc .nm small.sp{color:#006241;font-size:.7em}
 .sepc .mot{grid-column:1/-1;display:flex;gap:.5em;align-items:center;flex-wrap:wrap;border-top:1px dashed #d9b36a;padding-top:.6em}
 .sepc .mot>span{font-weight:800;font-size:.9em}
 .sepc .mot button{border:2px solid #6b7280;background:#fff;border-radius:999px;padding:.5em 1em;font-weight:800;font-size:.88em;cursor:pointer;min-height:max(44px,2.9em);color:#111}
@@ -163,11 +170,13 @@
 @container (max-width:52em){
 .sepc .it{grid-template-columns:1fr 1fr 1fr}
 .sepc .it .nm,.sepc .it .acts{grid-column:1/-1}
+.sepc .it.tcx{grid-template-columns:1fr 1fr 1fr}   /* "tcx" tem mais especificidade que .it: sem isto sobraria uma 4ª coluna vazia */
 .sepc .acts .tudo{flex:1 1 auto}
 }
 @container (max-width:75em){
 .sepc .dois .it{grid-template-columns:1fr 1fr 1fr}
 .sepc .dois .it .nm,.sepc .dois .it .acts{grid-column:1/-1}
+.sepc .dois .it.tcx{grid-template-columns:1fr 1fr 1fr}
 .sepc .dois .acts .tudo{flex:1 1 auto}
 }
 
@@ -204,3 +213,5 @@
 
 /* Conferência do motorista: aviso por linha "Separação avisou…" */
 .sepc .avs{grid-column:1/-1;margin-top:.45em;background:#fef3c7;border:2px solid #f59e0b;color:#92400e;border-radius:.7em;padding:.5em .75em;font-weight:800;font-size:.88em;line-height:1.3}
+/* espaçador do useAncoraRolagem: vazio (0) quase sempre; só ganha altura (medida, máx. 1 tela) perto do fim da lista ao LIGAR "Só o que falta" */
+.sepc .sepc-esp{height:0;width:100%;max-width:100%;overflow:hidden;overflow-anchor:none;pointer-events:none}

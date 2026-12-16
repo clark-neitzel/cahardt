@@ -12,10 +12,12 @@ const cidadeComRotulo = (x) => [x.cidade, rotuloDoLocal(x)].filter(Boolean).join
 // Modo "Por pedido": lista dos pedidos (com a ordem para separar) + detalhe do pedido aberto
 // (linhas, "Ficou faltando", bolsas/etiquetas e "Próximo pedido").
 // `textos` e `avisoLinha(chave)` (opcionais): vocabulário da conferência e a linha "Separação avisou…" por chave.
-export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, setAberto, soFalta, h, onConcluir, aoAbrir, textos = TEXTOS_SEPARACAO, avisoLinha = null }) {
+export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, setAberto, soFalta, h, onConcluir, aoAbrir, textos = TEXTOS_SEPARACAO, avisoLinha = null, permiteCaixa = false }) {
     const regra = estado.ordem?.regra || 'CARGA';
     const manual = estado.ordem?.manual || [];
     const ped = aberto ? idx.pedidos.get(aberto) : null;
+    // (só usado com permiteCaixa — a conferência do motorista não mostra caixas no por-pedido) quantidade por caixa vem do cadastro do produto (carga.produtos); os itens do pedido não trazem esse campo
+    const porCaixaDe = new Map((carga?.produtos || []).map((p) => [p.produtoId, p.quantidadePorCaixa]));
 
     const seg = (r, t) => <button type="button" className={regra === r ? 'on' : ''} onClick={() => h.trocarRegra(r)}>{t}</button>;
 
@@ -41,7 +43,7 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
                 return (
                     <Fragment key={x.id}>
                         {cab}
-                        <div className="pcw">
+                        <div className="pcw" data-ancora={`ped:${x.id}`}>
                             {regra === 'MANUAL' && (
                                 <button type="button" className={`nb2 ${pos >= 0 ? 'tem' : ''}`} onClick={() => h.numerar(x.id)} aria-label="Ordem deste pedido">{pos >= 0 ? `${pos + 1}º` : '+'}</button>
                             )}
@@ -54,7 +56,7 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
                     </Fragment>
                 );
             })}
-            <button type="button" className="big" onClick={onConcluir}>{textos.concluirCarga}</button>
+            <button type="button" className="big" data-ancora="fim-lista" onClick={onConcluir}>{textos.concluirCarga}</button>
         </div>
     );
 
@@ -76,13 +78,13 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
                         const c = celula(estado, k);
                         const it = ped.itens.find((i) => k === `p:${ped.id}:${i.produtoId}`);
                         return (
-                            <LinhaSeparacao key={k} k={k} nome={it?.nome} unidade={it?.unidade} pedir={idx.pedir.get(k)} sep={separado(estado, idx, k)}
+                            <LinhaSeparacao key={k} k={k} nome={it?.nome} unidade={it?.unidade} porCaixa={permiteCaixa && it ? porCaixaDe.get(it.produtoId) : null} permiteCaixa={permiteCaixa} pedir={idx.pedir.get(k)} sep={separado(estado, idx, k)}
                                 cl={classe(estado, idx, k)} tocada={c.t} motivo={c.m} h={h} textos={textos} aviso={avisoLinha ? avisoLinha(k) : null} />
                         );
                     })}
                 </div>
                 <FicouFaltando itens={faltas(estado, idx, ks)} textos={textos} />
-                <div className="bol">
+                <div className="bol" data-ancora="fim-det">
                     <h4>{textos.quantasBolsas}</h4>
                     <div className="ln">
                         <button type="button" className="rd" onClick={() => h.mudarBolsas(ped.id, b - 1)} aria-label="Menos uma bolsa" disabled={b <= 0}>−</button>

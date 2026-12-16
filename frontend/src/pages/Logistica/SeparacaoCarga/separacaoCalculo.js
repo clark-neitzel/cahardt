@@ -225,6 +225,16 @@ export function textoCaixas(q, porCaixa) {
     return `${cx} cx fechada${cx > 1 ? 's' : ''}${resto ? ` + ${fmtQtd(resto)} pct` : ''}`;
 }
 
+/** "4 cx + 5 pct" — o que JÁ foi separado, em caixas e pacotes soltos (vazio se não há nada ou não há caixa). */
+export function textoSeparado(q, porCaixa) {
+    const pc = Number(porCaixa) || 0;
+    const t = Number(q) || 0;
+    if (pc <= 0 || t <= 0) return '';
+    const cx = Math.floor(t / pc);
+    const resto = arred(t - cx * pc);
+    return [cx ? `${cx} cx` : '', resto ? `${fmtQtd(resto)} pct` : ''].filter(Boolean).join(' + ');
+}
+
 /**
  * Cargas guardadas no aparelho que o servidor NÃO lista mais (já entregues) e que não têm nada a enviar.
  * `baixadas` vem de listarCargasBaixadas (pendentes/etiquetas/concLocal). Nunca devolve a carga aberta agora (ativaId).
