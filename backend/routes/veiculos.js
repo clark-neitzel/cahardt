@@ -277,6 +277,9 @@ router.post('/:id/abastecimento', authMiddleware, async (req, res) => {
             }
         }
 
+        const erroLitros = await require('../services/veiculoService').erroLitrosAcimaDoTanque(req.params.id, litros);
+        if (erroLitros) return res.status(400).json({ error: erroLitros });
+
         const despesa = await prisma.despesa.create({
             data: {
                 vendedorId: vendedorId || req.user.id,
@@ -418,6 +421,9 @@ router.put('/:id/abastecimento/:despesaId', authMiddleware, async (req, res) => 
                 });
             }
         }
+
+        const erroLitros = await require('../services/veiculoService').erroLitrosAcimaDoTanque(req.params.id, litros);
+        if (erroLitros) return res.status(400).json({ error: erroLitros });
 
         const despesa = await prisma.despesa.update({
             where: { id: req.params.despesaId },

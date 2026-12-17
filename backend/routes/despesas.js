@@ -101,6 +101,11 @@ router.post('/', async (req, res) => {
             }
         }
 
+        if (categoria === 'COMBUSTIVEL' && veiculoId) {
+            const erroLitros = await require('../services/veiculoService').erroLitrosAcimaDoTanque(veiculoId, litros);
+            if (erroLitros) return res.status(400).json({ error: erroLitros });
+        }
+
         const targetVendedor = vendedorId || req.user.id;
 
         // Caixa fechado não se altera: sem reabrir, não entra despesa nesse dia.
@@ -187,6 +192,11 @@ router.put('/:id', async (req, res) => {
                     });
                 }
             }
+        }
+
+        if (catFinal === 'COMBUSTIVEL') {
+            const erroLitros = await require('../services/veiculoService').erroLitrosAcimaDoTanque(veiculoId || despesa.veiculoId, litros);
+            if (erroLitros) return res.status(400).json({ error: erroLitros });
         }
 
         const updated = await prisma.despesa.update({

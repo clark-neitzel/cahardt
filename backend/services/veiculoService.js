@@ -324,6 +324,22 @@ const veiculoService = {
         return await prisma.veiculo.delete({
             where: { id }
         });
+    },
+
+    /**
+     * Um abastecimento não pode ter mais litros que cabem no tanque (35 mil litros inflavam a média).
+     * Devolve a mensagem de erro (400) ou null se estiver ok. Veículo sem capacidade cadastrada não trava.
+     */
+    async erroLitrosAcimaDoTanque(veiculoId, litros) {
+        if (!veiculoId || _vazio(litros)) return null;
+        const l = Number(typeof litros === 'string' ? litros.replace(',', '.') : litros);
+        if (!Number.isFinite(l)) return null;
+        const v = await prisma.veiculo.findUnique({ where: { id: veiculoId }, select: { capacidadeTanque: true, placa: true } });
+        const cap = v?.capacidadeTanque != null ? Number(v.capacidadeTanque) : 0;
+        if (cap > 0 && l > cap) {
+            return `Litros informados (${l} L) é mais do que cabe no tanque deste veículo (${cap} L). Confira o valor.`;
+        }
+        return null;
     }
 };
 
