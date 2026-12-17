@@ -330,6 +330,13 @@ const veiculoService = {
      * Um abastecimento não pode ter mais litros que cabem no tanque (35 mil litros inflavam a média).
      * Devolve a mensagem de erro (400) ou null se estiver ok. Veículo sem capacidade cadastrada não trava.
      */
+    async erroAbastecimento(veiculoId, litros, valor) {
+        const num = (v) => (_vazio(v) ? NaN : Number(typeof v === 'string' ? v.replace(',', '.') : v));
+        if (!(num(litros) > 0)) return 'Informe a quantidade de litros do abastecimento.';
+        if (!(num(valor) > 0)) return 'Informe o valor total do abastecimento.';
+        return this.erroLitrosAcimaDoTanque(veiculoId, litros);
+    },
+
     async erroLitrosAcimaDoTanque(veiculoId, litros) {
         if (!veiculoId || _vazio(litros)) return null;
         const l = Number(typeof litros === 'string' ? litros.replace(',', '.') : litros);

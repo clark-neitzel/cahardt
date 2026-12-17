@@ -101,8 +101,8 @@ router.post('/', async (req, res) => {
             }
         }
 
-        if (categoria === 'COMBUSTIVEL' && veiculoId) {
-            const erroLitros = await require('../services/veiculoService').erroLitrosAcimaDoTanque(veiculoId, litros);
+        if (categoria === 'COMBUSTIVEL') {
+            const erroLitros = await require('../services/veiculoService').erroAbastecimento(veiculoId, litros, valor);
             if (erroLitros) return res.status(400).json({ error: erroLitros });
         }
 
@@ -195,7 +195,7 @@ router.put('/:id', async (req, res) => {
         }
 
         if (catFinal === 'COMBUSTIVEL') {
-            const erroLitros = await require('../services/veiculoService').erroLitrosAcimaDoTanque(veiculoId || despesa.veiculoId, litros);
+            const erroLitros = await require('../services/veiculoService').erroAbastecimento(veiculoId || despesa.veiculoId, litros, valor !== undefined ? valor : despesa.valor);
             if (erroLitros) return res.status(400).json({ error: erroLitros });
         }
 
