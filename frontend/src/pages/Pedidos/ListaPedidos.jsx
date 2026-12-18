@@ -23,6 +23,7 @@ import BoletosAsaasModal from '../Financeiro/BoletosAsaasModal';
 import LinhaDoTempoPedido from '../../components/historico/LinhaDoTempoPedido';
 import ObservacoesPedido, { SeloObservacoes } from '../../components/ObservacoesPedido';
 import { TarjaAvisoPreco, SeloPrecoItem } from '../../components/AvisoPrecoTabela';
+import { TarjaAvisoCompra, SeloCompraItem } from '../../components/AvisoCompraCliente';
 import PixAvulsoModal from './PixAvulsoModal';
 import EnviarNotaEmailModal from './EnviarNotaEmailModal';
 import ImprimirLoteModal from './ImprimirLoteModal';
@@ -1875,7 +1876,11 @@ const ListaPedidos = () => {
                                     <SeloObservacoes observacoes={pedido.observacoesAdicionais} onClick={() => setSelectedPedido(pedido)} className="mb-2" />
 
                                     {/* Aviso INTERNO: preço acima/abaixo da tabela do cliente + promoção (uma linha de chips) */}
-                                    <TarjaAvisoPreco aviso={pedido.avisoPreco} compacto className="mb-2" />
+                                    {/* + aviso INTERNO de hábito de compra: produto novo / que voltou / 1º pedido (chips) */}
+                                    <div className="mb-2 space-y-1 empty:hidden">
+                                        <TarjaAvisoPreco aviso={pedido.avisoPreco} compacto />
+                                        <TarjaAvisoCompra aviso={pedido.avisoCompra} compacto />
+                                    </div>
 
                                     {/* Bonificação: escolha do vendedor + estado da NF-e, em LINHA PRÓPRIA.
                                         Na linha 3 os selos disputam espaço com até 5 botões e, a 375px,
@@ -2650,17 +2655,25 @@ const ListaPedidos = () => {
 
                             {/* Aviso INTERNO de preço (só a equipe vê; fora de qualquer impressão). O detalhe completo, quando chega, manda. */}
                             <TarjaAvisoPreco aviso={detalheExtra?.avisoPreco ?? selectedPedido.avisoPreco} />
+                            {/* Aviso INTERNO de hábito de compra (produto novo / voltou / 1º pedido) */}
+                            <TarjaAvisoCompra aviso={detalheExtra?.avisoCompra ?? selectedPedido.avisoCompra} />
 
                             <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-2">
                                 <p className="text-[10px] uppercase font-bold text-gray-500">Itens</p>
                                 {selectedPedido.itens?.map(item => {
                                     const avisoItem = item.avisoPreco ?? detalheExtra?.itens?.find(x => x.id === item.id)?.avisoPreco ?? null;
+                                    const avisoCompraItem = item.avisoCompra ?? detalheExtra?.itens?.find(x => x.id === item.id)?.avisoCompra ?? null;
                                     return (
                                     <div key={item.id} className="flex justify-between text-sm py-1 border-b border-gray-200 last:border-0">
                                         <div className="pr-4 min-w-0">
                                             <p className="font-bold text-gray-800">{item.produto?.nome || item.descricao}</p>
                                             <p className="text-[10px] text-gray-500">{Number(item.quantidade)} un x R$ {Number(item.valor).toFixed(2).replace('.', ',')}</p>
-                                            {avisoItem && <SeloPrecoItem aviso={avisoItem} className="mt-0.5" />}
+                                            {(avisoItem || avisoCompraItem) && (
+                                                <div className="mt-0.5 flex flex-wrap gap-1 empty:hidden">
+                                                    {avisoCompraItem && <SeloCompraItem aviso={avisoCompraItem} />}
+                                                    {avisoItem && <SeloPrecoItem aviso={avisoItem} />}
+                                                </div>
+                                            )}
                                         </div>
                                         <span className="font-bold whitespace-nowrap">R$ {(Number(item.quantidade) * Number(item.valor)).toFixed(2).replace('.', ',')}</span>
                                     </div>

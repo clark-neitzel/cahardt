@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Produto novo ou que voltou a comprar no pedido — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp -->
+<meta property="og:title" content="🆕 Novidade no Hardt App: aviso de produto novo / que voltou a comprar no pedido">
+<meta property="og:description" content="Ao aprovar um pedido, o sistema avisa se algum produto é novo para o cliente ou se ele tinha parado de comprar. Ajuda a pegar engano de lançamento. Só a equipe vê.">
+<meta property="og:type" content="website">
+<style>
+
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  .mock {
+    max-width: 440px;
+    margin: -68px auto 28px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28);
+    overflow: hidden;
+    text-align: left;
+  }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 14px 16px 16px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* ── tarja e chips (réplica do app) ── */
+  .tarja { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 2px; }
+  .tchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.25; }
+  .tchip.acima { background: #fef3c7; color: #92400e; }
+  .tchip.abaixo { background: #fee2e2; color: #b91c1c; }
+  .tchip.promo { background: #f3e8ff; color: #7e22ce; }
+  .caixa { display: flex; align-items: flex-start; gap: 8px; border-radius: 10px; border: 1px solid; padding: 8px 11px; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; }
+  .caixa.acima { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+  .caixa.abaixo { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+  .caixa.promo { background: #faf5ff; border-color: #e9d5ff; color: #7e22ce; }
+  .tol-nota { font-size: 10.5px; color: #6b756f; margin: 2px 2px 10px; }
+  .ped-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ped-num { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe; }
+  .ped-nome { font-size: 13px; font-weight: 800; flex: 1; min-width: 0; }
+  .ped-valor { font-size: 13px; font-weight: 800; }
+  .ped-info { font-size: 11px; color: #6b756f; margin-top: 3px; }
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #f3f4f6; color: #374151; margin-top: 6px; }
+  .item { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #ecebe5; font-size: 12.5px; }
+  .item:last-child { border-bottom: 0; }
+  .item b { color: var(--ink); }
+  .item small { display: block; font-size: 10.5px; color: #6b756f; }
+  .item .tchip { margin-top: 4px; font-size: 10.5px; }
+  .item-val { font-weight: 800; white-space: nowrap; }
+  .app-input.num { display: inline-block; width: 84px; text-align: right; font-weight: 800; margin: 0; }
+  .cfg-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #f7f6f2; border: 1px solid #edece6; border-radius: 10px; padding: 10px 12px; }
+  .cfg-linha .txt { flex: 1 1 180px; font-size: 12.5px; }
+  .cfg-linha .txt small { display: block; font-size: 10.5px; color: #6b756f; margin-top: 2px; }
+  .cfg-ctl { display: flex; align-items: center; gap: 6px; }
+  .aviso-int { background: var(--mint); color: var(--primary-dark); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; font-weight: 700; margin-top: 14px; }
+
+  /* ── avisos de compra (réplica do app) ── */
+  .tchip.novo { background: #e0f2fe; color: #075985; }
+  .tchip.voltou { background: #ccfbf1; color: #115e59; }
+  .tchip.primeiro { background: #e5e7eb; color: #374151; }
+  .caixa.novo { background: #f0f9ff; border-color: #bae6fd; color: #075985; }
+  .caixa.voltou { background: #f0fdfa; border-color: #99f6e4; color: #115e59; }
+  .caixa.primeiro { background: #f9fafb; border-color: #d1d5db; color: #374151; }
+  .tarja.col { flex-direction: column; align-items: flex-start; }
+  .tarja .linha { display: flex; flex-wrap: wrap; gap: 5px; }
+  .item .selos { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+  .item .selos .tchip { margin-top: 0; }
+  .leg-def { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; color: var(--ink-soft); margin-bottom: 10px; }
+  .leg-def .tchip { flex-shrink: 0; margin-top: 1px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Produto novo no pedido?<br>O sistema avisa</h1>
+    <p>Ao aprovar um pedido, uma etiqueta mostra se algum produto é <b>novo</b> para o cliente ou se ele <b>tinha parado de comprar</b>. Assim dá para bater o olho e conferir a conversa antes de aprovar. É só para a equipe: o cliente nunca vê.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">🆕</span>
+      <div>
+        <small>Pedidos · exemplo</small>
+        <strong>Padaria Pão Dourado</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="tarja">
+        <span class="tchip novo">✦ 2 itens novos</span>
+        <span class="tchip voltou">↺ 1 item voltou</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧐</span>
+      <strong>Por que isso existe</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Às vezes a Ana lança no pedido um produto que <b>o cliente não pediu</b> (engano) ou que ele <b>nem costuma comprar</b>.</li>
+        <li>Agora, na hora de aprovar, o pedido já mostra isso. Se aparecer um aviso, vale <b>dar uma olhada na conversa</b> do WhatsApp para confirmar que o cliente pediu mesmo aquilo.</li>
+        <li>O aviso aparece <b>no mesmo lugar</b> do aviso de preço acima/abaixo da tabela.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🏷️</span>
+      <strong>As etiquetas e o que cada uma quer dizer</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <div class="leg-def"><span class="tchip novo">✦ Produto novo</span><span><b>Produto novo:</b> o cliente <b>nunca comprou</b> esse produto. Pode ser novidade que ele quis experimentar... ou engano de lançamento.</span></div>
+      <div class="leg-def"><span class="tchip voltou">↺ Voltou a comprar</span><span><b>Voltou a comprar:</b> o cliente <b>já comprou</b> esse produto antes, mas ele ficou <b>de fora dos últimos 3 pedidos</b>. Quando o sistema sabe, mostra também a <b>data da última compra</b>.</span></div>
+      <div class="leg-def"><span class="tchip primeiro">👤 1º pedido</span><span><b>1º pedido:</b> o cliente ainda não tinha nenhum pedido. Como não há com o que comparar, o sistema só avisa que é o primeiro (e <b>não</b> marca cada item como novo).</span></div>
+      <ul>
+        <li>Produto que o cliente compra no dia a dia <b>não recebe etiqueta nenhuma</b>. Pedido normal fica limpo.</li>
+        <li>Na lista aparece só a contagem (ex.: "2 itens novos"). <b>Dentro do pedido</b>, cada item mostra a sua etiqueta.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📍</span>
+      <strong>Onde aparece</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Pedidos online / fila da Ana:</b> no card do pedido e dentro do pedido, em cada item.</li>
+        <li><b>Tela de Pedidos:</b> no card da lista e dentro do pedido (Detalhes).</li>
+        <li>O aviso é para a <b>hora de aprovar e conferir</b>: pedido que já foi entregue deixa de mostrar etiqueta. Pedido de <b>bonificação</b> e <b>Kit Festa</b> também não mostram.</li>
+        <li>É calculado na hora, olhando os pedidos anteriores do cliente. Se o sistema não conseguir calcular, o pedido abre normalmente, só sem a etiqueta.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔒</span>
+      <strong>É só para a equipe — o cliente nunca vê</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>O aviso <b>não vai</b> no WhatsApp do cliente, no site, na nota fiscal, no recibo nem em nenhuma impressão.</li>
+        <li>Também <b>não é gravado</b> no pedido: é só um alerta na tela.</li>
+        <li>É só um aviso: <b>não bloqueia nada</b>. Quem aprova decide.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Lista de pedidos — etiquetas no card</div>
+    <div class="tela-corpo">
+      <div class="app-card"><div class="app-card-body">
+        <div class="ped-head">
+          <span class="ped-num">#1482</span>
+          <span class="ped-nome">Padaria Pão Dourado</span>
+          <span class="ped-valor">R$ 612,40</span>
+        </div>
+        <div class="ped-info">Entrega: 19/12/2026 · Joinville</div>
+        <div class="tarja col">
+          <div class="linha"><span class="tchip acima">↑ 1 item acima da tabela</span></div>
+          <div class="linha"><span class="tchip novo">✦ 2 itens novos<span class="pin">1</span></span><span class="tchip voltou">↺ 1 item voltou<span class="pin">2</span></span></div>
+        </div>
+        <span class="badge">Pendente</span>
+      </div></div>
+      <div class="app-card"><div class="app-card-body">
+        <div class="ped-head">
+          <span class="ped-num">#1483</span>
+          <span class="ped-nome">Lanchonete Sabor da Praça</span>
+          <span class="ped-valor">R$ 348,00</span>
+        </div>
+        <div class="ped-info">Entrega: 19/12/2026 · Jaraguá do Sul</div>
+        <div class="tarja"><span class="tchip primeiro">👤 1º pedido<span class="pin">3</span></span></div>
+        <span class="badge">Pendente</span>
+      </div></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Azul-claro:</b> quantos itens do pedido são <b>novos</b> para o cliente.</span></div>
+      <div><span class="pin">2</span><span><b>Verde-água:</b> quantos itens <b>voltaram</b> (ele comprava e tinha parado). Fica numa linha logo abaixo do aviso de preço.</span></div>
+      <div><span class="pin">3</span><span><b>Cinza "1º pedido":</b> cliente sem pedidos anteriores. A mesma etiqueta aparece nos cards da fila da Ana.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Dentro do pedido — faixas e etiqueta por item</div>
+    <div class="tela-corpo">
+      <div class="caixa novo"><span>✦</span><span>Produto NOVO para este cliente (2 itens)<span class="pin">1</span></span></div>
+      <div class="caixa voltou"><span>↺</span><span>Produto que o cliente tinha parado de comprar (1 item)</span></div>
+      <div class="tol-nota">Considera os últimos 3 pedidos do cliente. Aviso interno: o cliente não vê.<span class="pin">2</span></div>
+      <div class="app-card"><div class="app-card-body">
+        <div class="app-card-head" style="padding:0 0 8px;border:0">Itens</div>
+        <div class="item">
+          <div><b>Coxinha de Frango c/ Catupiry 1 kg</b>
+            <small>10 un x R$ 42,00</small></div>
+          <span class="item-val">R$ 420,00</span>
+        </div>
+        <div class="item">
+          <div><b>Risole de Presunto e Queijo 1 kg</b>
+            <small>5 un x R$ 39,50</small>
+            <div class="selos"><span class="tchip novo">✦ Produto novo<span class="pin">3</span></span></div></div>
+          <span class="item-val">R$ 197,50</span>
+        </div>
+        <div class="item">
+          <div><b>Bolinha de Queijo 1 kg</b>
+            <small>6 un x R$ 41,00</small>
+            <div class="selos"><span class="tchip voltou">↺ Voltou a comprar · última vez 12/08/2026<span class="pin">4</span></span></div></div>
+          <span class="item-val">R$ 246,00</span>
+        </div>
+      </div></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Uma <b>faixa para cada situação</b> (novo, voltou), com a quantidade de itens. Na tela de Pedidos ela fica logo <b>acima da lista de itens</b>, junto da faixa de preço (role um pouco para baixo); na fila da Ana fica no alto.</span></div>
+      <div><span class="pin">2</span><span>A linha pequena lembra que o sistema olha os <b>últimos 3 pedidos</b> do cliente e que o aviso é interno.</span></div>
+      <div><span class="pin">3</span><span><b>Em cada item</b> aparece a etiqueta: assim você sabe exatamente <b>qual</b> produto é o novo. Itens habituais ficam sem etiqueta.</span></div>
+      <div><span class="pin">4</span><span>No "voltou a comprar", aparece a <b>data da última vez</b> que o cliente comprou aquele produto, quando o sistema souber.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Fila da Ana (Pedidos online) — card e pedido aberto</div>
+    <div class="tela-corpo">
+      <div class="app-card"><div class="app-card-body">
+        <div class="ped-head">
+          <span class="ped-num">#312</span>
+          <span class="ped-nome">Empório Casa Verde</span>
+          <span class="ped-valor">R$ 486,50</span>
+        </div>
+        <div class="ped-info">Entrega: 19/12/2026 · Joinville · 13 cx · 4 itens</div>
+        <span class="badge" style="background:#fef3c7;color:#b45309">Aguardando</span>
+        <span class="badge" style="background:#f3e8ff;color:#7e22ce">WhatsApp IA</span>
+        <div class="tarja col">
+          <div class="linha"><span class="tchip acima">↑ 1 item acima da tabela</span></div>
+          <div class="linha"><span class="tchip novo">✦ 1 item novo<span class="pin">1</span></span><span class="tchip voltou">↺ 1 item voltou</span></div>
+        </div>
+      </div></div>
+      <div class="app-card"><div class="app-card-body">
+        <div class="caixa novo"><span>✦</span><span>Produto NOVO para este cliente (1 item)</span></div>
+        <div class="caixa voltou"><span>↺</span><span>Produto que o cliente tinha parado de comprar (1 item)</span></div>
+        <div class="item">
+          <div><b>4× Coxinha de Frango 1 kg</b></div>
+          <span class="item-val">R$ 168,00</span>
+        </div>
+        <div class="item">
+          <div><b>3× Bolinha de Queijo 1 kg</b>
+            <div class="selos"><span class="tchip voltou">↺ Voltou a comprar · última vez 12/08/2026</span></div></div>
+          <span class="item-val">R$ 123,00</span>
+        </div>
+        <div class="item">
+          <div><b>2× Risole de Carne 1 kg</b>
+            <div class="selos"><span class="tchip novo">✦ Produto novo</span><span class="tchip acima">▲ 5,33% (+R$ 2,00) acima · tabela R$ 37,50</span><span class="pin">2</span></div></div>
+          <span class="item-val">R$ 79,00</span>
+        </div>
+      </div></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Na fila da Ana o card mostra as etiquetas <b>antes de você abrir</b> o pedido: dá para ver de longe quais precisam de conferência.</span></div>
+      <div><span class="pin">2</span><span>Aberto o pedido, o item mostra a etiqueta de compra <b>ao lado da de preço</b>. Se o mesmo item é novo <b>e</b> está com preço acima da tabela, vale redobrar a atenção.</span></div>
+    </div>
+  </div>
+
+  <div class="aviso-int">💡 O aviso é um <b>alerta</b>, não uma regra: produto novo é normal quando o cliente quer experimentar. A ideia é só você <b>conferir a conversa</b> quando aparecer.</div>
+
+  <!-- ══════════ COMO USAR ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app:</b> toque no ícone de atualizar ↻ (ou feche e abra o app).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div>Abra <b>Pedidos</b> ou <b>Pedidos online</b> e olhe os cards: as etiquetas azul-claro, verde-água ou cinza aparecem sozinhas quando houver algo a avisar.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>Toque em <b>Detalhes</b> para ver <b>qual item</b> é o novo ou o que voltou.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div>Ficou na dúvida se o cliente pediu mesmo? <b>Confira a conversa</b> no WhatsApp antes de aprovar.</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece a novidade.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

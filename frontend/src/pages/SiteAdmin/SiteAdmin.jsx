@@ -13,6 +13,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import ModalCadastroACorrigir from '../../components/ModalCadastroACorrigir';
 import { erroCadastroACorrigir } from '../../utils/cadastroACorrigir';
 import { TarjaAvisoPreco, SeloPrecoItem, temAvisoPreco } from '../../components/AvisoPrecoTabela';
+import { TarjaAvisoCompra, SeloCompraItem, temAvisoCompra } from '../../components/AvisoCompraCliente';
 import { BarraBuscaPedidos, ChipsStatusPedidos, PendentesPedidos, ListaLinhasPedidos, LinhaPedidoOnline } from '../PedidosOnline/listaEstiloPedidos';
 
 const money = (n) => 'R$ ' + Number(n || 0).toFixed(2).replace('.', ',');
@@ -256,9 +257,10 @@ function PedidoLinha({ p, onAbrir, onInad }) {
           </ul>
         </div>
       )}
-      {temAvisoPreco(p.avisoPreco) && (
-        <div className="mx-3 -mt-1 mb-3">
+      {(temAvisoPreco(p.avisoPreco) || temAvisoCompra(p.avisoCompra)) && (
+        <div className="mx-3 -mt-1 mb-3 space-y-1">
           <TarjaAvisoPreco aviso={p.avisoPreco} compacto />
+          <TarjaAvisoCompra aviso={p.avisoCompra} compacto />
         </div>
       )}
     </div>
@@ -323,6 +325,8 @@ function PedidoDetalhe({ pedido: p, onClose, onAprovar, onVincular, onRecusar, o
 
       {/* Aviso INTERNO de preço acima/abaixo da tabela do cliente (só a equipe vê) */}
       <TarjaAvisoPreco aviso={p.avisoPreco} className="mb-3" />
+      {/* Aviso INTERNO de hábito de compra: produto novo / que voltou / 1º pedido */}
+      <TarjaAvisoCompra aviso={p.avisoCompra} className="mb-3" />
 
       {/* Cliente */}
       <div className="rounded-lg bg-gray-50 p-3 text-sm mb-3">
@@ -373,7 +377,12 @@ function PedidoDetalhe({ pedido: p, onClose, onAprovar, onVincular, onRecusar, o
                   </span>
                   <span className="text-gray-500 whitespace-nowrap">{money(it.precoUnitario * it.quantidade)}</span>
                 </div>
-                {it.avisoPreco && <SeloPrecoItem aviso={it.avisoPreco} ocultarPromocao={!!promo} />}
+                {(it.avisoPreco || it.avisoCompra) && (
+                  <div className="flex flex-wrap gap-1 empty:hidden">
+                    {it.avisoCompra && <SeloCompraItem aviso={it.avisoCompra} />}
+                    {it.avisoPreco && <SeloPrecoItem aviso={it.avisoPreco} ocultarPromocao={!!promo} />}
+                  </div>
+                )}
                 {falta && (
                   <span className="text-[11px] font-semibold text-red-700 flex items-center gap-1">
                     <AlertTriangle className="h-3 w-3 flex-none" /> Sem estoque suficiente — disponível: {it.estoqueDisponivel != null ? Math.max(0, it.estoqueDisponivel) : 0}

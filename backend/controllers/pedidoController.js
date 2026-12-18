@@ -203,6 +203,16 @@ const pedidoController = {
                 console.error('Falha ao anexar aviso de preço na listagem (segue sem):', e.message);
             }
 
+            // Aviso INTERNO de hábito de compra (produto NOVO / que VOLTOU a comprar). Só modo paginado; try/catch PRÓPRIO:
+            // falha aqui nunca derruba a lista nem o aviso de preço acima. Só ADIÇÃO.
+            try {
+                if (!Array.isArray(pedidos) && Array.isArray(pedidos?.items)) {
+                    await require('../services/avisoCompraService').anexarEmPedidos(pedidos.items);
+                }
+            } catch (e) {
+                console.error('Falha ao anexar aviso de compra na listagem (segue sem):', e.message);
+            }
+
             // Informações acrescentadas até a entrega (selo/última na lista). Só ADIÇÃO; falha segue com [].
             await observacaoSvc.anexarEmPedidos(Array.isArray(pedidos) ? pedidos : (pedidos?.items || pedidos?.pedidos || []), { contexto: 'pedidos' });
 
@@ -781,6 +791,9 @@ const pedidoController = {
             // Aviso INTERNO de preço acima/abaixo da tabela. Só ADIÇÃO; falha segue sem o campo.
             try { await require('../services/avisoPrecoService').anexarEmPedidos([pedido]); }
             catch (e) { console.error('Falha ao anexar aviso de preço no detalhe (segue sem):', e.message); }
+            // Aviso INTERNO de hábito de compra (produto NOVO / que VOLTOU). Só ADIÇÃO; falha segue sem o campo.
+            try { await require('../services/avisoCompraService').anexarEmPedidos([pedido]); }
+            catch (e) { console.error('Falha ao anexar aviso de compra no detalhe (segue sem):', e.message); }
             await observacaoSvc.anexarEmPedidos([pedido], { contexto: 'detalhe' });
             res.json(pedido);
         } catch (error) {

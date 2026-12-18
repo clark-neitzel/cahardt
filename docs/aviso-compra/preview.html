@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia — aviso "produto novo / voltou a comprar"</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: {
+      colors: { primary: '#00754A', primaryDark: '#006241', house: '#1E3932', mint: '#d4e9e2', secondary: '#f2f0eb' },
+      fontFamily: { sans: ['Manrope', 'SF Pro Text', 'system-ui', 'sans-serif'] }
+    } }
+  }
+</script>
+<style>
+  :root { letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  html, body { overflow-x: hidden; }
+  body { background: #f2f0eb; font-family: 'Manrope', 'SF Pro Text', system-ui, sans-serif; color: rgba(0,0,0,.87); }
+  /* Moldura: computador = largura cheia (máx 1100); celular = 375px */
+  #moldura { margin: 0 auto; width: 100%; max-width: 1100px; transition: none; }
+  body.cel #moldura { max-width: 375px; background: #f2f0eb; border: 10px solid #1E3932; border-radius: 34px; box-shadow: 0 8px 30px rgba(0,0,0,.18); overflow: hidden; }
+  .grade-det { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; align-items: start; }
+  body.cel .grade-det { grid-template-columns: minmax(0,1fr); }
+  .grade-cards { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; align-items: start; }
+  body.cel .grade-cards { grid-template-columns: minmax(0,1fr); }
+  .pin { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:9999px; background:#cba258; color:#fff; font-size:11px; font-weight:800; flex:none; }
+  .leg { display:flex; align-items:flex-start; gap:12px; }
+  .leg-chip { width:132px; flex:none; padding-top:2px; }
+  body.cel .leg { flex-direction:column; gap:4px; }
+  body.cel .leg-chip { width:auto; }
+  svg.ic { display:inline-block; flex:none; }
+</style>
+</head>
+<body>
+
+<!-- Barra de alternância -->
+<div class="sticky top-0 z-50 bg-house text-white px-3 py-2.5 flex items-center justify-between gap-2 shadow">
+  <div class="min-w-0">
+    <div class="text-sm font-bold leading-tight truncate">Prévia: aviso de compra</div>
+    <div class="text-[11px] text-white/70 leading-tight truncate">Dados fictícios</div>
+  </div>
+  <div class="flex rounded-full bg-white/10 p-0.5 flex-none">
+    <button id="btn-desk" class="px-3 py-2 min-h-[40px] rounded-full text-xs font-bold bg-white text-house">Computador</button>
+    <button id="btn-cel" class="px-3 py-2 min-h-[40px] rounded-full text-xs font-bold text-white">Celular</button>
+  </div>
+</div>
+
+<div class="py-4 px-2 md:px-4">
+<div id="moldura">
+<div class="p-3 space-y-6 max-w-full overflow-x-hidden" id="conteudo">
+
+  <!-- ============ 1. LISTA DE PEDIDOS ============ -->
+  <section>
+    <h2 class="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">1. Lista de Pedidos (aba Pedidos)</h2>
+    <p class="text-xs text-gray-500 mb-3">Os avisos aparecem como etiquetinhas no próprio cartão do pedido, logo abaixo dos dados, junto com o aviso de preço que já existia.</p>
+    <div class="grade-cards">
+      <div><div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden" id="card-a"></div>
+        <p class="text-[11px] text-gray-500 mt-1.5 px-1"><b>A</b> — itens novos, item que voltou e preço acima da tabela.</p></div>
+      <div><div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden" id="card-b"></div>
+        <p class="text-[11px] text-gray-500 mt-1.5 px-1"><b>B</b> — cliente que nunca fez pedido antes.</p></div>
+      <div><div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden" id="card-c"></div>
+        <p class="text-[11px] text-gray-500 mt-1.5 px-1"><b>C</b> — pedido normal, sem etiqueta nenhuma (para comparar).</p></div>
+    </div>
+  </section>
+
+  <!-- ============ 2. DETALHE ============ -->
+  <section>
+    <h2 class="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">2. Detalhe do pedido (na hora de aprovar)</h2>
+    <p class="text-xs text-gray-500 mb-3">Ao abrir o pedido: faixas coloridas no alto (preço e compra) e, em cada item, a etiqueta que explica o motivo.</p>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-3 space-y-3" id="detalhe-pedidos"></div>
+  </section>
+
+  <!-- ============ 3. FILA DO SITE ============ -->
+  <section>
+    <h2 class="text-xs font-bold uppercase tracking-widest text-gray-600 mb-2">3. Fila do Site / pedidos da Ana</h2>
+    <p class="text-xs text-gray-500 mb-3">Mesmo aviso, no layout da fila de pedidos que a Ana lança pelo WhatsApp — é onde o erro de produto costuma aparecer.</p>
+    <div class="grade-det">
+      <div>
+        <div class="text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1.5">Cartão na fila</div>
+        <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden" id="fila-card"></div>
+      </div>
+      <div>
+        <div class="text-[11px] font-bold text-gray-500 uppercase tracking-wide mb-1.5">Detalhe (ao abrir)</div>
+        <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-3" id="fila-detalhe"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. LEGENDA ============ -->
+  <section>
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm">
+      <div class="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
+        <span class="text-xs font-bold uppercase tracking-widest text-gray-600">O que significa cada etiqueta</span>
+      </div>
+      <div class="p-4 space-y-3 text-sm text-gray-700" id="legenda"></div>
+    </div>
+  </section>
+
+</div>
+</div>
+</div>
+
+<script>
+/* ---------- Ícones (mesmos traçados do lucide-react usados no app) ---------- */
+const I = {
+  Sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
+  RotateCcw: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  UserPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+  ArrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+};
+const ic = (nome, cls) => `<svg class="ic ${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[nome]}</svg>`;
+
+/* ---------- Estilos copiados do AvisoCompraCliente.jsx / AvisoPrecoTabela.jsx ---------- */
+const EST = {
+  NOVO:     { ic: 'Sparkles',  caixa: 'bg-sky-50 border-sky-200 text-sky-800',       chip: 'bg-sky-100 text-sky-800' },
+  VOLTOU:   { ic: 'RotateCcw', caixa: 'bg-teal-50 border-teal-200 text-teal-800',    chip: 'bg-teal-100 text-teal-800' },
+  PRIMEIRO: { ic: 'UserPlus',  caixa: 'bg-gray-50 border-gray-300 text-gray-700',    chip: 'bg-gray-200 text-gray-700' },
+  ACIMA:    { ic: 'ArrowUp',   caixa: 'bg-amber-50 border-amber-200 text-amber-800', chip: 'bg-amber-100 text-amber-800' },
+};
+const itensTxt = q => `${q} ${q === 1 ? 'item' : 'itens'}`;
+
+/* Chips compactos (cards de lista) */
+function chipsCompra({ primeiro, novo = 0, voltou = 0 }) {
+  const l = [];
+  if (primeiro) l.push(['PRIMEIRO', '1º pedido']);
+  if (novo) l.push(['NOVO', `${novo} ${novo === 1 ? 'item novo' : 'itens novos'}`]);
+  if (voltou) l.push(['VOLTOU', `${voltou} ${voltou === 1 ? 'item voltou' : 'itens voltaram'}`]);
+  return l.map(([t, txt]) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] leading-tight font-semibold rounded-full ${EST[t].chip}">${ic(EST[t].ic, 'h-3 w-3')}${txt}</span>`).join('');
+}
+const chipPreco = q => `<span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] leading-tight font-semibold rounded-full ${EST.ACIMA.chip}">${ic('ArrowUp', 'h-3 w-3')}${itensTxt(q)} acima da tabela</span>`;
+const linhaChips = html => `<div class="flex flex-wrap items-center gap-1">${html}</div>`;
+
+/* Tarjas completas */
+const caixa = (t, txt) => `<div class="rounded-lg border px-3 py-2 flex items-start gap-2 text-sm font-semibold ${EST[t].caixa}">${ic(EST[t].ic, 'h-4 w-4 mt-0.5')}<span class="min-w-0 break-words">${txt}</span></div>`;
+const tarjaPreco = q => `<div class="space-y-1.5">${caixa('ACIMA', `Preço ACIMA da tabela do cliente (${itensTxt(q)})`)}<p class="text-[11px] text-gray-500 px-1">Tolerância de 2% — só avisa quando a diferença passa disso. Aviso interno: o cliente não vê.</p></div>`;
+const tarjaCompra = ({ primeiro, novo = 0, voltou = 0 }) => {
+  let h = '';
+  if (primeiro) h += caixa('PRIMEIRO', 'Primeiro pedido deste cliente');
+  if (novo) h += caixa('NOVO', `Produto NOVO para este cliente (${itensTxt(novo)})`);
+  if (voltou) h += caixa('VOLTOU', `Produto que o cliente tinha parado de comprar (${itensTxt(voltou)})`);
+  return `<div class="space-y-1.5">${h}<p class="text-[11px] text-gray-500 px-1">Considera os últimos 3 pedidos do cliente. Aviso interno: o cliente não vê.</p></div>`;
+};
+
+/* Selos por item */
+const base = 'inline-flex items-center gap-1 px-2 py-0.5 text-[11px] leading-tight font-semibold rounded-full max-w-full';
+const seloNovo = () => `<span class="inline-flex flex-wrap items-center gap-1"><span class="${base} ${EST.NOVO.chip}">${ic('Sparkles', 'h-3 w-3')}<span class="min-w-0 break-words">Produto novo</span></span></span>`;
+const seloVoltou = data => `<span class="inline-flex flex-wrap items-center gap-1"><span class="${base} ${EST.VOLTOU.chip}">${ic('RotateCcw', 'h-3 w-3')}<span class="min-w-0 break-words">Voltou a comprar · última vez ${data}</span></span></span>`;
+const seloAcima = txt => `<span class="inline-flex flex-wrap items-center gap-1"><span class="${base} bg-amber-100 text-amber-800"><span class="min-w-0 break-words">${txt}</span></span></span>`;
+
+/* ---------- 1. Cards da lista de Pedidos ---------- */
+const money = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+function cardPedido({ novoDourado, num, cliente, valor, entrega, criacao, cidade, vendedor, avisos }) {
+  return `
+  <div class="px-3 pt-3 pb-2">
+    <div class="flex items-start gap-2 mb-1">
+      ${novoDourado ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-[#cba258] text-white shrink-0 mt-0.5 shadow-sm tracking-wide">NOVO</span>' : ''}
+      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 shadow-sm mt-0.5 text-blue-700 bg-blue-50 border-blue-100">#${num}</span>
+      <h3 class="text-[13px] font-bold text-gray-900 flex-1 min-w-0"><span class="block truncate">${cliente}</span></h3>
+      <span class="text-[13px] font-black text-gray-900 whitespace-nowrap shrink-0 ml-1">${money(valor)}</span>
+    </div>
+    <div class="flex flex-col gap-0.5 text-[11px] text-gray-500 mb-2">
+      <div class="flex items-center gap-1 font-medium flex-wrap"><span class="text-gray-800">Entrega: ${entrega}</span><span class="text-gray-300">|</span><span>Criação: ${criacao}</span></div>
+      <div class="uppercase text-gray-500">${cidade}</div>
+      <div class="text-[10px] text-gray-500">Vendedor: ${vendedor}</div>
+    </div>
+    ${avisos ? `<div class="mb-2 space-y-1">${avisos}</div>` : ''}
+    <div class="flex items-center gap-2 pt-1">
+      <span class="px-2 py-1 text-[10px] leading-tight font-semibold rounded-full bg-gray-100 text-gray-700">Pendente</span>
+      <span class="ml-auto inline-flex items-center justify-center min-h-[44px] px-4 text-xs font-semibold rounded-full bg-primary text-white">Aprovar</span>
+    </div>
+  </div>`;
+}
+document.getElementById('card-a').innerHTML = cardPedido({
+  novoDourado: true, num: 1482, cliente: 'Padaria Pão Dourado', valor: 612.40, entrega: '19/12/2026', criacao: '18/12/2026 08:41', cidade: 'Joinville - Centro', vendedor: 'Ana (WhatsApp)',
+  avisos: linhaChips(chipPreco(1)) + linhaChips(chipsCompra({ novo: 2, voltou: 1 })),
+});
+document.getElementById('card-b').innerHTML = cardPedido({
+  novoDourado: true, num: 1483, cliente: 'Lanchonete Sabor da Praça', valor: 348.00, entrega: '19/12/2026', criacao: '18/12/2026 09:12', cidade: 'Jaraguá do Sul - Vila Lalau', vendedor: 'Carlos',
+  avisos: linhaChips(chipsCompra({ primeiro: true })),
+});
+document.getElementById('card-c').innerHTML = cardPedido({
+  novoDourado: true, num: 1484, cliente: 'Mercadinho Bom Preço', valor: 275.90, entrega: '20/12/2026', criacao: '18/12/2026 09:30', cidade: 'Joinville - Bucarein', vendedor: 'Carlos', avisos: '',
+});
+
+/* ---------- 2. Detalhe do pedido (aba Pedidos) ---------- */
+const itensDet = [
+  { nome: 'Coxinha de Frango c/ Catupiry 1 kg', q: 10, v: 42.00, selos: '' },
+  { nome: 'Risole de Presunto e Queijo 1 kg', q: 5, v: 39.50, selos: seloNovo() },
+  { nome: 'Bolinha de Queijo 1 kg', q: 6, v: 41.00, selos: seloVoltou('12/08/2026') },
+  { nome: 'Kibe Frito 1 kg', q: 4, v: 45.60, selos: seloAcima('▲ 8,57% (+R$ 3,60) acima · tabela R$ 42,00') },
+  { nome: 'Mini Pastel de Carne 1 kg', q: 3, v: 37.80, selos: seloNovo() + ' ' + seloAcima('▲ 5,00% (+R$ 1,80) acima · tabela R$ 36,00') },
+];
+const totalDet = itensDet.reduce((a, i) => a + i.q * i.v, 0);
+document.getElementById('detalhe-pedidos').innerHTML = `
+  <div class="flex items-center gap-2 flex-wrap">
+    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border text-blue-700 bg-blue-50 border-blue-100">#1485</span>
+    <span class="text-sm font-bold text-gray-900 min-w-0 break-words">Restaurante Cantinho do Sabor</span>
+  </div>
+  <div class="space-y-1.5">${tarjaPreco(2)}</div>
+  <div class="-mt-1">${tarjaCompra({ novo: 2, voltou: 1 })}</div>
+  <div class="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-2">
+    <p class="text-[10px] uppercase font-bold text-gray-500">Itens</p>
+    ${itensDet.map(i => `
+      <div class="flex justify-between text-sm py-1 border-b border-gray-200 last:border-0">
+        <div class="pr-4 min-w-0">
+          <p class="font-bold text-gray-800">${i.nome}</p>
+          <p class="text-[10px] text-gray-500">${i.q} un x ${money(i.v)}</p>
+          ${i.selos ? `<div class="mt-0.5 flex flex-wrap gap-1">${i.selos}</div>` : ''}
+        </div>
+        <span class="font-bold whitespace-nowrap">${money(i.q * i.v)}</span>
+      </div>`).join('')}
+  </div>
+  <div class="flex justify-between text-sm font-bold text-gray-900 px-1"><span>Total</span><span>${money(totalDet)}</span></div>
+  <div class="flex gap-2 pt-1">
+    <span class="flex-1 inline-flex items-center justify-center min-h-[44px] px-4 text-sm font-semibold rounded-full bg-primary text-white">Aprovar pedido</span>
+    <span class="inline-flex items-center justify-center min-h-[44px] px-4 text-sm font-medium rounded-full bg-white border border-primary text-primary">Editar</span>
+  </div>`;
+
+/* ---------- 3. Fila do Site ---------- */
+document.getElementById('fila-card').innerHTML = `
+  <div class="px-3 pt-3 pb-2">
+    <div class="flex items-start gap-2 mb-1">
+      <span class="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-[#cba258] text-white shrink-0 mt-0.5 tracking-wide">NOVO</span>
+      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 mt-0.5 text-blue-700 bg-blue-50 border-blue-100">#312</span>
+      <h3 class="text-[13px] font-bold text-gray-900 flex-1 min-w-0"><span class="block truncate">Empório Casa Verde</span></h3>
+      <span class="text-[13px] font-black text-gray-900 whitespace-nowrap shrink-0 ml-1">${money(486.50)}</span>
+    </div>
+    <div class="flex flex-col gap-0.5 text-[11px] text-gray-500 mb-2">
+      <div class="font-medium text-gray-800">Entrega: 19/12/2026 · Pedido: 18/12/2026 10:05</div>
+      <div class="uppercase">Joinville</div>
+      <div>Doc: 12.345.678/0001-90 · Tel: (47) 99999-0000</div>
+      <div>18 cx · 4 itens</div>
+    </div>
+    <div class="flex flex-wrap items-center gap-1 mb-2">
+      <span class="px-2 py-1 text-[10px] leading-tight font-semibold rounded-full bg-amber-100 text-amber-700">Aguardando</span>
+      <span class="px-2 py-1 text-[10px] leading-tight font-semibold rounded-full bg-purple-100 text-purple-700">WhatsApp IA</span>
+    </div>
+  </div>
+  <div class="mx-3 -mt-1 mb-3 space-y-1">
+    ${linhaChips(chipPreco(1))}
+    ${linhaChips(chipsCompra({ novo: 1, voltou: 1 }))}
+  </div>`;
+
+const itensFila = [
+  { q: 4, nome: 'Coxinha de Frango 1 kg', preco: 168.00, selos: '' },
+  { q: 3, nome: 'Bolinha de Queijo 1 kg', preco: 123.00, selos: seloVoltou('12/08/2026') },
+  { q: 2, nome: 'Risole de Carne 1 kg', preco: 79.00, selos: seloNovo() + ' ' + seloAcima('▲ 5,33% (+R$ 2,00) acima · tabela R$ 37,50') },
+  { q: 4, nome: 'Esfiha de Frango 1 kg', preco: 116.50, selos: '' },
+];
+document.getElementById('fila-detalhe').innerHTML = `
+  <div class="flex items-center gap-2 mb-3">
+    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border text-blue-700 bg-blue-50 border-blue-100">#312</span>
+    <span class="text-sm font-bold text-gray-900">Pedido da Ana (WhatsApp)</span>
+  </div>
+  <div class="mb-3">${tarjaPreco(1)}</div>
+  <div class="mb-3">${tarjaCompra({ novo: 1, voltou: 1 })}</div>
+  <div class="rounded-lg bg-gray-50 p-3 text-sm mb-3">
+    <div class="font-semibold text-gray-800">Empório Casa Verde Ltda</div>
+    <div class="text-gray-500 text-xs">Empório Casa Verde</div>
+    <div class="text-gray-500 text-xs mt-1">Vendedor: <b class="text-gray-700">Carlos</b></div>
+  </div>
+  <div class="border border-gray-100 rounded-lg overflow-hidden mb-3">
+    <div class="px-3 py-2 bg-gray-50 text-[11px] uppercase tracking-wide text-gray-500 flex justify-between"><span>Itens (13 cx)</span><span>valor</span></div>
+    <div class="divide-y divide-gray-50">
+      ${itensFila.map(i => `
+        <div class="flex flex-col gap-0.5 px-3 py-1.5 text-sm">
+          <div class="flex justify-between gap-3">
+            <span class="text-gray-700 min-w-0"><b>${i.q}×</b> ${i.nome}</span>
+            <span class="text-gray-500 whitespace-nowrap">${money(i.preco)}</span>
+          </div>
+          ${i.selos ? `<div class="flex flex-wrap gap-1">${i.selos}</div>` : ''}
+        </div>`).join('')}
+    </div>
+    <div class="flex justify-between px-3 py-2 bg-gray-50 font-bold text-gray-800"><span>Total</span><span>${money(486.50)}</span></div>
+  </div>
+  <div class="flex gap-2">
+    <span class="flex-1 inline-flex items-center justify-center min-h-[44px] px-4 text-sm font-semibold rounded-full bg-primary text-white">Aprovar</span>
+    <span class="inline-flex items-center justify-center min-h-[44px] px-4 text-sm font-semibold rounded-full bg-red-600 text-white">Recusar</span>
+  </div>`;
+
+/* ---------- 4. Legenda ---------- */
+const leg = (chip, titulo, txt) => `<div class="leg"><div class="leg-chip">${chip}</div><div class="min-w-0"><div class="font-semibold text-gray-900">${titulo}</div><div class="text-gray-600">${txt}</div></div></div>`;
+document.getElementById('legenda').innerHTML =
+  leg(linhaChips(chipsCompra({ novo: 1 })), 'Item novo / Produto novo', 'O cliente <b>nunca comprou</b> esse produto. Vale conferir se não foi engano de quem lançou o pedido.') +
+  leg(linhaChips(chipsCompra({ voltou: 1 })), 'Item voltou / Voltou a comprar', 'O cliente <b>comprava</b> esse produto, mas ele ficou de fora dos <b>últimos 3 pedidos</b>. Quando o sistema sabe, mostra a data da última compra.') +
+  leg(linhaChips(chipsCompra({ primeiro: true })), '1º pedido', 'Cliente <b>sem nenhum pedido anterior</b>. Nesse caso não dá para comparar, então só avisa que é o primeiro.') +
+  leg(linhaChips(chipPreco(1)), 'Preço acima da tabela', 'Aviso que já existia: o preço do item está acima do combinado com o cliente.') +
+  `<div class="rounded-lg bg-mint/60 border border-mint px-3 py-2 text-[13px] text-primaryDark font-semibold">Aviso só interno: o cliente não vê, não vai no WhatsApp e não sai na impressão do pedido.</div>`;
+
+/* ---------- Alternância Computador / Celular ---------- */
+const bd = document.getElementById('btn-desk'), bc = document.getElementById('btn-cel');
+function modo(cel) {
+  document.body.classList.toggle('cel', cel);
+  bd.className = 'px-3 py-2 min-h-[40px] rounded-full text-xs font-bold ' + (cel ? 'text-white' : 'bg-white text-house');
+  bc.className = 'px-3 py-2 min-h-[40px] rounded-full text-xs font-bold ' + (cel ? 'bg-white text-house' : 'text-white');
+  history.replaceState(null, '', cel ? '#celular' : '#computador');
+}
+bd.onclick = () => modo(false);
+bc.onclick = () => modo(true);
+modo(location.hash === '#celular');
+</script>
+</body>
+</html>
