@@ -297,6 +297,7 @@ const nasceNaRua = (linha) => linha.competencia === competenciaCorrente() && !!l
 async function registrarDeNotaApp(nota, { statusInicial = STATUS.AGUARDANDO } = {}) {
     if (!nota || nota.status !== 'AUTORIZADO') return null;
     if (nota.ambiente !== 'producao') return null; // homologação nunca gera canhoto
+    if (!nota.pedidoId) return null; // sem pedido (devolução a fornecedor) não há canhoto a controlar
     const chave = limpar(nota.chave);
     if (chave.length !== 44) return null;
 
@@ -825,7 +826,9 @@ async function backfill({ de, ate, statusInicial = STATUS.DESCONHECIDO, inferirN
 
     // 1) Candidatas — notas do app (Focus) e notas antigas do Conta Azul
     const notasApp = await prisma.notaFiscalApp.findMany({
-        where: { status: 'AUTORIZADO', ambiente: 'producao', chave: { not: null }, criadoEm: { gte: ini, lte: fim } },
+        // `pedidoId: { not: null }`: devolução a fornecedor não tem pedido nem canhoto — e um null
+        // em `id: { in }` (consulta dos pedidos, abaixo) derruba o mutirão e a auto-cura do mês.
+        where: { status: 'AUTORIZADO', ambiente: 'producao', chave: { not: null }, pedidoId: { not: null }, criadoEm: { gte: ini, lte: fim } },
         select: { id: true, chave: true, numero: true, serie: true, tipo: true, pedidoId: true, criadoEm: true },
         take: limite,
     });

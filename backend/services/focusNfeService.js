@@ -55,6 +55,11 @@ module.exports = {
     ambiente,
     urlBase,
 
+    /** Lança se o token do ambiente não está configurado (para conferir ANTES de gravar o envio). */
+    exigirToken() {
+        authHeader();
+    },
+
     /** POST /v2/nfe?ref= — aceita para processamento (202) ou devolve erro de validação (422). */
     emitir(ref, nota) {
         assertNaoAgente('NFE'); // agente de IA nunca emite NF-e (utils/agenteContexto.js)

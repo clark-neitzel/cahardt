@@ -9,6 +9,7 @@
  *   ver     → admin ou Pode_Acessar_Notas_Recebidas
  *   ações   → admin ou Pode_Baixar_Contas_Pagar
  *   corrigir entrada de estoque de nota já lançada → admin ou Pode_Corrigir_Entrada_Estoque
+ *   devolução a fornecedor (NF-e): ver → admin, Notas Recebidas ou Notas Fiscais; emitir/cancelar → admin ou Pode_Emitir_NF
  */
 
 const express = require('express');
@@ -30,6 +31,7 @@ const custoForaDaCurva = require('../services/custoForaDaCurvaService');
 // Etapa 1 Entrada de Notas (09/2026): "Criar produto novo" na conferência cria um Produto
 // de verdade (não mais um ItemPcp solto) — ver produtoService.criar.
 const produtoService = require('../services/produtoService');
+const devolucaoFornecedor = require('../services/devolucaoFornecedorNfeService');
 const categoriaEstoqueService = require('../services/categoriaEstoqueService');
 const pcpItemService = require('../services/pcpItemService');
 const estoqueService = require('../services/estoqueService');
@@ -1098,6 +1100,53 @@ router.get('/:id/danfe', verificarAuth, checkAcesso, async (req, res) => {
         res.status(500).json({ error: 'Erro ao gerar a DANFE da nota.' });
     }
 });
+
+// =============================================================
+// NF-e DE DEVOLUÇÃO A FORNECEDOR (devolução de compra) — services/devolucaoFornecedorNfeService.js
+// Não mexe em estoque nem em contas a pagar. Bloqueado para agente de IA (política + assertNaoAgente).
+// =============================================================
+const checkVerDevolucaoFornecedor = async (req, res, next) => {
+    const perms = req._perms || await getPerms(req.user.id);
+    req._perms = perms;
+    if (!perms.admin && !perms.Pode_Acessar_Notas_Recebidas && !perms.Pode_Acessar_Notas_Fiscais) {
+        return res.status(403).json({ error: 'Sem permissão para ver as devoluções desta nota.' });
+    }
+    next();
+};
+
+const checkEmitirNF = async (req, res, next) => {
+    const perms = req._perms || await getPerms(req.user.id);
+    req._perms = perms;
+    if (!perms.admin && !perms.Pode_Emitir_NF) {
+        return res.status(403).json({ error: 'Sem permissão para emitir notas fiscais.' });
+    }
+    next();
+};
+
+const rotaDevolucaoFornecedor = (acao) => async (req, res) => {
+    try {
+        res.json(await acao(req));
+    } catch (error) {
+        if (error.status && error.status < 500) return res.status(error.status).json({ error: error.message });
+        console.error('[NotasEntrada] devolução a fornecedor:', error);
+        res.status(500).json({ error: 'Erro na devolução a fornecedor. Atualize a tela antes de tentar de novo.' });
+    }
+};
+
+router.get('/:id/devolucao-fornecedor', verificarAuth, checkVerDevolucaoFornecedor,
+    rotaDevolucaoFornecedor((req) => devolucaoFornecedor.consultar(req.params.id)));
+
+router.post('/:id/devolucao-fornecedor/previa', verificarAuth, checkEmitirNF,
+    rotaDevolucaoFornecedor((req) => devolucaoFornecedor.montarPrevia(req.params.id, req.body || {})));
+
+router.post('/:id/devolucao-fornecedor/emitir', verificarAuth, checkEmitirNF,
+    rotaDevolucaoFornecedor(async (req) => ({ ok: true, devolucao: await devolucaoFornecedor.emitir(req.params.id, req.body || {}, req.user) })));
+
+router.post('/:id/devolucao-fornecedor/:notaId/consultar', verificarAuth, checkEmitirNF,
+    rotaDevolucaoFornecedor(async (req) => ({ ok: true, devolucao: await devolucaoFornecedor.consultarNota(req.params.id, req.params.notaId) })));
+
+router.post('/:id/devolucao-fornecedor/:notaId/cancelar', verificarAuth, checkEmitirNF,
+    rotaDevolucaoFornecedor(async (req) => ({ ok: true, devolucao: await devolucaoFornecedor.cancelar(req.params.id, req.params.notaId, req.body?.justificativa) })));
 
 // =============================================================
 // VINCULAR NOTA A PARCELA(S) JÁ LANÇADA(S)

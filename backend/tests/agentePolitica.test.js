@@ -180,7 +180,9 @@ const RH_ANEXOS = ['POST /api/rh/funcionarios/:p/exames', 'POST /api/rh/funciona
 const PREVIAS = ['POST /api/contas-pagar/avaliar-custo', 'POST /api/notas-entrada/:p/avaliar-custo', 'POST /api/estoque/inventario/previa', 'POST /api/pcp/estoque/inventario/previa'];
 // escritas de estoque têm PRÉ-VALIDAÇÃO de forma antes da fila (agentePrevalidacaoService): corpo `{}` = 400, nada guardado
 const PREVALIDADAS = ['POST /api/estoque/ajuste', 'POST /api/estoque/inventario', 'POST /api/pcp/estoque/ajuste', 'POST /api/pcp/estoque/inventario'];
-const SEFAZ = ['POST /api/notas-entrada/consultar-agora', 'POST /api/notas-entrada/buscar-chave', 'POST /api/notas-entrada/buscar-chave/agendar', 'POST /api/notas-entrada/:p/manifestar'];
+const SEFAZ = ['POST /api/notas-entrada/consultar-agora', 'POST /api/notas-entrada/buscar-chave', 'POST /api/notas-entrada/buscar-chave/agendar', 'POST /api/notas-entrada/:p/manifestar',
+    'POST /api/notas-entrada/:p/devolucao-fornecedor/previa', 'POST /api/notas-entrada/:p/devolucao-fornecedor/emitir',
+    'POST /api/notas-entrada/:p/devolucao-fornecedor/:p/consultar', 'POST /api/notas-entrada/:p/devolucao-fornecedor/:p/cancelar'];
 
 function esperado(e) {
     const p = e.exemplo;

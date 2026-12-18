@@ -17,6 +17,7 @@ import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 // CPF/CNPJ (inclui CNPJ ALFANUMÉRICO) — módulo único do projeto.
 import { mascaraDoc, formatarDoc, normalizarDoc } from '../../utils/documento';
 import CampoNumero from '../../components/CampoNumero';
+import DevolucaoFornecedor from './DevolucaoFornecedor';
 
 // ── Helpers ──
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -1323,6 +1324,10 @@ const NotaExpandida = ({ nota, podeOperar, itensPcp, itensPcpCtl, categorias, ca
             ) : (
                 <DetalheNota nota={nota} podeOperar={podeOperar} itensPcp={itensPcp} itensPcpCtl={itensPcpCtl} onChanged={onChanged} onRecarregar={onRecarregar} />
             )}
+
+            {/* NF-e de devolução ao fornecedor — UMA vez só, fora dos dois blocos acima, para
+                aparecer tanto na conferência quanto no detalhe. O componente decide se desenha. */}
+            <DevolucaoFornecedor key={nota.id} nota={nota} />
         </>
     );
 };

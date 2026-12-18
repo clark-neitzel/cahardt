@@ -1484,4 +1484,6 @@ module.exports = { montarCobranca, linhaNomeFantasia, linhaComObs, montarNotaVen
     montarNotaDevolucaoBonificacao, emitirDevolucaoBonificacao,
     mapaNotasBonificacaoAutorizadas, notaBonificacaoAutorizada, resumoNotaParaFront,
     // referência da nota de origem por item (usados pelas rotas de diagnóstico em adminExec)
-    refItemLigada, itensDaNotaOriginal, acharItemOrigem, DATA_OBRIGATORIA_REF_ITEM };
+    refItemLigada, itensDaNotaOriginal, acharItemOrigem, DATA_OBRIGATORIA_REF_ITEM,
+    // reaproveitados pela devolução a fornecedor (devolucaoFornecedorNfeService)
+    EMITENTE, agoraBrasilia, obsEmUmaLinha, aplicarRetornoFocus, MAPA_STATUS };

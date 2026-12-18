@@ -1358,7 +1358,7 @@ model NotaFiscalApp {
   id             String  @id @default(uuid())
   ref            String  @unique
   ambiente       String // homologacao | producao
-  tipo           String  @default("VENDA") // VENDA | DEVOLUCAO | BONIFICACAO (string livre — não exige migração)
+  tipo           String  @default("VENDA") // VENDA | DEVOLUCAO | BONIFICACAO | DEVOLUCAO_FORNECEDOR (string livre — não exige migração)
   status         String  @default("PROCESSANDO") // PROCESSANDO | AUTORIZADO | ERRO | CANCELADO | DENEGADO
   numero         Int?
   serie          Int?
@@ -1368,8 +1368,17 @@ model NotaFiscalApp {
   caminhoDanfe   String? @map("caminho_danfe")
   payloadEnviado Json?   @map("payload_enviado") // JSON mandado à Focus (auditoria/reemissão)
 
-  pedidoId String @map("pedido_id")
-  pedido   Pedido @relation(fields: [pedidoId], references: [id])
+  // Opcional desde 12/2026: a NF-e de DEVOLUÇÃO A FORNECEDOR não tem pedido (nasce de uma NotaEntrada).
+  // `onDelete: Restrict` mantém a FK como era — relação opcional sem ele viraria SetNull.
+  pedidoId String? @map("pedido_id")
+  pedido   Pedido? @relation(fields: [pedidoId], references: [id], onDelete: Restrict)
+
+  // Só em tipo DEVOLUCAO_FORNECEDOR: a nota de compra devolvida e o que foi devolvido dela.
+  notaEntradaId  String?      @map("nota_entrada_id")
+  notaEntrada    NotaEntrada? @relation(fields: [notaEntradaId], references: [id], onDelete: Restrict)
+  criadoPorId    String?      @map("criado_por_id")
+  motivo         String?      @db.Text
+  devolucaoItens Json?        @map("devolucao_itens") // [{ numeroItem, quantidade }] — base do saldo a devolver
 
   criadoEm     DateTime @default(now()) @map("criado_em")
   atualizadoEm DateTime @updatedAt @map("atualizado_em")
@@ -1377,6 +1386,7 @@ model NotaFiscalApp {
   canhoto CanhotoNota? // controle do canhoto assinado desta nota
 
   @@index([pedidoId])
+  @@index([notaEntradaId])
   @@index([status])
   // ⚠️ PRECISA FICAR DECLARADO AQUI (mesmo motivo do índice de `pedidos`): o deploy roda
   // `prisma db push`, que derruba índice criado por fora. O bipe da conferência de carga
@@ -4483,6 +4493,8 @@ model NotaEntrada {
   parcelasVinculadas NotaEntradaParcela[]
   // Histórico COMPLETO das tentativas de manifestação (aceitas e recusadas).
   manifestacoes      NotaEntradaManifestacao[]
+  // NF-e de devolução a fornecedor emitidas pelo app referenciando esta nota (12/2026).
+  notasFiscaisApp    NotaFiscalApp[]
 
   @@index([status])
   @@index([fornecedorCnpj])

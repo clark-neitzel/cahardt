@@ -53,6 +53,22 @@ const checkVerOuDevolucao = async (req, res, next) => {
     next();
 };
 
+// Devolução a fornecedor mora em Notas Recebidas: quem acessa aquela tela também abre a DANFE e o XML,
+// mas SÓ desse tipo de nota — as demais continuam com a permissão de sempre (`base`).
+const comDevolucaoFornecedor = (base) => async (req, res, next) => {
+    try {
+        const perms = req._perms || await getPerms(req.user.id);
+        req._perms = perms;
+        if (perms.Pode_Acessar_Notas_Recebidas) {
+            const nota = await prisma.notaFiscalApp.findUnique({ where: { id: req.params.id }, select: { tipo: true } });
+            if (nota?.tipo === 'DEVOLUCAO_FORNECEDOR') return next();
+        }
+        return base(req, res, next);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+};
+
 // GET /api/notas-fiscais/fila?de=YYYY-MM-DD&ate=YYYY-MM-DD — pedidos do período com o
 // estado da nota de cada um (sem nota / processando / autorizada / erro / emitida no CA).
 router.get('/fila', checkVer, async (req, res) => {
@@ -353,13 +369,16 @@ router.get('/xmls-zip', checkVer, async (req, res) => {
         // Notas emitidas pelo app (venda e devolução) autorizadas no período
         const notasApp = await prisma.notaFiscalApp.findMany({
             where: { status: 'AUTORIZADO', ambiente: 'producao', atualizadoEm: { gte: ini, lte: fim } },
-            include: { pedido: { select: { numero: true } } },
+            include: { pedido: { select: { numero: true } }, notaEntrada: { select: { numero: true } } },
         });
         for (const n of notasApp) {
             try {
                 const xml = await xmlNfeService.obterXmlNotaApp(n.id);
                 const rotulo = n.tipo === 'DEVOLUCAO' ? 'devolucao' : n.tipo === 'BONIFICACAO' ? 'bonificacao' : 'venda';
-                zip.addFile(`nfe-${n.numero || n.ref}-${rotulo}-pedido-${n.pedido?.numero || ''}.xml`, Buffer.from(xml, 'utf8'));
+                const nome = n.tipo === 'DEVOLUCAO_FORNECEDOR'
+                    ? `nfe-${n.numero || n.ref}-devolucao-fornecedor-entrada-${n.notaEntrada?.numero || ''}.xml`
+                    : `nfe-${n.numero || n.ref}-${rotulo}-pedido-${n.pedido?.numero || ''}.xml`;
+                zip.addFile(nome, Buffer.from(xml, 'utf8'));
             } catch (e) {
                 erros.push(`NF ${n.numero || n.ref}: ${e.message}`);
             }
@@ -423,10 +442,10 @@ async function baixar(req, res, qual) {
     doc.pipe(res);
 }
 
-router.get('/:id/danfe', checkVerOuDevolucao, (req, res) => {
+router.get('/:id/danfe', comDevolucaoFornecedor(checkVerOuDevolucao), (req, res) => {
     baixar(req, res, 'danfe').catch(e => res.status(500).json({ error: e.message }));
 });
-router.get('/:id/xml', checkVer, (req, res) => {
+router.get('/:id/xml', comDevolucaoFornecedor(checkVer), (req, res) => {
     baixar(req, res, 'xml').catch(e => res.status(500).json({ error: e.message }));
 });
 

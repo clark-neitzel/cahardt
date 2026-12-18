@@ -98,7 +98,7 @@ Quando o motivo tem a ver com o cadastro do cliente (documento, inscrição esta
 
 ## XMLs para a contabilidade
 
-Botão **"XMLs (contabilidade)"** na barra de filtros da fila: baixa um **ZIP com todos os XMLs do período** filtrado (notas de venda e devolução emitidas pelo app + notas antigas disponíveis), com nomes amigáveis (`nfe-84844-venda-pedido-2269.xml`). Requer período com início e fim (ex.: "Este mês"). Se algum XML não puder ser incluído, vai um `_avisos.txt` dentro do ZIP explicando.
+Botão **"XMLs (contabilidade)"** na barra de filtros da fila: baixa um **ZIP com todos os XMLs do período** filtrado (notas de venda e devolução emitidas pelo app + notas antigas disponíveis), com nomes amigáveis (`nfe-84844-venda-pedido-2269.xml`). Inclui também as **devoluções a fornecedor** (emitidas em Notas Recebidas), com o nome `...-devolucao-fornecedor-entrada-<nº da nota de compra>.xml`. Requer período com início e fim (ex.: "Este mês"). Se algum XML não puder ser incluído, vai um `_avisos.txt` dentro do ZIP explicando.
 
 **O botão não aparece na aba Canhotos** — e é de propósito. Ele exporta o período das abas de emissão (que abrem em "Hoje"), enquanto na aba Canhotos o período visível na tela é o dela (que abre no mês). Se o botão ficasse ali, você veria "Este mês" na tela e receberia o ZIP de **um dia só**, mandando um mês incompleto para a contabilidade sem nada denunciar. Para exportar os XMLs, mude para **A emitir**, **Emitidas** ou **Todas**, confira o período e baixe por lá.
 

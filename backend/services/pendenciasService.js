@@ -309,6 +309,8 @@ async function blocoNfeEmitir(limite) {
 async function blocoNfeRejeitada(limite) {
     const where = {
         status: { in: ['ERRO', 'DENEGADO'] },
+        // devolução a fornecedor não tem pedido e é tratada em Notas Recebidas, não em Notas Fiscais
+        tipo: { not: 'DEVOLUCAO_FORNECEDOR' },
         NOT: {
             AND: [
                 { tipo: { not: 'DEVOLUCAO' } },

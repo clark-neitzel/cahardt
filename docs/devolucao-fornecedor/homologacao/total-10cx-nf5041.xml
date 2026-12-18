@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe42261208766459000102550010000050411229394196"><ide><cUF>42</cUF><cNF>22939419</cNF><natOp>Devolucao de compra</natOp><mod>55</mod><serie>1</serie><nNF>5041</nNF><dhEmi>2026-12-18T06:48:11-03:00</dhEmi><dhSaiEnt>2026-12-18T06:48:11-03:00</dhSaiEnt><tpNF>1</tpNF><idDest>1</idDest><cMunFG>4209102</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>6</cDV><tpAmb>2</tpAmb><finNFe>4</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>0.1.0</verProc><NFref><refNFe>42261208766459000102550010000050391379998757</refNFe></NFref></ide><emit><CNPJ>08766459000102</CNPJ><xNome>HARDT DOCES E SALGADOS LTDA</xNome><xFant>HARDT DOCES E SALGADOS LTDA</xFant><enderEmit><xLgr>R 15 DE OUTUBRO</xLgr><nro>170</nro><xBairro>RIO BONITO</xBairro><cMun>4209102</cMun><xMun>Joinville</xMun><UF>SC</UF><CEP>89239700</CEP><cPais>1058</cPais><xPais>Brasil</xPais><fone>47988548476</fone></enderEmit><IE>255372744</IE><CRT>1</CRT></emit><dest><CNPJ>02914460043801</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>ROD ANTONIO HEIL</xLgr><nro>4155</nro><xCpl>CAMARA 5 A H</xCpl><xBairro>ITAIPAVA</xBairro><cMun>4208203</cMun><xMun>ITAJAI</xMun><UF>SC</UF><CEP>88316003</CEP><cPais>1058</cPais><xPais>Brasil</xPais></enderDest><indIEDest>1</indIEDest><IE>260326259</IE></dest><det nItem="1"><prod><cProd>205388</cProd><cEAN>SEM GTIN</cEAN><xProd>BANHA SUINA 18KG</xProd><NCM>15011000</NCM><CEST>1708701</CEST><CFOP>5201</CFOP><uCom>CX</uCom><qCom>10.0000</qCom><vUnCom>207.54</vUnCom><vProd>2075.40</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>KG</uTrib><qTrib>180.0000</qTrib><vUnTrib>11.53</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>2075.40</vBC><pICMS>12.0000</pICMS><vICMS>249.05</vICMS></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0</vBC><pPIS>0</pPIS><vPIS>0</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0</vBC><pCOFINS>0</pCOFINS><vCOFINS>0</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>2075.40</vBC><vICMS>249.05</vICMS><vICMSDeson>0</vICMSDeson><vFCP>0</vFCP><vBCST>0</vBCST><vST>0</vST><vFCPST>0</vFCPST><vFCPSTRet>0</vFCPSTRet><vProd>2075.40</vProd><vFrete>0</vFrete><vSeg>0</vSeg><vDesc>0</vDesc><vII>0</vII><vIPI>0</vIPI><vIPIDevol>0</vIPIDevol><vPIS>0</vPIS><vCOFINS>0</vCOFINS><vOutro>0</vOutro><vNF>2075.40</vNF></ICMSTot></total><transp><modFrete>9</modFrete></transp><pag><detPag><tPag>90</tPag><vPag>0</vPag></detPag></pag><infAdic><infCpl>DEVOLUCAO DE COMPRA REFERENTE A NF-e N 1-5039 DE 16/12/2026 CHAVE 42261208766459000102550010000050391379998757#MOTIVO: teste de homologacao mxst1y8y total-10cx#ICMS DESTACADO CONFORME NF-e DE ORIGEM#DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL.#NAO GERA DIREITO A CREDITO FISCAL DE IPI.</infCpl></infAdic><infRespTec><CNPJ>07504505000132</CNPJ><xContato>Ricardo Acras</xContato><email>contato@focusnfe.com.br</email><fone>41991820810</fone></infRespTec></infNFe><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/><SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/><Reference URI="#NFe42261208766459000102550010000050411229394196"><Transforms><Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/><Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/></Transforms><DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/><DigestValue>z0HAn3NVc+IBz88SR2x/d63OmII=</DigestValue></Reference></SignedInfo><SignatureValue>ZObd80XVsuElydmJ8u/bQBhcoXNC5JeTcBWcnkoHUJySVTB+qLTj2w/u9bUBDH8PIHh6G1Oxs/eJ
+x7DNxmj8QbbJBk+WuKcQplcIl9T/RzqyiM1lNpLZ9UcJtr/KpS7OnlaYOnskQ5i72X6IcBk9FlUu
+BwbSYf75JbIA1/LDHUHSGm04v5ZdemAe1meegCbphohYq8CAZx6w+uv69HNBgMUjAho/j4bUV7yM
+DNL5r0e/+AzYkGyLa6Dp+6B8+cJ94Hsim448T8F44lMEWVbrSz9cuiwCiZJHpDUBuiNtiNgDIXmg
+p/yStL4jjA04DYGRxY60EkbzawlCXjCYG+Bc0Q==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIIH4DCCBcigAwIBAgIRAL1vcQBs18K3SOE6EcurlEkwDQYJKoZIhvcNAQENBQAwdDELMAkGA1UE
+BhMCQlIxEzARBgNVBAoTCklDUC1CcmFzaWwxNjA0BgNVBAsTLVNlY3JldGFyaWEgZGEgUmVjZWl0
+YSBGZWRlcmFsIGRvIEJyYXNpbCAtIFJGQjEYMBYGA1UEAxMPQUMgQ09OU1VMVEkgUkZCMB4XDTI2
+MDMxMDIwMjUwNFoXDTI3MDMxMDIwMjUwNFowgfwxCzAJBgNVBAYTAkJSMQswCQYDVQQIEwJTQzES
+MBAGA1UEBxMJSm9pbnZpbGxlMRMwEQYDVQQKEwpJQ1AtQnJhc2lsMRkwFwYDVQQLExB2aWRlb2Nv
+bmZlcmVuY2lhMRcwFQYDVQQLEw4zNDE4OTU0NzAwMDEwNzE2MDQGA1UECxMtU2VjcmV0YXJpYSBk
+YSBSZWNlaXRhIEZlZGVyYWwgZG8gQnJhc2lsIC0gUkZCMRYwFAYDVQQLEw1SRkIgZS1DTlBKIEEx
+MTMwMQYDVQQDEypIQVJEVCBET0NFUyBFIFNBTEdBRE9TIExUREE6MDg3NjY0NTkwMDAxMDIwggEi
+MA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDRC+wT7VdPhcohgVDT/i5mFiZnYBIXGfDKwRPz
+Mb+GofSM7AM5rzy6Qrgf2Q3NQ/ibI3FYMEoWNEVk2g372XofhfA3Jg2htOW1r6bOXmU6RkZuF0xC
+kcDh/bCbuGg8bVN7zTGJbUvPEfYEX9Qa9pgJlRFQB9Zg9i4mQuAtHWb1LSHDOsO7j9RrCK5KN9Ct
+ZHieljQuuAcmiJlSgT/bYT3MIjm8zVJYAqEVU0HAldx2xdvG9334H0Ujf6BQBJTD+0NUYb6EgtCt
+8ONXu9tlPLrKnim0MtyEAYVhchlB9DUQow56JzzGaT6k/vY8N7vnDgAM3/b/cR8AbJXPVJQyIcpB
+AgMBAAGjggLiMIIC3jAJBgNVHRMEAjAAMB8GA1UdIwQYMBaAFN5ht+0C7woCRznDwhYw81Q51L5e
+MA4GA1UdDwEB/wQEAwIF4DCBsQYDVR0RBIGpMIGmoDgGBWBMAQMEoC8ELTMwMDcxOTgyMDA1ODUx
+Nzk5NTYwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMKAbBgVgTAEDAqASBBBDTEFSS1NPTiBORUlU
+WkVMoBkGBWBMAQMDoBAEDjA4NzY2NDU5MDAwMTAyoBcGBWBMAQMHoA4EDDAwMDAwMDAwMDAwMIEZ
+Y2xhcmtzb25uZWl0emVsQGdtYWlsLmNvbTBsBgNVHSAEZTBjMGEGBmBMAQIBQTBXMFUGCCsGAQUF
+BwIBFklodHRwczovL3JlcG9zaXRvcmlvLmNvbnN1bHRpYnJhc2lscHNzLmNvbS5ici9kb2NzL2Fj
+LWNvbnN1bHRpLXJmYi1kcGMucGRmMIGkBgNVHR8EgZwwgZkwSqBIoEaGRGh0dHA6Ly9yZXBvc2l0
+b3Jpby5jb25zdWx0aWJyYXNpbHBzcy5jb20uYnIvY3Jscy9hYy1jb25zdWx0aS1yZmIuY3JsMEug
+SaBHhkVodHRwOi8vcmVwb3NpdG9yaW8yLmNvbnN1bHRpYnJhc2lscHNzLmNvbS5ici9jcmxzL2Fj
+LWNvbnN1bHRpLXJmYi5jcmwwHQYDVR0lBBYwFAYIKwYBBQUHAwIGCCsGAQUFBwMEMIG3BggrBgEF
+BQcBAQSBqjCBpzBRBggrBgEFBQcwAoZFaHR0cDovL3JlcG9zaXRvcmlvLmNvbnN1bHRpYnJhc2ls
+cHNzLmNvbS5ici9jZXJ0cy9hYy1jb25zdWx0aS1yZmIucDdiMFIGCCsGAQUFBzAChkZodHRwOi8v
+cmVwb3NpdG9yaW8yLmNvbnN1bHRpYnJhc2lscHNzLmNvbS5ici9jZXJ0cy9hYy1jb25zdWx0aS1y
+ZmIucDdiMA0GCSqGSIb3DQEBDQUAA4ICAQAm9lGx0QFdD9v+fdNFqv5VaLGkOBI+tBqkU7ke9SjV
+Yi74WZXjCghZXk0WZh86ZsO2gSkuUKq5m6HgDiKN2DL0DGPRAfNyjqMHQZpYt0QaFrLauQ4QoYlg
+rho78TnFwO7Vh+XoSdehuCrqPy8XRD/INrHJqISS8x773viqfsP7n2GGQ9Ti5jjRlaIgzC010EIV
+NL6jIgQ/CpW3/Qbq/IKsI5PcuZ6VlRktOKSlt1bAG1FM/Nn7bvDXM2tbTBJHmBeFa0rVN6V8E2FO
+iVnV5R2ZnZIjJEsU77eZMzkXcb32lNXeSk8up4S0drYPbXnqE1P6sd2RVqIo4GREnbPc9sd0iv6a
+UyaEyyXAX+c6bTEFWQNiKz/TBdWmefnPaWsQ3R8HXAJZE5g9sLUsbH0oig0mAGhjipkQwNHqw9Qc
+L5aXgHy0TjUcwuhA4AEvUxzjgwg/6PT9VGQc85hDAADrAjM4Av/NUJU5buHuOZZdOt/aPsThfZeL
+aQxdPz0Cik/QVryRDylsEqiNlVovEiX8vNm0WTnZUkht2hELvYivUAY1LNi/yA4J4LtlGrEwiQ1d
+N3rGCm0jQ1/9x79T+vafmqRvCm8z/jyj0Ld/uHuRO2tekoFLYJA8rW/D6omPCQ0a9yv5ThWFWfWO
+WdelY6xl/gJ8zRsJp4ECX8n6WeNAkQ8TBw==</X509Certificate></X509Data></KeyInfo></Signature></NFe><protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>SVRS2612150924</verAplic><chNFe>42261208766459000102550010000050411229394196</chNFe><dhRecbto>2026-12-18T06:48:13-03:00</dhRecbto><nProt>342260001409316</nProt><digVal>z0HAn3NVc+IBz88SR2x/d63OmII=</digVal><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>

@@ -281,6 +281,53 @@ Toda nota que um fornecedor emite contra o CNPJ da empresa pode receber uma **re
 
 ---
 
+## Devolução ao fornecedor — emitir a NF-e de devolução de compra (12/2026)
+
+Para quando a mercadoria comprada **volta para o fornecedor** (veio a menos, avariada, errada...). Quem emite a nota é a **Hardt**: é uma nota de **saída**, com o fornecedor como destinatário. Fica **dentro da nota aberta**, na seção **"Devolução ao fornecedor"** (tanto na conferência quanto no detalhe).
+
+**Não confundir** com a devolução de **cliente** (conferência do Caixa / aba Devoluções) — aquele fluxo não mudou.
+
+### Quando a seção aparece
+- Só em **NF-e** (não em NFS-e) que tenha o **XML completo** salvo.
+- O botão **"Emitir devolução"** só aparece para quem tem `Pode_Emitir_NF` (ou admin). Quem não emite só vê a seção quando já existe alguma devolução daquela nota.
+- O botão fica travado, com o motivo escrito ao lado, quando: a nota está **cancelada pelo emitente**, **recusada** ou **ignorada** (reative antes); o XML não está no servidor; a nota foi lançada à mão (sem chave); há uma devolução dela **em processamento**; ou **tudo já foi devolvido**.
+
+### Como emitir
+1. Abra a nota e toque em **Emitir devolução**.
+2. Informe a **quantidade a devolver** de cada item (parcial ou total; há os botões **Devolver tudo** e **Zerar**). A tela mostra quanto veio na nota e quanto **já foi devolvido**; não deixa passar do saldo.
+3. Confira o **CFOP**: o padrão é **5201** (fornecedor de SC) ou **6201** (outro estado) — compra para industrialização. Troque para **5202/6202** quando a mercadoria era para revenda. Se a compra tinha **substituição tributária (ST)**, o app avisa que pode ser 5411/6411 — quem decide é a contabilidade.
+4. Escreva o **motivo da devolução** (obrigatório, ex.: "mercadoria faltante na entrega"). Ele sai na nota.
+5. Confira a **prévia** (valor dos produtos, base de ICMS, ICMS, ST e IPI devolvido quando houver, total e o texto que vai na nota) e os **avisos** amarelos.
+6. Toque em emitir e confirme. A tela diz se o ambiente é **HOMOLOGAÇÃO** (teste, sem valor) ou **PRODUÇÃO**.
+
+### O que o app calcula sozinho (regra fechada com a contabilidade)
+- Itens, quantidades, valores, NCM e unidades copiados da nota de compra.
+- **ICMS**: CSOSN 900, destacando **na proporção devolvida**, com a mesma base e a mesma alíquota da nota de origem. Se a compra não tinha ICMS destacado, a devolução sai sem destaque (o app não inventa).
+- **IPI** só quando a compra tinha valor de IPI; **ST** só quando a compra tinha ST.
+- **Sem** IBS/CBS, **sem** pagamento (nota sem cobrança) e sem frete.
+- Referência à nota de compra (chave de acesso) **no cabeçalho da nota** — nunca item a item: a SEFAZ recusa a devolução a fornecedor com a referência por item (erro 321 na homologação). Isso vale só para a devolução ao fornecedor; o interruptor **"referência por item"** das Configurações não a afeta.
+
+### Depois de emitir
+Cada devolução fica na lista **"Devoluções a fornecedor desta nota"**, com a situação:
+
+| Situação | O que significa |
+|---|---|
+| **Processando** | Enviada; aguardando a SEFAZ. Toque em **Consultar**. Enquanto estiver assim, não dá para emitir outra da mesma nota |
+| **Autorizada** | Valeu. Botões **DANFE**, **XML**, **Consultar** e **Cancelar** |
+| **Rejeitada** | A SEFAZ/Focus recusou — o motivo aparece em vermelho. Corrija e emita de novo |
+| **Cancelada** | A quantidade volta a ficar disponível para devolver |
+
+- **A conexão caiu durante o envio?** A devolução fica **Processando**: não emita de novo, toque em **Consultar**. Se a nota não tiver chegado, o Consultar libera um novo envio depois de 5 minutos.
+- **Antes de reenviar uma devolução rejeitada**, o app confere na Focus se o envio anterior não passou.
+  - **"A Focus já tem a nota do envio anterior"**: nada novo foi emitido; vale a nota que aparece na lista, com as quantidades daquele envio.
+  - **"Não foi possível conferir na Focus o envio anterior"** (a tela mostra **"Este envio não foi feito"**): nada foi emitido nem alterado; tente de novo em instantes.
+- **Cancelar**: justificativa de 15 a 255 caracteres; a SEFAZ só aceita dentro do prazo (em regra 24 horas).
+- **O app NÃO manda e-mail ao fornecedor.** Se ele pedir o XML (a Seara pede, na observação da nota), baixe e envie você mesmo.
+- **O app NÃO mexe no estoque nem no Contas a Pagar** por causa da devolução: os dois acertos continuam manuais.
+- O XML da devolução autorizada em produção entra no **ZIP de XMLs** de Notas Fiscais, com o nome `...-devolucao-fornecedor-entrada-<nº da nota de compra>`.
+
+---
+
 ## Salvamento automático do XML na Contabilidade (Google Drive)
 
 Ao **dar entrada** numa nota (gerar a conta a pagar), **registrá-la como entrada sem pagamento** ou **ignorá-la**, o sistema **salva o XML sozinho no Google Drive**, na pasta da contabilidade organizada por mês — sem precisar baixar e arrastar nada. Vale para **NF-e e NFS-e**.
@@ -325,6 +372,7 @@ Envio Contabilidade
 | `produtos.edit` (Produtos → editar) | **Ativar um produto desativado** para poder vinculá-lo a uma nota (rota `PATCH /api/produtos/:id/status`, a mesma da tela de Produtos). Sem ela o app responde 403 e a nota continua recusando o vínculo com o produto desativado |
 | *(criar produto pela nota)* | O botão **Criar produto** (rota `POST /api/notas-entrada/:id/criar-produto`) exige **acesso à tela de Notas Recebidas** (`Pode_Acessar_Notas_Recebidas`) **e** mais uma destas duas: `Pode_Baixar_Contas_Pagar` **ou** `Pode_Corrigir_Entrada_Estoque` (admin passa em tudo) — é o mesmo ato que a conferência e o painel de correção já faziam; **não existe permissão nova**. Sem o acesso à tela, ou sem nenhuma das duas, o app recusa (403) |
 | `Pode_Recusar_Nota_Fiscal` | **Recusar a nota na Receita** (Operação não realizada / Desconhecimento). Sem ela, o botão vermelho nem aparece. **Confirmar a operação NÃO exige esta permissão** — basta `Pode_Baixar_Contas_Pagar` |
+| `Pode_Emitir_NF` | **Devolução ao fornecedor**: ver a prévia, emitir, consultar e cancelar a NF-e. Ver a lista e abrir DANFE/XML dessas devoluções basta `Pode_Acessar_Notas_Recebidas`. O agente de IA nunca emite nem cancela |
 | `configuracoes.edit` | Ligar/desligar as capturas e instalar o certificado |
 | `admin` | Tudo acima |
 
@@ -348,6 +396,8 @@ Envio Contabilidade
 | `backend/prisma/schema.prisma` | `NotaEntrada.manifestacao*` (o que ficou valendo) e **`NotaEntradaManifestacao`** (histórico de TODA tentativa, aceita ou não) |
 | `backend/services/nfseAdnService.js` | Robô de captura de NFS-e no Ambiente de Dados Nacional (ADN) + espelho DANFSE |
 | `backend/routes/notasEntrada.js` | Rotas da API (listar com filtro de tipo/período, detalhar, XML, DANFE/DANFSE, gerar conta com categoria por item + rateio, **parcelas-compativeis / vincular-parcelas / desvincular-parcelas**, **registrar-entrada / desfazer-entrada** (entrada sem pagamento), **avaliar-custo** (prévia do aviso de custo fora da curva; o mesmo aviso trava gerar-conta, registrar-entrada e corrigir-entrada-estoque com HTTP 409 até vir `confirmarCustoForaDaCurva`), **manifestar** (Confirmação da Operação / Operação Não Realizada / Desconhecimento), ignorar, consultar agora, **importar-xml** e **lancar-manual**) — dispara o salvamento do XML no Drive ao dar entrada/registrar/ignorar |
+| `backend/services/devolucaoFornecedorNfeService.js` + `nfeOrigemParser.js` | NF-e de devolução a fornecedor: lê os impostos do XML de compra, calcula a proporção devolvida, controla o saldo por item e emite/consulta/cancela na Focus (rotas `/:id/devolucao-fornecedor...`) |
+| `frontend/src/pages/Financeiro/DevolucaoFornecedor.jsx` | Seção "Devolução ao fornecedor" dentro da nota |
 | `backend/services/custoForaDaCurvaService.js` | Regra do aviso de custo fora da curva / embalagem com fator 1 (referência = mediana das últimas 5 compras) — só leitura, compartilhado com Contas a Pagar |
 | `backend/services/googleDriveService.js` | Salva o XML da nota no Google Drive da Contabilidade (pasta do mês por emissão; subpasta "Ignoradas"); credenciais OAuth em `app_configs.gdrive_config` |
 | `backend/services/danfeHtmlService.js` | Monta o HTML da DANFE simplificada (função pura) a partir do XML da NF-e |

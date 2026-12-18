@@ -347,7 +347,7 @@ const BOOL_INDEX = [
     { sec: 'financeiro', path: 'Pode_Recusar_Nota_Fiscal', nome: 'Recusar Nota na Receita', desc: 'Manifestação do Destinatário: recusar a nota na Receita Federal por "Operação não realizada" (mercadoria não chegou) ou "Desconhecimento" (nota contra o nosso CNPJ sem compra). Ato fiscal IRREVERSÍVEL, com justificativa. Confirmar a operação não precisa desta permissão', kw: 'recusar manifestacao destinatario desconhecimento operacao nao realizada sefaz receita nota entrada irreversivel', danger: true },
     { sec: 'admin', path: 'Pode_Acessar_Contabilidade', nome: 'Contabilidade (consulta)', desc: 'Área Administração → Contabilidade: relatórios para o contador (Receber, Pagar com DRE, Extratos, Notas de Entrada, Pacote do Mês). Somente leitura e exportação — nenhum botão de baixa/edição', kw: 'contabilidade contador relatorio fiscal exportar csv consulta escritorio pacote dre' },
     { sec: 'financeiro', path: 'Pode_Acessar_Notas_Fiscais', nome: 'Notas Fiscais (emissão)', desc: 'Fila de emissão de NF-e dos pedidos', kw: 'nfe emissao fila nota fiscal menu' },
-    { sec: 'financeiro', path: 'Pode_Emitir_NF', nome: 'Pode Emitir Notas', desc: "Emitir NF-e dos pedidos da fila (individual ou 'Emitir todas')", kw: 'emitir nota nfe faturar' },
+    { sec: 'financeiro', path: 'Pode_Emitir_NF', nome: 'Pode Emitir Notas', desc: "Emitir NF-e dos pedidos da fila (individual ou 'Emitir todas') e NF-e de devolução a fornecedor (Notas Recebidas), inclusive cancelar", kw: 'emitir nota nfe faturar devolucao fornecedor' },
     { sec: 'financeiro', path: 'Pode_Configurar_NF', nome: 'Pode Configurar Emissão', desc: 'Alterar configurações da emissão de NF-e (ambiente, certificado, série)', kw: 'configurar certificado serie ambiente nfe', danger: true },
     { sec: 'financeiro', path: 'Pode_Acessar_Fornecedores', nome: 'Fornecedores', desc: 'Cadastro de fornecedores', kw: 'fornecedor cadastro menu' },
     { sec: 'financeiro', path: 'Pode_Acessar_Financeiro_Gerencial', nome: 'Fluxo de Caixa e DRE (gerencial)', desc: 'Painéis gerenciais do financeiro', kw: 'fluxo caixa dre gerencial menu' },
@@ -1314,13 +1314,15 @@ const PermissoesModal = ({ vendedor, onClose, onUpdated, onAbrirMatrizApi }) => 
                 </div>
             )}
 
-            {permissoes.Pode_Acessar_Notas_Fiscais && (
+            {(permissoes.Pode_Acessar_Notas_Fiscais || permissoes.Pode_Acessar_Notas_Recebidas) && (
                 <div className="border-t mt-3 pt-3">
                     <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 px-2">Permissões de Notas Fiscais</p>
                     <Toggle checked={!!permissoes.Pode_Emitir_NF} onChange={() => toggleBool('Pode_Emitir_NF')}
-                        label="Pode emitir notas" sublabel="Emitir NF-e dos pedidos da fila (individual ou 'Emitir todas'). Desligado = só visualiza a fila." />
-                    <Toggle checked={!!permissoes.Pode_Configurar_NF} onChange={() => toggleBool('Pode_Configurar_NF')}
-                        label="Pode configurar emissão" sublabel="Alterar as configurações da emissão de NF-e (ambiente, certificado, série)" danger />
+                        label="Pode emitir notas" sublabel="Emitir NF-e dos pedidos da fila (individual ou 'Emitir todas') e NF-e de devolução a fornecedor em Notas Recebidas, inclusive cancelar. Desligado = só visualiza." />
+                    {permissoes.Pode_Acessar_Notas_Fiscais && (
+                        <Toggle checked={!!permissoes.Pode_Configurar_NF} onChange={() => toggleBool('Pode_Configurar_NF')}
+                            label="Pode configurar emissão" sublabel="Alterar as configurações da emissão de NF-e (ambiente, certificado, série)" danger />
+                    )}
                 </div>
             )}
 

@@ -1046,3 +1046,81 @@ Sem `numero`, pega a devolução ATIVA mais recente de BN# com nota autorizada.
 regressão byte a byte da venda, estoque uma vez + sem conta a receber, contrato do front, PROCESSANDO, ERRO → reemissão.
 **Só a primeira nota real em homologação/produção prova a aceitação da SEFAZ** (CFOP 1949 com finalidade 4 e a regra
 "item OU cabeçalho, nunca os dois").
+
+---
+
+## 15. NF-e de DEVOLUÇÃO A FORNECEDOR (devolução de compra) — 12/2026
+
+Nota de **saída** com o **emitente da NF-e de compra** como destinatário. Regra fechada com a contabilidade (Kontisa,
+17/12/2026): CSOSN 900, destacando ICMS na proporção devolvida com a mesma base e alíquota da origem; **sem IBS/CBS**.
+Especificação e plano em `docs/devolucao-fornecedor/` (raiz do repo). Código: `services/devolucaoFornecedorNfeService.js`
++ `services/nfeOrigemParser.js`; rotas `GET|POST /api/notas-entrada/:id/devolucao-fornecedor[/previa|/emitir|/:notaId/consultar|/:notaId/cancelar]`.
+
+| Campo Focus | Valor |
+|---|---|
+| `tipo_documento` / `finalidade_emissao` | `1` / `4` |
+| `natureza_operacao` | `Devolucao de compra` |
+| `local_destino` | 1 (fornecedor de SC) / 2 (outra UF) |
+| `consumidor_final` | 0 (1 só para fornecedor CPF sem IE, que vai com indicador de IE 9) |
+| `presenca_comprador` / `indicador_intermediario` | **9 / 0** (igual à nota de origem da Seara; autorizado em homologação) |
+| referência da origem | **só no cabeçalho** (`notas_referenciadas`); por item é recusado (321) — ver abaixo |
+| `cfop` (item) | 5201/6201 (padrão) ou 5202/6202, escolhido na tela |
+| `icms_*` | `900`; `icms_modalidade_base_calculo`, `icms_base_calculo` (proporcional), `icms_aliquota`, `icms_valor` = base x alíquota; `icms_reducao_base_calculo` se a origem tiver `pRedBC`; nada disso se a origem não destacou ICMS |
+| ST (só se a origem tiver) | `icms_modalidade_base_calculo_st`, `icms_margem_valor_adicionado_st`, `icms_reducao_base_calculo_st`, `icms_base_calculo_st`, `icms_aliquota_st`, `icms_valor_st`, `fcp_base_calculo_st`, `fcp_percentual_st`, `fcp_valor_st` |
+| IPI (só se a origem tiver VALOR) | item: `percentual_devolvido`, `valor_ipi_devolvido`; total: `valor_ipi_devolvido` |
+| `valor_total` | `valor_produtos` + ST + FCP-ST + IPI devolvido (enviado explicitamente) |
+| PIS/COFINS | `99` |
+| `formas_pagamento` / `modalidade_frete` | `[{forma_pagamento:'90', valor_pagamento:0}]` / 9 |
+| unidades | `quantidade_tributavel` proporcional (Seara: 1 CX = 18 KG) |
+
+Nomes dos campos de ST, FCP, IPI devolvido, redução de base e `indicador_intermediario` conferidos na referência oficial
+`https://campos.focusnfe.com.br/nfe/NotaFiscalXML.html`.
+
+- `ref`: `nfdf-<h|p>-<notaEntradaId>-<sequência>`. ERRO reaproveita a mesma ref; autorizada/cancelada/denegada abre a próxima.
+- Envio sem resposta (qualquer exceção ou 5xx) fica `PROCESSANDO` até o "Consultar".
+- Antes de reenviar uma ref em `ERRO`, ela é consultada na Focus: 404 ou `erro_autorizacao` → segue o reenvio; nota
+  autorizada/processando (ou cancelada/denegada) → grava o retorno da Focus mantendo quantidades, motivo, payload e
+  `criadoEm` do envio anterior e responde 409 (nada novo é emitido); consulta falhou → **409** (não 400: a tela mostra
+  "Este envio não foi feito" em vez de "A nota não foi emitida"), sem gravar nem enviar.
+- `NotaFiscalApp.tipo = 'DEVOLUCAO_FORNECEDOR'`, sem `pedidoId` (usa `notaEntradaId` e `devolucaoItens` para o saldo).
+  Não gera canhoto, não fatura pedido, não envia e-mail, não mexe em estoque nem contas a pagar.
+
+### Referência da nota de origem: SEMPRE no cabeçalho (decisão 18/12/2026)
+
+Esta devolução manda a referência **somente em `notas_referenciadas: [{ chave_nfe }]`** (cabeçalho). **Nunca** por item
+(`chave_acesso_dfe_referenciado` + `numero_item_dfe_referenciado`). Motivo: na homologação da Focus a referência por
+item na nota de SAÍDA foi **rejeitada** — `321 Rejeicao: NF-e de devolucao de mercadoria nao possui documento fiscal
+referenciado` (testado com CSOSN 900 e 102, apontando chave que existe em homologação) — e só a do cabeçalho autorizou.
+No código é a constante `REF_POR_ITEM = false` de `devolucaoFornecedorNfeService.js`, passada como `usarRefItem: false`
+em `montarPrevia` e `emitir`. Vale **só** para a devolução a fornecedor: a config global `nfe_devolucao_ref_item` e a
+`refItemLigada()` continuam mandando na venda, na bonificação e na devolução de cliente, sem alteração.
+**Só dá para confirmar em produção** que a SEFAZ real aceita o cabeçalho com a chave real da nota do fornecedor.
+
+### Teste ponta a ponta na homologação REAL da Focus (repetível)
+
+`cd backend && node scripts/teste-devolucao-fornecedor-homologacao.js [--salvar]`
+
+Não precisa de nota de fornecedor. O script (1) emite na homologação duas **notas de apoio** Hardt → Seara (10 CX de
+banha, R$ 2.075,40) — a SEFAZ de homologação só aceita a devolução se a nota referenciada existir lá; (2) registra cada
+apoio como nota recebida no banco de teste, com o XML da Seara (`tests/fixtures`) trocando só chave e número pelos do
+apoio autorizado (o apoio sai da Hardt, então o fornecedor não aparece como emitente no XML dele); (3) emite pelo
+serviço real a devolução **parcial (1 CX)** e a **total (10 CX)**, consulta até o status final, baixa XML e DANFE e
+confere: `tpNF 1`, `finNFe 4`, CFOP 5201, CSOSN 900, `vBC`/`pICMS`/`vICMS`, `NFref` no cabeçalho, sem
+`DFeReferenciado`, sem IBS/CBS, sem IPI, DANFE em PDF e saldo (depois de 1 CX, pedir 10 CX é recusado);
+(4) **cancela todas as notas ao final, mesmo se algo falhar**, e apaga as linhas de teste. `--salvar` grava XML/DANFE em
+`docs/devolucao-fornecedor/homologacao/`. Sai com código 0 (tudo ok), 1 (falha) ou 2 (trava recusou rodar).
+
+Travas (recusa rodar): `FOCUS_NFE_AMBIENTE` diferente de `homologacao`; host da Focus diferente de
+`homologacao.focusnfe.com.br`; sem `FOCUS_NFE_TOKEN_HOMOLOGACAO`; `DATABASE_URL` que não seja local **e** do banco
+`hardt_devfornec` (nunca `hardt_local` nem produção).
+
+### Homologação (18/12/2026) — resultado
+
+- Referência no CABEÇALHO: **autorizada**, parcial 1 CX (NF 5040, base 207,54, ICMS 24,90) e total 10 CX (NF 5041,
+  base 2.075,40, ICMS 249,05), cada uma contra a sua nota de apoio (NF 5038 e 5039). Todas canceladas ao final.
+  XML e DANFE em `docs/devolucao-fornecedor/homologacao/` (as de 17/12, NF 5031/5032, foram substituídas por estas).
+- Referência POR ITEM: rejeitada (321) — ver acima.
+- Referenciando a chave REAL (de produção) da Seara 1558113: a SEFAZ de homologação não a encontra
+  (`Rejeicao: Chave de Acesso referenciada inexistente`), como esperado.
+- Na homologação a SEFAZ também confere se o total devolvido não passa do total da nota referenciada
+  (`NF-e de devolucao com valor total superior a NF-e devolvida`).

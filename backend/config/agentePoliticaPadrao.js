@@ -35,6 +35,8 @@ const BLOQUEIO_SEFAZ = [
     /^POST \/api\/notas-entrada\/buscar-chave\/?$/,
     /^POST \/api\/notas-entrada\/buscar-chave\/agendar\/?$/,
     /^POST \/api\/notas-entrada\/[^/]+\/manifestar\/?$/,
+    // NF-e de devolução a fornecedor (prévia, emitir, consultar, cancelar): ato fiscal.
+    /^POST \/api\/notas-entrada\/[^/]+\/devolucao-fornecedor(\/.*)?$/,
 ];
 
 // RH: o que continua BLOQUEADO FIXO mesmo com `/api/rh` na matriz (nem pedindo): credenciais, upload de foto, documentos

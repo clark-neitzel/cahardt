@@ -152,6 +152,40 @@ const notasEntradaService = {
     danfe: async (id) => {
         const response = await api.get(`/notas-entrada/${id}/danfe`, { responseType: 'text' });
         return response.data;
+    },
+
+    // ── NF-e de DEVOLUÇÃO A FORNECEDOR (nota de saída emitida por nós a partir da nota recebida) ──
+    // → { ambiente, elegivel, motivoBloqueio, emAndamento, nota, cfop: { padrao, opcoes }, itens, avisos, devolucoes }
+    devFornecedor: async (id) => {
+        const response = await api.get(`/notas-entrada/${id}/devolucao-fornecedor`);
+        return response.data;
+    },
+    // Só calcula (nada é gravado, a SEFAZ não é chamada). payload: { itens: [{ numeroItem, quantidade }], cfop, motivo? }
+    previaDevFornecedor: async (id, payload) => {
+        const response = await api.post(`/notas-entrada/${id}/devolucao-fornecedor/previa`, payload);
+        return response.data;
+    },
+    // EMITE a NF-e. payload: { itens, cfop, motivo, ambienteEsperado } → { ok, devolucao }
+    emitirDevFornecedor: async (id, payload) => {
+        const response = await api.post(`/notas-entrada/${id}/devolucao-fornecedor/emitir`, payload);
+        return response.data;
+    },
+    consultarDevFornecedor: async (id, notaFiscalId) => {
+        const response = await api.post(`/notas-entrada/${id}/devolucao-fornecedor/${notaFiscalId}/consultar`);
+        return response.data;
+    },
+    cancelarDevFornecedor: async (id, notaFiscalId, justificativa) => {
+        const response = await api.post(`/notas-entrada/${id}/devolucao-fornecedor/${notaFiscalId}/cancelar`, { justificativa });
+        return response.data;
+    },
+    // DANFE (PDF) e XML da nota que NÓS emitimos — `notaFiscalId` é o id da devolução, não o da nota recebida
+    danfeDevFornecedor: async (notaFiscalId) => {
+        const response = await api.get(`/notas-fiscais/${notaFiscalId}/danfe`, { responseType: 'blob' });
+        return response.data;
+    },
+    xmlDevFornecedor: async (notaFiscalId) => {
+        const response = await api.get(`/notas-fiscais/${notaFiscalId}/xml`, { responseType: 'blob' });
+        return response.data;
     }
 };
 
