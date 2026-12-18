@@ -3,8 +3,12 @@
 //
 // Regras (pedido do Clarkson, 13/11):
 //  - "É necessário ter 55?" A Z-API exige 55 + DDD + número. Quem tem DDD + número recebe o 55 na
-//    hora (status 'normalizado', não incomoda ninguém). Sem DDD / DDD inexistente / dígitos errados /
-//    "55 no lugar do DDD" = 'incompleto' → aparece em "Cadastros pra acertar" para a Leticia acertar.
+//    hora (status 'normalizado', não incomoda ninguém). Sem DDD / DDD inexistente / dígitos errados
+//    = 'incompleto' → aparece em "Cadastros pra acertar" para a Leticia acertar.
+//  - DDD 55 (dez/2026): 55 é o DDD do RS e vale como está, para qualquer UF — ninguém precisa confirmar
+//    nada. Se o cliente NÃO é do RS, o item ganha `aviso` (informativo, não bloqueia nada): "confira se o
+//    número está certo" — a menos que haja PROVA de conversa por esse número (pessoa do WhatsApp com
+//    último contato preenchido, ou número marcado "funcionando"). Contato só de migração não prova.
 //  - Cliente com 2+ números: a equipe escolhe a ORDEM (o 1º é o preferido). O bot tenta o preferido
 //    primeiro; sem resposta, passa pro próximo. O número que respondeu fica marcado como "funcionando"
 //    e o bot começa por ele na próxima vez.
@@ -51,8 +55,8 @@ function montarTelefones(cli, contatos = [], pref = null) {
         const chave = chaveDe(bruto);
         let item = porChave.get(chave);
         if (!item) {
-            const ddd55Confirmado = confirmados55.has(chave);
-            const av = avaliarTelefone(bruto, { uf, ddd55Confirmado });
+            const ddd55Confirmado = confirmados55.has(chave); // legado/informativo: não muda a validação
+            const av = avaliarTelefone(bruto, { uf });
             item = {
                 chave,
                 numero: av.numero,                 // 55 + DDD + número (o que vai para a Z-API) ou null
@@ -62,7 +66,8 @@ function montarTelefones(cli, contatos = [], pref = null) {
                 valido: !!av.numero,
                 motivo: av.motivo,
                 rotuloMotivo: av.rotulo,
-                ddd55Confirmado,                   // a equipe confirmou que o 55 é DDD (RS)
+                ddd55Confirmado,                   // legado: confirmação antiga na tela (informativo)
+                aviso: null,                       // texto curto de atenção (ex.: DDD 55 em cliente fora do RS) ou null
                 fontes: [],
                 pessoas: [],
             };
@@ -82,7 +87,24 @@ function montarTelefones(cli, contatos = [], pref = null) {
         const bu = b.ultimoContatoEm ? new Date(b.ultimoContatoEm).getTime() : 0;
         return bu - au;
     });
-    for (const p of contatosOrd) add(p.telefone, 'contato', { pessoa: p.nome || null, contatoId: p.id });
+    // Prova de conversa real por número: contato COM `ultimoContatoEm`. Contato criado por migração
+    // (cópia do cadastro, sem conversa) não prova nada — o número pode estar errado no cadastro.
+    const comConversa = new Set();
+    for (const p of contatosOrd) {
+        add(p.telefone, 'contato', { pessoa: p.nome || null, contatoId: p.id });
+        if (p.ultimoContatoEm) comConversa.add(chaveDe(p.telefone));
+    }
+
+    // Aviso (informativo): DDD 55 em cliente de fora do RS. Some só com PROVA de conversa por esse
+    // número: contato com último contato preenchido, ou número marcado como "funcionando/respondeu".
+    // Calculado depois de todas as fontes, pois a mesma chave pode vir de várias.
+    const ufNorm = String(uf || '').trim().toUpperCase();
+    for (const item of porChave.values()) {
+        const provado = comConversa.has(item.chave) || (!!pref?.funcionandoChave && pref.funcionandoChave === item.chave);
+        if (item.numero && item.numero.slice(2, 4) === '55' && ufNorm && ufNorm !== 'RS' && !provado) {
+            item.aviso = 'DDD 55 é do Rio Grande do Sul — confira se o número está certo';
+        }
+    }
 
     // ordem: a preferida (só chaves que ainda existem), depois o resto na ordem padrão
     const gravada = (pref?.ordem || []).filter((k) => porChave.has(k));
@@ -233,6 +255,8 @@ async function marcarFuncionando(clienteId, body, ator) {
 }
 
 /**
+ * LEGADO (dez/2026) — o DDD 55 vale como está e ninguém precisa mais confirmar; mantida para não quebrar
+ * chamadas antigas (confirmar:true dá 400 limpo; confirmar:false só limpa uma confirmação antiga).
  * PUT — "o 55 deste número é DDD (RS), não o código do país" (cliente daqui com telefone de lá).
  * body: { telefone, confirmar = true }. Só vale para número que caiu em "55 no lugar do DDD"
  * (ou para desfazer uma confirmação). Grava a chave em `ddd55Confirmados` + histórico.
@@ -245,7 +269,7 @@ async function confirmarDdd55(clienteId, body, ator) {
     const tel = atual.telefones.find((t) => t.chave === k);
     if (!k || !tel) throw erro(400, 'Esse telefone não está no cadastro deste cliente.', 'TELEFONE_NAO_E_DO_CLIENTE');
     if (confirmar && !tel.ddd55Confirmado && tel.motivo !== 'ddd_55') {
-        throw erro(400, 'Esse número não está com dúvida sobre o DDD 55.', 'NAO_E_DDD_55');
+        throw erro(400, 'Não é mais necessário confirmar o DDD 55: o número já vale como está (55 é o DDD do RS).', 'NAO_E_DDD_55');
     }
     const pref = await lerPreferencia(cli.UUID);
     const lista = new Set(pref?.ddd55Confirmados || []);

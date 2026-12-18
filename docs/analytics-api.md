@@ -601,13 +601,15 @@ A equipe vê as mesmas listas no app: **Clientes → Cadastros a acertar** (abas
 | `motivo` | Exemplo | `rotuloMotivo` |
 |---|---|---|
 | `sem_ddd` | `34471023`, `0474299403` | Falta o DDD |
-| `ddd_55` | `55996293920` (Joinville) | Parece que falta o DDD (tem 55 no lugar do DDD) — só aceito como DDD 55 se o cadastro é do RS |
+| `ddd_55` | — | **Legado, não é mais emitido (dez/2026).** `55996293920` (Joinville) agora é válido: 55 é o DDD do RS e vale como está, para qualquer UF (`numero: "5555996293920"`, `status: "normalizado"`). O valor continua documentado só para quem tinha o código no código |
 | `ddd_invalido` | `5935778920` | DDD não existe |
 | `celular_sem_9` | `47888092707` | Celular com 9 dígitos precisa começar com 9 |
 | `tamanho` | `453264801145` | Quantidade de dígitos errada |
 | `numero_invalido` | `4700000000` | Número inválido |
 
 A mesma régua vale para o envio de avisos do app (`botWhatsappService.normalizarTelefone`): número incompleto não é mais mandado ao bot.
+
+**DDD 55 (dez/2026).** Número de 10/11 dígitos que começa com 55 e forma um número válido é DDD 55 (RS): `55996293920` → `5555996293920`, sem ninguém confirmar nada, em qualquer UF. Cada telefone da lista ganhou o campo **`aviso`** (`string | null`, aditivo): vem preenchido ("DDD 55 é do Rio Grande do Sul — confira se o número está certo") só quando o DDD é 55, o estado do cliente está preenchido e não é RS, e o número não tem prova de conversa (pessoa do WhatsApp com último contato registrado, ou número marcado como funcionando — pessoa criada só por migração não tira o aviso). É informativo — não muda `valido`, `numero` nem a pendência. O campo `ddd55Confirmado` segue na resposta (legado, informativo).
 
 ##### `GET /v1/clientes/:id/telefones`
 
@@ -618,9 +620,9 @@ Todos os números do cliente (Celular, WhatsApps do cadastro, Telefone, Comercia
   "telefones": [
     { "chave": "4788095072", "numero": "554788095072", "bruto": "47 8809-5072", "final": "5072", "status": "normalizado", "valido": true,
       "motivo": null, "rotuloMotivo": null, "fontes": ["celular"], "pessoas": [], "ordem": 1, "preferencial": true,
-      "funcionando": true, "funcionandoEm": "2026-11-16T12:05:00.000Z" },
+      "funcionando": true, "funcionandoEm": "2026-11-16T12:05:00.000Z", "aviso": null },
     { "chave": "4791117038", "numero": "5547991117038", "bruto": "47991117038", "final": "7038", "status": "normalizado", "valido": true,
-      "fontes": ["contato"], "pessoas": ["Maria"], "ordem": 2, "preferencial": false, "funcionando": false, "funcionandoEm": null }
+      "fontes": ["contato"], "pessoas": ["Maria"], "ordem": 2, "preferencial": false, "funcionando": false, "funcionandoEm": null, "aviso": null }
   ],
   "ordemDefinida": true, "preferido": "554788095072", "funcionando": "554788095072", "pendencia": null }
 ```
