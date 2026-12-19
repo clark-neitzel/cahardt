@@ -1085,6 +1085,18 @@ Nomes dos campos de ST, FCP, IPI devolvido, redução de base e `indicador_inter
 - `NotaFiscalApp.tipo = 'DEVOLUCAO_FORNECEDOR'`, sem `pedidoId` (usa `notaEntradaId` e `devolucaoItens` para o saldo).
   Não gera canhoto, não fatura pedido, não envia e-mail, não mexe em estoque nem contas a pagar.
 
+### Virada de regime (01/01/2027): trava "falha fechada"
+
+A regra desta devolução (CRT 1 + CSOSN 900, sem IBS/CBS) foi aprovada pela Kontisa **só para o Simples**. Em
+`montarPrevia` e `emitir`, antes de qualquer coisa (montar, gravar `NotaFiscalApp`, falar com a Focus), o serviço chama
+`focusNfeEmissaoService.resolverRegimeNota(agoraBrasilia())` — a MESMA data que vai em `data_emissao` — e, se o regime
+não for `simples`, lança `ErroDevolucao(422, MSG_REGIME_NORMAL)`: *"Devolução a fornecedor no regime normal (a partir de
+01/01/2027): aguardando a regra da contabilidade. A nota não foi emitida."* (a tela mostra "A nota não foi emitida").
+Fronteira: 31/12/2026 23:59:59 (Brasília) = Simples; 01/01/2027 00:00:00 = recusa. Em homologação o regime pode ser
+forçado por `opts.regimeForcado` (`'normal'`/`'simples'`, 3º/4º argumento), como nas rotas de teste da venda; em produção
+o parâmetro é ignorado e a virada é sempre a oficial. `consultarNota`/`cancelar` não passam pela trava. Para voltar a
+emitir em 2027 é preciso a regra escrita da contabilidade (ICMS/IBS/CBS no regime normal) e uma nova especificação.
+
 ### Referência da nota de origem: SEMPRE no cabeçalho (decisão 18/12/2026)
 
 Esta devolução manda a referência **somente em `notas_referenciadas: [{ chave_nfe }]`** (cabeçalho). **Nunca** por item

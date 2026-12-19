@@ -32,6 +32,9 @@ const STATUS_NOTA_BLOQUEADOS = {
 // autorizou (NF 5031/5032). Vale só para a devolução a fornecedor — a config global
 // `nfe_devolucao_ref_item` (venda, bonificação, devolução de cliente) NÃO é consultada aqui.
 const REF_POR_ITEM = false;
+// Regra fiscal desta devolução (CRT 1 + CSOSN 900) foi aprovada pela Kontisa SÓ para o Simples Nacional.
+// A partir de 01/01/2027 a Hardt emite em regime normal (CRT 3): sem regra aprovada, FALHA FECHADA.
+const MSG_REGIME_NORMAL = 'Devolução a fornecedor no regime normal (a partir de 01/01/2027): aguardando a regra da contabilidade. A nota não foi emitida.';
 const MSG_SEM_RESPOSTA = 'Sem resposta da Focus no envio. Não emita de novo: clique em "Consultar" para saber se a nota saiu.';
 
 class ErroDevolucao extends Error {
@@ -169,7 +172,7 @@ function avisosDoItem(it) {
  * Monta a nota (função sem efeito colateral: não grava e não chama a Focus).
  * Devolve { cfop, itens, totais, informacoesComplementares, avisos, payload, devolucaoItens }.
  */
-function montar({ origem, devolvido, selecionados, cfop, motivo, usarRefItem, cfg }) {
+function montar({ origem, devolvido, selecionados, cfop, motivo, usarRefItem, cfg, agora }) {
     if (!Array.isArray(selecionados) || !selecionados.length) throw new ErroDevolucao(400, 'Informe a quantidade a devolver de pelo menos um item.');
 
     const cfops = opcoesCfop(origem);
@@ -309,7 +312,7 @@ function montar({ origem, devolvido, selecionados, cfop, motivo, usarRefItem, cf
     const forn = origem.emitente;
     const ie = String(forn.ie || '').replace(/\D/g, '');
     const indicadorIe = ie ? 1 : (forn.cnpj ? 2 : 9);
-    const agora = emissao.agoraBrasilia();
+    // `agora` vem do chamador: é a MESMA data que decidiu o regime (e que vai em data_emissao)
     const payload = {
         natureza_operacao: 'Devolucao de compra',
         data_emissao: agora,
@@ -447,8 +450,22 @@ async function consultar(notaEntradaId) {
     };
 }
 
+/**
+ * Trava do regime: decide pela data de emissão de HOJE em Brasília (a mesma que vai em data_emissao).
+ * Só o Simples tem regra aprovada; regime normal recusa (4xx) antes de montar, gravar ou chamar a Focus.
+ * `forcar` ('normal'|'simples') só é honrado em homologação (resolverRegimeNota/regimeParaData cuidam disso).
+ * Devolve `agora` para o chamador usar na montagem do payload.
+ */
+async function exigirRegimeSimples(forcar = null) {
+    const agora = emissao.agoraBrasilia();
+    const rg = await emissao.resolverRegimeNota(agora, { forcar });
+    if (rg.regime !== 'simples') throw new ErroDevolucao(422, MSG_REGIME_NORMAL);
+    return agora;
+}
+
 /** Prévia: calcula valores e o payload. Não grava e não chama a Focus. */
-async function montarPrevia(notaEntradaId, dados = {}) {
+async function montarPrevia(notaEntradaId, dados = {}, opts = {}) {
+    const agora = await exigirRegimeSimples(opts.regimeForcado);
     const { registros, origem, motivoBloqueio } = await carregar(notaEntradaId);
     if (motivoBloqueio) throw new ErroDevolucao(400, motivoBloqueio);
     const ambiente = focusNfe.ambiente();
@@ -460,6 +477,7 @@ async function montarPrevia(notaEntradaId, dados = {}) {
         motivo: dados.motivo,
         usarRefItem: REF_POR_ITEM, // sempre false nesta devolução (ver nota acima)
         cfg: await emissao.getConfig(),
+        agora,
     });
     const { devolucaoItens, ...resposta } = m;
     return { ambiente, ...resposta };
@@ -538,7 +556,7 @@ async function reservarRegistro({ ultimo, ambiente, notaEntradaId, dados }) {
 }
 
 /** Emite a NF-e de devolução a fornecedor. */
-async function emitir(notaEntradaId, dados = {}, usuario = null) {
+async function emitir(notaEntradaId, dados = {}, usuario = null, opts = {}) {
     assertNaoAgente('NFE'); // agente de IA nunca emite NF-e (utils/agenteContexto.js)
     const motivo = emissao.obsEmUmaLinha(typeof dados.motivo === 'string' ? dados.motivo : '');
     if (motivo.length < 3 || motivo.length > 200) throw new ErroDevolucao(400, 'Informe o motivo da devolução (de 3 a 200 caracteres).');
@@ -547,6 +565,8 @@ async function emitir(notaEntradaId, dados = {}, usuario = null) {
     if (dados.ambienteEsperado !== ambiente) {
         throw new ErroDevolucao(409, `O servidor emite em ${ambiente === 'producao' ? 'PRODUÇÃO' : 'HOMOLOGAÇÃO'} e a tela esperava outro ambiente. Atualize a tela e confira antes de emitir.`);
     }
+
+    const agora = await exigirRegimeSimples(opts.regimeForcado); // antes de gravar qualquer coisa ou falar com a Focus
 
     const { nota, registros, origem, motivoBloqueio } = await carregar(notaEntradaId);
     if (motivoBloqueio) throw new ErroDevolucao(400, motivoBloqueio);
@@ -562,6 +582,7 @@ async function emitir(notaEntradaId, dados = {}, usuario = null) {
         motivo,
         usarRefItem: REF_POR_ITEM, // sempre false nesta devolução (ver nota acima)
         cfg: await emissao.getConfig(),
+        agora,
     });
 
     // Sem token nada sai: recusa antes de gravar. Depois disto, erro no envio é sempre "sem resposta".
@@ -657,4 +678,4 @@ async function cancelar(notaEntradaId, notaId, justificativa) {
     return responder(await atualizar(reg.id, { status: 'CANCELADO', mensagemSefaz: data.mensagem_sefaz || null }));
 }
 
-module.exports = { TIPO, ErroDevolucao, consultar, montarPrevia, emitir, consultarNota, cancelar };
+module.exports = { TIPO, MSG_REGIME_NORMAL, ErroDevolucao, consultar, montarPrevia, emitir, consultarNota, cancelar };

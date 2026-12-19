@@ -60,6 +60,8 @@ const CHAVE_FIXTURE = '42261202914460043801550010015581131262243733';
 const NUMERO_FIXTURE = '1558113';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'devforn-homolog-'));
 const RODADA = Date.now().toString(36);
+// Depois de 01/01/2027 o app recusa esta devolução no regime normal; este roteiro valida o Simples (CSOSN 900), então força o regime (só vale em homologação).
+const REGIME = { regimeForcado: 'simples' };
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 const info = (m) => console.log('  · ' + m);
 let falhas = 0;
@@ -198,12 +200,12 @@ function conferirXml(rotulo, xml, { chaveOrigem, base, icms }) {
 
 async function devolver(rotulo, entrada, apoio, quantidade, esperado) {
     const dados = { itens: [{ numeroItem: 1, quantidade }], cfop: '5201', motivo: `teste de homologacao ${RODADA} ${rotulo}`, ambienteEsperado: 'homologacao' };
-    const previa = await svc.montarPrevia(entrada.id, dados);
+    const previa = await svc.montarPrevia(entrada.id, dados, REGIME);
     checar(previa.totais.valorIcms === esperado.icms && previa.totais.baseIcms === esperado.base, `${rotulo}: prévia base ${previa.totais.baseIcms} / ICMS ${previa.totais.valorIcms}`);
     checar(Array.isArray(previa.payload.notas_referenciadas) && previa.payload.items[0].chave_acesso_dfe_referenciado === undefined,
         `${rotulo}: payload leva a referência só no cabeçalho`);
 
-    let dev = await svc.emitir(entrada.id, dados, { id: null, nome: 'teste-homologacao' });
+    let dev = await svc.emitir(entrada.id, dados, { id: null, nome: 'teste-homologacao' }, REGIME);
     devolucoes.push({ entradaId: entrada.id, id: dev.id, rotulo });
     for (let i = 0; i < 40 && dev.status === 'PROCESSANDO'; i += 1) {
         await dormir(3000);
@@ -298,7 +300,7 @@ async function limpar() {
 
         console.log('\n[3] saldo respeitado');
         try {
-            await svc.montarPrevia(entradaParcial.id, { itens: [{ numeroItem: 1, quantidade: 10 }] });
+            await svc.montarPrevia(entradaParcial.id, { itens: [{ numeroItem: 1, quantidade: 10 }] }, REGIME);
             checar(false, 'pedir 10 CX depois de devolver 1 CX deveria ser recusado');
         } catch (e) {
             checar(e.status === 400 && /no máximo 9/.test(e.message), `pedir 10 CX depois de 1 CX é recusado (${e.message})`);

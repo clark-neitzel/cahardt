@@ -67,6 +67,24 @@ stubModule(R('config/database.js'), mock);
 const svc = require(R('services/devolucaoFornecedorNfeService'));
 const { parseNfeOrigem } = require(R('services/nfeOrigemParser'));
 const { rodarComoAgente } = require(R('utils/agenteContexto'));
+const emissaoSvc = require(R('services/focusNfeEmissaoService'));
+
+// ── relógio de teste ─────────────────────────────────────────────────────────
+// O regime (Simples até 31/12/2026, normal a partir de 01/01/2027) é decidido pela data de emissão = "agora".
+// Para o arquivo continuar válido depois da virada, o "agora" da nota fica CONGELADO em 15/12/2026 12:00 (Brasília)
+// e cada teste de regime o move com `noRelogio`. Só `agoraBrasilia` é trocada: o resto (criadoEm, prazos) usa o relógio real.
+const RELOGIO_PADRAO = Date.parse('2026-12-15T15:00:00Z');
+let relogioUtc = RELOGIO_PADRAO;
+const agoraBrasiliaReal = emissaoSvc.agoraBrasilia;
+emissaoSvc.agoraBrasilia = () => {
+    const real = Date.now;
+    Date.now = () => relogioUtc;
+    try { return agoraBrasiliaReal(); } finally { Date.now = real; }
+};
+const noRelogio = async (isoUtc, fn) => {
+    relogioUtc = Date.parse(isoUtc);
+    try { return await fn(); } finally { relogioUtc = RELOGIO_PADRAO; }
+};
 
 const XML = fs.readFileSync(FIXTURE, 'utf8');
 const USUARIO = { id: 'u1', nome: 'Maria Teste' };
@@ -597,6 +615,78 @@ test('rotas: permissões, DANFE/XML da devolução com Notas Recebidas e rótulo
     } finally {
         await srv.close();
     }
+});
+
+// ── virada de regime (Simples -> normal em 01/01/2027) ───────────────────────
+// A regra desta devolução (CRT 1 + CSOSN 900) foi aprovada pela contabilidade SÓ para o Simples.
+// No regime normal o app recusa (4xx) ANTES de gravar e de falar com a Focus.
+const MSG_NORMAL = /regime normal \(a partir de 01\/01\/2027\): aguardando a regra da contabilidade\. A nota não foi emitida\./;
+
+test('regime: antes da virada (31/12/2026 12:00) a prévia e a emissão saem como sempre (CSOSN 900, data_emissao do dia)', async () => {
+    await noRelogio('2026-12-31T15:00:00Z', async () => {
+        const id = novaEntrada().id;
+        const p = await svc.montarPrevia(id, um(1, { motivo: 'faltou' }));
+        assert.equal(p.payload.data_emissao, '2026-12-31T12:00:00-03:00');
+        assert.equal(p.payload.items[0].icms_situacao_tributaria, '900');
+        assert.equal(p.payload.regime_tributario_emitente, 1);
+        const enviosAntes = posts().length;
+        const e = await svc.emitir(id, paraEmitir(1), USUARIO);
+        assert.equal(e.status, 'PROCESSANDO');
+        assert.equal(posts().length, enviosAntes + 1);
+        const enviado = posts().at(-1).corpo;
+        assert.equal(enviado.data_emissao, '2026-12-31T12:00:00-03:00');
+        assert.equal(enviado.regime_tributario_emitente, 1);
+    });
+});
+
+test('regime: a partir de 01/01/2027 a prévia e a emissão são recusadas (422) e a Focus NÃO é chamada nem se grava nada', async () => {
+    await noRelogio('2027-01-01T15:00:00Z', async () => {
+        const id = novaEntrada().id;
+        const antes = db.fiscais.length;
+        const chamadasAntes = focusFalso.chamadas.length;
+        await rejeita(svc.montarPrevia(id, um(1, { motivo: 'faltou' })), 422, MSG_NORMAL);
+        await rejeita(svc.emitir(id, paraEmitir(1), USUARIO), 422, MSG_NORMAL);
+        assert.equal(db.fiscais.length, antes, 'nada gravado');
+        assert.equal(focusFalso.chamadas.length, chamadasAntes, 'Focus não foi chamada');
+    });
+});
+
+test('regime: fronteira — 31/12/2026 23:59:59 (Brasília) ainda é Simples; 01/01/2027 00:00:00 já é regime normal', async () => {
+    await noRelogio('2027-01-01T02:59:59Z', async () => {
+        const p = await svc.montarPrevia(novaEntrada().id, um(1, { motivo: 'faltou' }));
+        assert.equal(p.payload.data_emissao, '2026-12-31T23:59:59-03:00');
+        assert.equal(p.payload.items[0].icms_situacao_tributaria, '900');
+    });
+    await noRelogio('2027-01-01T03:00:00Z', async () => {
+        const id = novaEntrada().id;
+        const chamadasAntes = focusFalso.chamadas.length;
+        await rejeita(svc.montarPrevia(id, um(1, { motivo: 'faltou' })), 422, MSG_NORMAL);
+        await rejeita(svc.emitir(id, paraEmitir(1), USUARIO), 422, MSG_NORMAL);
+        assert.equal(focusFalso.chamadas.length, chamadasAntes);
+    });
+});
+
+test('regime: em homologação forçar "normal" aciona a trava mesmo antes da virada; forçar "simples" libera depois dela', async () => {
+    const id = novaEntrada().id;
+    // relógio padrão = 15/12/2026 (Simples)
+    await rejeita(svc.montarPrevia(id, um(1, { motivo: 'faltou' }), { regimeForcado: 'normal' }), 422, MSG_NORMAL);
+    await rejeita(svc.emitir(id, paraEmitir(1), USUARIO, { regimeForcado: 'normal' }), 422, MSG_NORMAL);
+    assert.equal(db.fiscais.filter((r) => r.notaEntradaId === id).length, 0);
+    await noRelogio('2027-03-10T15:00:00Z', async () => {
+        const p = await svc.montarPrevia(id, um(1, { motivo: 'faltou' }), { regimeForcado: 'simples' });
+        assert.equal(p.payload.items[0].icms_situacao_tributaria, '900');
+    });
+});
+
+test('regime: depois da virada, consultar e cancelar uma nota JÁ emitida continuam livres', async () => {
+    const id = novaEntrada().id;
+    const e = await svc.emitir(id, paraEmitir(1), USUARIO); // 15/12/2026
+    await noRelogio('2027-01-05T15:00:00Z', async () => {
+        const c = await svc.consultarNota(id, e.id);
+        assert.equal(c.status, 'AUTORIZADO');
+        const x = await svc.cancelar(id, e.id, 'cancelamento depois da virada de regime');
+        assert.equal(x.status, 'CANCELADO');
+    });
 });
 
 test.after(() => {

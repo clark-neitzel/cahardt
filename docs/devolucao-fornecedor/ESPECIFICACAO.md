@@ -16,6 +16,8 @@ Caso real de teste: NF-e da **Seara** nº **1558113**, série 1, emitida em 16/1
 
 ## 1. Regra fiscal (fechada com a contabilidade)
 
+> **VALIDADE (adicionado 19/12/2026): só Simples Nacional, até 31/12/2026.** A regra abaixo (CRT 1 + CSOSN 900) foi aprovada pela Kontisa apenas para o Simples. A Hardt passa ao regime normal (CRT 3) em 01/01/2027 (`nfeTributacaoService.regimeParaData`). Para emissões a partir dessa data o serviço **falha fechado**: `montarPrevia` e `emitir` recusam com HTTP 422 "Devolução a fornecedor no regime normal (a partir de 01/01/2027): aguardando a regra da contabilidade. A nota não foi emitida.", antes de gravar registro ou chamar a Focus. Consultar/cancelar nota já emitida seguem livres. Não inventar regra de regime normal (ICMS/IBS/CBS) aqui: esperar a orientação escrita da contabilidade e então reabrir esta especificação. Em homologação o regime pode ser forçado (`opts.regimeForcado`) para testar a trava.
+
 | Campo Focus | Valor |
 |---|---|
 | `tipo_documento` | `1` (saída) |

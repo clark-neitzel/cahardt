@@ -287,6 +287,8 @@ Para quando a mercadoria comprada **volta para o fornecedor** (veio a menos, ava
 
 **Não confundir** com a devolução de **cliente** (conferência do Caixa / aba Devoluções) — aquele fluxo não mudou.
 
+**Vale até 31/12/2026 (Simples Nacional).** A regra desta nota (CSOSN 900) foi aprovada pela contabilidade (Kontisa) só para o Simples. A partir de **01/01/2027**, quando a Hardt passa ao regime normal, o app **recusa** a prévia e a emissão com a mensagem "Devolução a fornecedor no regime normal (a partir de 01/01/2027): aguardando a regra da contabilidade. A nota não foi emitida." — nada é gravado nem enviado à SEFAZ, e o botão Emitir fica travado. Só volta a emitir quando a contabilidade passar a regra nova e ela for programada. **Consultar, baixar DANFE/XML e cancelar** devoluções já emitidas continuam funcionando normalmente. Se o Clippy for perguntado sobre emitir essa devolução em 2027: ainda não é possível, é preciso aguardar a contabilidade.
+
 ### Quando a seção aparece
 - Só em **NF-e** (não em NFS-e) que tenha o **XML completo** salvo.
 - O botão **"Emitir devolução"** só aparece para quem tem `Pode_Emitir_NF` (ou admin). Quem não emite só vê a seção quando já existe alguma devolução daquela nota.
