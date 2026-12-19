@@ -17,6 +17,7 @@ import useInadimplenciaLote from '../../../hooks/useInadimplenciaLote';
 import { FaixaOutraLoja } from '../../../components/LocalEntrega/SeletorLocalEntrega';
 import { FaixaFaltaEscolher } from '../../../components/LocalEntrega/BlocoLocalEntrega';
 import { useModalLocalEntrega } from '../../../components/LocalEntrega/useModalLocalEntrega';
+import { nomesSaida } from '../../../utils/nomeNotaSaida';
 import { localParaExibir, cidadeDaEntrega, faltaEscolherLocal, foraDoCadastro, rotuloDaFaixa, enderecoDoLocal } from '../../../components/LocalEntrega/lojaUtils';
 
 // Rótulos das ações do histórico de versões da carga
@@ -90,6 +91,21 @@ const localForaDe = (p) => {
     return le && foraDoCadastro(le) ? le : null;
 };
 // Cidade da entrega para o roteiro impresso: "JOINVILLE · OUTRA LOJA" (preto no branco, sem depender de cor)
+// Nome do cliente em tudo que é SAÍDA: razão social (igual à nota) em destaque, fantasia logo abaixo, e o nº da NF
+// quando o pedido trouxer. Aqui o cliente vem como objeto (Nome/NomeFantasia). `nfeNumero` = nota antiga do CA; a NF-e
+// emitida pelo app só aparece se a rota trouxer `nfNumero`/`notasFiscaisApp` (hoje não traz — ver relatório).
+const nomesDoPedido = (p) => nomesSaida({
+    clienteRazao: p?.cliente?.Nome,
+    clienteFantasia: p?.cliente?.NomeFantasia,
+    cliente: p?.cliente?.NomeFantasia || p?.cliente?.Nome,
+    nfNumero: p?.nfNumero ?? p?.notasFiscaisApp?.[0]?.numero ?? (p?.especial ? null : p?.nfeNumero),
+});
+// Amostra: lead não tem razão/fantasia — o nome do estabelecimento é o principal
+const nomesDaAmostra = (a) => nomesSaida({
+    clienteRazao: a?.cliente?.Nome || a?.lead?.nomeEstabelecimento,
+    clienteFantasia: a?.cliente?.NomeFantasia,
+});
+
 const cidadeRoteiro = (p) => {
     const le = localForaDe(p);
     const cidade = cidadeDaEntrega(p, p.kitFestaPedido);
@@ -294,10 +310,9 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
         const linhasDe = (texto, porLinha) => String(texto || '').split('\n')
             .reduce((soma, trecho) => soma + Math.max(1, Math.ceil(trecho.length / porLinha)), 0);
         const alturaRoteiro = (p) => {
-            const nome = p.cliente?.NomeFantasia || p.cliente?.Nome || '—';
+            const nm = nomesDoPedido(p);
             const cidade = cidadeRoteiro(p) ? ` — ${cidadeRoteiro(p)}` : '';
-            const temRazao = p.cliente?.NomeFantasia && p.cliente?.Nome && p.cliente.NomeFantasia !== p.cliente.Nome;
-            const colCliente = linhasDe(`${nome}${cidade}`, 38) * 9.6 + (temRazao ? linhasDe(p.cliente.Nome, 48) * 7.8 : 0);
+            const colCliente = linhasDe(`${nm.principal || '—'}${cidade}`, 38) * 9.6 + (nm.fantasia ? linhasDe(nm.fantasia, 44) * 8.6 : 0);
             const colObs = (p.observacoes ? linhasDe(p.observacoes, 38) * 9.1 : 0)
                 + (p.observacoesAdicionais || []).reduce((soma, o) => {
                     const impresso = `+ ${o.texto || ''} (${autorObs(o)}, ${fmtQuandoObs(o.criadoEm)})`;
@@ -386,7 +401,8 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                             .print-container tbody tr:nth-child(even) td { background: #f9fafb; }
                             .print-container .nr { font-size: 7.5px; font-weight: 800; color: #1E3932 !important; text-align: center; white-space: nowrap; vertical-align: middle; }
                             .print-container .fn { font-weight: 700; font-size: 8px; line-height: 1.2; }
-                            .print-container .rz { font-size: 6.5px; color: #6b7280 !important; line-height: 1.2; }
+                            .print-container .rz { font-size: 7.5px; font-weight: 600; color: #374151 !important; line-height: 1.2; }
+                            .print-container .nfp { font-size: 6.5px; font-weight: 800; color: #111 !important; white-space: nowrap; margin-top: 1px; }
                             .print-container .obs-cell { font-size: 7px; color: #92400e !important; font-style: italic; line-height: 1.3; }
                             .print-container .obs-extra { font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 1px; }
                             .print-container .obs-autor { font-weight: 400; color: #6b7280 !important; }
@@ -468,8 +484,8 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                         <table>
                                             <thead>
                                                 <tr>
-                                                    <th style={{ width: '6%', textAlign: 'center' }}>Nº</th>
-                                                    <th style={{ width: '32%' }}>Cliente</th>
+                                                    <th style={{ width: '8%', textAlign: 'center' }}>Nº / NF</th>
+                                                    <th style={{ width: '30%' }}>Cliente</th>
                                                     <th style={{ width: '26%' }}>Observação</th>
                                                     <th style={{ width: '19%' }}>Cond. Pgto</th>
                                                     <th style={{ width: '17%', textAlign: 'right' }}>Valor</th>
@@ -481,17 +497,16 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                     const pgto = p.nomeCondicaoPagamento || p.opcaoCondicaoPagamento || p.tipoPagamento || '-';
                                                     const prefixoImp = p.bonificacao ? 'BN#' : p.especial ? 'ZZ#' : '';
                                                     const numImp = prefixoImp ? `${prefixoImp}${p.numero}` : (p.numero || 'N/A');
+                                                    const nm = nomesDoPedido(p);
                                                     return (
                                                         <tr key={p.id} className={`linha-roteiro${alturaRoteiro(p) > ALTURA_UTIL_LINHAS ? ' linha-gigante' : ''}`}>
-                                                            <td className="nr">{numImp}</td>
+                                                            <td className="nr">{numImp}{nm.nf && <div className="nfp">NF {nm.nf}</div>}</td>
                                                             <td>
                                                                 <div className="fn">
-                                                                    {p.cliente?.NomeFantasia || p.cliente?.Nome || '—'}
+                                                                    {nm.principal || '—'}
                                                                     {cidadeRoteiro(p) ? ` — ${cidadeRoteiro(p)}` : ''}
                                                                 </div>
-                                                                {p.cliente?.NomeFantasia && p.cliente?.Nome && p.cliente.NomeFantasia !== p.cliente.Nome && (
-                                                                    <div className="rz">{p.cliente.Nome}</div>
-                                                                )}
+                                                                {nm.fantasia && <div className="rz">{nm.fantasia}</div>}
                                                             </td>
                                                             <td>
                                                                 <span className="obs-cell">{p.observacoes || ''}</span>
@@ -560,7 +575,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                 {amostrasEmbarque.map(a => (
                                                     <tr key={a.id}>
                                                         <td className="fn">AM#{a.numero}</td>
-                                                        <td><div className="fn">{a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || '-'}</div></td>
+                                                        <td><div className="fn">{nomesDaAmostra(a).principal || '-'}</div>{nomesDaAmostra(a).fantasia && <div className="rz">{nomesDaAmostra(a).fantasia}</div>}</td>
                                                         <td style={{ fontSize: '7px' }}>{a.itens?.map(i => `${i.nomeProduto} (${Number(i.quantidade)}x)`).join(', ') || '-'}</td>
                                                         <td style={{ fontSize: '7px' }}>{a.solicitadoPor?.nome || '-'}</td>
                                                         <td style={{ textAlign: 'center' }}>[   ]</td>
@@ -856,8 +871,11 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                 const totalVolumes = embarque.pedidos.reduce((s, p) => s + volumesPedido(p), 0);
                                 const totalValor = embarque.pedidos.reduce((s, p) => s + (p.bonificacao ? 0 : valorPedido(p)), 0);
                                 const dadosLinha = (p) => {
-                                    const nomeCliente = p.cliente?.NomeFantasia || p.cliente?.Nome || '—';
-                                    const razaoSocial = p.cliente?.NomeFantasia && p.cliente?.Nome && p.cliente.NomeFantasia !== p.cliente.Nome ? p.cliente.Nome : null;
+                                    // razão social (igual à nota) em destaque; fantasia logo abaixo; NF quando houver
+                                    const nm = nomesDoPedido(p);
+                                    const nomeCliente = nm.principal || '—';
+                                    const fantasia = nm.fantasia || null;
+                                    const nfNumero = nm.nf;
                                     const prefixo = p.bonificacao ? 'BN#' : p.especial ? 'ZZ#' : '';
                                     const numExibido = prefixo ? `${prefixo}${p.numero}` : (p.numero || 'S/N');
                                     const tipoCor = p.bonificacao ? 'text-green-700 bg-green-50' : p.especial ? 'text-purple-700 bg-purple-50' : 'text-gray-700';
@@ -872,7 +890,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                     const enderecoCurto = leFora ? enderecoDoLocalFora : [p.cliente?.End_Logradouro, p.cliente?.End_Numero || 'SN'].filter(Boolean).join(', ');
                                     const condicao = p.nomeCondicaoPagamento || p.opcaoCondicaoPagamento || p.tipoPagamento || '';
                                     const bipadoEm = conferencia[`pedido:${p.id}`]?.conferidaEm || null;
-                                    return { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCompleto, enderecoCurto, condicao, bipadoEm, leFora };
+                                    return { nomeCliente, fantasia, nfNumero, numExibido, tipoCor, enderecoCompleto, enderecoCurto, condicao, bipadoEm, leFora };
                                 };
                                 // Faixa do local (laranja = outra loja / outro endereço; vermelha = falta escolher) com o botão de ação
                                 const renderBlocoLocalCarga = (p, leFora, className = '') => {
@@ -918,11 +936,12 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                     {totalPedidos === 0 ? (
                                                         <tr><td colSpan="7" className="px-6 py-8 text-center text-gray-500">Caminhão Vazio.</td></tr>
                                                     ) : embarque.pedidos.map(p => {
-                                                        const { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCompleto, condicao, bipadoEm, leFora } = dadosLinha(p);
+                                                        const { nomeCliente, fantasia, nfNumero, numExibido, tipoCor, enderecoCompleto, condicao, bipadoEm, leFora } = dadosLinha(p);
                                                         return (
                                                         <tr key={p.id} className={bipadoEm ? 'bg-green-50' : ''}>
                                                             <td className="px-4 py-3 whitespace-nowrap">
                                                                 <span className={`text-sm font-mono font-bold px-1.5 py-0.5 rounded ${tipoCor}`}>{numExibido}</span>
+                                                                {nfNumero && <div className="mt-1"><span className="text-xs font-bold px-2 py-0.5 rounded-full bg-house text-white">NF {nfNumero}</span></div>}
                                                                 {bipadoEm && (
                                                                     <div className="text-[11px] font-semibold text-green-700 mt-0.5">
                                                                         ✓ no caminhão {horaDoBipe(bipadoEm)}
@@ -935,7 +954,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                                     <SeloInadimplencia situacao={inadMapCarga[p.cliente?.UUID || p.clienteId]} compacto
                                                                         onClick={() => setPopupInad({ id: p.cliente?.UUID || p.clienteId, nome: nomeCliente })} />
                                                                 </div>
-                                                                {razaoSocial && <div className="text-[11px] text-gray-400 leading-tight">{razaoSocial}</div>}
+                                                                {fantasia && <div className="text-sm font-semibold text-gray-700 leading-tight mt-0.5">{fantasia}</div>}
                                                                 {p.observacoes && (
                                                                     <div className="text-xs text-amber-700 italic mt-0.5 leading-snug">{p.observacoes}</div>
                                                                 )}
@@ -989,11 +1008,12 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                             {totalPedidos === 0 ? (
                                                 <div className="bg-white rounded-xl border border-gray-200 p-6 text-center text-gray-500 text-sm">Caminhão Vazio.</div>
                                             ) : embarque.pedidos.map(p => {
-                                                const { nomeCliente, razaoSocial, numExibido, tipoCor, enderecoCurto, condicao, bipadoEm, leFora } = dadosLinha(p);
+                                                const { nomeCliente, fantasia, nfNumero, numExibido, tipoCor, enderecoCurto, condicao, bipadoEm, leFora } = dadosLinha(p);
                                                 return (
                                                     <div key={p.id} className={`rounded-xl border shadow-sm p-3 ${bipadoEm ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'}`}>
                                                         <div className="flex items-start gap-2">
                                                             <span className={`text-sm font-mono font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${tipoCor}`}>{numExibido}</span>
+                                                            {nfNumero && <span className="text-xs font-bold px-2 py-1 rounded-full bg-house text-white whitespace-nowrap flex-shrink-0">NF {nfNumero}</span>}
                                                             <div className="flex-1 min-w-0 flex flex-wrap items-center gap-1.5 font-bold text-sm text-gray-900">
                                                                 <span className="break-words min-w-0">{nomeCliente}</span>
                                                                 <SeloInadimplencia situacao={inadMapCarga[p.cliente?.UUID || p.clienteId]} compacto
@@ -1008,7 +1028,7 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                                 {removerLoader === p.id ? '...' : <Trash2 className="h-5 w-5" />}
                                                             </button>
                                                         </div>
-                                                        {razaoSocial && <div className="text-[11px] text-gray-400 leading-tight">{razaoSocial}</div>}
+                                                        {fantasia && <div className="text-sm font-semibold text-gray-700 leading-tight mt-0.5 break-words">{fantasia}</div>}
                                                         {p.observacoes && (
                                                             <div className="text-xs text-amber-700 italic mt-0.5 leading-snug">{p.observacoes}</div>
                                                         )}
@@ -1078,7 +1098,8 @@ const DetalhesCargaModal = ({ embarqueId, onClose, onUpdated, motoristas = [] })
                                                             )}
                                                         </td>
                                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-900">
-                                                            {a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || '-'}
+                                                            <div>{nomesDaAmostra(a).principal || '-'}</div>
+                                                            {nomesDaAmostra(a).fantasia && <div className="text-sm font-semibold text-gray-700">{nomesDaAmostra(a).fantasia}</div>}
                                                         </td>
                                                         <td className={`px-6 py-4 whitespace-nowrap text-center text-sm font-bold text-gray-700 ${bipadoEm ? 'bg-green-100' : 'bg-orange-50'}`}>
                                                             {a.itens?.length || 0} {(a.itens?.length || 0) === 1 ? 'item' : 'itens'}

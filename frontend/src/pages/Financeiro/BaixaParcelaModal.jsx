@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { X, ShieldAlert, Wallet } from 'lucide-react';
 import contasReceberService from '../../services/contasReceberService';
 import SelectBusca from '../../components/SelectBusca';
+import { nomesSaida } from '../../utils/nomeNotaSaida';
 
 // Baixa manual só aceita o que fica fisicamente com alguém — o valor vai para o caixa
 // do dia de quem baixou e é cobrado no fechamento. O resto cai no extrato e entra pela
@@ -103,7 +104,10 @@ const BaixaParcelaModal = ({ linha, podeDarDesconto, onClose, onSuccess, saldoRe
                 <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
                     <div>
                         <p className="text-xs text-gray-500">Dar baixa — Parcela {l.numeroParcela}/{l.parcelasTotal}</p>
-                        <h2 className="font-bold text-gray-900">{l.clienteNome}{l.pedidoNumero ? ` · Pedido #${l.pedidoNumero}` : ''}</h2>
+                        <h2 className="font-bold text-gray-900 break-words">{nomesSaida({ ...l, cliente: l.clienteNome }).principal}{l.pedidoNumero ? ` · Pedido #${l.pedidoNumero}` : ''}</h2>
+                        {nomesSaida({ ...l, cliente: l.clienteNome }).fantasia && (
+                            <p className="text-xs text-gray-500 break-words">{nomesSaida({ ...l, cliente: l.clienteNome }).fantasia}</p>
+                        )}
                     </div>
                     <button onClick={onClose} aria-label="Fechar" className="p-2.5 -mr-1.5 min-h-[44px] min-w-[44px] flex items-center justify-center text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"><X className="w-5 h-5" /></button>
                 </div>

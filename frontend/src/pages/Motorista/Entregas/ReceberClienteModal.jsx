@@ -5,6 +5,7 @@ import cobrancasRotaService from '../../../services/cobrancasRotaService';
 import CampoNumero from '../../../components/CampoNumero';
 import ListaTitulosPorCliente from '../../../components/cobranca/ListaTitulosPorCliente';
 import useBuscaTitulos from '../../../components/cobranca/useBuscaTitulos';
+import NomeClienteSaida, { textoNomeSaida } from '../../../components/NomeClienteSaida';
 import { fmtMoeda, nomeDoTitulo, textoParcela, tituloTravado, valorDoTitulo } from '../../../components/cobranca/formatos';
 
 // "Receber de um cliente" — tela do MOTORISTA na rua (celular, uma mão).
@@ -55,6 +56,8 @@ const resumoDoCliente = (titulos) => {
     return {
         clienteId: titulos[0].clienteId,
         nome: titulos[0].clienteNome || 'Cliente',
+        razao: titulos[0].clienteRazao,       // novos (opcionais) — a chave de agrupamento continua `nome`
+        fantasia: titulos[0].clienteFantasia,
         livres: livres.length,
         travadas: titulos.length - livres.length,
         vencidas: livres.filter(t => t.vencida).length,
@@ -165,7 +168,7 @@ export default function ReceberClienteModal({ onClose, onRegistrado, clienteInic
     const escolherCliente = (c) => {
         const titulos = busca.titulos.filter(t => (t.clienteId || t.clienteNome) === (c.clienteId || c.nome));
         const soLivres = titulos.filter(t => !tituloTravado(t));
-        setCliente({ clienteId: c.clienteId, nome: c.nome });
+        setCliente({ clienteId: c.clienteId, nome: c.nome, razao: c.razao, fantasia: c.fantasia });
         setNotas(titulos);
         // Uma nota só: já vem marcada (um toque a menos na rua)
         setMarcadas(soLivres.length === 1 ? new Set([soLivres[0].parcelaId]) : new Set());
@@ -362,7 +365,7 @@ export default function ReceberClienteModal({ onClose, onRegistrado, clienteInic
                                 className="raio-proprio w-full text-left bg-white border border-gray-200 rounded-xl px-3.5 py-3 min-h-[64px] flex items-center gap-3 active:bg-mint/40"
                             >
                                 <span className="min-w-0 flex-1">
-                                    <span className="block text-sm font-extrabold text-gray-900 break-words">{c.nome}</span>
+                                    <NomeClienteSaida dados={{ clienteRazao: c.razao, clienteFantasia: c.fantasia }} antigo={c.nome} emBotao className="text-sm font-extrabold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
                                     <span className="block text-xs text-gray-600 mt-0.5">
                                         {c.livres > 0 ? (
                                             <>
@@ -425,7 +428,7 @@ export default function ReceberClienteModal({ onClose, onRegistrado, clienteInic
     const corpoValor = (
         <div className="space-y-5">
             <div className="bg-mint/40 border border-primary/30 rounded-xl px-3.5 py-3">
-                <p className="text-sm font-extrabold text-gray-900 break-words">{cliente?.nome}</p>
+                <NomeClienteSaida dados={{ clienteRazao: cliente?.razao, clienteFantasia: cliente?.fantasia }} antigo={cliente?.nome} className="text-sm font-extrabold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
                 <p className="text-xs text-gray-700 mt-0.5">
                     {noPlural(selecionadas.length, 'nota marcada', 'notas marcadas')} · total {fmtMoeda(deCentavos(totalCent))}
                 </p>
@@ -577,7 +580,7 @@ export default function ReceberClienteModal({ onClose, onRegistrado, clienteInic
                     {resultado?.repetido ? 'Já estava registrado' : 'Entrou no seu caixa de hoje'}
                 </h3>
                 <p className="text-2xl font-extrabold text-primaryDark mt-1">{fmtMoeda(totalRegistrado)}</p>
-                <p className="text-sm text-gray-600">{cliente?.nome} · {forma}</p>
+                <p className="text-sm text-gray-600">{textoNomeSaida({ dados: { clienteRazao: cliente?.razao, clienteFantasia: cliente?.fantasia }, antigo: cliente?.nome })} · {forma}</p>
             </div>
 
             {resultado?.repetido && (

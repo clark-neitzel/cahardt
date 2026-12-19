@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { abrirLinkExterno } from '../../../utils/linkExterno';
 import { Truck, MapPin, CheckCircle, Clock, Navigation, Star, X, QrCode, ClipboardList } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { nomeSaida } from '../../../utils/nomeCliente';
 import ChipConferenciaMotorista from '../../../components/ChipConferenciaMotorista';
 import { FaixaObservacoes } from '../../../components/ObservacoesPedido';
 import toast from 'react-hot-toast';
@@ -185,8 +186,11 @@ const PainelMotorista = () => {
                                                     {entrega.prioridadeEntrega}
                                                 </span>
                                             )}
-                                            <h3 className="text-lg font-bold text-gray-900 leading-tight truncate">{entrega.cliente?.NomeFantasia || entrega.cliente?.Nome}</h3>
+                                            <h3 className="text-lg font-bold text-gray-900 leading-tight break-words min-w-0">{nomeSaida(entrega.cliente).principal}</h3>
                                         </div>
+                                        {nomeSaida(entrega.cliente).secundario && (
+                                            <p className="text-sm font-semibold text-gray-700 leading-tight break-words mb-1">{nomeSaida(entrega.cliente).secundario}</p>
+                                        )}
                                         {foraDoCadastro(entrega.localEntrega) ? (
                                             <>
                                                 <FaixaOutraLoja cidade={entrega.localEntrega.cidade} rotulo={rotuloDaFaixa(entrega.localEntrega)} semCidade className="mb-1" />

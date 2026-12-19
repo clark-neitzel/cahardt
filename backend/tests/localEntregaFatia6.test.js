@@ -28,6 +28,10 @@ function temChave(valor, chave) {
     if (valor && typeof valor === 'object') return Object.entries(valor).some(([k, v]) => k === chave || temChave(v, chave));
     return false;
 }
+// O golden é de ANTES do nome da nota (12/2026): os 3 campos novos (additivos) são tirados do ATUAL antes de comparar —
+// continua provando "o resto idêntico". Os próprios campos novos são testados em 3b e em nomeCliente.test.js.
+const CAMPOS_NOME_NOTA = ['clienteRazao', 'clienteFantasia', 'nfNumero'];
+const semNome = (v) => JSON.parse(JSON.stringify(v, (k, val) => (CAMPOS_NOME_NOTA.includes(k) ? undefined : val)));
 const porId = (lista, id) => lista.find((x) => x.id === id);
 const pedidoDaCarga = (json, etiqueta) => json.carga.pedidos.find((p) => p.etiqueta === etiqueta);
 
@@ -49,13 +53,13 @@ test('1) flag DESLIGADA: rotas, conferência da carga e agenda == golden (HEAD d
                 const r = await H.chamarReq(chamar, nome);
                 const esperado = golden.rotas[nome];
                 assert.equal(r.status, esperado.status, nome);
-                assert.deepEqual(H.normalizar(r.json), esperado.json, `${nome}: resposta difere do golden`);
+                assert.deepEqual(semNome(H.normalizar(r.json)), esperado.json, `${nome}: resposta difere do golden`);
                 assert.equal(temChave(r.json, 'localEntrega'), false, `${nome}: com a flag desligada não pode existir localEntrega`);
                 if (nome.startsWith('prioridade')) assert.equal(JSON.stringify(h.e.pedidoUpdates.filter((u) => u.id === nome.slice(-2).toLowerCase())), JSON.stringify(JSON.parse(esperado.pedidoUpdates)), `${nome}: gravação difere`);
             }
         });
         const conf = await H.rodarConferenciaCarga();
-        assert.deepEqual(conf, golden.conferenciaCarga, 'conferência da carga difere do golden');
+        assert.deepEqual(semNome(conf), golden.conferenciaCarga, 'conferência da carga difere do golden');
         assert.equal(temChave(conf, 'localEntrega'), false);
         assert.deepEqual(H.eventosDaAgenda(h), golden.agenda, 'evento da agenda difere do golden');
         assert.deepEqual({ pedidoLocal: h.c.pedidoLocal, clienteLocal: h.c.clienteLocal, kit: h.c.kit }, { pedidoLocal: 0, clienteLocal: 0, kit: 0 }, 'flag desligada não pode consultar as tabelas do local');
@@ -72,9 +76,9 @@ test('1b) flag DESLIGADA com cidade do cadastro com espaço sobrando: sai como v
 // ── 2. cliente SEM outra loja, recurso ligado: idêntico ao golden ───────────
 test('2) cliente A (sem loja) com o recurso LIGADO: separação, conferência, gerencial, detalhe, dashboard, estrela e agenda == golden', async () => {
     const sep = await pegar('separacao');
-    assert.deepEqual(pedidoDaCarga(sep.json, '#2006'), pedidoDaCarga(golden.rotas.separacao.json, '#2006'));
+    assert.deepEqual(semNome(pedidoDaCarga(sep.json, '#2006')), pedidoDaCarga(golden.rotas.separacao.json, '#2006'));
     const cm = await pegar('confMotorista');
-    assert.deepEqual(pedidoDaCarga(cm.json, '#2006'), pedidoDaCarga(golden.rotas.confMotorista.json, '#2006'));
+    assert.deepEqual(semNome(pedidoDaCarga(cm.json, '#2006')), pedidoDaCarga(golden.rotas.confMotorista.json, '#2006'));
     const ger = await pegar('gerencial');
     assert.deepEqual(porId(ger.json.data, 'q8'), porId(golden.rotas.gerencial.json.data, 'q8'));
     const det = await pegar('detalheQ8');
@@ -87,10 +91,10 @@ test('2) cliente A (sem loja) com o recurso LIGADO: separação, conferência, g
     const h = ligado();
     try {
         const conf = await H.rodarConferenciaCarga();
-        assert.deepEqual(porId(conf.itens, 'q6'), porId(golden.conferenciaCarga.itens, 'q6'));
-        assert.deepEqual(porId(conf.itens, 'q8'), porId(golden.conferenciaCarga.itens, 'q8'));
+        assert.deepEqual(semNome(porId(conf.itens, 'q6')), porId(golden.conferenciaCarga.itens, 'q6'));
+        assert.deepEqual(semNome(porId(conf.itens, 'q8')), porId(golden.conferenciaCarga.itens, 'q8'));
         const iA = H.BIPES.indexOf('2006');
-        assert.deepEqual(conf.bipes[iA], golden.conferenciaCarga.bipes[iA], 'bipe do cliente A difere do golden');
+        assert.deepEqual(semNome(conf.bipes[iA]), golden.conferenciaCarga.bipes[iA], 'bipe do cliente A difere do golden');
         // agenda: pedido de A (sem local) continua com a MESMA descrição
         const p = h.e.pedidos.find((x) => x.id === 'q6');
         await svc.anexarSeLigado([p]);
@@ -124,12 +128,15 @@ for (const [nome, rotulo] of [['separacao', 'separação da carga'], ['confMotor
         assert.equal(t('#2004').cidade, 'Araquari'); assert.equal('localEntrega' in t('#2004'), false); // falta escolher = cadastro
         assert.equal(t('#2005').cidade, 'Araquari'); assert.equal('localEntrega' in t('#2005'), false); // anterior à loja
         assert.equal(t('#2006').cidade, 'Araquari');
+        // nome da NOTA (12/2026): razão + fantasia (diferentes no fixture do cliente A) + nº da NF (sem nota no fixture = null)
+        assert.equal(t('#2006').clienteRazao, 'Nome cA'); assert.equal(t('#2006').clienteFantasia, 'Fantasia cA'); assert.equal(t('#2006').nfNumero, null);
+        assert.equal(t('#2006').cliente, 'Fantasia cA'); // campo antigo intacto
         // contrato: mesma ordem, mesma assinatura (trocar o local não invalida a separação em andamento), campos antigos intactos
         assert.deepEqual(json.carga.pedidos.map((p) => p.id), g.carga.pedidos.map((p) => p.id));
         assert.equal(json.carga.assinatura, g.carga.assinatura);
         for (const p of json.carga.pedidos) {
             const antes = g.carga.pedidos.find((x) => x.id === p.id);
-            const { cidade, localEntrega, ...resto } = p; // eslint-disable-line no-unused-vars
+            const { cidade, localEntrega, clienteRazao, clienteFantasia, nfNumero, ...resto } = p; // eslint-disable-line no-unused-vars
             const { cidade: c0, ...resto0 } = antes; // eslint-disable-line no-unused-vars
             assert.deepEqual(resto, resto0, `${p.etiqueta}: só cidade (e localEntrega) podem mudar`);
         }

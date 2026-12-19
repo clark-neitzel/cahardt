@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import cobrancasRotaService from '../../../services/cobrancasRotaService';
 import CampoNumero from '../../../components/CampoNumero';
 import ReceberClienteModal from './ReceberClienteModal';
+import NomeClienteSaida, { textoNomeSaida } from '../../../components/NomeClienteSaida';
 import {
     fmtMoeda, fmtData, nomeDoTitulo, numeroDoPedido, textoParcela, textoVencimento,
     seloVencimento, corDoAviso, corDoBloqueio
@@ -97,7 +98,7 @@ const CobrarTituloModal = ({ alvo, onClose, onSuccess, onDesatualizado }) => {
                     <div className="flex items-start gap-2 min-w-0">
                         <div className="bg-mint p-1.5 rounded-lg flex-shrink-0"><HandCoins className="h-4 w-4 text-primaryDark" /></div>
                         <div className="min-w-0">
-                            <h3 id="titulo-cobrar" className="text-sm font-bold text-gray-900 break-words">{alvo.clienteNome}</h3>
+                            <NomeClienteSaida as="h3" id="titulo-cobrar" dados={alvo} antigo={alvo.clienteNome} className="text-sm font-bold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
                             <p className="text-xs font-semibold text-gray-700">
                                 {[nomeDoTitulo(alvo), parcela, compra ? `compra ${compra}` : null].filter(Boolean).join(' · ')}
                             </p>
@@ -314,8 +315,8 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
     const handleDesfazer = async (c) => {
         const num = numeroDoPedido(c);
         const msg = c.status === 'NAO_COBRADA'
-            ? `Desfazer o registro de "não cobrada"${num ? ` da nota ${num}` : ''} (${c.clienteNome})?`
-            : `Desfazer o recebimento de ${fmtMoeda(c.valorCobrado)}${num ? ` da nota ${num}` : ''} (${c.clienteNome})? As outras notas desse recebimento continuam registradas.`;
+            ? `Desfazer o registro de "não cobrada"${num ? ` da nota ${num}` : ''} (${textoNomeSaida({ dados: c, antigo: c.clienteNome })})?`
+            : `Desfazer o recebimento de ${fmtMoeda(c.valorCobrado)}${num ? ` da nota ${num}` : ''} (${textoNomeSaida({ dados: c, antigo: c.clienteNome })})? As outras notas desse recebimento continuam registradas.`;
         if (!window.confirm(msg)) return;
         try {
             await cobrancasRotaService.desfazer(c.id);
@@ -405,7 +406,7 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                         return (
                         <div key={c.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col">
                             <div className="flex items-start justify-between gap-2">
-                                <h3 className="text-base font-bold text-gray-900 break-words min-w-0">{c.clienteNome}</h3>
+                                <NomeClienteSaida as="h3" dados={c} antigo={c.clienteNome} className="text-base font-bold text-gray-900" fantasiaClassName="text-sm font-semibold text-gray-700" />
                                 <span className="text-base font-bold text-gray-900 whitespace-nowrap">{fmtMoeda(c.saldoCobravel ?? c.saldoParcela)}</span>
                             </div>
                             <p className="text-sm font-semibold text-gray-700 mt-0.5">{identificacao(c)}</p>
@@ -444,7 +445,7 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                             <div className={embutido ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2' : 'space-y-2'}>
                                 {indisponiveis.map(c => (
                                     <div key={c.id} className="bg-gray-50 rounded-xl border border-gray-200 p-3">
-                                        <p className="text-sm font-semibold text-gray-700 break-words">{c.clienteNome}</p>
+                                        <NomeClienteSaida dados={c} antigo={c.clienteNome} className="text-sm font-semibold text-gray-700" fantasiaClassName="text-xs font-semibold text-gray-600" />
                                         <p className="text-xs text-gray-600">{identificacao(c)}</p>
                                         <span className={`inline-block mt-1.5 px-2 py-1 text-xs font-semibold leading-snug rounded-xl ${corDoBloqueio(c.codigoBloqueio)}`}>
                                             {c.motivoBloqueio || 'Fale com o escritório'}
@@ -463,7 +464,7 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                                 {dados.trabalhadasHoje.map(c => (
                                     <div key={c.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-3">
                                         <div className="flex items-start justify-between gap-2">
-                                            <p className="text-sm font-semibold text-gray-900 break-words min-w-0">{c.clienteNome}</p>
+                                            <NomeClienteSaida dados={c} antigo={c.clienteNome} className="text-sm font-semibold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
                                             {c.status === 'NAO_COBRADA' ? (
                                                 <span className="px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 whitespace-nowrap">Não cobrada</span>
                                             ) : c.status === 'BAIXADA' ? (
@@ -487,7 +488,7 @@ const CobrancasRotaAba = ({ embutido = false, vendedorId, somenteLeitura = false
                                                     onClick={() => handleDesfazer(c)}
                                                     className="h-11 w-11 flex items-center justify-center flex-shrink-0 text-gray-500 active:text-gray-700 rounded-full active:bg-gray-100"
                                                     title="Desfazer registro"
-                                                    aria-label={`Desfazer registro de ${c.clienteNome}`}
+                                                    aria-label={`Desfazer registro de ${textoNomeSaida({ dados: c, antigo: c.clienteNome })}`}
                                                 >
                                                     <Undo2 className="h-4 w-4" />
                                                 </button>

@@ -3,6 +3,7 @@ import { MapPin, Loader2, X, CheckCircle, Package, RefreshCw } from 'lucide-reac
 import toast from 'react-hot-toast';
 import entregasService from '../../../services/entregasService';
 import NaPortaGpsModal from './NaPortaGpsModal';
+import { nomeSaida } from '../../../utils/nomeCliente';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Entrega de AMOSTRA na rua (motorista ou vendedor).
@@ -29,7 +30,9 @@ export default function EntregarAmostraModal({ amostra, onClose, onSuccess }) {
     const [enviando, setEnviando] = useState(false);
     const [naPortaInfo, setNaPortaInfo] = useState(null);
 
-    const nome = amostra.cliente?.NomeFantasia || amostra.cliente?.Nome || 'o destinatário';
+    // Razão social (igual ao papel) + fantasia entre parênteses quando existir e for diferente
+    const nomesCli = nomeSaida(amostra.cliente, 'o destinatário');
+    const nome = nomesCli.secundario ? `${nomesCli.principal} (${nomesCli.secundario})` : nomesCli.principal;
     // Amostra de LEAD chega com um `cliente` sintético (sem UUID) montado no backend
     const semPontoNoCadastro = !amostra.cliente?.Ponto_GPS;
 
@@ -107,7 +110,7 @@ export default function EntregarAmostraModal({ amostra, onClose, onSuccess }) {
                         </div>
                         <div className="min-w-0">
                             <p className="text-white font-bold text-[15px] leading-tight truncate">Entregar amostra</p>
-                            <p className="text-white/80 text-[11px] truncate">AM#{amostra.numero} · {nome}</p>
+                            <p className="text-white/80 text-[11px] break-words">AM#{amostra.numero} · {nome}</p>
                         </div>
                     </div>
                     <button onClick={onClose} className="text-white/80 hover:text-white p-2 shrink-0" aria-label="Fechar">

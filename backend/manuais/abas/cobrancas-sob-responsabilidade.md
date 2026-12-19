@@ -69,3 +69,7 @@ A impressão acontece **dentro do próprio app**, sem abrir aba nova (é o padr�
 ## Quando a tela aparece vazia
 
 "Nenhum título em aberto sob responsabilidade de alguém neste período" quer dizer uma destas coisas: ninguém está devendo nesse recorte, tudo já foi baixado, ou o período escolhido está apertado demais — volte para **Todo o período** antes de concluir que não há nada.
+
+
+## Nome do cliente (novo — 12/2026)
+Nos cards e na folha A4 de cada responsável, o cliente aparece com a **razão social** em destaque (igual à nota fiscal) e a **fantasia** logo abaixo, quando existe e é diferente.

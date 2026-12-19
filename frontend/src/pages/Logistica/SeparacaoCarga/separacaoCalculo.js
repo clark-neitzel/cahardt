@@ -204,7 +204,7 @@ export function diffCarga(antiga, nova) {
             if (de !== para) itens.push({ nome: i.nome, de, para });
         });
         qa.forEach((i, id) => { if (!qn.has(id)) itens.push({ nome: i.nome, de: Number(i.quantidade) || 0, para: 0 }); });
-        if (itens.length) porPedido.push({ id: pn.id, cliente: pn.cliente, etiqueta: pn.etiqueta, itens });
+        if (itens.length) porPedido.push({ id: pn.id, cliente: pn.cliente, clienteRazao: pn.clienteRazao, clienteFantasia: pn.clienteFantasia, nfNumero: pn.nfNumero, etiqueta: pn.etiqueta, itens });
     });
     return { entraram, sairam, alterados, porPedido, mudou: !!(entraram.length || sairam.length || alterados.length || porPedido.length) };
 }

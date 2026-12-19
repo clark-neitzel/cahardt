@@ -292,3 +292,10 @@ O selo de atraso por cliente (Clientes, Rota, Cobrança) segue a regra abaixo. *
 ## Selo do cliente e filtro por cliente
 - Cada linha mostra, depois do nome do cliente, o selo com o **total do cliente** (não só da parcela). Clicar abre o popup Contas em aberto.
 - O botão **Abrir no Contas a Receber** (popup/ficha do cliente) abre esta tela já filtrada pelo cliente, com a etiqueta "Cliente: nome ✕". Esse filtro é só daquela visita (não fica salvo); o ✕ ou o botão Limpar tira o filtro.
+
+---
+
+## Nome do cliente (novo — 12/2026)
+- Na **lista de títulos** (tabela e cards do celular) o nome em destaque é a **razão social** (igual à nota fiscal) e a **fantasia** fica logo abaixo, quando existe e é diferente. No agrupamento por cliente o título do grupo vem como "RAZÃO (Fantasia)"; a chave do grupo não muda.
+- **Relatório de inadimplência impresso, relatório de itens e CSV:** agora com **duas colunas**, **"Razão social"** e **"Fantasia"** (antes era uma coluna "Cliente"). No impresso aparece "Fantasia: X" junto do nome.
+- A janela de boletos (Asaas) e a baixa da parcela também mostram razão e fantasia.

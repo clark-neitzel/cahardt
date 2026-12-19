@@ -7,6 +7,7 @@ const conferenciaCarga = require('../services/conferenciaCargaService');
 const amostraService = require('../services/amostraService');
 const cargaSeparadaGuard = require('../services/cargaSeparadaGuard');
 const gcal = require('../services/googleCalendarService');
+const { camposNomeSaida, SELECT_NOTA_SAIDA, nfNumeroDoPedido } = require('../utils/nomeCliente'); // clienteRazao/clienteFantasia (12/2026)
 
 const checkAcessoEmbarque = async (req, res, next) => {
     try {
@@ -253,7 +254,9 @@ router.get('/:id', verificarAuth, checkAcessoEmbarque, async (req, res) => {
                         cliente: { select: { UUID: true, NomeFantasia: true, Nome: true, End_Cidade: true, End_Logradouro: true, End_Numero: true, End_Bairro: true } },
                         itens: {
                             include: { produto: { select: { nome: true, unidade: true } } }
-                        }
+                        },
+                        // NF-e emitida pelo app (AUTORIZADA em produção) → vira `nfNumero` abaixo. (O `nfeNumero` escalar do CA já vem no include.)
+                        notasFiscaisApp: SELECT_NOTA_SAIDA.notasFiscaisApp
                     },
                     orderBy: { cliente: { NomeFantasia: 'asc' } }
                 },
@@ -289,8 +292,10 @@ router.get('/:id', verificarAuth, checkAcessoEmbarque, async (req, res) => {
         // Injetar dado mastigado no array pra exibição
         embarque.pedidos = embarque.pedidos.map(p => {
             const chave = `${p.tipoPagamento || ''}|${p.opcaoCondicaoPagamento || ''}`;
+            const { notasFiscaisApp, ...pedidoSemNotas } = p; // a lista bruta não vai na resposta; sai só o `nfNumero`
             return {
-                ...p,
+                ...pedidoSemNotas,
+                nfNumero: nfNumeroDoPedido(p), // número da NF-e que sai impressa (app > cache do CA; especial ignora o cache) | null
                 itens: ordenarItensPorNome(p.itens), // itens em ordem alfabética
                 nomeCondicaoPagamento: p.nomeCondicaoPagamento || mapaCondicoes[chave] || mapaCondicoesPorOpcao[p.opcaoCondicaoPagamento] || p.opcaoCondicaoPagamento || p.tipoPagamento || '-'
             };
@@ -395,7 +400,8 @@ async function bloqueadosParaEmbarque(pedidosIds, opts = {}) {
     for (const p of candidatos) {
         const etiqueta = `${p.bonificacao ? 'BN#' : p.especial ? 'ZZ#' : '#'}${p.numero || p.id.slice(0, 8)}`;
         const cliente = p.cliente?.NomeFantasia || p.cliente?.Nome || null;
-        const bloquear = (motivo) => bloqueados.push({ pedido: etiqueta, cliente, motivo });
+        const nomesCliente = camposNomeSaida(p.cliente); // { clienteRazao, clienteFantasia } — acréscimo; `cliente` não muda
+        const bloquear = (motivo) => bloqueados.push({ pedido: etiqueta, cliente, ...nomesCliente, motivo });
         if (p.cancelado) { bloquear('pedido cancelado'); continue; }
         if (p.devolucaoFinalizada) { bloquear('pedido já devolvido'); continue; }
         if (p.statusEnvio === 'EXCLUIDO') { bloquear('pedido excluído'); continue; }

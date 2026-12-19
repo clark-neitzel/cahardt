@@ -11,6 +11,7 @@ import LinhaSeparacao from './LinhaSeparacao';
 import ListaPorPedido from './ListaPorPedido';
 import FicouFaltando from './FicouFaltando';
 import AvisoCargaMudou from './AvisoCargaMudou';
+import { nomesSaida } from '../../../utils/nomeNotaSaida';
 import {
     celula, chavesDaCarga, classe, conta, faltas, naoTocadas, ordenarPedidos, separado, todasChaves,
 } from './separacaoCalculo';
@@ -159,7 +160,7 @@ export default function SeparacaoCargaPage() {
         const ks = idx.porPedido.get(pedidoAberto.id) || [];
         const r = conta(estado, idx, ks); pct = r.pct;
         vt = <button type="button" className="vt" onClick={() => setAberto(null)} aria-label="Todos os pedidos">‹</button>;
-        txt = <><span className="cl">{pedidoAberto.cliente}</span><small>{pct}% · {r.ok} de {ks.length}{falTxt(r)} · pedido {ordenados.indexOf(pedidoAberto) + 1} de {ordenados.length}</small></>;
+        txt = <><span className="cl">{nomesSaida(pedidoAberto).principal}</span><small>{pct}% · {r.ok} de {ks.length}{falTxt(r)} · pedido {ordenados.indexOf(pedidoAberto) + 1} de {ordenados.length}</small></>;
     } else {
         const f = ordenados.filter((p) => { const ks = idx.porPedido.get(p.id) || []; return ks.length && ks.every((k) => classe(estado, idx, k) === 'ok'); }).length;
         pct = ordenados.length ? Math.round((f / ordenados.length) * 100) : 0;

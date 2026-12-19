@@ -57,6 +57,7 @@ const conferenciaCarga = require('../services/conferenciaCargaService');
 const cargaSeparadaGuard = require('../services/cargaSeparadaGuard');
 const osrm = require('../services/osrmService');
 const gcal = require('../services/googleCalendarService');
+const { camposNomeSaida } = require('../utils/nomeCliente'); // clienteRazao/clienteFantasia (12/2026)
 const { diaEntrega, urgencia: urgenciaAmostra } = require('../services/amostraService');
 const { getDataReferencia } = require('../utils/dataReferenciaBrasilia');
 const { particionarParadas } = require('../services/divisaoCargasService');
@@ -191,6 +192,7 @@ const montarEntregaDoCadastro = (p) => {
         especial: !!p.especial,
         clienteId: p.clienteId,
         clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || null,
+        ...camposNomeSaida(p.cliente),
         cidade: p.cliente?.End_Cidade || null,
         endereco: enderecoDoCliente(p.cliente) || '',
         valorTotal: Number(totalPedido(p.itens).toFixed(2)),
@@ -214,6 +216,7 @@ const montarAmostra = (a) => {
         clienteId: a.clienteId || null,
         leadId: a.leadId || null,
         clienteNome: a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || null,
+        ...camposNomeSaida(a.cliente, a.lead?.nomeEstabelecimento),
         cidade: a.cliente?.End_Cidade || a.lead?.cidade || null,
         endereco: enderecoDoCliente(a.cliente),
         gps,
@@ -237,6 +240,7 @@ const montarCobranca = (c) => {
         etiqueta: etiquetaCobranca(c),
         clienteId: conta?.clienteId || null,
         clienteNome: conta?.cliente?.NomeFantasia || conta?.cliente?.Nome || null,
+        ...camposNomeSaida(conta?.cliente),
         cidade: conta?.cliente?.End_Cidade || null,
         endereco: enderecoDoCliente(conta?.cliente),
         valor: c.parcela ? saldoParcela(c.parcela) : null, // saldo em aberto do título
@@ -363,6 +367,7 @@ const montarFaltaEscolher = (p) => ({
     etiqueta: etiquetaPedido(p),
     clienteId: p.clienteId,
     clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || null,
+    ...camposNomeSaida(p.cliente),
     cidade: p.cliente?.End_Cidade || null, // a do cadastro: ainda não se sabe onde vai ser entregue
     valorTotal: Number(totalPedido(p.itens).toFixed(2)),
     dataVenda: p.dataVenda,

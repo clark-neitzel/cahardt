@@ -1487,6 +1487,14 @@ const congeladosService = {
             console.error('[Congelados] Falha ao anexar aviso de preço na fila (segue sem):', e.message);
         }
 
+        // Aviso INTERNO de hábito de compra (produto NOVO / que VOLTOU a comprar). Só nesta rota admin; só pendentes.
+        // try/catch PRÓPRIO: falha aqui não derruba a fila nem o aviso de preço. Aditivo.
+        try {
+            await require('./avisoCompraService').anexarNaFila(pedidos, p => PENDENTES.includes(p.status));
+        } catch (e) {
+            console.error('[Congelados] Falha ao anexar aviso de compra na fila (segue sem):', e.message);
+        }
+
         // Tipo sugerido (NORMAL/ESPECIAL) pelo histórico do cliente — aditivo, falha segue sem o campo.
         // `permiteEspecial` = o mesmo teste que adminAprovarPedido faz na tabela de preço do pedido.
         try {

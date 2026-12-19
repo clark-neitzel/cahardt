@@ -38,3 +38,7 @@ No modo **Por pedido**, para cliente com **outra loja para entrega**, a cidade d
 - *Não vejo o que a separação contou*: é de propósito, a conferência é independente.
 - *Sem sinal e a tela não abre*: abra a tela e baixe a carga com internet antes de sair da cobertura.
 - *Quero sair sem separar nada*: toque em **‹ Sair** (canto esquerdo da barra escura do topo, ou no alto da tela de escolher carga). A contagem já feita fica guardada no aparelho e os toques ainda não enviados sincronizam depois; nada é perdido.
+
+
+## Nome do cliente e número da nota (novo — 12/2026)
+No modo **Por pedido**, o nome em destaque de cada cliente é a **razão social** (igual à nota fiscal impressa), com a **fantasia** logo abaixo quando existe e é diferente. Ao lado do número do pedido aparece o chip **"NF n"** (número da nota); pedido especial (ZZ#) e pedido sem nota emitida não mostram o chip. A **etiqueta da bolsa** também traz razão, fantasia menor e "NF n". Nome e NF são lidos quando a carga é **baixada** — se a nota saiu depois, baixe a carga de novo. A contagem (LEVAR/CONFERI/FALTA) não muda.

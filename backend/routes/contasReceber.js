@@ -8,6 +8,7 @@ const contasReceberSyncService = require('../services/contasReceberSyncService')
 const { papelResponsavel, PAPEIS_RESPONSAVEL } = require('../services/recebimentoEntregaService');
 const { mapaFormaContaEfetiva } = require('../services/parcelaEfetivaService');
 const anexoService = require('../services/anexoService');
+const { camposNomeSaida } = require('../utils/nomeCliente'); // clienteRazao/clienteFantasia (12/2026)
 const { CONTA_LISTAVEL } = require('../utils/pedidoCancelado');
 // Receita avulsa (cadastrada pela conciliação): todo estorno aqui CANCELA em vez de reabrir.
 const { ehReceitaAvulsa, cancelarReceitaAvulsaTx } = require('../services/receitaAvulsaService');
@@ -484,6 +485,7 @@ router.get('/por-responsavel', verificarAuth, checkAcesso, async (req, res) => {
             const marcadoTotal = r2(responsaveis.reduce((s, r) => s + r.valor, 0));
             const compartilhado = responsaveis.length > 1;
             const clienteNome = c.cliente?.NomeFantasia || c.cliente?.Nome || '-';
+            const nomesCliente = camposNomeSaida(c.cliente); // { clienteRazao, clienteFantasia }
 
             // Saldo em aberto de cada parcela do título (PARCIAL desconta o já pago/descontado)
             const parcelasAbertas = c.parcelas
@@ -576,6 +578,7 @@ router.get('/por-responsavel', verificarAuth, checkAcesso, async (req, res) => {
                         statusParcela: p.status,
                         clienteId: c.clienteId,
                         clienteNome,
+                        ...nomesCliente,
                         pedidoId: c.pedido?.id || null,
                         pedidoNumero: c.pedido?.numero || null,
                         pedidoEspecial: c.pedido?.especial || false,
@@ -624,6 +627,8 @@ router.get('/por-responsavel', verificarAuth, checkAcesso, async (req, res) => {
                             dataVencimento: g.titulos[0].dataVencimento,
                             diasAtraso: g.titulos[0].diasAtraso,
                             clienteNome: g.titulos[0].clienteNome,
+                            clienteRazao: g.titulos[0].clienteRazao,
+                            clienteFantasia: g.titulos[0].clienteFantasia,
                             pedidoNumero: g.titulos[0].pedidoNumero,
                             valor: g.titulos[0].valor
                         }
@@ -969,6 +974,7 @@ router.get('/', verificarAuth, checkAcesso, async (req, res) => {
             return {
                 id: c.id,
                 clienteNome: c.cliente?.NomeFantasia || c.cliente?.Nome || '-',
+                ...camposNomeSaida(c.cliente),
                 clienteId: c.clienteId,
                 pedidoNumero: c.pedido?.numero || null,
                 pedidoId: c.pedido?.id || null,
@@ -1148,7 +1154,7 @@ router.get('/relatorio-itens', verificarAuth, checkAcesso, async (req, res) => {
             pedidosMap.set(conta.pedidoId, {
                 pedidoId: p.id, contaId: conta.id,
                 pedidoNumero: p.numero || null, pedidoEspecial: p.especial || false,
-                clienteNome, vendedorNome: p.vendedor?.nome || '-',
+                clienteNome, ...camposNomeSaida(p.cliente), vendedorNome: p.vendedor?.nome || '-',
                 dataVenda: p.dataVenda, itens,
                 subtotal: itens.reduce((s, i) => s + i.total, 0)
             });

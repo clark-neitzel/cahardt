@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Ban, Tag, Undo2, Wallet, Mail, Info } from 'lucide-react';
+import { Search, X, AlertCircle, AlertTriangle, Package, ChevronDown, ChevronUp, Printer, CheckSquare, Square, Trash2, Calendar, User, Filter, Pencil, CheckCircle, RotateCcw, MessageCircle, XCircle, Loader2, List, FileEdit, Send, RefreshCw, FileCheck, Receipt, Bell, FileText, ExternalLink, Truck, CircleDollarSign, Zap, MapPin, Ban, Tag, Undo2, Wallet, Mail, Info, Clock, MoreHorizontal, MessageSquare } from 'lucide-react';
 import pedidoService from '../../services/pedidoService';
 import EntregarEm, { enderecoDoCadastro } from '../../components/EntregarEm';
 import { ModalEnderecoEntrega } from '../../components/CamposEnderecoEntrega';
@@ -23,12 +23,14 @@ import BoletosAsaasModal from '../Financeiro/BoletosAsaasModal';
 import LinhaDoTempoPedido from '../../components/historico/LinhaDoTempoPedido';
 import ObservacoesPedido, { SeloObservacoes } from '../../components/ObservacoesPedido';
 import { TarjaAvisoPreco, SeloPrecoItem } from '../../components/AvisoPrecoTabela';
+import { TarjaAvisoCompra, SeloCompraItem } from '../../components/AvisoCompraCliente';
 import PixAvulsoModal from './PixAvulsoModal';
 import EnviarNotaEmailModal from './EnviarNotaEmailModal';
 import ImprimirLoteModal from './ImprimirLoteModal';
 import EtiquetaPedidoModal from './EtiquetaPedidoModal';
 import ModalCancelarAmostra from './ModalCancelarAmostra';
 import ModalDevolucao from './ModalDevolucao';
+import MenuAcoesPortal from './MenuAcoesPortal';
 import devolucaoService from '../../services/devolucaoService';
 import { podeDevolverPeloPedido, pedidoNoAlcance, pedidoAceitaDevolucao } from '../../utils/devolucaoPeloPedido';
 import { fmtNumero } from '../../utils/numeroPedido';
@@ -42,6 +44,8 @@ import SeloInadimplencia from '../../components/SeloInadimplencia';
 import PopupContasEmAberto from '../../components/PopupContasEmAberto';
 import CampoNumero from '../../components/CampoNumero';
 import ModalCadastroACorrigir from '../../components/ModalCadastroACorrigir';
+import { nomeVenda, nomeClienteVenda } from '../../utils/nomeCliente'; // fantasia em cima, razão como linha secundária
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { erroCadastroACorrigir, mensagemCadastroACorrigir } from '../../utils/cadastroACorrigir';
 
 // Encaixe de entrega: NÃO é campo do Pedido — o NovoPedido.jsx grava o prefixo "ENCAIXE DE
@@ -287,6 +291,23 @@ const ListaPedidos = () => {
     const [filtroNota, setFiltroNota] = useFiltroSalvo('lista-pedidos:notaBonificacao', 'todas');
     const [contagensNota, setContagensNota] = useState(null); // { com, sem, pendente } do backend
     const [menuAcoes, setMenuAcoes] = useState(null);         // pedidoId com o menu Ações aberto
+    // Cartão da lista: no celular "Mostrar mais" (por cartão) e "⋯ Mais ações" (um aberto por vez). Não persistem.
+    const ehDesktop = useMediaQuery('(min-width: 768px)');
+    const [maisAbertos, setMaisAbertos] = useState(() => new Set());
+    const [menuMaisId, setMenuMaisId] = useState(null);
+    useEffect(() => {
+        if (!menuMaisId) return undefined;
+        // fecha o "⋯ Mais ações" ao tocar/clicar fora do botão e do painel
+        const fora = (e) => {
+            const alvo = e.target;
+            if (alvo?.closest && alvo.closest(`[data-menu-mais="${menuMaisId}"]`)) return;
+            setMenuMaisId(null);
+        };
+        document.addEventListener('pointerdown', fora);
+        return () => document.removeEventListener('pointerdown', fora);
+    }, [menuMaisId]);
+    // trocar de aba fecha os menus do cartão (senão o da Bonificação reaparece aberto ao voltar)
+    useEffect(() => { setMenuAcoes(null); setMenuMaisId(null); }, [abaAtiva]);
     const [mudandoNota, setMudandoNota] = useState(null);     // pedidoId trocando com/sem nota
     const [cadastroBloqueio, setCadastroBloqueio] = useState(null); // 403 CADASTRO_A_CORRIGIR ao emitir NF
     const [emitindoNota, setEmitindoNota] = useState(null);   // pedidoId em emissão de NF-e
@@ -1026,7 +1047,7 @@ const ListaPedidos = () => {
         'CANCELADA': 'bg-red-100 text-red-700',
     };
 
-    const StatusBadge = ({ status, title }) => {
+    const StatusBadge = ({ status, title, grande = false }) => {
         const colors = {
             'ABERTO': 'bg-gray-100 text-gray-800',
             'ENVIAR': 'bg-blue-100 text-blue-800',
@@ -1038,7 +1059,7 @@ const ListaPedidos = () => {
         const colorClass = colors[status] || 'bg-gray-100 text-gray-800';
         return (
             <span
-                className={`px-2 py-1 flex-shrink-0 inline-flex text-[10px] leading-tight font-semibold rounded-full ${colorClass} ${title ? 'cursor-help' : ''}`}
+                className={`px-2 py-1 flex-shrink-0 inline-flex leading-tight font-semibold rounded-full ${grande ? 'text-[11px] whitespace-nowrap' : 'text-[10px]'} ${colorClass} ${title ? 'cursor-help' : ''}`}
                 title={title || undefined}
             >
                 {status}
@@ -1767,123 +1788,485 @@ const ListaPedidos = () => {
                                 const { encaixe, obsExibida } = getEncaixeInfo(pedido);
                                 // ABERTO/ERRO ainda não enviado: o botão principal é "Editar" (os detalhes ganham botão próprio)
                                 const abreEdicao = ['ABERTO', 'ERRO'].includes(pedido.statusEnvio) && !['APROVADO', 'FATURADO', 'EM_ABERTO'].includes(pedido.situacaoCA);
-                                return (
-                                <div key={pedido.id} id={`pedido-row-${pedido.id}`} className={`px-3 pt-3 pb-2 hover:bg-gray-50 transition-colors border-b border-gray-100 overflow-hidden ${highlightId === pedido.id ? 'ring-2 ring-primary bg-yellow-50 animate-pulse' : encaixe ? 'bg-amber-50 border-l-4 border-l-amber-400' : pedido.inadimplencia?.inadimplente ? 'bg-red-50/70' : ''}`}>
-                                    {/* Linha 1: checkbox + número + cliente + valor */}
-                                    <div className="flex items-start gap-2 mb-1">
-                                        {pedido.situacaoCA === 'FATURADO' && (
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); toggleSelecao(pedido.id); }}
-                                                className="mt-0.5 flex-shrink-0 text-gray-400 hover:text-primary transition-colors"
+
+                                // ── Dados derivados do cartão (cartão da lista, redesenho 12/2026) ──
+                                // Venda: fantasia em destaque, razão social ao lado/embaixo (nunca cortados)
+                                const nome = nomeClienteVenda(pedido.cliente, 'Cliente Desconhecido');
+                                const estNota = estadoNotaVenda(pedido);
+                                const notaProblema = ['RECUSADA', 'CANCELADA'].includes(estNota);
+                                const podeExcluirDoTipo = pedido.bonificacao ? podeExcluirBonificacao : pedido.especial ? podeExcluirEspecial : podeExcluirPedido;
+                                const totalPedido = Number((pedido.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(pedido.valorFrete || 0));
+                                const wsSt = getWsStatus(pedido.id);
+                                const nomeParaModais = pedido.cliente?.NomeFantasia || pedido.cliente?.Nome;
+                                const cidadeTxt = cidadeDaEntrega(pedido, pedido.kitFestaPedido) || '';
+                                const bairroTxt = bairroDaEntrega(pedido, pedido.kitFestaPedido) || '';
+                                const localTxt = `${cidadeTxt}${bairroTxt ? `${cidadeTxt ? ' - ' : ''}${bairroTxt}` : ''}`;
+                                const entregaTxt = `${pedido.dataVenda ? new Date(pedido.dataVenda).toLocaleDateString('pt-BR') : '-'}${pedido.dataVenda && pedido.horaEntrega ? ` ${pedido.horaEntrega}` : ''}`;
+                                const criacaoTxt = `${new Date(pedido.createdAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })} ${new Date(pedido.createdAt).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}`;
+                                const porNome = pedido.usuarioLancamento?.nome || '';
+                                const vendedorNome = pedido.vendedor?.nome || '-';
+                                const statusEntregaCls = pedido.statusEntrega === 'ENTREGUE' ? 'bg-green-100 text-green-700' : pedido.statusEntrega === 'ENTREGUE_PARCIAL' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700';
+                                const mostraStatusEntrega = !!pedido.statusEntrega && pedido.statusEntrega !== 'PENDENTE';
+                                const maisAberto = maisAbertos.has(pedido.id);
+                                const menuAberto = menuMaisId === pedido.id;
+
+                                // ── Ações: cada uma descrita UMA vez; no computador vão todas em linha,
+                                //    no celular as primeiras ficam à vista e as demais vão para "Mais ações" ──
+                                const iconeAsaas = (marca) => (
+                                    <span className="relative inline-flex p-[3px]">
+                                        <AsaasIcon className="h-4 w-4" />
+                                        {marca && (
+                                            <span className={`absolute top-0 right-0 h-3 w-3 rounded-full border border-white flex items-center justify-center text-white text-[8px] font-black ${marca.cls}`} aria-hidden="true">{marca.txt}</span>
+                                        )}
+                                    </span>
+                                );
+                                const acoes = [];
+                                // Bonificação: menu "Ações" (emitir NF, corrigir escolha, DANFE) — sempre à vista
+                                if (pedido.bonificacao && (podeEmitirNF || podeCriarBonificacao || podeBaixarDanfeNota)) {
+                                    const notaViva = notaBonificacaoViva(pedido);
+                                    const autorizada = pedido.notaApp?.status === 'AUTORIZADO';
+                                    // BN# cancelada/excluída: o backend recusa tanto EMITIR
+                                    // (focusNfeEmissaoService) quanto ligar "com nota"
+                                    // (alterarNfBonificacao). Desligar ("sem nota") continua livre.
+                                    const canceladaOuExcluida = !!pedido.cancelado
+                                        || pedido.statusEnvio === 'EXCLUIDO'
+                                        || ['CANCELADO', 'EXCLUIDO'].includes(pedido.situacaoCA);
+                                    const podeEmitirAgora = podeEmitirNF && pedido.nfBonificacao && !notaViva && !canceladaOuExcluida;
+                                    const podeTrocar = podeCriarBonificacao && !notaViva
+                                        && (pedido.nfBonificacao || !canceladaOuExcluida);
+                                    const podeDanfe = autorizada && podeBaixarDanfeNota;
+                                    if (podeEmitirAgora || podeTrocar || podeDanfe) {
+                                        const ocupado = mudandoNota === pedido.id || emitindoNota === pedido.id || gerandoDanfe === pedido.id;
+                                        const aberto = menuAcoes === pedido.id;
+                                        const itemCls = 'w-full text-left px-3 py-2.5 min-h-[44px] text-[12px] font-semibold text-gray-700 hover:bg-gray-50 border-b border-gray-100 last:border-b-0';
+                                        acoes.push({
+                                            chave: 'bonificacao',
+                                            node: (
+                                                // Menu em portal (fixo, calculado do botão): o cartão tem overflow-hidden e cortava o menu
+                                                <MenuAcoesPortal
+                                                    aberto={aberto}
+                                                    onFechar={() => setMenuAcoes(null)}
+                                                    botao={(
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => { e.stopPropagation(); setMenuAcoes(aberto ? null : pedido.id); }}
+                                                        disabled={ocupado}
+                                                        className="flex items-center gap-1 px-3 min-h-[44px] md:min-h-[32px] rounded-full text-[12px] font-bold bg-white border border-primary text-primary hover:bg-mint/40 transition-colors disabled:opacity-50"
+                                                        title="Ações da bonificação"
+                                                    >
+                                                        {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                                                        Ações
+                                                        <ChevronDown className="h-3 w-3" />
+                                                    </button>
+                                                    )}
+                                                >
+                                                    <>
+                                                                {podeEmitirAgora && (
+                                                                    <button role="menuitem" className={itemCls} onClick={() => handleEmitirNfBonificacao(pedido)}>
+                                                                        Emitir NF-e agora
+                                                                    </button>
+                                                                )}
+                                                                {podeTrocar && (
+                                                                    <button role="menuitem" className={itemCls} onClick={() => handleMudarNfBonificacao(pedido, !pedido.nfBonificacao)}>
+                                                                        {pedido.nfBonificacao ? 'Mudar para "sem nota"' : 'Mudar para "com nota"'}
+                                                                        <span className="block text-[10.5px] font-medium text-gray-500 mt-0.5">
+                                                                            Só enquanto a nota não foi emitida
+                                                                        </span>
+                                                                    </button>
+                                                                )}
+                                                                {podeDanfe && (
+                                                                    <button role="menuitem" className={itemCls} onClick={() => handleDanfeNotaApp(pedido)}>
+                                                                        Imprimir DANFE
+                                                                    </button>
+                                                                )}
+                                                    </>
+                                                </MenuAcoesPortal>
+                                            ),
+                                        });
+                                    }
+                                }
+                                acoes.push({
+                                    chave: 'whatsapp',
+                                    rotulo: 'WhatsApp',
+                                    cor: wsSt === 'ok' ? 'bg-green-100 text-green-700' : wsSt === 'erro' ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-700 hover:bg-green-100',
+                                    icone: wsSt === 'enviando' ? <Loader2 className="h-4 w-4 animate-spin" /> : wsSt === 'ok' ? <CheckCircle className="h-4 w-4" /> : wsSt === 'erro' ? <XCircle className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />,
+                                    disabled: wsSt === 'enviando',
+                                    title: getWsTitle(pedido.id, pedido),
+                                    onClick: () => handleEnviarWhatsapp(pedido.id, 'pedido'),
+                                });
+                                if (pedido.situacaoCA === 'FATURADO' && !pedido.especial && !pedido.bonificacao) {
+                                    const rotuloNota = estNota === 'RECUSADA' ? 'Nota recusada' : estNota === 'CANCELADA' ? 'Nota cancelada' : estNota === 'PROCESSANDO' ? 'Nota processando' : 'DANFE';
+                                    acoes.push({
+                                        chave: 'danfe',
+                                        rotulo: rotuloNota,
+                                        // com problema/estado da nota o texto fica SEMPRE visível (não só no desktop largo)
+                                        rotuloFixo: !!estNota,
+                                        cor: notaProblema ? 'bg-red-50 text-red-700 hover:bg-red-100 ring-1 ring-red-300' : 'bg-teal-50 text-teal-700 hover:bg-teal-100',
+                                        icone: gerandoDanfe === pedido.id ? <Loader2 className="h-4 w-4 animate-spin" /> : notaProblema ? <AlertTriangle className="h-4 w-4" /> : <FileCheck className="h-4 w-4" />,
+                                        disabled: gerandoDanfe === pedido.id,
+                                        title: estNota === 'CANCELADA' ? 'Nota cancelada na SEFAZ: não há DANFE válido. Toque para ver o motivo.' : estNota === 'RECUSADA' ? 'Nota recusada pela SEFAZ: não há DANFE. Toque para ver o motivo.' : estNota === 'PROCESSANDO' ? 'Nota ainda em processamento na SEFAZ: o DANFE sai quando for autorizada.' : 'DANFE (PDF da NF-e)',
+                                        onClick: () => handleDanfe(pedido),
+                                    });
+                                }
+                                // Boleto Asaas (a prazo, faturado) — check verde = boleto já emitido
+                                if (asaasDisponivel && podeBoletoAsaas && !pedido.bonificacao && !pedido.especial && !pedido.cancelado
+                                    && pedido.situacaoCA === 'FATURADO' && pedido.tipoPagamento === 'BOLETO_BANCARIO') {
+                                    acoes.push({
+                                        chave: 'boleto',
+                                        rotulo: 'Boleto (Asaas)',
+                                        curto: 'Asaas',
+                                        cor: 'bg-[#eef1ff] text-[#0030b9] hover:bg-[#dee4ff]',
+                                        icone: iconeAsaas(pedido.asaasBoleto ? { cls: pedido.asaasBoleto === 'RECEBIDO' ? 'bg-gray-400' : 'bg-green-600', txt: '✓' } : null),
+                                        title: pedido.asaasBoleto ? `Boleto ${pedido.asaasBoleto === 'RECEBIDO' ? 'PAGO' : 'já emitido'} (Asaas)` : 'Gerar boleto (Asaas)',
+                                        onClick: () => setBoletosModal({ pedidoId: pedido.id, clienteNome: nomeParaModais, pedidoNumero: pedido.numero }),
+                                    });
+                                }
+                                // PIX Asaas (à vista e especiais) — cobrança na hora / link de pagamento
+                                if (asaasDisponivel && podeBoletoAsaas && !pedido.bonificacao && !pedido.cancelado
+                                    && pedido.tipoPagamento !== 'BOLETO_BANCARIO'
+                                    && (pedido.especial || pedido.situacaoCA === 'FATURADO' || pedido.statusEnvio === 'RECEBIDO')) {
+                                    acoes.push({
+                                        chave: 'pix',
+                                        rotulo: 'PIX (Asaas)',
+                                        curto: 'PIX',
+                                        cor: 'bg-[#eef1ff] text-[#0030b9] hover:bg-[#dee4ff]',
+                                        icone: iconeAsaas(pedido.asaasPix ? { cls: pedido.asaasPix === 'RECEBIDO' ? 'bg-green-600' : 'bg-amber-500', txt: pedido.asaasPix === 'RECEBIDO' ? '✓' : '•' } : null),
+                                        title: pedido.asaasPix === 'RECEBIDO' ? 'PIX deste pedido já foi pago' : pedido.asaasPix === 'PENDENTE' ? 'Já existe QR PIX neste pedido (abre o mesmo QR)' : pedido.especial ? 'Gerar PIX (converte o especial em pedido com NF)' : 'Gerar PIX / link de pagamento (Asaas)',
+                                        onClick: () => setPixModal({ id: pedido.id, numero: pedido.numero, especial: pedido.especial, clienteNome: nomeParaModais, valorSugerido: totalPedido }),
+                                    });
+                                }
+                                // Enviar nota por e-mail: mesma regra do botão do modal de detalhes (NF-e AUTORIZADA do app)
+                                if (!pedido.especial && pedido.notaApp?.id && pedido.notaApp.status === 'AUTORIZADO' && podeBaixarDanfeNota) {
+                                    acoes.push({
+                                        chave: 'email',
+                                        rotulo: 'E-mail da nota',
+                                        curto: 'E-mail',
+                                        cor: 'bg-sky-50 text-sky-700 hover:bg-sky-100',
+                                        icone: <Mail className="h-4 w-4" aria-hidden="true" />,
+                                        title: 'Enviar nota por e-mail',
+                                        dados: { 'data-enviar-nota-email-lista': true },
+                                        onClick: () => setEmailNota({
+                                            notaId: pedido.notaApp.id,
+                                            numero: pedido.notaApp.numero ?? null,
+                                            subtitulo: pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || '',
+                                        }),
+                                    });
+                                }
+                                if (podeEtiquetaPedido) {
+                                    acoes.push({
+                                        chave: 'etiqueta',
+                                        rotulo: 'Etiqueta',
+                                        cor: 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50',
+                                        icone: <Tag className="h-4 w-4" />,
+                                        title: 'Etiqueta (100 × 120)',
+                                        dados: { 'data-etiqueta-pedido': true },
+                                        onClick: () => setEtiquetaPedido(pedido),
+                                    });
+                                }
+                                if (mostraDevolverNoCartao(pedido)) {
+                                    acoes.push({
+                                        chave: 'devolver',
+                                        rotulo: 'Devolver',
+                                        rotuloMd: true,
+                                        cor: 'bg-white border border-red-600 text-red-700 hover:bg-red-50',
+                                        icone: <Undo2 className="h-4 w-4" />,
+                                        title: 'Registrar devolução deste pedido',
+                                        dados: { 'data-devolver-pedido': true },
+                                        onClick: () => abrirDevolucao(pedido),
+                                    });
+                                }
+                                // Cancelar: mantém o pedido no histórico, tira da fila de faturamento
+                                // e trava a NF-e. Só enquanto não houver nota emitida.
+                                if (podeExcluirDoTipo && !pedido.cancelado && !notaFiscalViva(pedido)
+                                    && !pedido.embarqueId && (!pedido.statusEntrega || pedido.statusEntrega === 'PENDENTE')) {
+                                    acoes.push({
+                                        chave: 'cancelar',
+                                        rotulo: 'Cancelar pedido',
+                                        curto: 'Cancelar',
+                                        cor: 'bg-amber-50 text-amber-700 hover:bg-amber-100',
+                                        icone: cancelando === pedido.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />,
+                                        disabled: cancelando === pedido.id,
+                                        title: 'Cancelar pedido (mantém no histórico, sem NF e sem faturar)',
+                                        onClick: () => handleCancelarPedido(pedido),
+                                    });
+                                }
+                                if (podeExcluirDoTipo && (pedido.especial || (!pedido.embarqueId && (!pedido.statusEntrega || pedido.statusEntrega === 'PENDENTE'))) && !['FATURADO', 'EM_ABERTO'].includes(pedido.situacaoCA)) {
+                                    acoes.push({
+                                        chave: 'excluir',
+                                        rotulo: 'Excluir pedido',
+                                        curto: 'Excluir',
+                                        cor: 'bg-red-50 text-red-600 hover:bg-red-100',
+                                        icone: <Trash2 className="h-4 w-4" />,
+                                        title: 'Excluir pedido',
+                                        onClick: () => handleExcluirPedido(pedido),
+                                    });
+                                }
+
+                                // Celular: à vista cabem 3 botões (2 quando há "Editar"); passou disso, o último slot vira "⋯ Mais ações"
+                                // O botão largo (DANFE com "Nota recusada/cancelada/processando" escrito) vale 2 vagas e passa
+                                // na frente: o estado da nota nunca fica escondido atrás do "⋯".
+                                // "vagas" = espaço de toque na linha do celular: botão só-ícone/"Ações" vale 1; o botão largo com
+                                // texto fixo (rotuloFixo) vale 2. capCelular é o total de vagas à vista (o último vira "⋯").
+                                const capCelular = abreEdicao ? 2 : 3;
+                                const vagas = (a) => (a.rotuloFixo ? 2 : 1);
+                                let acoesDiretas = acoes;
+                                let acoesNoMenu = [];
+                                if (!ehDesktop && acoes.reduce((t, a) => t + vagas(a), 0) > capCelular) {
+                                    const ordenadas = [...acoes.filter(a => a.rotuloFixo), ...acoes.filter(a => !a.rotuloFixo)];
+                                    let usadas = 0;
+                                    acoesDiretas = [];
+                                    ordenadas.forEach((a) => {
+                                        if (usadas + vagas(a) <= capCelular - 1) { acoesDiretas.push(a); usadas += vagas(a); }
+                                        else acoesNoMenu.push(a);
+                                    });
+                                }
+
+                                const botaoAcao = (a) => {
+                                    if (a.node) return <React.Fragment key={a.chave}>{a.node}</React.Fragment>;
+                                    return (
+                                        <button
+                                            key={a.chave}
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); a.onClick(); }}
+                                            disabled={a.disabled}
+                                            className={`relative inline-flex items-center justify-center gap-1.5 rounded-full text-[12px] font-bold transition-colors disabled:opacity-50 h-11 md:h-8 ${a.rotuloFixo ? 'px-3' : 'w-11 md:w-auto md:min-w-[2rem] md:px-2.5'} ${a.cor}`}
+                                            title={a.title}
+                                            aria-label={a.title || a.rotulo}
+                                            {...(a.dados || {})}
+                                        >
+                                            {a.icone}
+                                            <span className={a.rotuloFixo ? '' : a.rotuloMd ? 'hidden md:inline' : 'hidden lg:inline'}>{a.curto || a.rotulo}</span>
+                                        </button>
+                                    );
+                                };
+                                // ação com `node` (ex.: menu da bonificação) já traz o próprio elemento — não vira botão
+                                const itemMenuAcao = (a) => (a.node ? <React.Fragment key={a.chave}>{a.node}</React.Fragment> : (
+                                    <button
+                                        key={a.chave}
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); setMenuMaisId(null); a.onClick(); }}
+                                        disabled={a.disabled}
+                                        className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-3 rounded-full text-[12.5px] font-bold transition-colors disabled:opacity-50 ${a.cor}`}
+                                        title={a.title}
+                                        {...(a.dados || {})}
+                                    >
+                                        {a.icone}
+                                        <span className="min-w-0 leading-tight">{a.rotulo}</span>
+                                    </button>
+                                ));
+
+                                const botaoEditar = abreEdicao ? (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); navigate(`/pedidos/editar/${pedido.id}`); }}
+                                        className="flex-1 md:flex-none h-11 md:h-8 px-2.5 md:px-4 rounded-full bg-primary hover:bg-primaryDark text-white text-[13px] md:text-[12px] font-bold whitespace-nowrap transition-colors"
+                                    >
+                                        Editar
+                                    </button>
+                                ) : null;
+                                // Informação pode ser acrescentada até a entrega: pedido em aberto também abre os detalhes
+                                const botaoDetalhes = (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => { e.stopPropagation(); setSelectedPedido(pedido); }}
+                                        className="flex-1 md:flex-none h-11 md:h-8 px-2.5 md:px-4 rounded-full bg-white border border-primary text-primary hover:bg-mint/40 text-[13px] md:text-[12px] font-bold whitespace-nowrap transition-colors"
+                                        {...(abreEdicao ? { title: 'Ver o pedido e acrescentar informação', 'data-detalhes-pedido': true } : {})}
+                                    >
+                                        Detalhes
+                                    </button>
+                                );
+
+                                // ── Selos de status (mesmas cores de sempre; letras um pouco maiores) ──
+                                const selosStatus = (
+                                    <>
+                                        {pedido.cancelado && (
+                                            <span
+                                                className="px-2 py-1 flex-shrink-0 inline-flex items-center gap-1 text-[11px] leading-tight font-semibold rounded-full bg-red-100 text-red-700 cursor-help whitespace-nowrap"
+                                                title={`Cancelado${pedido.canceladoEm ? ` em ${new Date(pedido.canceladoEm).toLocaleDateString('pt-BR')}` : ''}${pedido.motivoCancelamento ? ` — ${pedido.motivoCancelamento}` : ''}`}
                                             >
-                                                {selecionados.has(pedido.id) ? <CheckSquare className="h-5 w-5 text-primary" /> : <Square className="h-5 w-5" />}
-                                            </button>
-                                        )}
-                                        {!pedidoFaturado(pedido) && (
-                                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-[#cba258] text-white shrink-0 mt-0.5 shadow-sm tracking-wide" title="Pedido ainda não faturado">
-                                                NOVO
+                                                <Ban className="h-3 w-3" /> CANCELADO
                                             </span>
                                         )}
-                                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 shadow-sm mt-0.5 ${pedido.especial ? 'text-purple-700 bg-purple-50 border-purple-200' : 'text-blue-700 bg-blue-50 border-blue-100'}`}>
-                                            {fmtNumero(pedido)}
-                                        </span>
-                                        {encaixe && (
-                                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 shrink-0 shadow-sm mt-0.5 flex items-center gap-0.5" title="Pedido de encaixe de entrega">
-                                                <AlertTriangle className="h-2.5 w-2.5" /> ENCAIXE
+                                        {(() => {
+                                            const selo = seloDevolucao(pedido);
+                                            return selo ? (
+                                                <span
+                                                    data-selo-devolucao
+                                                    className={`px-2 py-1 flex-shrink-0 inline-flex items-center gap-1 text-[11px] leading-tight font-semibold rounded-full whitespace-nowrap ${selo.cls}`}
+                                                    title={selo.dica}
+                                                >
+                                                    <Undo2 className="h-3 w-3" /> {selo.texto}
+                                                </span>
+                                            ) : null;
+                                        })()}
+                                        <StatusBadge grande status={pedido.statusEnvio} title={pedido.statusEnvio === 'ERRO' ? (pedido.erroEnvio || 'Sem detalhes do erro') : undefined} />
+                                        {pedido.statusEnvio === 'ERRO' && pedido.erroEnvio && (
+                                            <span className="block w-fit max-w-full md:max-w-2xl text-[11px] leading-tight text-red-700 bg-red-50 border border-red-200 px-2 py-1 rounded-lg [overflow-wrap:anywhere]" title={pedido.erroEnvio}>
+                                                {/* o corte em 2 linhas fica num elemento SEM padding — senão a 3ª linha aparece sob a borda */}
+                                                <span className="line-clamp-2">{pedido.erroEnvio}</span>
                                             </span>
                                         )}
-                                        <h3 className="text-[13px] font-bold text-gray-900 flex-1 min-w-0 flex items-center gap-1.5">
-                                            {pedido.cliente ? (
+                                        {pedido.situacaoCA && (notaProblema ? (
+                                            <span className="text-[11px] leading-tight font-semibold px-2 py-1 rounded-full uppercase border text-red-700 bg-red-50 border-red-300 whitespace-nowrap" title={estNota === 'CANCELADA' ? 'O pedido consta faturado, mas a nota fiscal foi cancelada na SEFAZ: não há nota autorizada. Abra o pedido para ver o motivo.' : 'O pedido consta faturado, mas a SEFAZ recusou a nota fiscal: não há nota autorizada. Abra o pedido para ver o motivo.'}>
+                                                {estNota === 'CANCELADA' ? 'FATURADO · NOTA CANCELADA' : 'FATURADO · NOTA RECUSADA'}
+                                            </span>
+                                        ) : (
+                                            <span className={`text-[11px] leading-tight font-semibold px-2 py-1 rounded-full uppercase border whitespace-nowrap ${pedido.situacaoCA === 'FATURADO' ? 'text-green-700 bg-green-50 border-green-200' : 'text-blue-700 bg-blue-50 border-blue-100'}`}>
+                                                {pedido.situacaoCA}
+                                            </span>
+                                        ))}
+                                        {pedido.avisosConversao?.length > 0 && (
+                                            <span className="text-[11px] leading-tight font-semibold px-2 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1"
+                                                title={`Nasceu como pedido especial ZZ#${pedido.avisosConversao[0].numeroAntigo ?? '?'} e foi convertido em ${fmtData(pedido.avisosConversao[0].createdAt)}`}>
+                                                <Zap className="h-3 w-3 flex-none" /> Especial convertido · era ZZ#{pedido.avisosConversao[0].numeroAntigo ?? '?'}
+                                            </span>
+                                        )}
+                                        {pedido.revisaoPendente && <span className="text-[11px] leading-tight font-semibold text-orange-600 bg-orange-100 px-2 py-1 rounded-full inline-flex items-center gap-1 whitespace-nowrap"><AlertCircle className="h-3 w-3" /> ALT ERP</span>}
+                                        {pedido.impressoEm && (
+                                            <span className="text-[11px] leading-tight font-semibold text-gray-600 bg-gray-100 px-2 py-1 rounded-full border border-gray-200 inline-flex items-center gap-1 whitespace-nowrap" title={`Impresso em: ${new Date(pedido.impressoEm).toLocaleString('pt-BR')}`}>
+                                                <Printer className="h-3 w-3" /> Impresso
+                                            </span>
+                                        )}
+                                    </>
+                                );
+
+                                return (
+                                <div key={pedido.id} id={`pedido-row-${pedido.id}`} className={`px-3 py-3 md:px-4 hover:bg-gray-50 transition-colors border-b border-gray-100 overflow-hidden ${highlightId === pedido.id ? 'ring-2 ring-primary bg-yellow-50 animate-pulse' : encaixe ? 'bg-amber-50 border-l-4 border-l-amber-400' : pedido.inadimplencia?.inadimplente ? 'bg-red-50/70' : ''}`}>
+                                  <div className="flex flex-col gap-2.5 md:gap-2">
+                                    {/* Cabeçalho: selos de número | cliente + avisos | valor.
+                                        Computador: o nome e os avisos dividem a MESMA linha; se faltar espaço os avisos
+                                        descem inteiros — nunca cobrem nem cortam o nome.
+                                        Celular: número e valor em cima, nome COMPLETO (fantasia e razão) e avisos abaixo. */}
+                                    <div className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2 md:gap-x-3 gap-y-1 items-start">
+                                        <div className="flex items-center gap-1.5 flex-wrap min-w-0 md:pt-0.5">
+                                            {pedido.situacaoCA === 'FATURADO' && (
                                                 <button
                                                     type="button"
-                                                    onClick={(e) => abrirFichaCliente(e, pedido.cliente)}
-                                                    className="text-left hover:underline hover:text-primaryDark py-1 -my-1 truncate min-w-0"
-                                                    title="Ver ficha do cliente"
+                                                    onClick={(e) => { e.stopPropagation(); toggleSelecao(pedido.id); }}
+                                                    className="inline-flex items-center justify-center h-11 w-11 -ml-2.5 md:h-7 md:w-7 md:ml-0 flex-shrink-0 text-gray-500 hover:text-primary transition-colors"
+                                                    aria-label={`Selecionar pedido ${fmtNumero(pedido)}`}
                                                 >
-                                                    {pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || 'Cliente Desconhecido'}
+                                                    {selecionados.has(pedido.id) ? <CheckSquare className="h-5 w-5 text-primary" /> : <Square className="h-5 w-5" />}
                                                 </button>
-                                            ) : (
-                                                <span className="truncate">Cliente Desconhecido</span>
                                             )}
-                                            <SeloInadimplencia situacao={pedido.inadimplencia} compacto className="shrink-0"
-                                                onClick={() => setPopupInad({ id: pedido.clienteId || pedido.cliente?.UUID, nome: pedido.cliente?.NomeFantasia || pedido.cliente?.Nome })} />
-                                        </h3>
-                                        <span className="text-[13px] font-black text-gray-900 whitespace-nowrap shrink-0 ml-1">
-                                            R$ {Number((pedido.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(pedido.valorFrete || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                        </span>
-                                    </div>
-
-                                    {/* Linha 2: infos */}
-                                    <div className="flex flex-col gap-0.5 text-[11px] text-gray-500 mb-2 pl-0">
-                                        <div className="flex items-center gap-1 font-medium flex-wrap">
-                                            <span className="text-gray-800">Entrega: {pedido.dataVenda ? new Date(pedido.dataVenda).toLocaleDateString('pt-BR') : '-'}{pedido.dataVenda && pedido.horaEntrega ? ` ${pedido.horaEntrega}` : ''}</span>
-                                            <span className="text-gray-300">|</span>
-                                            <span>Criação: {new Date(pedido.createdAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })} {new Date(pedido.createdAt).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}</span>
-                                            {pedido.usuarioLancamento?.nome && (
-                                                <>
-                                                    <span className="text-gray-300">|</span>
-                                                    <span className="text-gray-500">por: <b className="text-gray-700">{pedido.usuarioLancamento.nome}</b></span>
-                                                </>
+                                            {!pedidoFaturado(pedido) && (
+                                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#cba258] text-white shrink-0 tracking-wide" title="Pedido ainda não faturado">
+                                                    NOVO
+                                                </span>
+                                            )}
+                                            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0 ${pedido.especial ? 'text-purple-700 bg-purple-100' : 'text-primaryDark bg-mint'}`}>
+                                                {fmtNumero(pedido)}
+                                            </span>
+                                            {encaixe && (
+                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 shrink-0 flex items-center gap-1" title="Pedido de encaixe de entrega">
+                                                    <AlertTriangle className="h-3 w-3" /> ENCAIXE
+                                                </span>
                                             )}
                                         </div>
-                                        <div className="uppercase text-gray-500">
-                                            {cidadeDaEntrega(pedido, pedido.kitFestaPedido)}{bairroDaEntrega(pedido, pedido.kitFestaPedido) ? ` - ${bairroDaEntrega(pedido, pedido.kitFestaPedido)}` : ''}
+                                        <div className="text-[17px] md:text-[16px] font-extrabold text-gray-900 whitespace-nowrap text-right md:col-start-3 md:row-start-1">
+                                            R$ {totalPedido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                         </div>
-                                        {(pedido.kitFestaPedido || pedido.enderecoEntregaPedido || localParaExibir(pedido.localEntrega, pedido.kitFestaPedido)) && (
-                                            <EntregarEm
-                                                compacto
-                                                localEntrega={localParaExibir(pedido.localEntrega, pedido.kitFestaPedido)}
-                                                onLocal={() => abrirLocal(pedido)}
-                                                modo={pedido.kitFestaPedido?.modo ?? null}
-                                                enderecoPedido={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.texto : pedido.kitFestaPedido?.enderecoEntrega) ?? null}
-                                                divergeCadastro={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.divergeCadastro : pedido.kitFestaPedido?.divergeCadastro) ?? null}
-                                                linkLocalizacao={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.link : pedido.kitFestaPedido?.linkLocalizacao) ?? null}
-                                                enderecoCadastro={enderecoDoCadastro(pedido.cliente)}
-                                            />
-                                        )}
-                                        <div className="text-[10px] text-gray-500">Vendedor: {pedido.vendedor?.nome || '-'}</div>
-                                        {pedido.embarque && (
-                                            <div className="text-[10px] text-gray-500 flex items-center gap-1 flex-wrap">
-                                                <Truck className="h-3 w-3 text-gray-400" />
-                                                <span className="font-semibold text-gray-700">Emb. #{pedido.embarque.numero}</span>
-                                                {pedido.embarque.responsavel?.nome && (
-                                                    <>
-                                                        <span className="text-gray-300">·</span>
-                                                        <span>{pedido.embarque.responsavel.nome}</span>
-                                                    </>
-                                                )}
-                                                {pedido.statusEntrega && pedido.statusEntrega !== 'PENDENTE' && (
-                                                    <span className={`ml-1 px-1 py-0.5 rounded text-[9px] font-bold ${pedido.statusEntrega === 'ENTREGUE' ? 'bg-green-100 text-green-700' : pedido.statusEntrega === 'ENTREGUE_PARCIAL' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
-                                                        {pedido.statusEntrega}
-                                                    </span>
+                                        <div className="col-span-2 md:col-span-1 md:col-start-2 md:row-start-1 min-w-0 md:flex md:flex-wrap md:items-center md:gap-x-4 md:gap-y-1.5">
+                                            <div className="min-w-0 md:flex md:flex-wrap md:items-baseline md:gap-x-2.5 md:gap-y-0">
+                                                <h3 className="min-w-0 text-[16px] md:text-[14.5px] font-extrabold text-gray-900 leading-snug">
+                                                    {pedido.cliente ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => abrirFichaCliente(e, pedido.cliente)}
+                                                            className="text-left hover:underline hover:text-primaryDark py-3.5 -my-3.5 md:py-1 md:-my-1 [overflow-wrap:anywhere]"
+                                                            title="Ver ficha do cliente"
+                                                        >
+                                                            {nome.principal}
+                                                        </button>
+                                                    ) : (
+                                                        <span className="[overflow-wrap:anywhere]">Cliente Desconhecido</span>
+                                                    )}
+                                                    <SeloInadimplencia situacao={pedido.inadimplencia} compacto className="shrink-0 ml-1.5 align-middle"
+                                                        onClick={() => setPopupInad({ id: pedido.clienteId || pedido.cliente?.UUID, nome: nomeParaModais })} />
+                                                </h3>
+                                                {nome.secundario && (
+                                                    <div className="text-[11.5px] font-semibold uppercase tracking-wide text-gray-600 leading-snug [overflow-wrap:anywhere] min-w-0">
+                                                        {nome.secundario}
+                                                    </div>
                                                 )}
                                             </div>
+                                            {/* Aviso INTERNO: preço acima/abaixo da tabela do cliente + promoção, e hábito de compra
+                                                (produto novo / voltou / 1º pedido). Mesma linha do nome no computador. */}
+                                            <div className="flex flex-wrap items-center gap-1 md:gap-1.5 min-w-0 mt-1.5 md:mt-0 empty:hidden [&_span]:text-[11px]">
+                                                <TarjaAvisoPreco aviso={pedido.avisoPreco} compacto />
+                                                <TarjaAvisoCompra aviso={pedido.avisoCompra} compacto />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Entrega e cidade (sempre à vista). No computador correm na mesma linha:
+                                        vendedor, criação (+ quem lançou), embarque e observação. */}
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] md:text-[12px] text-gray-700">
+                                        <span className="inline-flex items-center gap-1.5 font-semibold text-gray-900">
+                                            <Calendar className="h-3.5 w-3.5 flex-none text-gray-500" aria-hidden="true" />
+                                            Entrega {entregaTxt}
+                                        </span>
+                                        {localTxt && (
+                                            <span className="inline-flex items-center gap-1.5 uppercase font-medium min-w-0">
+                                                <MapPin className="h-3.5 w-3.5 flex-none text-gray-500" aria-hidden="true" />
+                                                <span className="min-w-0 [overflow-wrap:anywhere]">{localTxt}</span>
+                                            </span>
+                                        )}
+                                        {ehDesktop && (
+                                            <>
+                                                <span className="inline-flex items-center gap-1.5 text-[11.5px] text-gray-600">
+                                                    <User className="h-3.5 w-3.5 flex-none text-gray-500" aria-hidden="true" />
+                                                    Vendedor: <b className="font-semibold text-gray-800">{vendedorNome}</b>
+                                                </span>
+                                                <span className="inline-flex items-center gap-1.5 text-[11.5px] text-gray-600">
+                                                    <Clock className="h-3.5 w-3.5 flex-none text-gray-500" aria-hidden="true" />
+                                                    <span>Criação {criacaoTxt}{porNome ? <> · por <b className="font-semibold text-gray-800">{porNome}</b></> : null}</span>
+                                                </span>
+                                                {pedido.embarque && (
+                                                    <span className="inline-flex items-center gap-1.5 text-[11.5px] text-gray-600">
+                                                        <Truck className="h-3.5 w-3.5 flex-none text-gray-500" aria-hidden="true" />
+                                                        <span>
+                                                            <b className="font-semibold text-gray-800">Emb. #{pedido.embarque.numero}</b>
+                                                            {pedido.embarque.responsavel?.nome ? ` · ${pedido.embarque.responsavel.nome}` : ''}
+                                                            {mostraStatusEntrega && (
+                                                                <span className={`ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${statusEntregaCls}`}>{pedido.statusEntrega}</span>
+                                                            )}
+                                                        </span>
+                                                    </span>
+                                                )}
+                                                {/* Observações do pedido — encaixe já virou o selo acima; aqui só o resto do texto */}
+                                                {obsExibida && (
+                                                    <span className="basis-full text-[11.5px] italic text-gray-700 line-clamp-2 whitespace-pre-line" title={obsExibida}>
+                                                        {obsExibida}
+                                                    </span>
+                                                )}
+                                            </>
                                         )}
                                     </div>
 
-                                    {/* Observações do pedido — encaixe já virou o selo acima; aqui só o resto do texto */}
-                                    {obsExibida && (
-                                        <p
-                                            className="text-[11px] italic text-gray-700 mb-2 line-clamp-2 whitespace-pre-line"
-                                            title={obsExibida}
-                                        >
-                                            {obsExibida}
-                                        </p>
+                                    {(pedido.kitFestaPedido || pedido.enderecoEntregaPedido || localParaExibir(pedido.localEntrega, pedido.kitFestaPedido)) && (
+                                        <EntregarEm
+                                            compacto
+                                            localEntrega={localParaExibir(pedido.localEntrega, pedido.kitFestaPedido)}
+                                            onLocal={() => abrirLocal(pedido)}
+                                            modo={pedido.kitFestaPedido?.modo ?? null}
+                                            enderecoPedido={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.texto : pedido.kitFestaPedido?.enderecoEntrega) ?? null}
+                                            divergeCadastro={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.divergeCadastro : pedido.kitFestaPedido?.divergeCadastro) ?? null}
+                                            linkLocalizacao={(pedido.enderecoEntregaPedido ? pedido.enderecoEntregaPedido.link : pedido.kitFestaPedido?.linkLocalizacao) ?? null}
+                                            enderecoCadastro={enderecoDoCadastro(pedido.cliente)}
+                                        />
                                     )}
 
                                     {/* Informações acrescentadas depois (app/Ana): quantas + a última; tocar abre o pedido */}
-                                    <SeloObservacoes observacoes={pedido.observacoesAdicionais} onClick={() => setSelectedPedido(pedido)} className="mb-2" />
-
-                                    {/* Aviso INTERNO: preço acima/abaixo da tabela do cliente + promoção (uma linha de chips) */}
-                                    <TarjaAvisoPreco aviso={pedido.avisoPreco} compacto className="mb-2" />
+                                    <SeloObservacoes observacoes={pedido.observacoesAdicionais} onClick={() => setSelectedPedido(pedido)} />
 
                                     {/* Bonificação: escolha do vendedor + estado da NF-e, em LINHA PRÓPRIA.
-                                        Na linha 3 os selos disputam espaço com até 5 botões e, a 375px,
+                                        Na linha dos selos eles disputam espaço com os botões e, a 375px,
                                         "📄 Com nota" ficava escondido por baixo deles. */}
                                     {pedido.bonificacao && (
-                                        <div className="flex flex-wrap items-center gap-1 mb-2">
+                                        <div className="flex flex-wrap items-center gap-1">
                                             <span
-                                                className={`px-2 py-1 text-[10px] leading-tight font-semibold rounded-full whitespace-nowrap ${pedido.nfBonificacao ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}
+                                                className={`px-2 py-1 text-[11px] leading-tight font-semibold rounded-full whitespace-nowrap ${pedido.nfBonificacao ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}
                                                 title={pedido.nfBonificacao
                                                     ? `Marcada COM NOTA${pedido.nfBonificacaoDefinidaPorNome ? ` por ${pedido.nfBonificacaoDefinidaPorNome}` : ''}${pedido.nfBonificacaoDefinidaEm ? ` em ${fmtData(pedido.nfBonificacaoDefinidaEm)}` : ''}`
                                                     : 'Sai só com o romaneio — nenhuma nota será emitida'}
@@ -1894,7 +2277,7 @@ const ListaPedidos = () => {
                                                 const est = estadoNotaBonificacao(pedido);
                                                 if (!est) return null;
                                                 return (
-                                                    <span className={`px-2 py-1 text-[10px] leading-tight font-semibold rounded-full whitespace-nowrap ${est.cls}`}>
+                                                    <span className={`px-2 py-1 text-[11px] leading-tight font-semibold rounded-full whitespace-nowrap ${est.cls}`}>
                                                         {est.texto}
                                                     </span>
                                                 );
@@ -1902,266 +2285,102 @@ const ListaPedidos = () => {
                                         </div>
                                     )}
 
-                                    {/* Linha 3: badges de status + botões de ação.
-                                        Para quem tem o botão "Devolver", no celular os botões descem para a linha de baixo
-                                        (em todos os cartões, para a lista ficar igual). */}
-                                    <div className={`flex gap-2 ${(podeDevolver || estadoNotaVenda(pedido) || abreEdicao) ? 'flex-col md:flex-row md:items-center md:justify-between' : 'items-center justify-between'}`}>
-                                        <div className="flex flex-wrap items-center gap-1 min-w-0">
-                                            {pedido.cancelado && (
-                                                <span
-                                                    className="px-2 py-1 flex-shrink-0 inline-flex items-center gap-1 text-[10px] leading-tight font-semibold rounded-full bg-red-100 text-red-700 cursor-help"
-                                                    title={`Cancelado${pedido.canceladoEm ? ` em ${new Date(pedido.canceladoEm).toLocaleDateString('pt-BR')}` : ''}${pedido.motivoCancelamento ? ` — ${pedido.motivoCancelamento}` : ''}`}
-                                                >
-                                                    <Ban className="h-2.5 w-2.5" /> CANCELADO
-                                                </span>
-                                            )}
-                                            {(() => {
-                                                const selo = seloDevolucao(pedido);
-                                                return selo ? (
-                                                    <span
-                                                        data-selo-devolucao
-                                                        className={`px-2 py-1 flex-shrink-0 inline-flex items-center gap-1 text-[10px] leading-tight font-semibold rounded-full ${selo.cls}`}
-                                                        title={selo.dica}
-                                                    >
-                                                        <Undo2 className="h-2.5 w-2.5" /> {selo.texto}
-                                                    </span>
-                                                ) : null;
-                                            })()}
-                                            <StatusBadge status={pedido.statusEnvio} title={pedido.statusEnvio === 'ERRO' ? (pedido.erroEnvio || 'Sem detalhes do erro') : undefined} />
-                                            {pedido.statusEnvio === 'ERRO' && pedido.erroEnvio && (
-                                                <span className="text-[9px] text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded max-w-[220px] truncate" title={pedido.erroEnvio}>
-                                                    {pedido.erroEnvio}
-                                                </span>
-                                            )}
-                                            {pedido.situacaoCA && (['RECUSADA', 'CANCELADA'].includes(estadoNotaVenda(pedido)) ? (
-                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border shadow-sm text-red-700 bg-red-50 border-red-300 whitespace-nowrap" title={estadoNotaVenda(pedido) === 'CANCELADA' ? 'O pedido consta faturado, mas a nota fiscal foi cancelada na SEFAZ: não há nota autorizada. Abra o pedido para ver o motivo.' : 'O pedido consta faturado, mas a SEFAZ recusou a nota fiscal: não há nota autorizada. Abra o pedido para ver o motivo.'}>
-                                                    {estadoNotaVenda(pedido) === 'CANCELADA' ? 'FATURADO · NOTA CANCELADA' : 'FATURADO · NOTA RECUSADA'}
-                                                </span>
-                                            ) : (
-                                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border shadow-sm ${pedido.situacaoCA === 'FATURADO' ? 'text-green-700 bg-green-50 border-green-200' : 'text-blue-700 bg-blue-50 border-blue-100'}`}>
-                                                    {pedido.situacaoCA}
-                                                </span>
-                                            ))}
-                                            {pedido.avisosConversao?.length > 0 && (
-                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 shadow-sm flex items-center gap-0.5"
-                                                    title={`Nasceu como pedido especial ZZ#${pedido.avisosConversao[0].numeroAntigo ?? '?'} e foi convertido em ${fmtData(pedido.avisosConversao[0].createdAt)}`}>
-                                                    <Zap className="h-2.5 w-2.5" /> Especial convertido · era ZZ#{pedido.avisosConversao[0].numeroAntigo ?? '?'}
-                                                </span>
-                                            )}
-                                            {pedido.revisaoPendente && <span className="text-[9px] font-bold text-orange-600 bg-orange-100 px-1.5 py-0.5 rounded flex items-center gap-0.5"><AlertCircle className="h-2.5 w-2.5" /> ALT ERP</span>}
-                                            {pedido.impressoEm && (
-                                                <span className="text-[9px] font-bold text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 shadow-sm flex items-center gap-0.5" title={`Impresso em: ${new Date(pedido.impressoEm).toLocaleString('pt-BR')}`}>
-                                                    <Printer className="h-2.5 w-2.5" /> Impresso
-                                                </span>
-                                            )}
+                                    {ehDesktop ? (
+                                        /* Computador: selos de status à esquerda, botões à direita (quebram juntos se faltar espaço) */
+                                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                                            <div className="flex flex-wrap items-center gap-1 min-w-0">{selosStatus}</div>
+                                            <div className="flex flex-wrap items-center justify-end gap-1 ml-auto">
+                                                {acoesDiretas.map(botaoAcao)}
+                                                {botaoEditar}
+                                                {botaoDetalhes}
+                                            </div>
                                         </div>
-                                        <div className={`flex items-center gap-1 flex-wrap justify-end ${(podeDevolver || abreEdicao) ? 'min-w-0' : 'shrink-0'}`}>
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); handleEnviarWhatsapp(pedido.id, 'pedido'); }}
-                                                disabled={getWsStatus(pedido.id) === 'enviando'}
-                                                className={`flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-full text-[10.5px] font-bold transition-colors ${getWsStatus(pedido.id) === 'ok' ? 'bg-green-100 text-green-700' : getWsStatus(pedido.id) === 'erro' ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}
-                                                title={getWsTitle(pedido.id, pedido)}
-                                            >
-                                                {getWsStatus(pedido.id) === 'enviando' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : getWsStatus(pedido.id) === 'ok' ? <CheckCircle className="h-3.5 w-3.5" /> : getWsStatus(pedido.id) === 'erro' ? <XCircle className="h-3.5 w-3.5" /> : <MessageCircle className="h-3.5 w-3.5" />}
-                                                <span className="hidden lg:inline">WhatsApp</span>
-                                            </button>
-                                            {/* Boleto Asaas (a prazo, faturado) — check verde = boleto já emitido */}
-                                            {asaasDisponivel && podeBoletoAsaas && !pedido.bonificacao && !pedido.especial && !pedido.cancelado
-                                                && pedido.situacaoCA === 'FATURADO' && pedido.tipoPagamento === 'BOLETO_BANCARIO' && (
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); setBoletosModal({ pedidoId: pedido.id, clienteNome: pedido.cliente?.NomeFantasia || pedido.cliente?.Nome, pedidoNumero: pedido.numero }); }}
-                                                    className="relative flex items-center gap-1 px-2 lg:px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-[#eef1ff] text-[#0030b9] hover:bg-[#dee4ff] transition-colors"
-                                                    title={pedido.asaasBoleto ? `Boleto ${pedido.asaasBoleto === 'RECEBIDO' ? 'PAGO' : 'já emitido'} (Asaas)` : 'Gerar boleto (Asaas)'}
-                                                >
-                                                    <AsaasIcon className="h-4 w-4" />
-                                                    <span className="hidden lg:inline">Asaas</span>
-                                                    {pedido.asaasBoleto && (
-                                                        <span className={`absolute -top-1.5 -right-1 h-4 w-4 rounded-full border-2 border-white flex items-center justify-center text-white text-[9px] font-black ${pedido.asaasBoleto === 'RECEBIDO' ? 'bg-gray-400' : 'bg-green-600'}`}>✓</span>
-                                                    )}
-                                                </button>
-                                            )}
-                                            {/* PIX Asaas (à vista e especiais) — cobrança na hora / link de pagamento */}
-                                            {asaasDisponivel && podeBoletoAsaas && !pedido.bonificacao && !pedido.cancelado
-                                                && pedido.tipoPagamento !== 'BOLETO_BANCARIO'
-                                                && (pedido.especial || pedido.situacaoCA === 'FATURADO' || pedido.statusEnvio === 'RECEBIDO') && (
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        const total = (pedido.itens?.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0) || 0) + Number(pedido.valorFrete || 0);
-                                                        setPixModal({ id: pedido.id, numero: pedido.numero, especial: pedido.especial, clienteNome: pedido.cliente?.NomeFantasia || pedido.cliente?.Nome, valorSugerido: total });
-                                                    }}
-                                                    className="relative flex items-center gap-1 px-2 lg:px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-[#eef1ff] text-[#0030b9] hover:bg-[#dee4ff] transition-colors"
-                                                    title={pedido.asaasPix === 'RECEBIDO' ? 'PIX deste pedido já foi pago' : pedido.asaasPix === 'PENDENTE' ? 'Já existe QR PIX neste pedido (abre o mesmo QR)' : pedido.especial ? 'Gerar PIX (converte o especial em pedido com NF)' : 'Gerar PIX / link de pagamento (Asaas)'}
-                                                >
-                                                    <AsaasIcon className="h-4 w-4" />
-                                                    <span className="hidden lg:inline">PIX</span>
-                                                    {pedido.asaasPix && (
-                                                        <span className={`absolute -top-1.5 -right-1 h-4 w-4 rounded-full border-2 border-white flex items-center justify-center text-white text-[9px] font-black ${pedido.asaasPix === 'RECEBIDO' ? 'bg-green-600' : 'bg-amber-500'}`}>{pedido.asaasPix === 'RECEBIDO' ? '✓' : '•'}</span>
-                                                    )}
-                                                </button>
-                                            )}
-                                            {pedido.situacaoCA === 'FATURADO' && !pedido.especial && !pedido.bonificacao && (
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); handleDanfe(pedido); }}
-                                                    disabled={gerandoDanfe === pedido.id}
-                                                    className={`flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-full text-[10.5px] font-bold transition-colors disabled:opacity-50 ${estadoNotaVenda(pedido) ? 'min-h-[44px] lg:min-h-0 px-3 ' : ''}${['RECUSADA', 'CANCELADA'].includes(estadoNotaVenda(pedido)) ? 'bg-red-50 text-red-700 hover:bg-red-100 ring-1 ring-red-300' : 'bg-teal-50 text-teal-700 hover:bg-teal-100'}`}
-                                                    title={estadoNotaVenda(pedido) === 'CANCELADA' ? 'Nota cancelada na SEFAZ: não há DANFE válido. Toque para ver o motivo.' : estadoNotaVenda(pedido) === 'RECUSADA' ? 'Nota recusada pela SEFAZ: não há DANFE. Toque para ver o motivo.' : estadoNotaVenda(pedido) === 'PROCESSANDO' ? 'Nota ainda em processamento na SEFAZ: o DANFE sai quando for autorizada.' : 'DANFE (PDF da NF-e)'}
-                                                >
-                                                    {gerandoDanfe === pedido.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : ['RECUSADA', 'CANCELADA'].includes(estadoNotaVenda(pedido)) ? <AlertTriangle className="h-3.5 w-3.5" /> : <FileCheck className="h-3.5 w-3.5" />}
-                                                    <span className={estadoNotaVenda(pedido) ? '' : 'hidden lg:inline'}>{estadoNotaVenda(pedido) === 'RECUSADA' ? 'Nota recusada' : estadoNotaVenda(pedido) === 'CANCELADA' ? 'Nota cancelada' : estadoNotaVenda(pedido) === 'PROCESSANDO' ? 'Nota processando' : 'DANFE'}</span>
-                                                </button>
-                                            )}
-                                            {/* Enviar nota por e-mail: mesma regra do botão do modal de detalhes (NF-e AUTORIZADA do app) */}
-                                            {!pedido.especial && pedido.notaApp?.id && pedido.notaApp.status === 'AUTORIZADO' && podeBaixarDanfeNota && (
+                                    ) : (
+                                        <>
+                                            {/* Celular: selos + "Mostrar mais" (criação, quem lançou, vendedor, embarque, observação) */}
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex flex-wrap items-center gap-1 min-w-0 flex-1">{selosStatus}</div>
                                                 <button
                                                     type="button"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        setEmailNota({
-                                                            notaId: pedido.notaApp.id,
-                                                            numero: pedido.notaApp.numero ?? null,
-                                                            subtitulo: pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || '',
+                                                        setMaisAbertos(prev => {
+                                                            const prox = new Set(prev);
+                                                            if (prox.has(pedido.id)) prox.delete(pedido.id); else prox.add(pedido.id);
+                                                            return prox;
                                                         });
                                                     }}
-                                                    className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-full text-[10.5px] font-bold transition-colors bg-sky-50 text-sky-700 hover:bg-sky-100"
-                                                    title="Enviar nota por e-mail"
-                                                    aria-label="Enviar nota por e-mail"
-                                                    data-enviar-nota-email-lista
+                                                    className="flex-none inline-flex items-center gap-1 min-h-[44px] -my-2 pl-2 pr-1 text-[12.5px] font-bold text-primaryDark"
+                                                    aria-expanded={maisAberto}
+                                                    title={`Mostra: criação, vendedor${pedido.embarque ? ', embarque' : ''}${obsExibida ? ', observação' : ''}`}
+                                                    data-mostrar-mais
                                                 >
-                                                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                                                    <span className="hidden lg:inline">E-mail</span>
+                                                    {maisAberto ? 'Mostrar menos' : 'Mostrar mais'}
+                                                    {maisAberto ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                                                 </button>
+                                            </div>
+                                            {maisAberto && (
+                                                <ul className="space-y-1.5 pb-1 pt-2 border-t border-gray-100" data-mais-corpo>
+                                                    <li className="flex items-start gap-2 text-[12.5px] text-gray-700 leading-snug">
+                                                        <Clock className="h-3.5 w-3.5 flex-none mt-0.5 text-gray-500" aria-hidden="true" />
+                                                        <span className="min-w-0 [overflow-wrap:anywhere]">Criação <b className="font-semibold text-gray-900">{criacaoTxt}</b>{porNome ? <> · por <b className="font-semibold text-gray-900">{porNome}</b></> : null}</span>
+                                                    </li>
+                                                    <li className="flex items-start gap-2 text-[12.5px] text-gray-700 leading-snug">
+                                                        <User className="h-3.5 w-3.5 flex-none mt-0.5 text-gray-500" aria-hidden="true" />
+                                                        <span className="min-w-0 [overflow-wrap:anywhere]">Vendedor: <b className="font-semibold text-gray-900">{vendedorNome}</b></span>
+                                                    </li>
+                                                    {pedido.embarque && (
+                                                        <li className="flex items-start gap-2 text-[12.5px] text-gray-700 leading-snug">
+                                                            <Truck className="h-3.5 w-3.5 flex-none mt-0.5 text-gray-500" aria-hidden="true" />
+                                                            <span className="min-w-0 [overflow-wrap:anywhere]">
+                                                                Embarque #{pedido.embarque.numero}
+                                                                {pedido.embarque.responsavel?.nome ? <> · <b className="font-semibold text-gray-900">{pedido.embarque.responsavel.nome}</b></> : null}
+                                                                {mostraStatusEntrega && (
+                                                                    <span className={`ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${statusEntregaCls}`}>{pedido.statusEntrega}</span>
+                                                                )}
+                                                            </span>
+                                                        </li>
+                                                    )}
+                                                    {obsExibida && (
+                                                        <li className="flex items-start gap-2 text-[12.5px] text-gray-700 leading-snug">
+                                                            <MessageSquare className="h-3.5 w-3.5 flex-none mt-0.5 text-gray-500" aria-hidden="true" />
+                                                            <span className="min-w-0 italic whitespace-pre-line [overflow-wrap:anywhere]">Observação: {obsExibida}</span>
+                                                        </li>
+                                                    )}
+                                                </ul>
                                             )}
-                                            {mostraDevolverNoCartao(pedido) && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => { e.stopPropagation(); abrirDevolucao(pedido); }}
-                                                    className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] md:min-h-[32px] rounded-full text-[12px] font-bold bg-white border border-red-600 text-red-700 hover:bg-red-50 transition-colors"
-                                                    title="Registrar devolução deste pedido"
-                                                    data-devolver-pedido
-                                                >
-                                                    <Undo2 className="h-3.5 w-3.5" /> Devolver
-                                                </button>
-                                            )}
-                                            {/* Cancelar: mantém o pedido no histórico, tira da fila de faturamento
-                                                e trava a NF-e. Só enquanto não houver nota emitida. */}
-                                            {(pedido.bonificacao ? podeExcluirBonificacao : pedido.especial ? podeExcluirEspecial : podeExcluirPedido)
-                                                && !pedido.cancelado && !notaFiscalViva(pedido)
-                                                && !pedido.embarqueId && (!pedido.statusEntrega || pedido.statusEntrega === 'PENDENTE') && (
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); handleCancelarPedido(pedido); }}
-                                                    disabled={cancelando === pedido.id}
-                                                    className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors disabled:opacity-50"
-                                                    title="Cancelar pedido (mantém no histórico, sem NF e sem faturar)"
-                                                >
-                                                    {cancelando === pedido.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
-                                                    <span className="hidden lg:inline">Cancelar</span>
-                                                </button>
-                                            )}
-                                            {(pedido.bonificacao ? podeExcluirBonificacao : pedido.especial ? podeExcluirEspecial : podeExcluirPedido) && (pedido.especial || (!pedido.embarqueId && (!pedido.statusEntrega || pedido.statusEntrega === 'PENDENTE'))) && !['FATURADO', 'EM_ABERTO'].includes(pedido.situacaoCA) && (
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); handleExcluirPedido(pedido); }}
-                                                    className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-full text-[10.5px] font-bold bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
-                                                    title="Excluir pedido"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                    <span className="hidden lg:inline">Excluir</span>
-                                                </button>
-                                            )}
-                                            {/* Ações da bonificação: emitir, corrigir a escolha, DANFE */}
-                                            {pedido.bonificacao && (podeEmitirNF || podeCriarBonificacao || podeBaixarDanfeNota) && (() => {
-                                                const notaViva = notaBonificacaoViva(pedido);
-                                                const autorizada = pedido.notaApp?.status === 'AUTORIZADO';
-                                                // BN# cancelada/excluída: o backend recusa tanto EMITIR
-                                                // (focusNfeEmissaoService) quanto ligar "com nota"
-                                                // (alterarNfBonificacao). Desligar ("sem nota") continua livre.
-                                                const canceladaOuExcluida = !!pedido.cancelado
-                                                    || pedido.statusEnvio === 'EXCLUIDO'
-                                                    || ['CANCELADO', 'EXCLUIDO'].includes(pedido.situacaoCA);
-                                                const podeEmitirAgora = podeEmitirNF && pedido.nfBonificacao && !notaViva && !canceladaOuExcluida;
-                                                const podeTrocar = podeCriarBonificacao && !notaViva
-                                                    && (pedido.nfBonificacao || !canceladaOuExcluida);
-                                                const podeDanfe = autorizada && podeBaixarDanfeNota;
-                                                if (!podeEmitirAgora && !podeTrocar && !podeDanfe) return null;
-                                                const ocupado = mudandoNota === pedido.id || emitindoNota === pedido.id || gerandoDanfe === pedido.id;
-                                                const aberto = menuAcoes === pedido.id;
-                                                const itemCls = 'w-full text-left px-3 py-2.5 min-h-[44px] text-[12px] font-semibold text-gray-700 hover:bg-gray-50 border-b border-gray-100 last:border-b-0';
-                                                return (
-                                                    <div className="relative">
+                                            {/* Botões: principais à esquerda (+ ⋯ Mais ações), Editar/Detalhes sempre no canto direito */}
+                                            <div className="flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-2">
+                                                <div className="flex items-center gap-1.5 flex-none">
+                                                    {acoesDiretas.map(botaoAcao)}
+                                                    {acoesNoMenu.length > 0 && (
                                                         <button
-                                                            onClick={(e) => { e.stopPropagation(); setMenuAcoes(aberto ? null : pedido.id); }}
-                                                            disabled={ocupado}
-                                                            className="flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded-full text-[10.5px] font-bold bg-white border border-primary text-primary hover:bg-mint/40 transition-colors disabled:opacity-50"
-                                                            title="Ações da bonificação"
+                                                            type="button"
+                                                            onClick={(e) => { e.stopPropagation(); setMenuMaisId(menuAberto ? null : pedido.id); }}
+                                                            className={`inline-flex items-center justify-center h-11 w-11 rounded-full border border-gray-300 text-gray-700 transition-colors ${menuAberto ? 'bg-mint' : 'bg-white hover:bg-gray-50'}`}
+                                                            aria-expanded={menuAberto}
+                                                            aria-label="Mais ações"
+                                                            title="Mais ações"
+                                                            data-menu-mais={pedido.id}
+                                                            data-mais-acoes
                                                         >
-                                                            {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
-                                                            Ações
-                                                            <ChevronDown className="h-3 w-3" />
+                                                            <MoreHorizontal className="h-5 w-5" />
                                                         </button>
-                                                        {aberto && (
-                                                            <>
-                                                                <div className="fixed inset-0 z-10" onClick={() => setMenuAcoes(null)} />
-                                                                <div className="absolute right-0 bottom-full mb-1 z-20 bg-white border border-gray-200 rounded-xl shadow-lg min-w-[230px] max-w-[80vw] overflow-hidden">
-                                                                    {podeEmitirAgora && (
-                                                                        <button className={itemCls} onClick={() => handleEmitirNfBonificacao(pedido)}>
-                                                                            Emitir NF-e agora
-                                                                        </button>
-                                                                    )}
-                                                                    {podeTrocar && (
-                                                                        <button className={itemCls} onClick={() => handleMudarNfBonificacao(pedido, !pedido.nfBonificacao)}>
-                                                                            {pedido.nfBonificacao ? 'Mudar para "sem nota"' : 'Mudar para "com nota"'}
-                                                                            <span className="block text-[10.5px] font-medium text-gray-500 mt-0.5">
-                                                                                Só enquanto a nota não foi emitida
-                                                                            </span>
-                                                                        </button>
-                                                                    )}
-                                                                    {podeDanfe && (
-                                                                        <button className={itemCls} onClick={() => handleDanfeNotaApp(pedido)}>
-                                                                            Imprimir DANFE
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })()}
-                                            {podeEtiquetaPedido && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => { e.stopPropagation(); setEtiquetaPedido(pedido); }}
-                                                    className="flex items-center justify-center gap-1 px-2.5 py-1.5 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 text-[11px] font-bold bg-white border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 shadow-sm"
-                                                    title="Etiqueta (100 × 120)"
-                                                    aria-label="Etiqueta (100 × 120)"
-                                                    data-etiqueta-pedido
-                                                >
-                                                    <Tag className="h-4 w-4" />
-                                                    <span className="hidden lg:inline">Etiqueta</span>
-                                                </button>
+                                                    )}
+                                                </div>
+                                                <div className={`flex flex-1 items-center gap-1.5 ${abreEdicao ? 'min-w-[150px]' : 'min-w-[88px]'}`}>
+                                                    {botaoEditar}
+                                                    {botaoDetalhes}
+                                                </div>
+                                            </div>
+                                            {menuAberto && acoesNoMenu.length > 0 && (
+                                                <div className="grid grid-cols-2 gap-2" data-menu-mais={pedido.id} data-mais-acoes-painel>
+                                                    {acoesNoMenu.map(itemMenuAcao)}
+                                                </div>
                                             )}
-                                            {/* Informação pode ser acrescentada até a entrega: pedido em aberto também abre os detalhes */}
-                                            {abreEdicao && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => { e.stopPropagation(); setSelectedPedido(pedido); }}
-                                                    className="px-3 md:px-2.5 py-1.5 min-h-[44px] md:min-h-0 text-[11px] font-bold bg-white border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 shadow-sm whitespace-nowrap"
-                                                    title="Ver o pedido e acrescentar informação"
-                                                    data-detalhes-pedido
-                                                >
-                                                    Detalhes
-                                                </button>
-                                            )}
-                                            <button
-                                                onClick={() => {
-                                                    if (abreEdicao) navigate(`/pedidos/editar/${pedido.id}`);
-                                                    else setSelectedPedido(pedido);
-                                                }}
-                                                className={`px-2.5 py-1.5 text-[11px] font-bold bg-white border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 shadow-sm whitespace-nowrap ${abreEdicao ? 'min-h-[44px] md:min-h-0 px-3 md:px-2.5' : ''}`}
-                                            >
-                                                {abreEdicao ? 'Editar' : 'Detalhes'}
-                                            </button>
-                                        </div>
-                                    </div>
+                                        </>
+                                    )}
+                                  </div>
                                 </div>
                                 );
                             })
@@ -2226,6 +2445,9 @@ const ListaPedidos = () => {
                                     </button>
                                 ) : (
                                     <p className="text-xs text-gray-500 truncate">Cliente Desconhecido</p>
+                                )}
+                                {nomeVenda(selectedPedido.cliente).secundario && (
+                                    <p className="text-[11px] text-gray-600 truncate" title={nomeVenda(selectedPedido.cliente).secundario}>Razão: {nomeVenda(selectedPedido.cliente).secundario}</p>
                                 )}
                             </div>
                             <button onClick={() => setSelectedPedido(null)} className="p-2 text-gray-400 hover:text-gray-700 shrink-0"><X className="h-6 w-6" /></button>
@@ -2650,17 +2872,25 @@ const ListaPedidos = () => {
 
                             {/* Aviso INTERNO de preço (só a equipe vê; fora de qualquer impressão). O detalhe completo, quando chega, manda. */}
                             <TarjaAvisoPreco aviso={detalheExtra?.avisoPreco ?? selectedPedido.avisoPreco} />
+                            {/* Aviso INTERNO de hábito de compra (produto novo / voltou / 1º pedido) */}
+                            <TarjaAvisoCompra aviso={detalheExtra?.avisoCompra ?? selectedPedido.avisoCompra} />
 
                             <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-2">
                                 <p className="text-[10px] uppercase font-bold text-gray-500">Itens</p>
                                 {selectedPedido.itens?.map(item => {
                                     const avisoItem = item.avisoPreco ?? detalheExtra?.itens?.find(x => x.id === item.id)?.avisoPreco ?? null;
+                                    const avisoCompraItem = item.avisoCompra ?? detalheExtra?.itens?.find(x => x.id === item.id)?.avisoCompra ?? null;
                                     return (
                                     <div key={item.id} className="flex justify-between text-sm py-1 border-b border-gray-200 last:border-0">
                                         <div className="pr-4 min-w-0">
                                             <p className="font-bold text-gray-800">{item.produto?.nome || item.descricao}</p>
                                             <p className="text-[10px] text-gray-500">{Number(item.quantidade)} un x R$ {Number(item.valor).toFixed(2).replace('.', ',')}</p>
-                                            {avisoItem && <SeloPrecoItem aviso={avisoItem} className="mt-0.5" />}
+                                            {(avisoItem || avisoCompraItem) && (
+                                                <div className="mt-0.5 flex flex-wrap gap-1 empty:hidden">
+                                                    {avisoCompraItem && <SeloCompraItem aviso={avisoCompraItem} />}
+                                                    {avisoItem && <SeloPrecoItem aviso={avisoItem} />}
+                                                </div>
+                                            )}
                                         </div>
                                         <span className="font-bold whitespace-nowrap">R$ {(Number(item.quantidade) * Number(item.valor)).toFixed(2).replace('.', ',')}</span>
                                     </div>

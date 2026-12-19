@@ -9,6 +9,7 @@ import deliveryService from '../../services/deliveryService';
 import vendedorService from '../../services/vendedorService';
 import { somenteAtivos } from '../../utils/vendedoresFiltro';
 import { fmtNumero } from '../../utils/numeroPedido';
+import { textoClienteSaida } from '../../utils/nomeNotaSaida';
 import {
     reais, centavos, diaMes, diaMesDeDia, ehNomeDePix, mensagemDoErro, CODIGOS_FECHAR_E_RECARREGAR,
     avisoDoRecebimento, temPonteiroFino, podeSerResponsavel
@@ -327,7 +328,7 @@ export default function JanelaRecebimento({ pedidoId, modo = 'DELIVERY', avisar,
         : soResponsavel ? 'vai pagar depois'
             : pedido.etapa && pedido.etapa !== 'ENTREGUE' ? `${deliveryService.LABELS[pedido.etapa]} para Entregue` : '';
     const subtitulo = pedido
-        ? [`Pedido ${fmtNumero(pedido)}`, pedido.clienteNome, finalSubtitulo].filter(Boolean).join(' · ')
+        ? [`Pedido ${fmtNumero(pedido)}`, textoClienteSaida({ ...pedido, cliente: pedido.clienteNome }), finalSubtitulo].filter(Boolean).join(' · ')
         : (carregando ? 'Buscando o pedido…' : null);
     const caixaFechado = bloqueios.some(b => b.codigo === 'CAIXA_FECHADO');
     const Icone = bloqueado ? (caixaFechado ? Lock : Ban) : (dados && saldo === 0 ? CheckCircle : Wallet);

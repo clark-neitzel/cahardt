@@ -6,6 +6,7 @@ import cobrancasRotaService from '../../../services/cobrancasRotaService';
 import EstadoVazio from '../../../components/EstadoVazio';
 import ListaTitulosPorCliente from '../../../components/cobranca/ListaTitulosPorCliente';
 import useBuscaTitulos from '../../../components/cobranca/useBuscaTitulos';
+import NomeClienteSaida, { textoNomeSaida } from '../../../components/NomeClienteSaida';
 import {
     fmtMoeda, fmtData, numeroDoPedido, textoParcela, textoVencimento, tituloTravado, valorDoTitulo
 } from '../../../components/cobranca/formatos';
@@ -218,7 +219,7 @@ const CobrancasCargaSection = ({ embarqueId }) => {
     useEffect(() => { fetchCobrancas(); }, [embarqueId]);
 
     const handleRemover = async (c) => {
-        if (!window.confirm(`Tirar a cobrança de ${c.clienteNome} da carga?`)) return;
+        if (!window.confirm(`Tirar a cobrança de ${textoNomeSaida({ dados: c, antigo: c.clienteNome })} da carga?`)) return;
         try {
             setRemovendo(c.id);
             await cobrancasRotaService.remover(c.id);
@@ -238,7 +239,7 @@ const CobrancasCargaSection = ({ embarqueId }) => {
             disabled={removendo === c.id}
             className="h-11 w-11 inline-flex items-center justify-center text-red-600 hover:text-red-700 disabled:opacity-50 rounded-full hover:bg-red-50 flex-shrink-0"
             title="Tirar cobrança da carga"
-            aria-label={`Tirar cobrança de ${c.clienteNome} da carga`}
+            aria-label={`Tirar cobrança de ${textoNomeSaida({ dados: c, antigo: c.clienteNome })} da carga`}
         >
             {removendo === c.id ? '…' : <Trash2 className="h-4 w-4" />}
         </button>
@@ -268,7 +269,7 @@ const CobrancasCargaSection = ({ embarqueId }) => {
                             <div key={c.id} className="bg-white border border-gray-200 rounded-xl shadow-sm p-3">
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <p className="text-sm font-semibold text-gray-900 break-words">{c.clienteNome}</p>
+                                        <NomeClienteSaida dados={c} antigo={c.clienteNome} className="text-sm font-semibold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
                                         <p className="text-sm text-gray-700">{numeroDoPedido(c) ? `Pedido ${numeroDoPedido(c)}` : 'Título sem pedido'}</p>
                                     </div>
                                     <span className="text-sm font-bold text-gray-900 whitespace-nowrap">{fmtMoeda(valorNaCarga(c))}</span>
@@ -297,7 +298,7 @@ const CobrancasCargaSection = ({ embarqueId }) => {
                             <tbody className="bg-white divide-y divide-gray-200 text-sm">
                                 {cobrancas.map(c => (
                                     <tr key={c.id} className="hover:bg-gray-50">
-                                        <td className="px-4 py-3 font-semibold text-gray-900">{c.clienteNome}</td>
+                                        <td className="px-4 py-3"><NomeClienteSaida dados={c} antigo={c.clienteNome} className="font-semibold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" /></td>
                                         <td className="px-4 py-3">
                                             <span className="block text-gray-900">{numeroDoPedido(c) || 'Sem pedido'}</span>
                                             <span className="block text-xs text-gray-500">{detalhes(c)}</span>

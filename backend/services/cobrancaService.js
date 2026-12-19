@@ -2,6 +2,7 @@ const prisma = require('../config/database');
 const webhookService = require('./webhookService');
 const emailService = require('./emailService');
 const smsService = require('./smsService');
+const { camposNomeSaida } = require('../utils/nomeCliente');
 
 /**
  * Régua de Cobrança de inadimplentes.
@@ -819,6 +820,7 @@ async function painelInadimplentes() {
             cliente: {
                 id: g.cliente.UUID,
                 nome: g.cliente.NomeFantasia || g.cliente.Nome,
+                ...camposNomeSaida(g.cliente), // clienteRazao/clienteFantasia (12/2026) — só a lista da tela
                 celular: g.cliente.Telefone_Celular || null,
                 email: g.cliente.Email || null,
                 vendedor: g.cliente.vendedor?.nome || null

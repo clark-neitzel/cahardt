@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: o nome do cliente agora é o mesmo da nota — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (cartão compacto, só título e descrição) -->
+<meta property="og:title" content="🧾 Novidade no Hardt App: o nome do cliente agora é o da nota">
+<meta property="og:description" content="Na separação, na carga, na entrega e no caixa o nome grande é a razão social (igual à nota de papel), com a fantasia embaixo e o número da NF. Na venda, busca por razão ou fantasia.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  /* mock da tela flutuando sobre o hero */
+  .mock {
+    max-width: 420px;
+    margin: -68px auto 28px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28);
+    overflow: hidden;
+    text-align: left;
+  }
+  .mock-top {
+    background: var(--house);
+    color: #fff;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mock-top small {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    color: rgba(255,255,255,.55);
+  }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+  .mock-label {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--ink-soft);
+    margin-bottom: 4px;
+  }
+  .mock-input {
+    border: 1.5px solid #d8d5cc;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 15px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--ink);
+    background: #fff;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .mock-input.focado { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,117,74,.14); }
+  .cursor { display: inline-block; width: 2px; height: 18px; background: var(--primary); margin-left: 2px; animation: pisca 1s steps(1) infinite; }
+  @keyframes pisca { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+  .mock-campos { margin-top: 14px; display: grid; gap: 9px; }
+  .campo {
+    background: #f6f5f1;
+    border-radius: 9px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #b9b5aa;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background .4s, color .4s;
+  }
+  .campo b { font-weight: 700; }
+  .campo.cheio { background: var(--mint); color: var(--primary-dark); }
+  .campo .ck { opacity: 0; transition: opacity .4s; }
+  .campo.cheio .ck { opacity: 1; }
+  .mock-status {
+    margin-top: 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .mock-status.ok { color: var(--primary-dark); }
+
+  /* botão de demo */
+  .demo-cta {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto 8px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    padding: 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,117,74,.35);
+  }
+  .demo-cta:hover { background: var(--primary-dark); }
+  .demo-cta:focus-visible, .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .demo-hint { text-align: center; font-size: 12px; color: var(--ink-soft); margin: 0 0 34px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* ── ESPECÍFICO: nome da nota ── */
+  .antes-agora { max-width: 460px; margin: -68px auto 28px; display: grid; gap: 10px; }
+  .aa-card { background: #fff; border-radius: 18px; box-shadow: 0 18px 44px rgba(20,40,34,.28); overflow: hidden; }
+  .aa-card + .aa-card { box-shadow: 0 8px 22px rgba(20,40,34,.18); }
+  .aa-tag { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; padding: 7px 14px; }
+  .aa-tag.antes { background: #f3dede; color: #8a2b2b; }
+  .aa-tag.agora { background: var(--mint); color: var(--primary-dark); }
+  .aa-corpo { padding: 12px 14px 14px; }
+  .nome-grande { font-size: 16px; font-weight: 800; color: var(--ink); line-height: 1.2; word-break: break-word; }
+  .nome-fan { font-size: 13px; font-weight: 700; color: #4b5651; margin-top: 2px; }
+  .nome-pequeno { font-size: 12px; color: var(--ink-soft); margin-top: 6px; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .chip.nf { background: var(--house); color: #fff; }
+  .chip.ped { background: #e8e6df; color: #3a423e; }
+  .chip.cid { background: var(--mint); color: var(--primary-dark); }
+  .linha-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+
+  /* etiqueta da bolsa (preto e branco) */
+  .etq { background: #fff; border: 2px solid #111; border-radius: 4px; max-width: 280px; margin: 0 auto 4px; color: #000; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  .etq-faixa { display: flex; justify-content: space-between; border-bottom: 3px solid #000; padding: 6px 10px; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+  .etq-rot { display: flex; justify-content: space-between; align-items: flex-end; padding: 8px 10px 0; font-size: 12px; font-weight: 800; letter-spacing: .2em; }
+  .etq-rot .nf { font-size: 15px; letter-spacing: 0; }
+  .etq-num { padding: 0 10px; font-size: 58px; font-weight: 800; line-height: 1; }
+  .etq-num small { font-size: 18px; font-weight: 800; }
+  .etq-cli { padding: 4px 10px 0; font-size: 17px; font-weight: 800; line-height: 1.1; }
+  .etq-fan { padding: 3px 10px 0; font-size: 12px; font-weight: 700; line-height: 1.1; }
+  .etq-cid { padding: 6px 10px 8px; font-size: 13px; font-weight: 700; }
+
+  /* romaneio / relatório (tabelinhas) */
+  .tabela-mock { width: 100%; border-collapse: collapse; font-size: 11.5px; background: #fff; }
+  .tabela-mock th { background: #f0efe9; color: #6b756f; font-size: 9.5px; text-transform: uppercase; letter-spacing: .08em; text-align: left; padding: 7px 8px; }
+  .tabela-mock td { padding: 8px; border-top: 1px solid #edece6; vertical-align: top; color: var(--ink); }
+  .tabela-mock .rz { color: #6b756f; font-size: 10.5px; margin-top: 1px; }
+  .tabela-mock .nfp { display: inline-block; margin-top: 2px; font-size: 10px; font-weight: 800; background: var(--house); color: #fff; padding: 1px 7px; border-radius: 999px; }
+  .tabela-mock .destaque { background: #f1f8f5; }
+  .rolagem { overflow-x: auto; border: 1px solid #e5e3dc; border-radius: 10px; }
+  .resultado-busca { border: 1px solid #d8d5cc; border-radius: 10px; background: #fff; padding: 10px 12px; margin-top: 8px; }
+  .resultado-busca .f { font-size: 14px; font-weight: 800; }
+  .resultado-busca .r { font-size: 12px; color: #4b5651; margin-top: 2px; }
+  .resultado-busca .d { font-size: 11.5px; color: #8a948f; margin-top: 3px; }
+  .nota-aviso { background: #fff8e6; border: 1px solid #ecd9a6; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; color: #5c4a14; margin: 6px 0 4px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>O nome grande agora é o mesmo<br>que está na nota de papel</h1>
+    <p>Chega de procurar a nota na câmara fria olhando letra miúda. Na separação, na carga, na entrega e no caixa, o app mostra a <b>razão social</b> (igual à nota fiscal), a <b>fantasia</b> logo abaixo e o <b>número da NF</b>.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- antes x agora -->
+  <div class="antes-agora" aria-hidden="true">
+    <div class="aa-card">
+      <div class="aa-tag antes">Antes · carga de saída</div>
+      <div class="aa-corpo">
+        <div class="nome-grande">Hamburgão</div>
+        <div class="nome-pequeno">…e na nota de papel estava “LUIZ INACIO DA SILVA”. Quem separa não se achava. 😵</div>
+      </div>
+    </div>
+    <div class="aa-card">
+      <div class="aa-tag agora">Agora · carga de saída</div>
+      <div class="aa-corpo">
+        <div class="nome-grande">LUIZ INACIO DA SILVA</div>
+        <div class="nome-fan">Hamburgão</div>
+        <div class="linha-chips"><span class="chip ped">#904512</span><span class="chip nf">NF 85142</span><span class="chip cid">Joinville</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧾</span>
+      <strong>Saída: o nome é o da nota fiscal</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Em tudo que é <b>saída</b>, o nome em destaque é a <b>razão social</b> — o mesmo que a nota fiscal imprime.</li>
+        <li>A <b>fantasia</b> aparece logo abaixo, <b>só quando o cliente tem fantasia e ela é diferente da razão</b>. Se o vendedor falou “entrega no Hamburgão”, você encontra o Hamburgão ali embaixo.</li>
+        <li><b>Onde vale:</b> separação de carga, etiqueta da bolsa, conferência de carga, conferência do motorista, detalhe da carga, romaneio impresso, painel do motorista, entrega (check-in), cobrança na rota, mapa das entregas, auditoria de entregas, caixa diário e relatório do caixa, contas a receber, cobranças por responsável, régua de cobrança e devoluções.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔢</span>
+      <strong>Número da nota ao lado do pedido</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Nas telas de carga (separação, conferências, detalhe da carga, romaneio e etiqueta da bolsa) aparece o <b>“NF 85142”</b> ao lado do número do pedido.</li>
+        <li>Para achar a nota na pilha, é só procurar o número.</li>
+        <li><b>Pedido especial (ZZ#) não tem nota</b>, então não mostra o número. Pedido que ainda não foi faturado também não.</li>
+        <li>O número é lido quando a carga é <b>baixada no aparelho</b>. Se a nota saiu depois, baixe a carga de novo (com internet).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🛒</span>
+      <strong>Venda: procure por razão ou por fantasia</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>No <b>Novo Pedido</b>, a busca de cliente acha por <b>razão social, fantasia ou CNPJ/CPF</b>.</li>
+        <li>Na venda a conversa começa pela fantasia: ela aparece <b>em cima</b> e a razão social <b>embaixo</b> (“Razão: …”).</li>
+        <li><b>Adicionar pedidos à carga</b> (Embarque) também acha pelos dois nomes.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📊</span>
+      <strong>Relatórios com os dois nomes</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Relatórios de <b>Pedidos</b>, <b>Vendas</b> e <b>Flex</b> e os arquivos CSV e impressos do <b>Contas a Receber</b> agora têm duas colunas: <b>“Razão social”</b> e <b>“Fantasia”</b>.</li>
+        <li>A busca do Relatório de Pedidos acha pelos dois nomes.</li>
+        <li>No <b>recibo do pedido</b> (A4, cupom e térmica — normal, especial, bonificação e amostra) a razão sai em destaque e embaixo vai “Fantasia: …”.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">✅</span>
+      <strong>A nota fiscal em si não mudou</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Mudou só o jeito de <b>mostrar o nome no app e nos papéis do app</b>. A nota fiscal continua saindo exatamente como saía.</li>
+        <li>Nenhuma quantidade, valor, baixa ou fechamento foi alterado.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1: separação -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Separação de Carga — o card do pedido</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-body">
+          <div class="nome-grande">LUIZ INACIO DA SILVA<span class="pin">1</span></div>
+          <div class="nome-fan">Hamburgão<span class="pin">2</span></div>
+          <div class="linha-chips">
+            <span class="chip ped">#904512</span>
+            <span class="chip nf">NF 85142</span><span class="pin" style="margin-left:0">3</span>
+            <span class="chip cid">Joinville</span>
+          </div>
+        </div>
+      </div>
+      <div class="app-card">
+        <div class="app-card-body">
+          <div class="nome-grande">PADARIA SOL NASCENTE LTDA</div>
+          <div class="linha-chips">
+            <span class="chip ped">ZZ#4821</span>
+            <span class="chip cid">Araquari</span><span class="pin" style="margin-left:0">4</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Razão social em destaque:</b> é o nome que está impresso na nota de papel.</span></div>
+      <div><span class="pin">2</span><span><b>Fantasia logo abaixo</b> (só quando existe e é diferente): o nome que o vendedor e o cliente usam no dia a dia.</span></div>
+      <div><span class="pin">3</span><span><b>Chip “NF 85142”:</b> o número da nota, ao lado do número do pedido. Procure esse número na pilha de notas.</span></div>
+      <div><span class="pin">4</span><span><b>Pedido especial (ZZ#) não tem nota</b> — por isso não mostra o chip. Cliente sem fantasia diferente mostra só a razão.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2: etiqueta -->
+  <div class="tela">
+    <div class="tela-titulo">🏷️ Tela 2 · Etiqueta da bolsa (100 × 120)</div>
+    <div class="tela-corpo">
+      <div class="etq">
+        <div class="etq-faixa"><span>HARDT SALGADOS</span><span>CARGA 87</span></div>
+        <div class="etq-rot"><span>BOLSA</span><span class="nf">NF 85142</span><span class="pin" style="margin:0 0 3px 6px">1</span></div>
+        <div class="etq-num">1<small> de 3</small></div>
+        <div class="etq-cli">LUIZ INACIO DA SILVA<span class="pin">2</span></div>
+        <div class="etq-fan">HAMBURGÃO<span class="pin">3</span></div>
+        <div class="etq-cid">Joinville</div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>“NF 85142”</b> ao lado da palavra BOLSA — a bolsa se encontra com a nota na hora.</span></div>
+      <div><span class="pin">2</span><span><b>Razão social grande,</b> igual à nota. Se o nome for gigante e não couber, termina com reticências (…) para ninguém achar que é o nome inteiro.</span></div>
+      <div><span class="pin">3</span><span><b>Fantasia em letra menor,</b> mas legível, logo abaixo.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3: romaneio -->
+  <div class="tela">
+    <div class="tela-titulo">📄 Tela 3 · Romaneio impresso da carga</div>
+    <div class="tela-corpo">
+      <div class="rolagem">
+        <table class="tabela-mock">
+          <thead><tr><th>Pedido</th><th>Cliente</th><th>Cidade</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>904512<br><span class="nfp">NF 85142</span><span class="pin">1</span></td>
+              <td><b>LUIZ INACIO DA SILVA</b><span class="pin">2</span><div class="rz">Hamburgão<span class="pin">3</span></div></td>
+              <td>Joinville</td>
+            </tr>
+            <tr>
+              <td>904519<br><span class="nfp">NF 85149</span></td>
+              <td><b>PADARIA SOL NASCENTE LTDA</b></td>
+              <td>Araquari</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O <b>número da nota</b> vem embaixo do número do pedido.</span></div>
+      <div><span class="pin">2</span><span>A coluna Cliente mostra a <b>razão social</b>, igual à nota.</span></div>
+      <div><span class="pin">3</span><span>A <b>fantasia</b> vem embaixo, quando existe. A linha só cresce o necessário — nada é cortado.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 4: novo pedido -->
+  <div class="tela">
+    <div class="tela-titulo">🛒 Tela 4 · Novo Pedido — escolher o cliente</div>
+    <div class="tela-corpo">
+      <div class="app-input" style="color:var(--ink);margin-bottom:0;">🔍 hambur<span class="pin">1</span></div>
+      <div style="font-size:10.5px;color:#8a948f;margin:4px 2px 0;">Razão, fantasia ou CNPJ/CPF...</div>
+      <div class="resultado-busca">
+        <div class="f">Hamburgão<span class="pin">2</span></div>
+        <div class="r">Razão: LUIZ INACIO DA SILVA<span class="pin">3</span></div>
+        <div class="d">12.345.678/0001-90 · Joinville</div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Digite <b>qualquer parte</b> da razão social, da fantasia ou do CNPJ/CPF — o app acha.</span></div>
+      <div><span class="pin">2</span><span><b>Na venda a fantasia fica em cima,</b> porque é por ela que o vendedor conversa com o cliente.</span></div>
+      <div><span class="pin">3</span><span>A <b>razão social embaixo</b> (“Razão: …”): é o nome que vai sair na nota. Quando as duas são iguais, aparece uma só.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 5: relatório / CSV -->
+  <div class="tela">
+    <div class="tela-titulo">📊 Tela 5 · Relatórios e CSV — duas colunas</div>
+    <div class="tela-corpo">
+      <div class="rolagem">
+        <table class="tabela-mock">
+          <thead><tr><th>Pedido</th><th>Razão social<span class="pin">1</span></th><th>Fantasia<span class="pin">2</span></th><th>Valor</th></tr></thead>
+          <tbody>
+            <tr><td>904512</td><td>LUIZ INACIO DA SILVA</td><td>Hamburgão</td><td>R$ 1.240,00</td></tr>
+            <tr><td>904519</td><td>PADARIA SOL NASCENTE LTDA</td><td></td><td>R$ 860,50</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:10px;"><span class="app-btn claro">⬇ Exportar CSV<span class="pin">3</span></span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Razão social:</b> o nome da nota fiscal — use esta coluna para conferir com o papel.</span></div>
+      <div><span class="pin">2</span><span><b>Fantasia:</b> o nome do dia a dia. Fica vazia quando o cliente não tem fantasia ou ela é igual à razão.</span></div>
+      <div><span class="pin">3</span><span>O <b>CSV e os impressos</b> do Contas a Receber saem com as mesmas duas colunas. Vale também para os relatórios de Vendas e Flex.</span></div>
+    </div>
+  </div>
+
+  <!-- ══════════ COMO USAR ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app:</b> toque no ícone de atualizar ↻ (ou feche e abra o app).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div><b>Quem separa e confere:</b> baixe a carga de novo (com internet) para o <b>“NF n”</b> aparecer nas telas e nas etiquetas.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div><b>Quem vende:</b> no Novo Pedido pode procurar pela fantasia, pela razão ou pelo CNPJ.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div><b>Achou algum lugar que ainda mostra o nome diferente da nota?</b> Avise — a gente corrige. ✅</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

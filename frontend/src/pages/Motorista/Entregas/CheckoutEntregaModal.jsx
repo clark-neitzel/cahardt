@@ -17,6 +17,13 @@ import inadimplenciaService from '../../../services/inadimplenciaService';
 import useInadimplenciaLote from '../../../hooks/useInadimplenciaLote';
 import CampoNumero from '../../../components/CampoNumero';
 import { foraDoCadastro } from '../../../components/LocalEntrega/lojaUtils';
+import { nomeSaida } from '../../../utils/nomeCliente';
+
+// "RAZÃO (Fantasia)" para textos corridos; fallback se o cliente vier sem nome
+const textoRazaoFantasia = (cliente, fallback) => {
+    const n = nomeSaida(cliente, fallback);
+    return n.secundario ? `${n.principal} (${n.secundario})` : n.principal;
+};
 
 const CheckoutEntregaModal = ({ pedido, onClose, onSuccess }) => {
     const { user } = useAuth();
@@ -647,7 +654,7 @@ const CheckoutEntregaModal = ({ pedido, onClose, onSuccess }) => {
         {naPortaInfo && (
             <NaPortaGpsModal
                 clienteUuid={naPortaInfo.clienteUuid}
-                clienteNome={pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || 'o cliente'}
+                clienteNome={textoRazaoFantasia(pedido.cliente, 'o cliente')}
                 distanciaM={naPortaInfo.distanciaM}
                 status={naPortaInfo.status}
                 ponto={naPortaInfo.ponto}
@@ -657,7 +664,7 @@ const CheckoutEntregaModal = ({ pedido, onClose, onSuccess }) => {
         )}
         {!pedido.cliente?.Ponto_GPS && !foraDoCadastro(pedido.localEntrega) && !alertaGpsDismissed && (
             <AlertaGpsFaltante
-                nomeCliente={pedido.cliente?.NomeFantasia || pedido.cliente?.Nome}
+                nomeCliente={textoRazaoFantasia(pedido.cliente, '')}
                 onAbrirClientePopup={() => { setAlertaGpsDismissed(true); setShowClientePopupGps(true); }}
                 onContinuar={() => setAlertaGpsDismissed(true)}
             />
@@ -683,9 +690,12 @@ const CheckoutEntregaModal = ({ pedido, onClose, onSuccess }) => {
 
                 {/* Cabeçalho */}
                 <div className="px-4 py-4 border-b border-gray-100 flex items-center justify-between bg-house text-white rounded-t-xl">
-                    <div className="flex flex-col flex-1 truncate">
+                    <div className="flex flex-col flex-1 min-w-0">
                         <span className="text-xs uppercase font-bold text-white/60 tracking-wider">Check-in de Doca</span>
-                        <h3 className="text-lg font-bold truncate leading-tight">{pedido.cliente?.NomeFantasia || pedido.cliente?.Nome}</h3>
+                        <h3 className="text-lg font-bold break-words leading-tight">{nomeSaida(pedido.cliente).principal}</h3>
+                        {nomeSaida(pedido.cliente).secundario && (
+                            <p className="text-sm font-semibold text-white/90 break-words leading-tight">{nomeSaida(pedido.cliente).secundario}</p>
+                        )}
                         <p className="text-xs text-white/70 font-mono">Ped #{pedido.numero || 'X'} / Emb: #{pedido.embarque?.numero}</p>
                         <div className="flex items-center gap-2 mt-1 flex-wrap">
                             <span className="text-sm font-black text-white">R$ {pedido.itens.reduce((acc, i) => acc + (Number(i.valor) * Number(i.quantidade)), 0).toFixed(2)}</span>

@@ -10,6 +10,13 @@ import SelectBusca from '../../components/SelectBusca';
 import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
 import { opcoesVendedorFiltro } from '../../utils/vendedoresFiltro';
 import { normalizarDoc } from '../../utils/documento'; // busca por CPF/CNPJ (inclui alfanumérico)
+import { nomesSaida } from '../../utils/nomeNotaSaida';
+import { normNome } from '../../utils/nomeCliente';
+
+// Razão social em destaque (é o que a nota imprime) + fantasia quando existe e é distinta.
+// Payload antigo (sem clienteRazao/clienteFantasia) cai no clienteNome.
+const nomesPedido = (p) => nomesSaida({ ...p, cliente: p?.clienteNome });
+const csvTexto = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 
@@ -84,10 +91,14 @@ const RelatorioPedidos = () => {
                 const raw = buscaCliente.trim();
                 const termo = raw.toLowerCase();
                 const docTermo = normalizarDoc(raw); // CPF/CNPJ com ou sem pontuação (inclui letras)
-                resultado = resultado.filter(p =>
-                    p.clienteNome.toLowerCase().includes(termo) ||
-                    (docTermo && normalizarDoc(p.clienteDocumento).includes(docTermo))
-                );
+                const termoNorm = normNome(raw);
+                resultado = resultado.filter(p => {
+                    const n = nomesPedido(p);
+                    return String(p.clienteNome || '').toLowerCase().includes(termo) ||
+                        normNome(n.principal).includes(termoNorm) ||
+                        normNome(n.fantasia).includes(termoNorm) ||
+                        (docTermo && normalizarDoc(p.clienteDocumento).includes(docTermo));
+                });
             }
 
             if (filtroFlex === 'negativo') resultado = resultado.filter(p => p.flexTotal < 0);
@@ -111,7 +122,7 @@ const RelatorioPedidos = () => {
         }
 
         const headers = [
-            'Nº', 'Data Criação', 'Data Venda', 'Cliente', 'CNPJ/CPF', 'Vendedor',
+            'Nº', 'Data Criação', 'Data Venda', 'Razão social', 'Fantasia', 'CNPJ/CPF', 'Vendedor',
             'Tipo', 'Status', 'Faturamento', 'Entrega', 'Data Entrega', 'Condição Pgto',
             'Qtd Itens', 'Valor Total (R$)', 'Flex Total', 'Canal', 'Observações'
         ];
@@ -120,7 +131,8 @@ const RelatorioPedidos = () => {
             p.especial ? `ZZ${p.numero || ''}` : (p.numero || '-'),
             new Date(p.createdAt).toLocaleDateString('pt-BR'),
             new Date(p.dataVenda).toLocaleDateString('pt-BR'),
-            `"${p.clienteNome}"`,
+            csvTexto(nomesPedido(p).principal),
+            csvTexto(nomesPedido(p).fantasia),
             p.clienteDocumento,
             `"${p.vendedorNome}"`,
             p.especial ? 'Especial' : 'Normal',
@@ -368,7 +380,8 @@ const RelatorioPedidos = () => {
                                     <div className="sm:hidden">
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0 flex-1">
-                                                <p className="font-semibold text-gray-900 text-sm truncate">{p.clienteNome}</p>
+                                                <p className="font-semibold text-gray-900 text-sm truncate">{nomesPedido(p).principal}</p>
+                                                {nomesPedido(p).fantasia && <p className="text-xs text-gray-500 truncate">{nomesPedido(p).fantasia}</p>}
                                                 <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                                                     <span className="text-[10px] text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
                                                         {p.especial ? 'ZZ' : ''}#{p.numero || '-'}
@@ -406,8 +419,9 @@ const RelatorioPedidos = () => {
                                         <div className="col-span-1 text-xs text-gray-500">
                                             {new Date(p.createdAt).toLocaleDateString('pt-BR')}
                                         </div>
-                                        <div className="col-span-3 text-sm text-gray-900 truncate font-medium">
-                                            {p.clienteNome}
+                                        <div className="col-span-3 min-w-0">
+                                            <div className="text-sm text-gray-900 truncate font-medium">{nomesPedido(p).principal}</div>
+                                            {nomesPedido(p).fantasia && <div className="text-xs text-gray-500 truncate">{nomesPedido(p).fantasia}</div>}
                                         </div>
                                         <div className="col-span-2 text-xs text-gray-500 truncate">
                                             {p.vendedorNome}

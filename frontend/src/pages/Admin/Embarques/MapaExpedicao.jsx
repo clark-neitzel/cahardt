@@ -18,6 +18,8 @@ import { useModalLocalEntrega } from '../../../components/LocalEntrega/useModalL
 import { foraDoCadastro, rotuloDaFaixa, centroDaCidade, nomeDaLoja } from '../../../components/LocalEntrega/lojaUtils';
 import ClientePopup from '../../Rota/ClientePopup';                 // ficha do cliente (a mesma da Rota/Pedidos)
 import ModalPedidoConsulta from '../../Atendimentos/ModalPedidoConsulta'; // popup de consulta do pedido
+import NomeClienteSaida, { textoNomeSaida } from '../../../components/NomeClienteSaida'; // razão em destaque + fantasia (igual à nota)
+import { textoClienteSaida } from '../../../utils/nomeNotaSaida';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mapa de divisão de cargas: a expedição vê TUDO que vai para a rua no dia —
@@ -511,6 +513,8 @@ export default function MapaExpedicao() {
                 m.set(k, {
                     chave: k,
                     clienteNome: p.clienteNome,
+                    clienteRazao: p.clienteRazao,
+                    clienteFantasia: p.clienteFantasia,
                     cidade: p.cidade,
                     endereco: p.endereco,
                     itens: []
@@ -520,6 +524,8 @@ export default function MapaExpedicao() {
             // entrega fora do cadastro (outra loja / outro endereço): o grupo carrega o local para a faixa e os botões
             if (!g.localEntrega && foraDoCadastro(p.localEntrega)) g.localEntrega = p.localEntrega;
             if (!g.clienteId && p.clienteId) g.clienteId = p.clienteId;
+            if (!g.clienteRazao && p.clienteRazao) g.clienteRazao = p.clienteRazao;
+            if (!g.clienteFantasia && p.clienteFantasia) g.clienteFantasia = p.clienteFantasia;
             g.itens.push(p);
             if (!g.cidade && p.cidade) g.cidade = p.cidade;
             if (!g.endereco && p.endereco) g.endereco = p.endereco;
@@ -549,6 +555,8 @@ export default function MapaExpedicao() {
                 grupo,
                 representante: p,
                 clienteNome: grupo?.clienteNome ?? p.clienteNome,
+                clienteRazao: grupo?.clienteRazao ?? p.clienteRazao,
+                clienteFantasia: grupo?.clienteFantasia ?? p.clienteFantasia,
                 cidade: grupo?.cidade ?? p.cidade,
                 semGps: (grupo?.itens || [p]).filter(i => !i.gps)
             });
@@ -1038,7 +1046,8 @@ export default function MapaExpedicao() {
                 const textoBackend = typeof e.response.data?.error === 'string' ? e.response.data.error.trim() : '';
                 const descrever = (c) => {
                     if (!c || typeof c !== 'object') return '';
-                    const cliente = c.cliente || acharItemConflito(c)?.clienteNome || '';
+                    const itemConf = acharItemConflito(c);
+                    const cliente = textoClienteSaida({ ...c, cliente: c.cliente }) || (itemConf ? textoClienteSaida({ ...itemConf, cliente: itemConf.clienteNome }) : '');
                     const frase = typeof c.frase === 'string' ? c.frase.trim() : '';
                     if (frase) return cliente ? `${frase.replace(/\s*\.\s*$/, '')} (${cliente}).` : frase;
                     const alvo = [c.etiqueta || c.pedido, cliente].filter(Boolean).join(' ');
@@ -1065,8 +1074,9 @@ export default function MapaExpedicao() {
                 // backend pode mandar também o cliente; senão, buscamos no que a tela já tem).
                 const linhas = e.response.data.bloqueados.map(b => {
                     const etiq = b?.pedido || b?.etiqueta || String(b);
-                    const cliente = b?.cliente || b?.clienteNome
-                        || todas.find(t => t.etiqueta === etiq)?.clienteNome;
+                    const itemB = todas.find(t => t.etiqueta === etiq);
+                    const cliente = textoClienteSaida({ ...b, cliente: b?.cliente || b?.clienteNome })
+                        || (itemB ? textoClienteSaida({ ...itemB, cliente: itemB.clienteNome }) : '');
                     return `${etiq}${cliente ? ` ${cliente}` : ''}${b?.motivo ? ` (${b.motivo})` : ''}`;
                 });
                 toast.error(
@@ -1300,7 +1310,7 @@ export default function MapaExpedicao() {
     const fecharPedido = useCallback(() => setPedidoAberto(null), []);
     const resumoPedidoAberto = useMemo(() => pedidoAberto ? {
         rotuloPedido: pedidoAberto.etiqueta || pedidoAberto.numero,
-        cliente: { Nome: pedidoAberto.clienteNome }
+        cliente: { Nome: pedidoAberto.clienteRazao ?? pedidoAberto.clienteNome, NomeFantasia: pedidoAberto.clienteFantasia ?? null } // razão = nome da nota; fantasia só se existir
     } : null, [pedidoAberto]);
     const sel = selecionado != null ? gruposCliente.find(g => g.chave === selecionado) : null;
     const focarCliente = useCallback((g) => {
@@ -1317,7 +1327,7 @@ export default function MapaExpedicao() {
             numero: i.numero ?? i.etiqueta,
             clienteId: i.clienteId,
             // a cidade do CADASTRO só é conhecida quando o item ainda aponta para ele (ex.: "falta escolher")
-            cliente: { UUID: i.clienteId, NomeFantasia: i.clienteNome, End_Cidade: foraDoCadastro(i.localEntrega) ? '' : (i.cidade || '') }
+            cliente: { UUID: i.clienteId, Nome: i.clienteRazao ?? i.clienteNome, NomeFantasia: i.clienteFantasia ?? null, End_Cidade: foraDoCadastro(i.localEntrega) ? '' : (i.cidade || '') }
         });
     }, [abrirLocalDoPedido]);
 
@@ -1477,8 +1487,8 @@ export default function MapaExpedicao() {
                     {cobrancasApagadas.map(c => (
                         <div key={c.chave} className="flex items-center gap-2 px-3 py-2">
                             <Trash2 className="h-3.5 w-3.5 text-red-600 shrink-0" />
-                            <span className="text-xs text-red-900 font-medium truncate flex-1">
-                                {c.clienteNome || 'Cliente'}{c.etiqueta ? ` · ${c.etiqueta}` : ''}
+                            <span className="text-xs text-red-900 font-medium break-words min-w-0 flex-1">
+                                {textoNomeSaida({ dados: c, antigo: c.clienteNome, fallback: 'Cliente' })}{c.etiqueta ? ` · ${c.etiqueta}` : ''}
                             </span>
                             {c.valorTotal != null && (
                                 <span className="text-xs font-semibold text-red-900 shrink-0">{fmtBRL(c.valorTotal)}</span>
@@ -1546,8 +1556,8 @@ export default function MapaExpedicao() {
                 <div className="bg-amber-50 border border-amber-200 rounded-lg divide-y divide-amber-100 mb-4 max-h-48 overflow-y-auto">
                     {amostrasALiberar.map(a => (
                         <div key={a.chave} className="flex items-center gap-2 px-3 py-2">
-                            <span className="text-xs text-amber-900 font-medium truncate flex-1">
-                                {a.clienteNome || 'Cliente'}{a.etiqueta ? ` · ${a.etiqueta}` : ''}
+                            <span className="text-xs text-amber-900 font-medium break-words min-w-0 flex-1">
+                                {textoNomeSaida({ dados: a, antigo: a.clienteNome, fallback: 'Cliente' })}{a.etiqueta ? ` · ${a.etiqueta}` : ''}
                             </span>
                         </div>
                     ))}
@@ -1765,9 +1775,7 @@ export default function MapaExpedicao() {
                         <div className="absolute bottom-16 left-3 right-3 md:bottom-auto md:top-3 md:right-3 md:left-auto md:w-80 z-[1050] bg-white rounded-xl border border-gray-200 shadow-lg p-3 max-h-[70%] md:max-h-[calc(100%-1.5rem)] overflow-y-auto">
                             <div className="flex items-start justify-between gap-2 mb-1">
                                 <div className="min-w-0">
-                                    <p className="font-semibold text-gray-900 text-sm truncate">
-                                        {sel.clienteNome || 'Cliente'}{sel.localEntrega && sel.cidade ? ` · ${sel.cidade}` : ''}
-                                    </p>
+                                    <NomeClienteSaida dados={sel} antigo={sel.clienteNome} fallback="Cliente" sufixo={sel.localEntrega && sel.cidade ? ` · ${sel.cidade}` : ''} className="font-semibold text-gray-900 text-sm" fantasiaClassName="text-xs font-semibold text-gray-700" />
                                     <p className="text-xs text-gray-500 truncate">
                                         {sel.itens.length === 1
                                             ? `${sel.itens[0].etiqueta || sel.itens[0].numero || ''}${sel.cidade ? ` · ${sel.cidade}` : ''}`
@@ -2345,14 +2353,12 @@ export default function MapaExpedicao() {
                                             key={g.chave}
                                             type="button"
                                             onClick={() => focarCliente(g)}
-                                            aria-label={`Ver no mapa: ${g.clienteNome || 'Cliente'}${g.cidade ? `, ${g.cidade}` : ''}`}
+                                            aria-label={`Ver no mapa: ${textoNomeSaida({ dados: g, antigo: g.clienteNome, fallback: 'Cliente' })}${g.cidade ? `, ${g.cidade}` : ''}`}
                                             className="w-full min-h-[44px] px-3 py-2 text-left flex items-center gap-2 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                         >
                                             <span aria-hidden="true" className="w-3 h-3 rounded-full shrink-0" style={{ background: corDaCarga(embarqueEfetivo(g.itens[0])) }} />
                                             <span className="min-w-0 flex-1">
-                                                <span className="block text-sm font-semibold text-gray-800 truncate">
-                                                    {g.clienteNome || 'Cliente'}{g.localEntrega && g.cidade ? ` · ${g.cidade}` : ''}
-                                                </span>
+                                                <NomeClienteSaida emBotao dados={g} antigo={g.clienteNome} fallback="Cliente" sufixo={g.localEntrega && g.cidade ? ` · ${g.cidade}` : ''} className="text-sm font-semibold text-gray-800" fantasiaClassName="text-xs font-semibold text-gray-600" />
                                                 {g.localEntrega && (
                                                     <span className="inline-block max-w-full truncate align-top bg-orange-500 text-orange-950 rounded px-1.5 py-0.5 text-[10px] font-black tracking-wide">
                                                         {rotuloDaFaixa(g.localEntrega)}{g.localEntrega.cidade ? `: ${String(g.localEntrega.cidade).toLocaleUpperCase('pt-BR')}` : ''}
@@ -2390,7 +2396,7 @@ export default function MapaExpedicao() {
                                         <div key={`falta-${f.pedidoId}`} className="bg-white rounded-xl border border-red-200 shadow-sm p-3">
                                             <div className="flex items-start justify-between gap-2 mb-2">
                                                 <div className="min-w-0">
-                                                    <p className="font-semibold text-gray-900 text-sm truncate">{f.clienteNome || 'Cliente'}{f.cidade ? ` · ${f.cidade}` : ''}</p>
+                                                    <NomeClienteSaida dados={f} antigo={f.clienteNome} fallback="Cliente" sufixo={f.cidade ? ` · ${f.cidade}` : ''} className="font-semibold text-gray-900 text-sm" fantasiaClassName="text-xs font-semibold text-gray-700" />
                                                     <p className="text-xs text-gray-500 truncate">
                                                         {NOME_TIPO.pedido} {f.etiqueta || f.numero || ''}
                                                         {carga ? ` · já está na Carga #${carga.numero}` : ''}
@@ -2425,15 +2431,13 @@ export default function MapaExpedicao() {
                                             ? 'Sem posição no mapa — atribua a carga aqui (eles entram na divisão normalmente). O motivo aparece em cada item.'
                                             : 'Sem ponto GPS e sem endereço localizável — atribua a carga aqui (eles entram na divisão normalmente).'}
                                     </p>
-                                    {gruposSemLocalizacao.map(({ chave, grupo, representante, clienteNome, cidade, semGps }) => {
+                                    {gruposSemLocalizacao.map(({ chave, grupo, representante, clienteNome, clienteRazao, clienteFantasia, cidade, semGps }) => {
                                         const conjunto = grupo && grupo.itens.length > 1;
                                         const itensDoCliente = grupo ? grupo.itens : [representante];
                                         const moviveis = itensDoCliente.filter(i => !i.travado);
                                         return (
                                             <div key={chave} className="bg-white rounded-xl border border-gray-200 shadow-sm p-3">
-                                                <p className="font-semibold text-gray-900 text-sm truncate">
-                                                    {clienteNome || 'Cliente'}{cidade ? ` · ${cidade}` : ''}
-                                                </p>
+                                                <NomeClienteSaida dados={{ clienteRazao, clienteFantasia }} antigo={clienteNome} fallback="Cliente" sufixo={cidade ? ` · ${cidade}` : ''} className="font-semibold text-gray-900 text-sm" fantasiaClassName="text-xs font-semibold text-gray-700" />
                                                 {grupo?.localEntrega && (
                                                     <FaixaOutraLoja cidade={grupo.localEntrega.cidade || cidade} rotulo={rotuloDaFaixa(grupo.localEntrega)} semCidade className="mt-1.5" />
                                                 )}

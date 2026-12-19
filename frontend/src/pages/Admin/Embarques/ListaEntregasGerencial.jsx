@@ -8,6 +8,7 @@ import { opcoesVendedorFiltro } from '../../../utils/vendedoresFiltro';
 import ModalDetalheEntrega from './ModalDetalheEntrega';
 import { useFiltroSalvo } from '../../../hooks/useFiltrosSalvos';
 import { cidadeDaEntrega, foraDoCadastro, rotuloDaFaixa } from '../../../components/LocalEntrega/lojaUtils';
+import NomeClienteSaida from '../../../components/NomeClienteSaida';
 
 // Chip "OUTRA LOJA" / "OUTRO ENDEREÇO" ao lado da cidade — só quando a entrega não vai ao endereço do cadastro
 const ChipLocal = ({ entrega }) => (foraDoCadastro(entrega.localEntrega) ? (
@@ -266,7 +267,7 @@ const ListaEntregasGerencial = () => {
                                         {entrega.dataEntrega ? new Date(entrega.dataEntrega).toLocaleString('pt-BR') : '-'}
                                     </td>
                                     <td className="px-6 py-4">
-                                        <div className="text-sm font-bold text-gray-900">{entrega.cliente?.NomeFantasia || entrega.cliente?.Nome}</div>
+                                        <NomeClienteSaida cliente={entrega.cliente} as="div" className="text-sm font-bold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
                                         <div className={`flex ${foraDoCadastro(entrega.localEntrega) ? 'flex-wrap ' : ''}gap-2 items-center mt-1`}>
                                             <span className="text-[11px] font-mono bg-gray-100 px-1 rounded text-gray-500">{entrega.cliente?.Documento || 'Sem Documento'}</span>
                                             {cidadeDaEntrega(entrega) && <span className="text-[11px] text-gray-500">{cidadeDaEntrega(entrega)}</span>}
@@ -344,9 +345,8 @@ const ListaEntregasGerencial = () => {
                             </span>
                         </div>
 
-                        <h3 className="font-bold text-gray-900 text-[15px] leading-tight mb-1">
-                            {entrega.cliente?.NomeFantasia || entrega.cliente?.Nome}
-                        </h3>
+                        <NomeClienteSaida cliente={entrega.cliente} as="h3" className="font-bold text-gray-900 text-[15px] leading-tight" fantasiaClassName="text-sm font-semibold text-gray-700 leading-tight" />
+                        <div className="mb-1" />
                         {cidadeDaEntrega(entrega) && (
                             foraDoCadastro(entrega.localEntrega) ? (
                                 <p className="text-[11px] text-gray-500 mb-2.5 flex flex-wrap items-center gap-1.5">

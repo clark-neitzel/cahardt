@@ -613,3 +613,8 @@ O pagamento apontado na entrega e ainda não conferido aqui no Caixa não escond
 
 ## Selo "deve +R$ X" nas entregas
 Ao lado do cliente, na conferência do dia, o selo mostra o que o cliente deve além da entrega conferida (vermelho) ou o valor a confirmar (amarelo). Clicar abre o popup Contas em aberto. Não muda nenhum botão de baixa nem a conferência do dinheiro.
+
+---
+
+## Nome do cliente no Caixa (novo — 12/2026)
+Em tudo que o Caixa mostra de **saída** — entregas do dia, janela de recebimento/desfazer entrega, **cobranças da rota**, **conferência de devoluções** e o **relatório do caixa impresso** — o nome em destaque do cliente é a **razão social** (o mesmo da nota fiscal) e a **fantasia** aparece logo abaixo, só quando existe e é diferente. Assim a nota de papel que o motorista trouxe bate com o que está na tela e no relatório. Nenhum valor, baixa ou fechamento muda.

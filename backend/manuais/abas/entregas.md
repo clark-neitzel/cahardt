@@ -88,3 +88,7 @@ Entrega no endereço do cadastro continua igual a sempre, sem chip nem bloco ext
 ## Ordem dos itens
 
 - Os itens de cada pedido aparecem em ordem alfabética (números primeiro) na entrega, no embarque e no caixa.
+
+
+## Nome do cliente (novo — 12/2026)
+Na lista e no detalhe das entregas o cliente aparece com a **razão social** em destaque (igual à nota) e a **fantasia** logo abaixo, quando existe e é diferente.

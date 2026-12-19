@@ -158,3 +158,7 @@ Se a volta prevista de uma carga passa de 16:30, o horário aparece em âmbar ("
 - Não aprova especial/bonificação: eles só aparecem aqui depois de aprovados na tela de Pedidos.
 - Não mexe em item que já saiu / já foi trabalhado (cadeado).
 - Não cancela, aprova nem edita pedido: o popup do pedido aqui é só consulta (a tela completa é a aba Pedidos).
+
+
+## Nome do cliente no mapa (novo — 12/2026)
+No painel lateral, nos cards dos grupos de entrega e em "Falta escolher o local", o nome do cliente aparece como **razão social** (igual à nota fiscal) com a **fantasia** logo abaixo, quando existe e é diferente. A cidade continua ao lado do nome. Nada mais muda no mapa.

@@ -4,6 +4,7 @@ import api from '../../services/api';
 import { TrendingDown, TrendingUp, ChevronDown, ChevronUp, Percent, Info } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
+import { nomesSaida } from '../../utils/nomeNotaSaida';
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtSinal = (v) => (v >= 0 ? '+' : '') + fmt(v);
@@ -204,7 +205,12 @@ export default function RelatorioFlex() {
                                                                     <span className="text-xs font-medium text-gray-600 flex-shrink-0">
                                                                         {p.especial ? 'ZZ' : '#'}{p.numero || '-'}
                                                                     </span>
-                                                                    <span className="text-xs text-gray-500 truncate">{p.clienteNome}</span>
+                                                                    <span className="min-w-0">
+                                                                        <span className="block text-xs text-gray-500 truncate">{nomesSaida({ ...p, cliente: p.clienteNome }).principal}</span>
+                                                                        {nomesSaida({ ...p, cliente: p.clienteNome }).fantasia && (
+                                                                            <span className="block text-[11px] text-gray-500 truncate">{nomesSaida({ ...p, cliente: p.clienteNome }).fantasia}</span>
+                                                                        )}
+                                                                    </span>
                                                                     <span className="text-[10px] text-gray-400 flex-shrink-0">
                                                                         {new Date(p.createdAt).toLocaleDateString('pt-BR')}
                                                                     </span>

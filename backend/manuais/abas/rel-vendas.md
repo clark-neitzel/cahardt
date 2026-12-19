@@ -116,3 +116,8 @@ Relatório analítico de itens vendidos (não de pedidos, mas de linhas de produ
 - O relatório aceita filtro por **cliente, cidade, tipo (Normal/Especial/Bonificação), condição de pagamento e categoria**, cada um com várias opções ao mesmo tempo. O filtro é aplicado no servidor, então os totais, o ticket médio por pedido e a média por item já refletem a seleção.
 - Cidade ignora maiúsculas/acentos. Filtrar por categoria mostra só os itens daquela categoria (e só os pedidos que têm algum).
 - Os menus de cidade, condição, categoria e tipo podem ser montados antes de gerar o relatório (`GET /pedidos/relatorio-vendas/opcoes`); vendedor sem "ver todos" só vê opções dos próprios pedidos.
+
+---
+
+## Razão social e Fantasia (novo — 12/2026)
+A coluna **Cliente** foi separada em duas: **Razão social** (igual à nota fiscal) e **Fantasia**. Ambas são **filtráveis** no estilo Excel e a busca dentro do menu de filtro acha pela razão **ou** pela fantasia da mesma linha. No celular, o card mostra a razão em destaque e a fantasia logo abaixo. Impressão e exportação seguem as colunas que estão visíveis. Quem tinha filtro salvo na coluna antiga "Cliente" não é afetado (o filtro antigo é ignorado). O agrupamento por cliente continua agrupando pelo mesmo cliente de sempre.

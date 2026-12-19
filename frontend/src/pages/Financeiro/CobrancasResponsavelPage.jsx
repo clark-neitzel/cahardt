@@ -9,6 +9,10 @@ import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
 import { imprimirNaPagina, escaparHtml } from '../../utils/imprimirNaPagina';
 import { CLASSE_PAPEL, ROTULO_PAPEL_CURTO } from '../../utils/responsavelCobranca';
+import { nomesSaida } from '../../utils/nomeNotaSaida';
+
+// Razão social em destaque (é o que a nota imprime) + fantasia quando existe e é distinta.
+const nomesTitulo = (t) => nomesSaida({ ...t, cliente: t?.clienteNome });
 
 // ── Helpers ──
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -191,7 +195,7 @@ const CobrancasResponsavelPage = () => {
                     <table>
                         <thead>
                             <tr>
-                                <th>Cliente</th><th>Pedido</th><th>Vencimento</th>
+                                <th>Razão social</th><th>Fantasia</th><th>Pedido</th><th>Vencimento</th>
                                 ${g.tipo === 'ESCRITORIO' ? '<th>Lançado por</th>' : ''}
                                 <th class="num">Atraso</th><th class="num">Saldo hoje</th>
                             </tr>
@@ -199,7 +203,8 @@ const CobrancasResponsavelPage = () => {
                         <tbody>
                             ${g.titulos.map(t => `
                                 <tr class="${temBaixaParcial(t) ? 'parcial' : ''}">
-                                    <td>${escaparHtml(t.clienteNome)}${temBaixaParcial(t) ? ' <span class="marca-parcial">‡ BAIXA PARCIAL</span>' : ''}</td>
+                                    <td>${escaparHtml(nomesTitulo(t).principal)}${temBaixaParcial(t) ? ' <span class="marca-parcial">‡ BAIXA PARCIAL</span>' : ''}</td>
+                                    <td>${escaparHtml(nomesTitulo(t).fantasia || '')}</td>
                                     <td>${escaparHtml(t.pedidoNumero ?? '—')}</td>
                                     <td>${escaparHtml(fmtData(t.dataVencimento))}</td>
                                     ${g.tipo === 'ESCRITORIO' ? `<td>${escaparHtml(t.lancadoPor || '—')}</td>` : ''}
@@ -366,7 +371,10 @@ const CobrancasResponsavelPage = () => {
                                     {g.titulos.map((t, i) => (
                                         <div key={i} className="bg-white rounded-xl border border-gray-200 shadow-sm p-3">
                                             <div className="flex items-start justify-between gap-2 mb-1">
-                                                <span className="font-semibold text-gray-900 text-sm truncate">{t.clienteNome}</span>
+                                                <span className="min-w-0">
+                                                    <span className="block font-semibold text-gray-900 text-sm break-words">{nomesTitulo(t).principal}</span>
+                                                    {nomesTitulo(t).fantasia && <span className="block text-xs text-gray-500 break-words">{nomesTitulo(t).fantasia}</span>}
+                                                </span>
                                                 <span className="font-bold tabular-nums text-gray-900 text-sm shrink-0">R$ {fmt(t.valor)}</span>
                                             </div>
                                             <div className="text-xs text-gray-600">
@@ -422,7 +430,8 @@ const CobrancasResponsavelPage = () => {
                                             {g.titulos.map((t, i) => (
                                                 <tr key={i} className="hover:bg-gray-50">
                                                     <td className="px-5 py-3 text-gray-900">
-                                                        <span>{t.clienteNome}</span>
+                                                        <span>{nomesTitulo(t).principal}</span>
+                                                        {nomesTitulo(t).fantasia && <div className="text-xs text-gray-500">{nomesTitulo(t).fantasia}</div>}
                                                         {temBaixaParcial(t) && (
                                                             <span
                                                                 title={AVISO_PARCIAL}

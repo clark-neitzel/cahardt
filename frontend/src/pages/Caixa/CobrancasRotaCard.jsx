@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { HandCoins, CheckSquare, Square } from 'lucide-react';
 import toast from 'react-hot-toast';
 import caixaService from '../../services/caixaService';
+import NomeClienteSaida, { textoNomeSaida } from '../../components/NomeClienteSaida';
 
 const fmtMoeda = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
 
@@ -36,7 +37,7 @@ const CobrancasRotaCard = ({ cobrancas, podeBaixar, onChanged }) => {
     const handleBaixar = async () => {
         const ids = Array.from(selecionadas);
         if (ids.length === 0) { toast.error('Selecione ao menos uma cobrança para baixar.'); return; }
-        const nomes = itens.filter(c => ids.includes(c.id)).map(c => c.clienteNome).join(', ');
+        const nomes = itens.filter(c => ids.includes(c.id)).map(c => textoNomeSaida({ dados: c, antigo: c.clienteNome })).join(', ');
         if (!window.confirm(`Dar baixa em ${ids.length} cobrança(s) de rota?\n\n${nomes}`)) return;
         try {
             setBaixando(true);
@@ -138,10 +139,8 @@ const CobrancasRotaCard = ({ cobrancas, podeBaixar, onChanged }) => {
                                 <span className="flex-shrink-0 w-5" />
                             )}
                             <div className="flex-1 min-w-0">
-                                <p className="text-sm font-semibold text-gray-900 truncate">
-                                    {c.clienteNome}
-                                    <span className="font-normal text-gray-500"> · parc. {c.numeroParcela}{c.pedidoNumero ? ` · #${c.pedidoNumero}` : ''}{c.embarqueNumero ? ` · carga #${c.embarqueNumero}` : ''}</span>
-                                </p>
+                                <NomeClienteSaida dados={c} antigo={c.clienteNome} className="text-sm font-semibold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
+                                <p className="text-xs text-gray-600 truncate">parc. {c.numeroParcela}{c.pedidoNumero ? ` · #${c.pedidoNumero}` : ''}{c.embarqueNumero ? ` · carga #${c.embarqueNumero}` : ''}</p>
                                 <p className="text-xs text-gray-500">{linhaDetalhe(c)}{c.observacao ? ` · ${c.observacao}` : ''}</p>
                             </div>
                             <span className={`text-sm font-bold whitespace-nowrap ${apagada ? 'text-gray-500 line-through' : 'text-gray-900'}`}>

@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import qz from 'qz-tray';
 import { formatarDoc } from '../../utils/documento'; // CNPJ/CPF (inclui alfanumérico)
 import { obsParaCliente } from '../../utils/obsInterna'; // tira a anotação interna de inadimplência (não vai ao cliente)
+import { nomeSaida } from '../../utils/nomeCliente'; // regra de nome: razão em destaque + fantasia (igual à NF)
 import { foraDoCadastro, rotuloDaFaixa, linhaEnderecoCartaoLocal } from '../../components/LocalEntrega/lojaUtils';
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -24,15 +25,6 @@ const linhaEntregarEm = (pedido) => {
     if (!foraDoCadastro(le)) return null;
     const detalhe = linhaEnderecoCartaoLocal(le);
     return [rotuloDaFaixa(le), detalhe].filter(Boolean).join(' — ');
-};
-
-// Fantasia só quando existe e é diferente da razão social (sem acento, caixa e espaços duplos)
-const normNome = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-const fantasiaDistinta = (c) => {
-    const f = c?.NomeFantasia;
-    if (!f || !String(f).trim()) return null;
-    if (c?.Nome && normNome(f) === normNome(c.Nome)) return null;
-    return f;
 };
 
 const DIGITAL_FONT = "'Share Tech Mono', 'Courier New', Courier, monospace";
@@ -88,9 +80,9 @@ const PedidoA4 = ({ pedido }) => {
             <div style={{ border: '1px solid #000', padding: '4mm 5mm', marginBottom: '4mm' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div>
-                        <div style={{ fontSize: '15px', fontWeight: 'bold' }}>{pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || '-'}</div>
-                        {fantasiaDistinta(pedido.cliente) && pedido.cliente?.Nome && (
-                            <div style={{ fontSize: '11px', color: '#555' }}>{pedido.cliente.Nome}</div>
+                        <div style={{ fontSize: '15px', fontWeight: 'bold' }}>{nomeSaida(pedido.cliente).principal}</div>
+                        {nomeSaida(pedido.cliente).secundario && (
+                            <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#000' }}>Fantasia: {nomeSaida(pedido.cliente).secundario}</div>
                         )}
                         {pedido.cliente?.CpfCnpj && (
                             <div style={{ fontSize: '11px', marginTop: '1px' }}>CNPJ/CPF: {formatarDoc(pedido.cliente.CpfCnpj)}</div>
@@ -205,8 +197,8 @@ const PedidoCupom = ({ pedido, isLast }) => {
             <p style={{ margin: '1mm 0', textAlign: 'center', fontSize: '11px' }}>{sep}</p>
 
             <div style={{ fontSize: '14px', marginBottom: '3mm' }}>
-                <p style={{ margin: '3px 0' }}><strong>Cliente:</strong> {fantasiaDistinta(pedido.cliente) || pedido.cliente?.Nome || '-'}</p>
-                {fantasiaDistinta(pedido.cliente) && pedido.cliente?.Nome && <p style={{ margin: '0 0 3px', fontSize: '0.85em' }}>{pedido.cliente.Nome}</p>}
+                <p style={{ margin: '3px 0' }}><strong>Cliente:</strong> {nomeSaida(pedido.cliente).principal}</p>
+                {nomeSaida(pedido.cliente).secundario && <p style={{ margin: '0 0 3px', fontSize: '13px', fontWeight: 'bold' }}>Fantasia: {nomeSaida(pedido.cliente).secundario}</p>}
                 {fmtEndereco(pedido.cliente) && (
                     <p style={{ margin: '3px 0', fontSize: '12px' }}><strong>End.:</strong> {fmtEndereco(pedido.cliente)}</p>
                 )}
@@ -286,8 +278,8 @@ const AmostraA4 = ({ amostra }) => {
             </div>
 
             <div style={{ marginBottom: '4mm', fontSize: '10px' }}>
-                <p style={{ margin: '1px 0' }}><strong>Destinatário:</strong> {fantasiaDistinta(amostra.cliente) || amostra.cliente?.Nome || amostra.lead?.nomeEstabelecimento || '-'}</p>
-                {fantasiaDistinta(amostra.cliente) && amostra.cliente?.Nome && <p style={{ margin: '0 0 1px', fontSize: '0.85em' }}>{amostra.cliente.Nome}</p>}
+                <p style={{ margin: '1px 0' }}><strong>Destinatário:</strong> {nomeSaida(amostra.cliente, amostra.lead?.nomeEstabelecimento || '-').principal}</p>
+                {nomeSaida(amostra.cliente).secundario && <p style={{ margin: '0 0 1px', fontSize: '12px', fontWeight: 'bold' }}>Fantasia: {nomeSaida(amostra.cliente).secundario}</p>}
                 {fmtEndereco(amostra.cliente) && (
                     <p style={{ margin: '1px 0', fontSize: '9px', color: '#555' }}>
                         <strong>Endereço:</strong> {fmtEndereco(amostra.cliente)}
@@ -343,8 +335,8 @@ const AmostraCupom = ({ amostra }) => {
             <p style={{ margin: '1mm 0', textAlign: 'center', fontSize: '10px', color: '#666' }}>{sep}</p>
 
             <div style={{ fontSize: '12px', marginBottom: '2mm' }}>
-                <p style={{ margin: '2px 0' }}><strong>Dest.:</strong> {fantasiaDistinta(amostra.cliente) || amostra.cliente?.Nome || amostra.lead?.nomeEstabelecimento || '-'}</p>
-                {fantasiaDistinta(amostra.cliente) && amostra.cliente?.Nome && <p style={{ margin: '0 0 2px', fontSize: '0.85em' }}>{amostra.cliente.Nome}</p>}
+                <p style={{ margin: '2px 0' }}><strong>Dest.:</strong> {nomeSaida(amostra.cliente, amostra.lead?.nomeEstabelecimento || '-').principal}</p>
+                {nomeSaida(amostra.cliente).secundario && <p style={{ margin: '0 0 2px', fontSize: '13px', fontWeight: 'bold' }}>Fantasia: {nomeSaida(amostra.cliente).secundario}</p>}
                 {fmtEndereco(amostra.cliente) && (
                     <p style={{ margin: '2px 0', fontSize: '11px' }}><strong>End.:</strong> {fmtEndereco(amostra.cliente)}</p>
                 )}
@@ -514,7 +506,9 @@ const ImpressaoPedido = () => {
         dados.push(sep + '\n');
 
         // Dados do cliente
-        dados.push(`Cliente: ${pedido.cliente?.NomeFantasia || pedido.cliente?.Nome || '-'}\n`);
+        const nomesTermico = nomeSaida(pedido.cliente);
+        dados.push(`Cliente: ${nomesTermico.principal}\n`);
+        if (nomesTermico.secundario) dados.push(`Fantasia: ${nomesTermico.secundario}\n`);
         dados.push(`Emissao: ${fmtData(pedido.createdAt)}\n`);
         dados.push(`Entrega: ${fmtData(pedido.dataVenda)}${pedido.horaEntrega ? ' ' + pedido.horaEntrega : ''}\n`);
         dados.push(`Vendedor: ${pedido.vendedor?.nome || '-'}\n`);

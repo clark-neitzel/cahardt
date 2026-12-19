@@ -65,3 +65,7 @@ Painel dedicado a analisar o uso do orçamento de flex (descontos e acréscimos)
 | `frontend/src/pages/Relatorios/RelatorioFlex.jsx` | Componente da aba |
 | `backend/routes/pedidoRoutes.js` | Rota `GET /pedidos/relatorio-flex` |
 | `backend/controllers/pedidoController.js` | Função `relatorioFlex` |
+
+
+## Nome do cliente (novo — 12/2026)
+Na lista de pedidos de cada vendedor, o cliente aparece com a **razão social** em destaque (igual à nota fiscal) e a **fantasia** logo abaixo, quando existe e é diferente.

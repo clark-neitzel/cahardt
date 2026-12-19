@@ -13,6 +13,7 @@ import CampoNumero from '../../../components/CampoNumero';
 import JanelaDesfazerEntrega from '../../../components/EntregaCaixa/JanelaDesfazerEntrega';
 import { diaMes, devolverFoco, focarDepoisDeGravar } from '../../../utils/entregaCaixa';
 import deliveryService from '../../../services/deliveryService';
+import NomeClienteSaida, { textoNomeSaida } from '../../../components/NomeClienteSaida';
 
 const hojeISO = new Date().toISOString().slice(0, 10);
 
@@ -267,7 +268,7 @@ const AuditoriaEntregas = () => {
             podeDesfazer: true,
             bloqueios: [],
             avisos: (entrega.pagamentosReais || []).some(p => p.cobrancaAsaasId) ? ['PIX já recebido pelo banco continua pago.'] : [],
-            pedido: { numero: entrega.numero, especial: entrega.especial, bonificacao: entrega.bonificacao, clienteNome: entrega.cliente?.NomeFantasia || entrega.cliente?.Nome },
+            pedido: { numero: entrega.numero, especial: entrega.especial, bonificacao: entrega.bonificacao, clienteNome: textoNomeSaida({ cliente: entrega.cliente }) },
             caixa: { usuarioNome: entrega.entregaDireta?.usuarioNome },
             pagamentos: (entrega.pagamentosReais || []).map(p => ({ forma: p.formaPagamentoNome, valor: p.valor })),
             etapaDepois: acerto ? 'ENTREGUE' : 'SAINDO',
@@ -279,7 +280,7 @@ const AuditoriaEntregas = () => {
         // Sem carga: o servidor exige o motivo
         if (entrega.entregaDireta) { setDesfazendo(entrega); return; }
         const pedidoId = entrega.id;
-        const cliente = entrega.cliente?.NomeFantasia;
+        const cliente = textoNomeSaida({ cliente: entrega.cliente, fallback: '(sem cadastro)' }); // antes: só a fantasia, sem fallback ("undefined")
         if (!window.confirm(`ATENÇÃO FINANCEIRO: Tem certeza que deseja estornar a baixa de entrega do cliente ${cliente}? Essa ação apagará a entrada de dinheiro do caixa do motorista e devolverá o pedido para o Caminhão.`)) return;
 
         try {
@@ -412,7 +413,9 @@ const AuditoriaEntregas = () => {
                                 </td>
                                 <td className="px-4 py-4">
                                     <div className="flex flex-col">
-                                        <span className="font-bold text-gray-900 break-words">{entrega.cliente?.NomeFantasia || entrega.cliente?.Nome || <span className="text-gray-400 italic font-normal">Sem cadastro</span>}</span>
+                                        {entrega.cliente?.Nome || entrega.cliente?.NomeFantasia
+                                            ? <NomeClienteSaida cliente={entrega.cliente} as="span" className="block font-bold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
+                                            : <span className="text-gray-500 italic font-normal">Sem cadastro</span>}
                                         <span className="text-xs text-gray-500 font-mono">Pedido: {entrega.numero || 'S/N'}</span>
                                     </div>
                                     {entrega.gpsEntrega && (
@@ -503,7 +506,9 @@ const AuditoriaEntregas = () => {
                             </div>
                             <span className="text-[10px] text-gray-400">{new Date(entrega.dataEntrega).toLocaleString('pt-BR')}</span>
                         </div>
-                        <p className="font-bold text-[13px] text-gray-900">{entrega.cliente?.NomeFantasia || entrega.cliente?.Nome || <span className="text-gray-400 italic font-normal">Sem cadastro</span>}</p>
+                        {entrega.cliente?.Nome || entrega.cliente?.NomeFantasia
+                            ? <NomeClienteSaida cliente={entrega.cliente} className="font-bold text-[13px] text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-700" />
+                            : <p className="text-[13px] text-gray-500 italic">Sem cadastro</p>}
                         {entrega.seloEntrega
                             ? <div className="mt-1"><SemCarga entrega={entrega} /></div>
                             : <p className="text-[11px] text-gray-500">{entrega.embarque?.responsavel?.nome}</p>}
@@ -580,7 +585,7 @@ const AuditoriaEntregas = () => {
                         <div>
                             <h2 className="text-sm font-bold text-gray-900">Editar Pagamentos</h2>
                             <p className="text-xs text-gray-500 mt-0.5">
-                                {editandoEntrega.cliente?.NomeFantasia || editandoEntrega.cliente?.Nome} — Pedido: {editandoEntrega.numero}
+                                {textoNomeSaida({ cliente: editandoEntrega.cliente })} — Pedido: {editandoEntrega.numero}
                             </p>
                         </div>
                         <button onClick={() => setEditandoEntrega(null)} className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">

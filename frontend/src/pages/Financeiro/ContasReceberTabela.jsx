@@ -28,6 +28,13 @@ import { papelResponsavel, CLASSE_PAPEL, ROTULO_PAPEL_CURTO } from '../../utils/
 import PageHeader from '../../components/PageHeader';
 import AnexosEntidade from '../../components/Anexos/AnexosEntidade';
 import EstadoVazio from '../../components/EstadoVazio';
+import { nomesSaida } from '../../utils/nomeNotaSaida';
+import { nomeSaida } from '../../utils/nomeCliente';
+
+// Nome do cliente nas telas/relatórios: principal = razão social (igual à nota), fantasia só se existir e for distinta.
+// Aceita tanto a linha da lista quanto o pedido do relatório de itens (campo antigo `clienteNome` como fallback).
+const nomesCli = (o) => nomesSaida({ ...o, cliente: o?.clienteNome });
+const escHtmlCli = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '-';
@@ -391,6 +398,8 @@ const ContasReceberTabela = () => {
                         contaId: c.id,
                         parcelaId: p.id,
                         clienteNome: c.clienteNome,
+                        clienteRazao: c.clienteRazao,
+                        clienteFantasia: c.clienteFantasia,
                         clienteId: c.clienteId,
                         pedidoId: c.pedidoId,
                         pedidoNumero: c.pedidoNumero,
@@ -627,10 +636,11 @@ const ContasReceberTabela = () => {
     };
 
     const exportarCSV = () => {
-        const header = ['Pedido','Cliente','Vendedor','Condição','Origem','Status Conta','Parcela','Valor','Vencimento','Status Parcela','Pagamento','Forma','Baixado por'];
+        const header = ['Pedido','Razão social','Fantasia','Vendedor','Condição','Origem','Status Conta','Parcela','Valor','Vencimento','Status Parcela','Pagamento','Forma','Baixado por'];
         const rows = linhasOrdenadas.map(l => [
             l.pedidoNumero || '',
-            l.clienteNome,
+            nomesCli(l).principal,
+            nomesCli(l).fantasia,
             l.vendedorNome || '',
             l.condicaoPagamento || '',
             l.origem,
@@ -708,29 +718,37 @@ const ContasReceberTabela = () => {
         return [{ chave: null, total: pedidos.reduce((s, p) => s + p.subtotal, 0), pedidos }];
     };
 
+    // Rótulo do grupo: no agrupamento por cliente mostra razão (+ fantasia); a CHAVE do grupo não muda.
+    const rotuloGrupo = (g, agrupamento) => {
+        if (agrupamento !== 'cliente' || !g.pedidos?.length) return g.chave;
+        const n = nomesCli(g.pedidos[0]);
+        return n.fantasia ? `${n.principal} (${n.fantasia})` : (n.principal || g.chave);
+    };
+
     const exportarRelatorioCSV = () => {
         if (!relatorioData?.pedidos) return;
         const header = agrupamento => agrupamento === 'nenhum'
-            ? ['Pedido', 'Cliente', 'Vendedor', 'Data Venda', 'Produto', 'Qtd', 'Valor Unit.', 'Total']
-            : ['Grupo', 'Pedido', 'Cliente', 'Vendedor', 'Data Venda', 'Produto', 'Qtd', 'Valor Unit.', 'Total'];
+            ? ['Pedido', 'Razão social', 'Fantasia', 'Vendedor', 'Data Venda', 'Produto', 'Qtd', 'Valor Unit.', 'Total']
+            : ['Grupo', 'Pedido', 'Razão social', 'Fantasia', 'Vendedor', 'Data Venda', 'Produto', 'Qtd', 'Valor Unit.', 'Total'];
         const rows = [];
         const grupos = gerarGrupos(relatorioPedidos, relatorioAgrupamento);
         grupos.forEach(g => {
-            if (g.chave) rows.push([g.chave, '', '', '', '', `--- Total: R$ ${fmt(g.total)}`, '', '', '']);
+            const rotulo = g.chave ? rotuloGrupo(g, relatorioAgrupamento) : null;
+            if (g.chave) rows.push([rotulo, '', '', '', '', '', `--- Total: R$ ${fmt(g.total)}`, '', '', '']);
             g.pedidos.forEach(p => {
                 (p.itens || []).forEach(it => {
                     const base = [
                         p.pedidoNumero ? `#${p.pedidoNumero}` : (p.pedidoEspecial ? 'Especial' : '-'),
-                        p.clienteNome, p.vendedorNome, fmtData(p.dataVenda),
+                        nomesCli(p).principal, nomesCli(p).fantasia, p.vendedorNome, fmtData(p.dataVenda),
                         it.produtoNome,
                         Number(it.quantidade).toFixed(3).replace('.', ','),
                         Number(it.valorUnitario).toFixed(2).replace('.', ','),
                         Number(it.total).toFixed(2).replace('.', ',')
                     ];
-                    rows.push(g.chave ? [g.chave, ...base] : base);
+                    rows.push(g.chave ? [rotulo, ...base] : base);
                 });
-                const sub = ['', '', '', '', '', 'SUBTOTAL', '', '', Number(p.subtotal).toFixed(2).replace('.', ',')];
-                rows.push(g.chave ? [g.chave, ...sub.slice(1)] : sub.slice(1));
+                const sub = ['', '', '', '', '', '', 'SUBTOTAL', '', '', Number(p.subtotal).toFixed(2).replace('.', ',')];
+                rows.push(g.chave ? [rotulo, ...sub.slice(1)] : sub.slice(1));
             });
         });
         const h = header(relatorioAgrupamento);
@@ -751,7 +769,7 @@ const ContasReceberTabela = () => {
             <div class="pedido-bloco">
                 <div class="pedido-header">
                     <span class="pedido-num">${p.pedidoNumero ? '#' + p.pedidoNumero : (p.pedidoEspecial ? 'Especial' : '—')}</span>
-                    ${mostrarCliente ? `<span>${p.clienteNome}</span>` : ''}
+                    ${mostrarCliente ? `<span>${escHtmlCli(nomesCli(p).principal)}</span>${nomesCli(p).fantasia ? `<span class="dim">Fantasia: ${escHtmlCli(nomesCli(p).fantasia)}</span>` : ''}` : ''}
                     ${mostrarVendedor ? `<span class="dim">${p.vendedorNome}</span>` : ''}
                     <span class="dim">${fmtData(p.dataVenda)}</span>
                     <span class="subtotal">R$ ${fmt(p.subtotal)}</span>
@@ -773,13 +791,13 @@ const ContasReceberTabela = () => {
         const corpoGrupos = relatorioAgrupamento === 'pedido'
             ? tabelaItens(grupos[0].pedidos, true, true)
             : relatorioAgrupamento === 'nenhum'
-            ? `<table class="flat"><colgroup><col style="width:55px"><col style="width:auto"><col style="width:auto"><col style="width:70px"><col style="width:auto"><col style="width:55px"><col style="width:90px"><col style="width:90px"></colgroup><thead><tr>
-                <th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Data</th>
+            ? `<table class="flat"><colgroup><col style="width:46px"><col style="width:130px"><col style="width:100px"><col style="width:66px"><col style="width:64px"><col style="width:auto"><col style="width:40px"><col style="width:62px"><col style="width:66px"></colgroup><thead><tr>
+                <th>Pedido</th><th>Razão social</th><th>Fantasia</th><th>Vendedor</th><th>Data</th>
                 <th>Produto</th><th class="r">Qtd</th><th class="r">Val. Unit.</th><th class="r">Total</th>
                </tr></thead><tbody>
                ${grupos[0].pedidos.flatMap(p => (p.itens || []).map(it => `<tr>
                 <td>${p.pedidoNumero ? '#' + p.pedidoNumero : '—'}</td>
-                <td>${p.clienteNome}</td><td>${p.vendedorNome}</td><td>${fmtData(p.dataVenda)}</td>
+                <td>${escHtmlCli(nomesCli(p).principal)}</td><td>${escHtmlCli(nomesCli(p).fantasia)}</td><td>${p.vendedorNome}</td><td class="dt">${fmtData(p.dataVenda)}</td>
                 <td>${it.produtoNome}</td>
                 <td class="r">${Number(it.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</td>
                 <td class="r">R$ ${fmt(it.valorUnitario)}</td>
@@ -789,7 +807,7 @@ const ContasReceberTabela = () => {
             : grupos.map(g => `
                 <div class="grupo-bloco">
                     <div class="grupo-header">
-                        <span>${g.chave}</span>
+                        <span>${escHtmlCli(rotuloGrupo(g, relatorioAgrupamento))}</span>
                         <span class="subtotal">R$ ${fmt(g.total)}</span>
                     </div>
                     ${tabelaItens(g.pedidos, relatorioAgrupamento !== 'cliente', relatorioAgrupamento !== 'vendedor')}
@@ -810,6 +828,12 @@ const ContasReceberTabela = () => {
             .subtotal { margin-left: auto; font-weight: bold; }
             table { width: 100%; border-collapse: collapse; font-size: 10px; table-layout: fixed; }
             table.flat { border: 1px solid #d1d5db; border-radius: 4px; overflow: hidden; }
+            /* Sem agrupamento: nome de cliente (razão/fantasia) legível — quebra de linha em vez de reticências */
+            table.flat th, table.flat td { font-size: 9px; padding: 3px 4px; vertical-align: top; }
+            table.flat td { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.25; }
+            table.flat td.r { white-space: nowrap; }
+            table.flat td.dt { white-space: nowrap; }
+            table.flat tr { page-break-inside: avoid; }
             th { background: #f9fafb; padding: 3px 6px; text-align: left; border-bottom: 1px solid #e5e7eb; font-weight: 600; color: #374151; }
             td { padding: 3px 6px; border-bottom: 1px solid #f3f4f6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
             col.c-produto { width: auto; }
@@ -1193,12 +1217,13 @@ const ContasReceberTabela = () => {
                                                 <span className="text-gray-400 font-mono">{l.pedidoNumero ? `#${l.pedidoNumero}` : (l.pedidoEspecial ? 'Esp.' : ehReceitaAvulsa(l) ? 'Avulsa' : '-')}</span>
                                                 <span
                                                     className="font-medium text-blue-700 hover:underline truncate"
-                                                    title={l.clienteNome}
+                                                    title={nomesCli(l).fantasia ? `${nomesCli(l).principal} (${nomesCli(l).fantasia})` : nomesCli(l).principal}
                                                     onClick={(e) => { e.stopPropagation(); e.preventDefault(); abrirCliente(l.clienteId); }}
-                                                >{l.clienteNome}</span>
+                                                >{nomesCli(l).principal}</span>
                                                 <SeloInadimplencia situacao={inadMap[l.clienteId]} compacto className="ml-1 shrink-0"
                                                     onClick={() => setPopupInad({ id: l.clienteId, nome: l.clienteNome })} />
                                             </div>
+                                            {nomesCli(l).fantasia && <div className="text-xs text-gray-500 truncate">{nomesCli(l).fantasia}</div>}
                                             <div className={`text-xs text-gray-500 mt-0.5 ${ehReceitaAvulsa(l) ? 'break-words' : 'truncate'}`}>
                                                 {ehReceitaAvulsa(l) ? resumoReceitaAvulsa(l) : (l.condicaoPagamento || '-')}{l.vendedorNome ? ` · ${l.vendedorNome}` : ''}
                                             </div>
@@ -1298,9 +1323,10 @@ const ContasReceberTabela = () => {
                                                 onClick={() => abrirCliente(l.clienteId)}
                                                 className="text-blue-700 hover:underline text-left"
                                                 title="Ver cliente"
-                                            >{l.clienteNome}</button>
+                                            >{nomesCli(l).principal}</button>
                                             <SeloInadimplencia situacao={inadMap[l.clienteId]} compacto className="ml-1.5"
                                                 onClick={() => setPopupInad({ id: l.clienteId, nome: l.clienteNome })} />
+                                            {nomesCli(l).fantasia && <div className="text-xs font-normal text-gray-500 break-words">{nomesCli(l).fantasia}</div>}
                                         </td>
                                         <td className="px-2 pt-2 pb-0.5 text-gray-700">{l.vendedorNome || '-'}</td>
                                         <td className="px-2 pt-2 pb-0.5 text-right font-bold tabular-nums whitespace-nowrap">R$ {fmt(l.valor)}</td>
@@ -1319,7 +1345,7 @@ const ContasReceberTabela = () => {
                                                 )}
                                                 {podeBaixar && asaasDisponivel && l.statusConta !== 'CANCELADO' && l.statusConta !== 'QUITADO' && (
                                                     <button
-                                                        onClick={() => setBoletosModal({ id: l.contaId, clienteNome: l.clienteNome, pedidoNumero: l.pedidoNumero })}
+                                                        onClick={() => setBoletosModal({ id: l.contaId, clienteNome: l.clienteNome, clienteRazao: l.clienteRazao, clienteFantasia: l.clienteFantasia, pedidoNumero: l.pedidoNumero })}
                                                         title="Boletos Asaas (emitir / enviar / acompanhar)"
                                                         className="p-1 rounded hover:bg-mint text-primary"
                                                     >
@@ -1511,10 +1537,10 @@ const ContasReceberTabela = () => {
                                         onClick={() => abrirCliente(p.clienteId)}
                                         className="text-sm font-semibold text-blue-700 hover:underline text-left"
                                     >
-                                        {p.cliente?.Nome || p.cliente?.NomeFantasia || '—'}
+                                        {nomeSaida(p.cliente, '—').principal}
                                     </button>
-                                    {p.cliente?.NomeFantasia && p.cliente?.Nome && p.cliente.NomeFantasia !== p.cliente.Nome && (
-                                        <div className="text-xs text-gray-500">{p.cliente.NomeFantasia}</div>
+                                    {nomeSaida(p.cliente, '—').secundario && (
+                                        <div className="text-xs text-gray-500">{nomeSaida(p.cliente, '—').secundario}</div>
                                     )}
                                 </div>
 
@@ -1822,7 +1848,12 @@ const ContasReceberTabela = () => {
                                             <span className="font-mono font-semibold text-gray-800">
                                                 {p.pedidoNumero ? `#${p.pedidoNumero}` : (p.pedidoEspecial ? 'Especial' : '—')}
                                             </span>
-                                            {mostrarCliente && <span className="font-medium text-gray-900">{p.clienteNome}</span>}
+                                            {mostrarCliente && (
+                                                <span className="font-medium text-gray-900 break-words min-w-0">
+                                                    {nomesCli(p).principal}
+                                                    {nomesCli(p).fantasia && <span className="font-normal text-gray-500"> · Fantasia: {nomesCli(p).fantasia}</span>}
+                                                </span>
+                                            )}
                                             {mostrarVendedor && <span className="text-gray-500">{p.vendedorNome}</span>}
                                             <span className="text-gray-500 tabular-nums">{fmtData(p.dataVenda)}</span>
                                             <span className="ml-auto font-bold text-gray-900 tabular-nums">R$ {fmt(p.subtotal)}</span>
@@ -1854,7 +1885,7 @@ const ContasReceberTabela = () => {
 
                                 if (relatorioAgrupamento === 'nenhum') {
                                     const todosItens = relatorioPedidos.flatMap(p =>
-                                        (p.itens || []).map(it => ({ ...it, pedidoNumero: p.pedidoNumero, pedidoEspecial: p.pedidoEspecial, clienteNome: p.clienteNome, vendedorNome: p.vendedorNome, dataVenda: p.dataVenda }))
+                                        (p.itens || []).map(it => ({ ...it, pedidoNumero: p.pedidoNumero, pedidoEspecial: p.pedidoEspecial, clienteNome: p.clienteNome, clienteRazao: p.clienteRazao, clienteFantasia: p.clienteFantasia, vendedorNome: p.vendedorNome, dataVenda: p.dataVenda }))
                                     );
                                     return (
                                         <div className="border rounded-lg overflow-hidden">
@@ -1862,7 +1893,8 @@ const ContasReceberTabela = () => {
                                                 <thead className="bg-gray-50 border-b">
                                                     <tr>
                                                         <th className="px-3 py-1.5 text-left font-semibold text-gray-600">Pedido</th>
-                                                        <th className="px-3 py-1.5 text-left font-semibold text-gray-600">Cliente</th>
+                                                        <th className="px-3 py-1.5 text-left font-semibold text-gray-600">Razão social</th>
+                                                        <th className="px-3 py-1.5 text-left font-semibold text-gray-600">Fantasia</th>
                                                         <th className="px-3 py-1.5 text-left font-semibold text-gray-600">Vendedor</th>
                                                         <th className="px-3 py-1.5 text-left font-semibold text-gray-600">Produto</th>
                                                         <th className="px-3 py-1.5 text-right font-semibold text-gray-600 w-20">Qtd</th>
@@ -1874,7 +1906,8 @@ const ContasReceberTabela = () => {
                                                     {todosItens.map((it, idx) => (
                                                         <tr key={idx} className="border-b last:border-0 hover:bg-gray-50">
                                                             <td className="px-3 py-1.5 font-mono text-gray-700">{it.pedidoNumero ? `#${it.pedidoNumero}` : '—'}</td>
-                                                            <td className="px-3 py-1.5 text-gray-800">{it.clienteNome}</td>
+                                                            <td className="px-3 py-1.5 text-gray-800">{nomesCli(it).principal}</td>
+                                                            <td className="px-3 py-1.5 text-gray-500">{nomesCli(it).fantasia}</td>
                                                             <td className="px-3 py-1.5 text-gray-500">{it.vendedorNome}</td>
                                                             <td className="px-3 py-1.5 text-gray-800">{it.produtoNome}</td>
                                                             <td className="px-3 py-1.5 text-right tabular-nums text-gray-700">{Number(it.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</td>
@@ -1898,7 +1931,7 @@ const ContasReceberTabela = () => {
                                         {grupos.map(g => (
                                             <div key={g.chave}>
                                                 <div className="flex items-center justify-between bg-gray-200 rounded px-3 py-1.5 mb-2">
-                                                    <span className="font-semibold text-gray-800 text-sm">{g.chave}</span>
+                                                    <span className="font-semibold text-gray-800 text-sm break-words min-w-0">{rotuloGrupo(g, relatorioAgrupamento)}</span>
                                                     <span className="font-bold text-gray-900 tabular-nums text-sm">R$ {fmt(g.total)}</span>
                                                 </div>
                                                 <div className="space-y-2 pl-2">
@@ -2081,7 +2114,8 @@ const DetalheParcelaModal = ({
                     )}
 
                     <div className="grid grid-cols-2 gap-3 pt-3 border-t border-gray-100">
-                        <Field label="Cliente" value={l.clienteNome} />
+                        <Field label="Cliente (razão social)" value={nomesCli(l).principal} />
+                        {nomesCli(l).fantasia && <Field label="Fantasia" value={nomesCli(l).fantasia} />}
                         <Field label="Vendedor" value={l.vendedorNome} />
                         <Field label="Condição" value={l.condicaoPagamento} />
                         <Field label="Origem" value={rotuloOrigem(l)} />

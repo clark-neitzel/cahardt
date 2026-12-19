@@ -33,8 +33,7 @@
  * ─────────────────────────────────────────────────────────────────────────
  */
 const prisma = require('../config/database');
-const { numeroWhatsapp, avaliarTelefone } = require('../utils/telefoneWhatsapp');
-const { chaveTelefone } = require('../utils/telefoneChave');
+const { numeroWhatsapp } = require('../utils/telefoneWhatsapp');
 const { assertNaoAgente } = require('../utils/agenteContexto');
 
 const LIMITE_TEXTO = 2000;
@@ -68,29 +67,16 @@ const getConfig = () => ({
 /**
  * Só dígitos, com DDI 55 (o formato que a Z-API exige). Devolve null se não der pra usar.
  * Nov/2026: mesma régua de utils/telefoneWhatsapp — DDD + número ganha o 55 na hora; número sem
- * DDD, com DDD inexistente, dígito a menos/a mais ou "55 no lugar do DDD" (ex.: 55996293920)
- * NÃO é mais mandado para a Z-API (antes ia "55996293920" e o envio falhava calado).
+ * DDD, com DDD inexistente ou dígito a menos/a mais NÃO é mandado para a Z-API. Número que
+ * começa com 55 e forma número válido ("55996293920") é DDD 55 (RS): vira 5555996293920.
  */
 const normalizarTelefone = (raw) => numeroWhatsapp(raw);
 
 /**
- * Igual a normalizarTelefone, mas aceita o "55 no lugar do DDD" quando a equipe confirmou na tela
- * do cliente que o 55 é DDD (RS) — cliente daqui com telefone de lá (nov/2026). Nunca lança.
+ * Número pronto para a Z-API. Mantida (async) para os chamadores existentes; desde dez/2026 o DDD 55
+ * (RS) vale como está, então não há mais consulta a confirmação no banco. Nunca lança.
  */
-const resolverTelefone = async (raw) => {
-    const direto = normalizarTelefone(raw);
-    if (direto) return direto;
-    const av = avaliarTelefone(raw);
-    if (av.motivo !== 'ddd_55') return null;
-    try {
-        const p = await prisma.clienteTelefonePreferencia.findFirst({
-            where: { ddd55Confirmados: { has: chaveTelefone(raw) } }, select: { id: true },
-        });
-        return p ? avaliarTelefone(raw, { ddd55Confirmado: true }).numero : null;
-    } catch {
-        return null;
-    }
-};
+const resolverTelefone = async (raw) => normalizarTelefone(raw);
 
 /**
  * Corta o texto em 2000 caracteres SEM cortar no meio de uma linha — o bot

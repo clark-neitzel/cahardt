@@ -28,6 +28,7 @@ import whatsappClientesService, { numeroWhatsappValido } from '../../services/wh
 import { somAviso } from '../../utils/sons';
 import { rotuloFormaAConfirmar } from '../../components/SeloInadimplencia';
 import { normalizarDoc } from '../../utils/documento'; // busca por CPF/CNPJ (inclui alfanumérico)
+import { nomeVenda } from '../../utils/nomeCliente'; // fantasia em cima, razão embaixo (venda)
 import { chaveBusca } from '../../utils/cidade'; // busca sem acento/caixa ("pao" acha "Pão")
 import { fmtNumero } from '../../utils/numeroPedido';
 import { temTecladoFisico } from '../../utils/dispositivo';
@@ -1832,7 +1833,8 @@ const NovoPedido = () => {
         const docSearch = normalizarDoc(raw); // CPF/CNPJ digitado (com ou sem pontuação, inclui letras)
         return clientes.filter(c =>
             !raw ||
-            chaveBusca(c.NomeFantasia || c.Nome).includes(lowerSearch) ||
+            chaveBusca(c.Nome).includes(lowerSearch) ||          // razão social
+            chaveBusca(c.NomeFantasia).includes(lowerSearch) ||  // nome fantasia
             (docSearch && normalizarDoc(c.Documento).includes(docSearch))
         );
     }, [clientes, clienteSearchText, showClienteModal]);
@@ -2357,10 +2359,15 @@ const NovoPedido = () => {
                             <User className="h-5 w-5 text-gray-500 shrink-0" />
                             {clienteId && clienteSelecionado ? (
                                 <>
-                                    <span className="text-[14px] font-bold text-gray-900 truncate tracking-tight leading-tight pt-0.5">
-                                        {clienteSelecionado.Documento ? `${normalizarDoc(clienteSelecionado.Documento).slice(-6)} ` : ''}
-                                        {clienteSelecionado.NomeFantasia || clienteSelecionado.Nome || clienteSearchText}
-                                    </span>
+                                    <div className="min-w-0 flex flex-col">
+                                        <span className="text-[14px] font-bold text-gray-900 truncate tracking-tight leading-tight pt-0.5">
+                                            {clienteSelecionado.Documento ? `${normalizarDoc(clienteSelecionado.Documento).slice(-6)} ` : ''}
+                                            {nomeVenda(clienteSelecionado, clienteSearchText).principal}
+                                        </span>
+                                        {nomeVenda(clienteSelecionado).secundario && (
+                                            <span className="text-[11px] text-gray-600 truncate leading-tight">{nomeVenda(clienteSelecionado).secundario}</span>
+                                        )}
+                                    </div>
                                 </>
                             ) : (
                                 <span className="text-[14px] font-semibold text-gray-400 tracking-tight leading-tight pt-0.5">
@@ -3061,7 +3068,10 @@ const NovoPedido = () => {
                                 {(clienteSelecionado?.NomeFantasia || clienteSelecionado?.Nome || '?').slice(0, 2).toUpperCase()}
                             </div>
                             <div className="min-w-0">
-                                <p className="text-sm font-bold text-gray-900 truncate">{clienteSelecionado?.NomeFantasia || clienteSelecionado?.Nome || ''}</p>
+                                <p className="text-sm font-bold text-gray-900 truncate">{nomeVenda(clienteSelecionado, '').principal}</p>
+                                {nomeVenda(clienteSelecionado).secundario && (
+                                    <p className="text-[11px] text-gray-600 truncate">Razão: {nomeVenda(clienteSelecionado).secundario}</p>
+                                )}
                                 {clienteSelecionado?.Documento && (
                                     <p className="text-[11px] text-gray-400">Cód. {normalizarDoc(clienteSelecionado.Documento).slice(-6)}</p>
                                 )}
@@ -3321,8 +3331,11 @@ const NovoPedido = () => {
                                     {bonificacao ? 'Confirmar Bonificação' : 'Confirmar Pedido'}
                                 </h2>
                                 <p className="text-sm text-gray-500 mt-0.5">
-                                    {clienteSelecionado?.NomeFantasia || clienteSelecionado?.Nome}
+                                    {nomeVenda(clienteSelecionado, '').principal}
                                 </p>
+                                {nomeVenda(clienteSelecionado).secundario && (
+                                    <p className="text-xs text-gray-500 mt-0.5">Razão: {nomeVenda(clienteSelecionado).secundario}</p>
+                                )}
                             </div>
                             <button
                                 onClick={() => setShowConfirmacaoPedido(false)}
@@ -3583,7 +3596,7 @@ const NovoPedido = () => {
                                 autoFocus
                                 type="text"
                                 className="w-full pl-10 pr-10 py-2.5 text-base font-semibold text-gray-900 bg-gray-50 border border-transparent rounded outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 focus:bg-white placeholder-gray-400 transition-colors"
-                                placeholder="Fantasia ou CNPJ..."
+                                placeholder="Razão, fantasia ou CNPJ/CPF..."
                                 value={clienteSearchText}
                                 onChange={e => setClienteSearchText(e.target.value)}
                             />
@@ -3627,7 +3640,10 @@ const NovoPedido = () => {
                                         // A data e a condição de pagamento padrão serão atualizadas pelo useEffect de clienteId
                                     }}
                                 >
-                                    <div className="font-bold text-[15px] text-gray-900 mb-1 leading-tight tracking-tight">{c.NomeFantasia || c.Nome}</div>
+                                    <div className="font-bold text-[15px] text-gray-900 mb-1 leading-tight tracking-tight break-words">{nomeVenda(c).principal}</div>
+                                    {nomeVenda(c).secundario && (
+                                        <div className="text-[12px] text-gray-600 mb-1 leading-tight break-words">Razão: {nomeVenda(c).secundario}</div>
+                                    )}
                                     <div className="text-[13px] text-gray-500 flex flex-wrap items-center gap-x-1.5 gap-y-1 font-medium">
                                         <span>{c.Documento || 'S/ Documento'}</span>
                                         {c.End_Cidade && (

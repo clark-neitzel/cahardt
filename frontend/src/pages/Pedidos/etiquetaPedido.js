@@ -40,9 +40,11 @@ const fmtQtd = (q) => {
 function destinatarioCliente(c) {
     const fant = limpo(c.NomeFantasia);
     const raz = limpo(c.Nome);
+    // Etiqueta é papel que acompanha a mercadoria: RAZÃO SOCIAL grande (igual à nota fiscal) e a fantasia
+    // na linha de baixo (só se existir e for distinta). `sub` = linha secundária sob o nome (fantasia / contato do lead).
     return {
-        nome: fant || raz,
-        razao: fant && raz && normNome(fant) !== normNome(raz) ? raz : '',
+        nome: raz || fant,
+        sub: raz && fant && normNome(fant) !== normNome(raz) ? fant : '',
         endereco: [limpo(c.End_Logradouro), limpo(c.End_Numero)].filter(Boolean).join(', '),
         cidade: [limpo(c.End_Bairro), limpo(c.End_Cidade)].filter(Boolean).join(' · '),
         telefone: limpo(c.Telefone_Celular) || limpo(c.Telefone),
@@ -53,14 +55,14 @@ function destinatarioCliente(c) {
 export function deAmostra(a = {}) {
     const c = a.cliente || null;
     const l = a.lead || null;
-    let dest = { nome: '', razao: '', endereco: '', cidade: '', telefone: '' };
+    let dest = { nome: '', sub: '', endereco: '', cidade: '', telefone: '' };
     if (c) dest = destinatarioCliente(c);
-    else if (l) dest = { nome: limpo(l.nomeEstabelecimento), razao: limpo(l.contato) ? `Contato: ${limpo(l.contato)}` : '', endereco: '', cidade: limpo(l.cidade), telefone: limpo(l.whatsapp) };
+    else if (l) dest = { nome: limpo(l.nomeEstabelecimento), sub: limpo(l.contato) ? `Contato: ${limpo(l.contato)}` : '', endereco: '', cidade: limpo(l.cidade), telefone: limpo(l.whatsapp) };
     return {
         tipo: 'AMOSTRA',
         numeroTxt: a.numero != null ? `AM#${a.numero}` : 'AM#',
         nome: dest.nome || 'DESTINATÁRIO',
-        razao: dest.razao, endereco: dest.endereco, cidade: dest.cidade, telefone: dest.telefone,
+        sub: dest.sub, endereco: dest.endereco, cidade: dest.cidade, telefone: dest.telefone,
         lead: !c && !!l,
         entrega: dataBr(a.dataEntrega),
         vendedor: limpo(a.solicitadoPor?.nome),
@@ -78,7 +80,7 @@ export const dadosEtiquetaAmostra = deAmostra;
 
 /** Pedido (normal / especial / bonificação) → formato normalizado da etiqueta. */
 export function dePedido(p = {}) {
-    const dest = p.cliente ? destinatarioCliente(p.cliente) : { nome: '', razao: '', endereco: '', cidade: '', telefone: '' };
+    const dest = p.cliente ? destinatarioCliente(p.cliente) : { nome: '', sub: '', endereco: '', cidade: '', telefone: '' };
     // Local de entrega (só existe com o recurso ligado): entrega em outra loja / outro endereço → a etiqueta leva o endereço de LÁ;
     // pedido que ainda "falta escolher" sai com o endereço do cadastro + aviso "ENDEREÇO A CONFIRMAR".
     const le = localParaExibir(p.localEntrega, p.kitFestaPedido);
@@ -99,7 +101,7 @@ export function dePedido(p = {}) {
         tipo,
         numeroTxt: fmtNumero(p),
         nome: dest.nome || 'DESTINATÁRIO',
-        razao: dest.razao, endereco: dest.endereco, cidade: dest.cidade, telefone: dest.telefone,
+        sub: dest.sub, endereco: dest.endereco, cidade: dest.cidade, telefone: dest.telefone,
         lead: false,
         localAConfirmar,
         entrega: dia ? `${dia}${hora ? ` ${hora}` : ''}` : '',
@@ -221,7 +223,7 @@ export function montarEtiquetaPedido(d) {
     const n = d.itens.length;
 
     // ── cabeçalho completo (etiqueta 1) ──
-    const linhasDest = [d.razao, d.endereco, d.cidade, d.localAConfirmar ? '*** ENDEREÇO A CONFIRMAR ***' : '', d.telefone ? `Tel. ${d.telefone}` : '', d.lead ? 'Lead (ainda não é cliente)' : ''].filter(Boolean);
+    const linhasDest = [d.sub, d.endereco, d.cidade, d.localAConfirmar ? '*** ENDEREÇO A CONFIRMAR ***' : '', d.telefone ? `Tel. ${d.telefone}` : '', d.lead ? 'Lead (ainda não é cliente)' : ''].filter(Boolean);
     const mmObs = d.obs ? 11.5 : 0;
     // Cabeçalho da etiqueta 1 com o nome do destinatário em fonte de até `teto` pt; devolve o nome e a altura livre p/ itens.
     // 120 − borda − faixa − destinatário − datas − (margem+filete+cabeçalho dos itens) − obs − rodapé − folga

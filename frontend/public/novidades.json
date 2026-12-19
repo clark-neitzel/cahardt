@@ -1,5 +1,23 @@
 [
   {
+    "slug": "cartao-pedido",
+    "titulo": "Novo cartão do pedido na lista",
+    "resumo": "Na lista de Pedidos (e nas abas Especiais e Bonificação) o nome do cliente nunca mais é cortado: nome fantasia em destaque e razão social junto. No computador os avisos ficam ao lado do nome e cabem mais pedidos na tela. No celular o cartão ganhou botões maiores, entrega e cidade à vista, e criação, vendedor, embarque e observação em \"Mostrar mais\"; as ações extras ficam em \"⋯ Mais ações\". Nada foi removido e a busca continua achando por fantasia e razão social.",
+    "data": "2026-12-18"
+  },
+  {
+    "slug": "nome-da-nota",
+    "titulo": "Nome do cliente igual ao da nota",
+    "resumo": "Na separação de carga, etiqueta da bolsa, conferência, romaneio, entrega, caixa e cobrança, o nome em destaque agora é a razão social (o mesmo da nota fiscal de papel), com a fantasia logo abaixo e o número da NF ao lado do pedido. Na venda (Novo Pedido) a busca acha por razão, fantasia ou CNPJ, e os relatórios e CSVs ganharam duas colunas: Razão social e Fantasia. A nota fiscal em si não mudou.",
+    "data": "2026-12-18"
+  },
+  {
+    "slug": "produto-novo-no-pedido",
+    "titulo": "Aviso de produto novo no pedido",
+    "resumo": "Ao aprovar um pedido, etiquetas avisam se algum produto é NOVO para o cliente (nunca comprou) ou se ele VOLTOU a comprar (tinha parado nos últimos 3 pedidos), e também quando é o 1º pedido do cliente. Aparece na fila da Ana (Pedidos online) e na tela de Pedidos, no card e dentro do pedido, item por item. Serve para conferir a conversa quando a Ana lança um produto que o cliente não pediu. Só a equipe vê — o cliente nunca.",
+    "data": "2026-12-18"
+  },
+  {
     "slug": "finalizar-atendimentos-caixa",
     "titulo": "Caixa: finalizar clientes sem atendimento",
     "resumo": "Sobrou cliente da rota sem atendimento travando o dia? No Caixa, agora dá para marcar vários de uma vez, escolher o motivo e finalizar. Não cria atendimento — só registra que o cliente não foi atendido — e dá para desfazer. Quem opera o caixa usa pela linha laranja do 'Falta para fechar o dia'. Finalizar também tira a pendência de rota do vendedor, o Caixa passa a contar o atendimento registrado por qualquer pessoa e cliente com visitas pausadas não é mais cobrado.",

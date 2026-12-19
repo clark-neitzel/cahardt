@@ -8,6 +8,7 @@ import embarqueService from '../../../services/embarqueService';
 import { interpretarCodigoCarga, identidadeDoCodigo } from '../../../utils/codigoCarga';
 import { sinalizar, JANELA_REPETICAO_MS } from '../../../utils/feedbackBipe';
 import { foraDoCadastro, rotuloDaFaixa } from '../../../components/LocalEntrega/lojaUtils';
+import { nomesSaida, textoClienteSaida, textoNfSaida } from '../../../utils/nomeNotaSaida';
 
 /**
  * CONFERÊNCIA DE CARGA POR BIPAGEM — painel da doca.
@@ -71,7 +72,10 @@ const chaveItem = (tipo, id) => `${tipo}:${id}`;
  * "#904293 não está nesta carga" sozinho não ajuda ninguém. Campos podem vir nulos
  * (o `filter(Boolean)` é o que impede um "undefined" na tela).
  */
-const quemEh = (item) => [item?.cliente, item?.cidade, rotuloLocalItem(item)].filter(Boolean).join(' · ');
+const quemEh = (item) => [textoClienteSaida(item), textoNfSaida(item), item?.cidade, rotuloLocalItem(item)].filter(Boolean).join(' · ');
+
+/** "• #904293 — RAZÃO (Fantasia) · NF 123" — para listas e confirmações em texto puro (nome igual ao da nota). */
+const nomeComNf = (o) => [textoClienteSaida(o), textoNfSaida(o)].filter(Boolean).join(' · ');
 
 /**
  * "OUTRA LOJA" / "OUTRO ENDEREÇO" quando o volume NÃO vai ao endereço do cadastro ('' no caso normal).
@@ -434,7 +438,7 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
             const r = await embarqueService.concluirConferencia(embarqueId, confirmarFaltantes);
             if (!montadoRef.current) return;
             if (!r?.ok && r?.resultado === 'FALTAM') {
-                const lista = (r.faltantes || []).map(f => `• ${f.etiqueta}${f.cliente ? ` — ${f.cliente}` : ''}`).join('\n');
+                const lista = (r.faltantes || []).map(f => `• ${f.etiqueta}${nomeComNf(f) ? ` — ${nomeComNf(f)}` : ''}`).join('\n');
                 const segue = window.confirm(
                     `${r.mensagem}\n\nAinda não entraram no caminhão:\n${lista}\n\nConcluir mesmo assim? Fica registrado que a carga saiu incompleta.`
                 );
@@ -549,7 +553,7 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
                             <div className="mt-2 flex flex-wrap gap-2">
                                 {feedback.opcoes.map(o => {
                                     const codigo = codigoDaOpcao(o);
-                                    const rotulo = `${o.etiqueta}${o.cliente ? ` — ${o.cliente}` : ''}`;
+                                    const rotulo = `${o.etiqueta}${nomeComNf(o) ? ` — ${nomeComNf(o)}` : ''}`;
                                     return codigo ? (
                                         <button
                                             key={chaveItem(o.tipo, o.id)}
@@ -612,15 +616,17 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
                                     key={chaveItem(item.tipo, item.id)}
                                     className={`rounded-xl border p-3 ${item.conferidaEm ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'}`}
                                 >
-                                    <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center flex-wrap justify-between gap-2">
                                         <span className={`text-sm font-mono font-bold px-1.5 py-0.5 rounded ${corEtiqueta(item)}`}>{item.etiqueta}</span>
+                                        {nomesSaida(item).nf && <span className="text-xs font-bold px-2 py-1 rounded-full bg-house text-white whitespace-nowrap">NF {nomesSaida(item).nf}</span>}
                                         {item.conferidaEm ? (
                                             <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">✓ No caminhão</span>
                                         ) : (
                                             <span className="px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-700">falta bipar</span>
                                         )}
                                     </div>
-                                    <div className="mt-1.5 text-sm font-semibold text-gray-900 break-words">{item.cliente || '—'}</div>
+                                    <div className="mt-1.5 text-sm font-bold text-gray-900 break-words">{nomesSaida(item).principal || '—'}</div>
+                                    {nomesSaida(item).fantasia && <div className="text-sm font-semibold text-gray-700 break-words">{nomesSaida(item).fantasia}</div>}
                                     {rotuloLocalItem(item) ? (
                                         <div className="text-xs text-gray-600 flex flex-wrap items-center gap-1.5">
                                             <span>{item.cidade || '—'}</span>
@@ -668,7 +674,11 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
                                             <td className="px-4 py-3 whitespace-nowrap">
                                                 <span className={`text-sm font-mono font-bold px-1.5 py-0.5 rounded ${corEtiqueta(item)}`}>{item.etiqueta}</span>
                                             </td>
-                                            <td className="px-4 py-3 font-semibold text-gray-900">{item.cliente || '—'}</td>
+                                            <td className="px-4 py-3 font-semibold text-gray-900">
+                                                <div className="font-bold">{nomesSaida(item).principal || '—'}</div>
+                                                {nomesSaida(item).fantasia && <div className="text-sm font-semibold text-gray-700">{nomesSaida(item).fantasia}</div>}
+                                                {nomesSaida(item).nf && <span className="inline-block mt-1 text-xs font-bold px-2 py-0.5 rounded-full bg-house text-white">NF {nomesSaida(item).nf}</span>}
+                                            </td>
                                             <td className="px-4 py-3 text-gray-600">
                                                 {item.cidade || '—'}
                                                 {rotuloLocalItem(item) ? <> <ChipLocalItem item={item} /></> : null}
@@ -712,7 +722,7 @@ const ConferenciaCargaPanel = ({ embarqueId, onFechar, onSituacao, onCargaAltera
                                 <div className="mt-1.5 text-sm text-amber-900 leading-relaxed break-words">
                                     {faltantes.map(f => (
                                         <div key={chaveItem(f.tipo, f.id)}>
-                                            <b className="font-mono">{f.etiqueta}</b>{f.cliente ? ` — ${f.cliente}` : ''}{f.cidade ? ` · ${f.cidade}` : ''}{rotuloLocalItem(f) ? ` · ${rotuloLocalItem(f)}` : ''}
+                                            <b className="font-mono">{f.etiqueta}</b>{nomeComNf(f) ? ` — ${nomeComNf(f)}` : ''}{f.cidade ? ` · ${f.cidade}` : ''}{rotuloLocalItem(f) ? ` · ${rotuloLocalItem(f)}` : ''}
                                         </div>
                                     ))}
                                 </div>

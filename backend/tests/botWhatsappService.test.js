@@ -100,6 +100,26 @@ test('resposta "duplicado" -> tratado como sucesso (idempotência do bot), não 
     }
 });
 
+test('DDD 55 (RS) vale como está: 55996293920 vai como 5555996293920, sem consultar clienteTelefonePreferencia', async () => {
+    let consultouPreferencia = false;
+    const service = carregarServiceComMock({
+        botWhatsappEnvio: { create: async (args) => ({ id: 9, ...args.data }) },
+        clienteTelefonePreferencia: new Proxy({}, { get: () => { consultouPreferencia = true; return async () => null; } }),
+    });
+    const { chamadas, restaurar } = mockFetch(async () => respostaFetch(200, { status: 'enviado' }));
+    try {
+        const r = await service.enviar({ telefone: '55996293920', texto: 'Cópia do pedido', tipo: 'pedido', origem: 'teste', referencia: 'ref-ddd55' });
+        assert.equal(r.ok, true);
+        assert.equal(chamadas.length, 1);
+        assert.equal(JSON.parse(chamadas[0].opts.body).telefone, '5555996293920');
+        assert.equal(consultouPreferencia, false);
+        assert.equal(service.normalizarTelefone('5555996293920'), '5555996293920');
+        assert.equal(service.normalizarTelefone('996293920'), null); // sem DDD continua barrado
+    } finally {
+        restaurar();
+    }
+});
+
 test('texto > 2000 caracteres é cortado ANTES do POST', async () => {
     const registros = [];
     const service = carregarServiceComMock({

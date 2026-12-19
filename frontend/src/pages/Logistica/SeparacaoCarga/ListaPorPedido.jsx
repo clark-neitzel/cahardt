@@ -4,6 +4,7 @@ import FicouFaltando from './FicouFaltando';
 import { classe, celula, faltas, pedidoPronto, proximoPedido, separado, statusPedido } from './separacaoCalculo';
 import { TEXTOS_SEPARACAO } from './textos';
 import { foraDoCadastro, rotuloDaFaixa } from '../../../components/LocalEntrega/lojaUtils';
+import { nomesSaida } from '../../../utils/nomeNotaSaida';
 
 // "Joinville · OUTRA LOJA" — rótulo só quando o pedido vai para fora do cadastro (sem localEntrega = texto de sempre)
 const rotuloDoLocal = (x) => (x && foraDoCadastro(x.localEntrega) ? rotuloDaFaixa(x.localEntrega) : '');
@@ -37,6 +38,7 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
             {visiveis.map((x) => {
                 const pos = manual.indexOf(x.id);
                 const st = statusPedido(estado, idx, x, textos.pedidoStatus);
+                const nm = nomesSaida(x); // razão (igual à nota) + fantasia + nº da NF
                 const cab = [];
                 if (regra === 'CIDADE' && x.cidade !== cidadeAtual) { cidadeAtual = x.cidade; cab.push(<div key={`c-${x.id}`} className="cidh">{x.cidade || 'Sem cidade'}</div>); }
                 if (regra === 'MANUAL' && pos < 0 && !divisor && manual.length) { divisor = true; cab.push(<div key={`d-${x.id}`} className="cidh">{textos.semOrdem}</div>); }
@@ -48,9 +50,10 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
                                 <button type="button" className={`nb2 ${pos >= 0 ? 'tem' : ''}`} onClick={() => h.numerar(x.id)} aria-label="Ordem deste pedido">{pos >= 0 ? `${pos + 1}º` : '+'}</button>
                             )}
                             <button type="button" className={`pc ${ped && ped.id === x.id ? 'on' : ''}`} onClick={() => { setAberto(x.id); aoAbrir?.(); }}>
-                                <div className="c">{x.cliente}</div>
+                                <div className="c">{nm.principal}</div>
+                                {nm.fantasia && <div className="f">{nm.fantasia}</div>}
                                 <div className="d">{foraDoCadastro(x.localEntrega) ? cidadeComRotulo(x) : x.cidade}</div>
-                                <div className="l"><span className="nn">{x.etiqueta} · {x.itens.length} produto{x.itens.length > 1 ? 's' : ''}</span><span className={`bd ${st.cor}`}>{st.texto}</span></div>
+                                <div className="l"><span className="nn">{x.etiqueta}{nm.nf && <span className="nf">NF {nm.nf}</span>} · {x.itens.length} produto{x.itens.length > 1 ? 's' : ''}</span><span className={`bd ${st.cor}`}>{st.texto}</span></div>
                             </button>
                         </div>
                     </Fragment>
@@ -66,12 +69,14 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
         const ks = idx.porPedido.get(ped.id) || [];
         const b = estado.pedidos?.[ped.id]?.b || 0;
         const prox = proximoPedido(estado, idx, ordenados, ped.id);
+        const nmPed = nomesSaida(ped);
         const enfileirada = h.etiquetas.find((e) => e.pedidoId === ped.id);
         detalhe = (
             <>
                 <div className="dh">
-                    <div className="c">{ped.cliente}</div>
-                    <div className="d">{[foraDoCadastro(ped.localEntrega) ? cidadeComRotulo(ped) : ped.cidade, `Pedido ${ped.etiqueta}`, `Carga #${carga.numero}`].filter(Boolean).join(' · ')}</div>
+                    <div className="c">{nmPed.principal}</div>
+                    {nmPed.fantasia && <div className="f">{nmPed.fantasia}</div>}
+                    <div className="d">{[foraDoCadastro(ped.localEntrega) ? cidadeComRotulo(ped) : ped.cidade, `Pedido ${ped.etiqueta}`, `Carga #${carga.numero}`].filter(Boolean).join(' · ')}{nmPed.nf && <span className="nf">NF {nmPed.nf}</span>}</div>
                 </div>
                 <div className="lst">
                     {ks.filter((k) => !soFalta || classe(estado, idx, k) !== 'ok').map((k) => {
@@ -98,7 +103,7 @@ export default function ListaPorPedido({ carga, idx, estado, ordenados, aberto, 
                     {enfileirada && <p style={{ color: '#92400e', fontWeight: 800 }}>{enfileirada.status === 'ENVIANDO' ? 'Enviando para a impressora…' : enfileirada.status === 'ERRO' ? `Não saiu: ${enfileirada.erro || 'erro ao imprimir'}` : 'Etiquetas deste pedido guardadas — veja a faixa de cima.'}</p>}
                 </div>
                 {prox
-                    ? (<><button type="button" className="big o" onClick={() => { setAberto(prox.id); aoAbrir?.(); }}>Próximo pedido: {prox.cliente} ›</button>
+                    ? (<><button type="button" className="big o" onClick={() => { setAberto(prox.id); aoAbrir?.(); }}>Próximo pedido: {nomesSaida(prox).principal} ›</button>
                         <p className="dica">{textos.dicaProximo}</p></>)
                     : <div className="vazio">{textos.semOutroPedido}</div>}
             </>

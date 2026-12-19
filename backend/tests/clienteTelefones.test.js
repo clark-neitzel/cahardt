@@ -37,6 +37,7 @@ function carregar(mock, arquivo) {
 }
 
 const { avaliarTelefone } = require('../utils/telefoneWhatsapp');
+const { chaveTelefone } = require('../utils/telefoneChave');
 
 // ── 1. o que o número precisa ter ─────────────────────────────────────────
 test('avaliarTelefone: DDD + número ganha o 55 sozinho; com 55 fica como está', () => {
@@ -50,10 +51,8 @@ test('avaliarTelefone: DDD + número ganha o 55 sozinho; com 55 fica como está'
     assert.equal(avaliarTelefone(null).status, 'vazio');
 });
 
-test('avaliarTelefone: sem DDD, DDD inexistente, dígitos errados e "55 no lugar do DDD" são incompletos', () => {
+test('avaliarTelefone: sem DDD, DDD inexistente e dígitos errados são incompletos', () => {
     const motivo = (raw, opts) => { const r = avaliarTelefone(raw, opts); assert.equal(r.numero, null, raw); assert.equal(r.status, 'incompleto', raw); return r.motivo; };
-    assert.equal(motivo('55996293920'), 'ddd_55');              // Posto 44 Richter (Joinville)
-    assert.equal(motivo('5528995930'), 'ddd_55');
     assert.equal(motivo('99629-3920'), 'sem_ddd');
     assert.equal(motivo('34471023'), 'sem_ddd');
     assert.equal(motivo('0474299403'), 'sem_ddd');              // 047 + 7 dígitos
@@ -63,15 +62,29 @@ test('avaliarTelefone: sem DDD, DDD inexistente, dígitos errados e "55 no lugar
     assert.equal(motivo('0'), 'tamanho');
     assert.equal(motivo('4700000000'), 'numero_invalido');
     assert.equal(motivo('9999999999'), 'numero_invalido');
-    // DDD 55 de verdade (RS) só vale se o cadastro é do RS
-    assert.equal(avaliarTelefone('55996293920', { uf: 'RS' }).numero, '5555996293920');
+    assert.equal(motivo('5555888092707'), 'celular_sem_9');     // DDD 55 também passa pela régua normal
+});
+
+test('avaliarTelefone: DDD 55 (RS) vale como está, para qualquer UF, sem confirmação (Posto 44 Richter)', () => {
+    const esperado = { status: 'normalizado', numero: '5555996293920', motivo: null, rotulo: null };
+    assert.deepEqual(avaliarTelefone('55996293920'), esperado);                       // sem UF
+    assert.deepEqual(avaliarTelefone('55996293920', { uf: 'SC' }), esperado);        // Joinville
+    assert.deepEqual(avaliarTelefone('55996293920', { uf: 'RS' }), esperado);
+    assert.deepEqual(avaliarTelefone('55996293920', { uf: 'SC', ddd55Confirmado: false }), esperado);
+    assert.deepEqual(avaliarTelefone('5555996293920'), { status: 'ok', numero: '5555996293920', motivo: null, rotulo: null });
+    assert.equal(avaliarTelefone('5532221234').numero, '555532221234');              // fixo DDD 55
+    assert.equal(avaliarTelefone('5528995930').numero, '555528995930');              // celular antigo sem o 9
+    assert.equal(avaliarTelefone('47999998888', { uf: 'SC' }).numero, '5547999998888');
+    assert.equal(avaliarTelefone('5547999998888').status, 'ok');
+    assert.equal(avaliarTelefone('996293920').motivo, 'sem_ddd');                    // sem DDD continua incompleto
+    assert.equal(avaliarTelefone('5935778920').motivo, 'ddd_invalido');
 });
 
 test('botWhatsappService.normalizarTelefone usa a mesma régua (não manda mais 55996293920 para a Z-API)', () => {
     const bot = carregar({}, '../services/botWhatsappService');
     assert.equal(bot.normalizarTelefone('47999998888'), '5547999998888');
     assert.equal(bot.normalizarTelefone('5547999998888'), '5547999998888');
-    assert.equal(bot.normalizarTelefone('55996293920'), null);
+    assert.equal(bot.normalizarTelefone('55996293920'), '5555996293920');  // DDD 55 (RS) vale como está
     assert.equal(bot.normalizarTelefone('0474299403'), null);
     assert.equal(bot.normalizarTelefone('123'), null);
 });
@@ -114,10 +127,47 @@ test('montarTelefones: ordem gravada vem primeiro, chave que sumiu é ignorada, 
 
 test('montarTelefones: só número incompleto → sem preferido e semNumeroValido', () => {
     const { montarTelefones } = carregar({}, '../services/clienteTelefonesService');
-    const r = montarTelefones({ Telefone_Celular: '55996293920', End_Estado: 'SC' }, [], null);
+    const r = montarTelefones({ Telefone_Celular: '99629-3920', End_Estado: 'SC' }, [], null);
     assert.equal(r.preferido, null);
     assert.equal(r.pendencia.semNumeroValido, true);
-    assert.equal(r.pendencia.numeros[0].rotuloMotivo, 'Parece que falta o DDD (tem 55 no lugar do DDD)');
+    assert.equal(r.pendencia.numeros[0].rotuloMotivo, 'Falta o DDD');
+});
+
+test('montarTelefones: DDD 55 em cliente de SC é válido, preferido e sem pendência; ganha só um aviso informativo', () => {
+    const { montarTelefones } = carregar({}, '../services/clienteTelefonesService');
+    const AVISO = 'DDD 55 é do Rio Grande do Sul — confira se o número está certo';
+    // Posto 44 Richter (Joinville/SC)
+    const r = montarTelefones({ Telefone_Celular: '55996293920', End_Estado: 'SC' }, [], null);
+    assert.equal(r.preferido, '5555996293920');
+    assert.equal(r.pendencia, null);
+    assert.equal(r.telefones[0].valido, true);
+    assert.equal(r.telefones[0].status, 'normalizado');
+    assert.equal(r.telefones[0].aviso, AVISO);
+    // cliente do RS: sem aviso
+    assert.equal(montarTelefones({ Telefone_Celular: '55996293920', End_Estado: 'rs' }, [], null).telefones[0].aviso, null);
+    // UF não preenchida: sem aviso
+    assert.equal(montarTelefones({ Telefone_Celular: '55996293920' }, [], null).telefones[0].aviso, null);
+    // DDD diferente de 55: sem aviso
+    assert.equal(montarTelefones({ Telefone_Celular: '47999998888', End_Estado: 'SC' }, [], null).telefones[0].aviso, null);
+    // Richter: pessoa do WhatsApp COM conversa (17/12) pelo mesmo número: provado, sem aviso
+    const conversou = [{ id: 'k1', nome: 'Angelita', telefone: '55996293920', ultimoContatoEm: '2026-12-17T14:00:00.000Z' }];
+    const comContato = montarTelefones({ Telefone_Celular: '55996293920', End_Estado: 'SC' }, conversou, null);
+    assert.deepEqual(comContato.telefones[0].fontes, ['celular', 'contato']);
+    assert.equal(comContato.telefones[0].aviso, null);
+    // só pessoa do WhatsApp com conversa: sem aviso
+    assert.equal(montarTelefones({ End_Estado: 'SC' }, conversou, null).telefones[0].aviso, null);
+    // Caldo da Grzy (Joinville/SC): "telefone" 5528995930 é o CPF; contato de MIGRAÇÃO sem conversa não prova nada
+    const migracao = [{ id: 'k2', nome: null, telefone: '5528995930', ultimoContatoEm: null, origem: 'MIGRACAO' }];
+    const grzy = montarTelefones({ Telefone: '5528995930', End_Estado: 'SC' }, migracao, null);
+    assert.deepEqual(grzy.telefones[0].fontes, ['telefone', 'contato']);
+    assert.equal(grzy.telefones[0].aviso, AVISO);
+    // número marcado "funcionando" (respondeu) também prova
+    const func = montarTelefones({ Telefone_Celular: '55996293920', End_Estado: 'SC' }, [], { ordem: [], funcionandoChave: chaveTelefone('55996293920') });
+    assert.equal(func.telefones[0].funcionando, true);
+    assert.equal(func.telefones[0].aviso, null);
+    // confirmação antiga (legado) continua informativa e não muda nada
+    const leg = montarTelefones({ Telefone_Celular: '55996293920', End_Estado: 'SC' }, [], { ordem: [], ddd55Confirmados: ['5596293920'] });
+    assert.equal(leg.telefones[0].valido, true);
 });
 
 // ── 3. banco mockado: pendentes, ficha, rotas ──────────────────────────────
@@ -174,7 +224,7 @@ test('cadastros-pendentes: cliente completo com telefone incompleto entra em ace
     const mem = mockBanco({
         clientes: [
             cli('c-ok'),                                                     // completo, número bom: fora
-            cli('c-richter', { Telefone_Celular: '55996293920' }),           // completo, telefone incompleto: entra
+            cli('c-richter', { Telefone_Celular: '55996293920' }),           // DDD 55 (RS) vale como está: fora (era pendência até dez/2026)
             cli('c-incompleto', { Dia_de_entrega: null }),                   // falta campo, número bom
             cli('c-dois', { Dia_de_entrega: null, Telefone: '34471023' }),   // falta campo E telefone
             cli('c-contato'),                                                // telefone ruim só na pessoa do WhatsApp
@@ -186,21 +236,16 @@ test('cadastros-pendentes: cliente completo com telefone incompleto entra em ace
     await comApp(mem, async (request) => {
         const r = await request('GET', '/api/analytics/v1/cadastros-pendentes', { headers: LEITURA });
         assert.equal(r.status, 200);
-        assert.deepEqual(r.body.contagens, { acertar: 4, classificar: 1, telefone: 3 });
-        assert.deepEqual(r.body.data.map((d) => d.id).sort(), ['c-contato', 'c-dois', 'c-incompleto', 'c-richter']);
-        const richter = r.body.data.find((d) => d.id === 'c-richter');
-        assert.equal(richter.completo, true);
-        assert.deepEqual(richter.faltando, []);                              // a regra da Ana não muda
-        assert.deepEqual(richter.pendencias, [{ campo: 'telefoneIncompleto', rotulo: 'Telefone incompleto' }]);
-        assert.equal(richter.telefoneIncompleto.semNumeroValido, true);
-        assert.deepEqual(richter.telefoneIncompleto.numeros.map((n) => [n.final, n.motivo]), [['3920', 'ddd_55']]);
+        assert.deepEqual(r.body.contagens, { acertar: 3, classificar: 1, telefone: 2 });
+        assert.deepEqual(r.body.data.map((d) => d.id).sort(), ['c-contato', 'c-dois', 'c-incompleto']);
+        assert.equal(r.body.data.find((d) => d.id === 'c-richter'), undefined); // Posto 44 Richter não é mais pendência
         const dois = r.body.data.find((d) => d.id === 'c-dois');
         assert.deepEqual(dois.pendencias.map((p) => p.campo), ['diaEntrega', 'telefoneIncompleto']);
         assert.equal(r.body.data.find((d) => d.id === 'c-incompleto').telefoneIncompleto, null);
 
         const t = await request('GET', '/api/analytics/v1/cadastros-pendentes?grupo=telefone', { headers: LEITURA });
         assert.equal(t.status, 200);
-        assert.deepEqual(t.body.data.map((d) => d.id).sort(), ['c-contato', 'c-dois', 'c-richter']);
+        assert.deepEqual(t.body.data.map((d) => d.id).sort(), ['c-contato', 'c-dois']);
     });
 });
 
@@ -302,14 +347,8 @@ test('app: GET /clientes/:uuid/telefones; PUT ordem exige permissão de editar c
     } finally { await ok.close(); }
 });
 
-test('DDD 55 confirmado: cliente de SC com telefone do RS vira válido, sai de pendentes e pode desfazer', async () => {
-    // 1. função pura
-    assert.equal(avaliarTelefone('55996293920', { uf: 'SC' }).motivo, 'ddd_55');
-    assert.deepEqual(avaliarTelefone('55996293920', { uf: 'SC', ddd55Confirmado: true }), {
-        status: 'normalizado', numero: '5555996293920', motivo: null, rotulo: null,
-    });
-
-    // 2. PUT /clientes/:uuid/telefones/ddd55 (permissão, confirmar, desfazer, validações)
+test('DDD 55 legado: a confirmação na tela não é mais necessária (confirmar:true dá 400 limpo; confirmar:false segue 200)', async () => {
+    // PUT /clientes/:uuid/telefones/ddd55 (permissão, validações)
     const mem = mockBanco({
         clientes: [cli('c-rs', { End_Estado: 'SC', Telefone_Celular: '55996293920', Telefone: '47988095072' })],
         receber: ['c-rs'],
@@ -326,28 +365,30 @@ test('DDD 55 confirmado: cliente de SC com telefone do RS vira válido, sai de p
         assert.equal(nao55.status, 400);
         assert.equal(nao55.body.codigo, 'NAO_E_DDD_55');
 
-        // confirma que o 55 é DDD (RS)
-        const c1 = await ok.request('PUT', '/api/clientes/c-rs/telefones/ddd55', { body: { telefone: '55996293920', confirmar: true } });
-        assert.equal(c1.status, 200);
-        assert.equal(c1.body.preferido, '5555996293920');
-        assert.equal(c1.body.pendencia, null);
-        assert.equal(c1.body.telefones[0].ddd55Confirmado, true);
-        assert.equal(c1.body.telefones[0].valido, true);
-        assert.equal(mem.historico.at(-1).campo, 'telefoneDdd55');
+        // o número já vale como está: lista sem pendência, preferido com 5555…, e o aviso informativo
+        const l = await ok.request('GET', '/api/clientes/c-rs/telefones');
+        assert.equal(l.status, 200);
+        assert.equal(l.body.telefones[0].valido, true);
+        assert.equal(l.body.preferido, '5555996293920');
+        assert.equal(l.body.pendencia, null);
+        assert.match(l.body.telefones[0].aviso, /Rio Grande do Sul/);
 
-        // em cadastros-pendentes, não aparece mais como telefone incompleto
+        // "confirmar" não faz mais sentido: 400 com código claro (nunca 500)
+        const c1 = await ok.request('PUT', '/api/clientes/c-rs/telefones/ddd55', { body: { telefone: '55996293920', confirmar: true } });
+        assert.equal(c1.status, 400);
+        assert.equal(c1.body.codigo, 'NAO_E_DDD_55');
+
+        // desfazer (confirmar:false) continua respondendo 200 e não muda a validade do número
+        const c2 = await ok.request('PUT', '/api/clientes/c-rs/telefones/ddd55', { body: { telefone: '55996293920', confirmar: false } });
+        assert.equal(c2.status, 200);
+        assert.equal(c2.body.telefones[0].valido, true);
+        assert.equal(c2.body.preferido, '5555996293920');
+
+        // em cadastros-pendentes, não aparece como telefone incompleto
         await comApp(mem, async (request) => {
             const p = await request('GET', '/api/analytics/v1/cadastros-pendentes?grupo=telefone', { headers: LEITURA });
             assert.equal(p.status, 200);
             assert.equal(p.body.data.length, 0);
         });
-
-        // desfaz a confirmação → volta a ficar incompleto
-        const c2 = await ok.request('PUT', '/api/clientes/c-rs/telefones/ddd55', { body: { telefone: '55996293920', confirmar: false } });
-        assert.equal(c2.status, 200);
-        assert.equal(c2.body.telefones[0].ddd55Confirmado, false);
-        assert.equal(c2.body.telefones[0].motivo, 'ddd_55');
-        assert.equal(c2.body.preferido, '5547988095072');
-        assert.equal(mem.historico.filter((h) => h.campo === 'telefoneDdd55').length, 2);
     } finally { await ok.close(); }
 });
