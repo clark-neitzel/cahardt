@@ -1,5 +1,11 @@
 [
   {
+    "slug": "cartao-pedido",
+    "titulo": "Novo cartão do pedido na lista",
+    "resumo": "Na lista de Pedidos (e nas abas Especiais e Bonificação) o nome do cliente nunca mais é cortado: nome fantasia em destaque e razão social junto. No computador os avisos ficam ao lado do nome e cabem mais pedidos na tela. No celular o cartão ganhou botões maiores, entrega e cidade à vista, e criação, vendedor, embarque e observação em \"Mostrar mais\"; as ações extras ficam em \"⋯ Mais ações\". Nada foi removido e a busca continua achando por fantasia e razão social.",
+    "data": "2026-12-18"
+  },
+  {
     "slug": "nome-da-nota",
     "titulo": "Nome do cliente igual ao da nota",
     "resumo": "Na separação de carga, etiqueta da bolsa, conferência, romaneio, entrega, caixa e cobrança, o nome em destaque agora é a razão social (o mesmo da nota fiscal de papel), com a fantasia logo abaixo e o número da NF ao lado do pedido. Na venda (Novo Pedido) a busca acha por razão, fantasia ou CNPJ, e os relatórios e CSVs ganharam duas colunas: Razão social e Fantasia. A nota fiscal em si não mudou.",

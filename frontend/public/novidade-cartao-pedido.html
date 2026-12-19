@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Novo cartão do pedido na lista — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp -->
+<meta property="og:title" content="🆕 Novidade no Hardt App: o cartão do pedido ficou novo — nome do cliente completo e mais pedidos na tela">
+<meta property="og:description" content="Na lista de Pedidos o nome do cliente nunca mais é cortado (fantasia + razão social), os avisos ficam ao lado do nome e, no celular, o cartão ganhou botões maiores e o 'Mostrar mais'.">
+<meta property="og:type" content="website">
+<style>
+
+
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  .mock {
+    max-width: 440px;
+    margin: -68px auto 28px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28);
+    overflow: hidden;
+    text-align: left;
+  }
+  .mock-top { background: var(--house); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  .mock-top small { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .14em; color: rgba(255,255,255,.55); }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 14px 16px 16px; }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* ── tarja e chips (réplica do app) ── */
+  .tarja { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 2px; }
+  .tchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.25; }
+  .tchip.acima { background: #fef3c7; color: #92400e; }
+  .tchip.abaixo { background: #fee2e2; color: #b91c1c; }
+  .tchip.promo { background: #f3e8ff; color: #7e22ce; }
+  .caixa { display: flex; align-items: flex-start; gap: 8px; border-radius: 10px; border: 1px solid; padding: 8px 11px; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; }
+  .caixa.acima { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+  .caixa.abaixo { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+  .caixa.promo { background: #faf5ff; border-color: #e9d5ff; color: #7e22ce; }
+  .tol-nota { font-size: 10.5px; color: #6b756f; margin: 2px 2px 10px; }
+  .ped-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ped-num { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe; }
+  .ped-nome { font-size: 13px; font-weight: 800; flex: 1; min-width: 0; }
+  .ped-valor { font-size: 13px; font-weight: 800; }
+  .ped-info { font-size: 11px; color: #6b756f; margin-top: 3px; }
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #f3f4f6; color: #374151; margin-top: 6px; }
+  .item { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #ecebe5; font-size: 12.5px; }
+  .item:last-child { border-bottom: 0; }
+  .item b { color: var(--ink); }
+  .item small { display: block; font-size: 10.5px; color: #6b756f; }
+  .item .tchip { margin-top: 4px; font-size: 10.5px; }
+  .item-val { font-weight: 800; white-space: nowrap; }
+  .app-input.num { display: inline-block; width: 84px; text-align: right; font-weight: 800; margin: 0; }
+  .cfg-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #f7f6f2; border: 1px solid #edece6; border-radius: 10px; padding: 10px 12px; }
+  .cfg-linha .txt { flex: 1 1 180px; font-size: 12.5px; }
+  .cfg-linha .txt small { display: block; font-size: 10.5px; color: #6b756f; margin-top: 2px; }
+  .cfg-ctl { display: flex; align-items: center; gap: 6px; }
+  .aviso-int { background: var(--mint); color: var(--primary-dark); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; font-weight: 700; margin-top: 14px; }
+
+  /* ── avisos de compra (réplica do app) ── */
+  .tchip.novo { background: #e0f2fe; color: #075985; }
+  .tchip.voltou { background: #ccfbf1; color: #115e59; }
+  .tchip.primeiro { background: #e5e7eb; color: #374151; }
+  .caixa.novo { background: #f0f9ff; border-color: #bae6fd; color: #075985; }
+  .caixa.voltou { background: #f0fdfa; border-color: #99f6e4; color: #115e59; }
+  .caixa.primeiro { background: #f9fafb; border-color: #d1d5db; color: #374151; }
+  .tarja.col { flex-direction: column; align-items: flex-start; }
+  .tarja .linha { display: flex; flex-wrap: wrap; gap: 5px; }
+  .item .selos { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+  .item .selos .tchip { margin-top: 0; }
+  .leg-def { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; color: var(--ink-soft); margin-bottom: 10px; }
+  .leg-def .tchip { flex-shrink: 0; margin-top: 1px; }
+
+  /* ── cartão de pedido (réplica do app) ── */
+  .pc { background:#fff; border:1px solid #e5e3dc; border-radius:12px; padding:12px; font-size:12px; color:var(--ink); }
+  .pc + .pc { margin-top:10px; }
+  .pc-head { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:4px 10px; align-items:start; }
+  .pc-num { font-size:11px; font-weight:800; padding:2px 8px; border-radius:999px; background:var(--mint); color:var(--primary-dark); white-space:nowrap; display:inline-block; }
+  .pc-num.novo { background:var(--gold); color:#fff; font-size:10px; margin-right:4px; }
+  .pc-nomebloco { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; }
+  .pc-nome { font-size:14.5px; font-weight:800; line-height:1.25; overflow-wrap:anywhere; }
+  .pc-razao { font-size:10.5px; font-weight:600; text-transform:uppercase; letter-spacing:.02em; color:#5f6b66; overflow-wrap:anywhere; }
+  .pc-avisos { display:flex; flex-wrap:wrap; gap:4px; margin-top:3px; }
+  .pc-avisos .tchip { font-size:10.5px; padding:2px 8px; }
+  .pc-valor { font-size:15px; font-weight:800; white-space:nowrap; text-align:right; }
+  .pc-linha { display:flex; flex-wrap:wrap; gap:3px 14px; font-size:11.5px; color:#4b5563; margin-top:9px; }
+  .pc-linha b { color:var(--ink); font-weight:700; }
+  .pc-linha .forte { color:var(--ink); font-weight:700; }
+  .pc-obs { font-size:11px; font-style:italic; color:#374151; margin-top:5px; }
+  .pc-rodape { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; margin-top:10px; }
+  .selos { display:flex; flex-wrap:wrap; gap:4px; }
+  .sel { font-size:10px; font-weight:700; padding:3px 8px; border-radius:999px; text-transform:uppercase; border:1px solid; white-space:nowrap; }
+  .sel.verde { background:#f0fdf4; color:#15803d; border-color:#bbf7d0; }
+  .sel.azul { background:#eff6ff; color:#1d4ed8; border-color:#dbeafe; }
+  .bts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px; margin-left:auto; }
+  .bt { display:inline-flex; align-items:center; justify-content:center; gap:5px; font-size:11.5px; font-weight:700; padding:6px 11px; border-radius:999px; white-space:nowrap; }
+  .bt.wa { background:#f0fdf4; color:#15803d; }
+  .bt.dn { background:#f0fdfa; color:#0f766e; }
+  .bt.em { background:#f0f9ff; color:#0369a1; }
+  .bt.et { background:#fff; border:1px solid #d1d5db; color:#374151; }
+  .bt.bo { background:#eef1ff; color:#0030b9; }
+  .bt.dv { background:#fff; border:1px solid #dc2626; color:#b91c1c; }
+  .bt.det { background:#fff; border:1px solid var(--primary); color:var(--primary); }
+  .bt.cel { height:44px; min-width:44px; font-size:13px; }
+  .bt.cel.icone { width:44px; padding:0; font-size:16px; }
+  .bt.cel.det { flex:1; }
+  .bt.cel.icone { position:relative; }
+  .bt.cel.icone .pin { position:absolute; top:-6px; right:-6px; margin:0; }
+  .pc-mid { display:flex; flex-wrap:wrap; align-items:center; gap:3px 14px; min-width:0; }
+  .pc-num { justify-self:start; align-self:start; }
+  @media (max-width:560px) {
+    .pc-desk .pc-head { grid-template-columns:minmax(0,1fr) auto; }
+    .pc-desk .pc-mid { grid-column:1 / -1; grid-row:2; }
+    .pc-desk .pc-valor { grid-column:2; grid-row:1; }
+    .pc-desk .bts { margin-left:0; justify-content:flex-start; }
+  }
+
+  /* celular */
+  .pcm { max-width:340px; margin:0 auto; }
+  .pcm .pc-head { grid-template-columns:minmax(0,1fr) auto; }
+  .pcm .pc-nome { font-size:16px; }
+  .pcm .pc-valor { font-size:17px; }
+  .pcm .pc-nomebloco { display:block; grid-column:1 / -1; }
+  .pcm .pc-linha { gap:4px 14px; font-size:12.5px; }
+  .pcm-mais { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin-top:9px; }
+  .link-mais { flex:none; font-size:12.5px; font-weight:800; color:var(--primary-dark); padding:4px 0 4px 8px; }
+  .pcm-lista { border-top:1px solid #f0efe9; margin-top:8px; padding-top:8px; display:grid; gap:6px; font-size:12.5px; color:#374151; }
+  .pcm-lista b { color:var(--ink); }
+  .pcm-botoes { display:flex; align-items:center; gap:6px; border-top:1px solid #f0efe9; margin-top:10px; padding-top:9px; }
+  .pcm-botoes .grupo { display:flex; gap:6px; flex:none; }
+  .pcm-painel { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .pcm-painel .bt { width:100%; min-height:44px; font-size:12.5px; }
+  .mais-on { background:var(--mint); border:1px solid #d1d5db; }
+  .mais-off { background:#fff; border:1px solid #d1d5db; color:#374151; }
+
+  /* antes x agora no topo */
+  .hero-card { max-width:440px; margin:-68px auto 28px; background:#fff; border-radius:20px; box-shadow:0 18px 44px rgba(20,40,34,.28); overflow:hidden; text-align:left; }
+  .hero-card .mock-top { background:var(--house); }
+  .hero-card .mock-body { padding:14px 16px 16px; }
+  .antes { font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.12em; color:#9aa5a0; margin:0 0 5px; }
+  .antes.agora { color:var(--primary-dark); margin-top:12px; }
+  .nome-cortado { font-size:14px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:#f7f6f2; border-radius:8px; padding:7px 10px; color:#6b756f; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>O cartão do pedido ficou novo</h1>
+    <p>Na lista de <b>Pedidos</b>, o <b>nome do cliente aparece inteiro</b> (nunca mais cortado), os avisos ficam ao lado do nome e, no celular, os botões ficaram maiores e mais fáceis de tocar. Nada foi removido.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero-card" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">🧾</span>
+      <div>
+        <small>Pedidos · exemplo</small>
+        <strong>Antes e agora</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <p class="antes">Antes</p>
+      <div class="nome-cortado">Maria Aparecida Souza ME - Padaria Pão Qu…</div>
+      <p class="antes agora">Agora</p>
+      <div class="pc-nomebloco">
+        <span class="pc-nome">Padaria Pão Quente</span>
+        <span class="pc-razao">Maria Aparecida Souza ME</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">👁️</span>
+      <strong>Nome do cliente sempre inteiro</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>O <b>nome fantasia</b> aparece em destaque e a <b>razão social</b> logo ao lado (ou embaixo, no celular).</li>
+        <li>Se os dois nomes forem iguais, ou o cliente não tiver fantasia, aparece <b>um nome só</b>.</li>
+        <li>O nome <b>nunca é cortado</b> com "…". Se for comprido, ele quebra em duas linhas.</li>
+        <li><b>Buscar</b> continua funcionando: você acha o pedido tanto pelo nome fantasia quanto pela razão social.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">💻</span>
+      <strong>No computador: cartão mais baixo, mais pedidos na tela</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Os <b>avisos</b> (preço acima ou abaixo da tabela, produto novo, voltou a comprar, 1º pedido) ficam <b>ao lado do nome</b>.</li>
+        <li>Se a janela estiver estreita ou o zoom alto, os avisos <b>descem inteiros</b> para a linha de baixo. Nada fica escondido atrás do nome.</li>
+        <li><b>Entrega, cidade, vendedor, criação e embarque</b> ficam numa linha só. A <b>observação</b> vem logo abaixo.</li>
+        <li>Resultado: o cartão ocupa menos altura e <b>cabem mais pedidos na tela</b>, sem precisar rolar tanto.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">📱</span>
+      <strong>No celular: o essencial à vista, o resto em "Mostrar mais"</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Sempre à vista:</b> número, valor, nome completo (fantasia em cima, razão embaixo), os avisos logo abaixo, a <b>entrega</b> e a <b>cidade</b>.</li>
+        <li><b>Atrás do "Mostrar mais":</b> criação, quem lançou, vendedor, embarque e observação. Toque de novo em <b>"Mostrar menos"</b> para recolher.</li>
+        <li><b>Botões maiores</b>, mais fáceis de acertar com o dedo.</li>
+        <li>O <b>"Detalhes"</b> fica sempre no mesmo lugar, no canto direito.</li>
+        <li>Quando o pedido tem muitas ações, as extras vão para <b>"⋯ Mais ações"</b>, e lá cada botão tem o <b>nome escrito</b> (Etiqueta, E-mail da nota, Devolver...).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">✅</span>
+      <strong>Onde vale e o que continua igual</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Vale nas abas <b>Pedidos</b>, <b>Especiais</b> e <b>Bonificação</b>. A aba <b>Amostras</b> não mudou.</li>
+        <li><b>Nada foi removido:</b> todas as informações e todos os botões que existiam continuam lá, só mudaram de lugar.</li>
+        <li>As cores dos selos de situação (recebido, faturado, cancelado...) <b>continuam as mesmas</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1 -->
+  <div class="tela">
+    <div class="tela-titulo">💻 Tela 1 · Cartão no computador</div>
+    <div class="tela-corpo">
+      <div class="pc pc-desk">
+        <div class="pc-head">
+          <span class="pc-num">#4770</span>
+          <div class="pc-mid">
+            <div class="pc-nomebloco">
+              <span class="pc-nome">Padaria Pão Quente<span class="pin">1</span></span>
+              <span class="pc-razao">Maria Aparecida Souza ME</span>
+            </div>
+            <div class="pc-avisos">
+              <span class="tchip acima">↑ 2 itens acima da tabela</span>
+              <span class="tchip novo">✦ 1 item novo</span>
+              <span class="tchip voltou">↺ 1 item voltou</span><span class="pin">2</span>
+            </div>
+          </div>
+          <span class="pc-valor">R$ 3.482,90</span>
+        </div>
+        <div class="pc-linha">
+          <span class="forte">📅 Entrega 19/12/2026<span class="pin">3</span></span>
+          <span>📍 BLUMENAU - VELHA</span>
+          <span>Vendedor: <b>Marcos Vieira</b></span>
+          <span>🕒 Criação 17/12/2026 16:13</span>
+          <span>🚚 <b>Emb. #495</b> · Cláudio</span>
+        </div>
+        <div class="pc-obs">Observação: entregar pela porta lateral.<span class="pin">4</span></div>
+        <div class="pc-rodape">
+          <div class="selos"><span class="sel verde">Recebido</span><span class="sel verde">Faturado</span></div>
+          <div class="bts">
+            <span class="bt wa">💬 WhatsApp</span>
+            <span class="bt dn">📄 DANFE</span>
+            <span class="bt et">🏷 Etiqueta</span>
+            <span class="bt det">Detalhes<span class="pin">5</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Nome fantasia em destaque</b> e, logo ao lado, a <b>razão social</b> em letras pequenas. Nenhum dos dois é cortado.</span></div>
+      <div><span class="pin">2</span><span><b>Avisos ao lado do nome</b>: preço acima/abaixo da tabela, produto novo, voltou a comprar, 1º pedido. Se faltar espaço, descem inteiros para a linha de baixo.</span></div>
+      <div><span class="pin">3</span><span><b>Uma linha só</b> com entrega, cidade, vendedor, criação e embarque.</span></div>
+      <div><span class="pin">4</span><span><b>Observação</b> do pedido logo abaixo, em itálico.</span></div>
+      <div><span class="pin">5</span><span><b>Selos de situação</b> à esquerda e <b>botões</b> à direita, com "Detalhes" sempre no final.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Cartão no celular (fechado)</div>
+    <div class="tela-corpo">
+      <div class="pc pcm">
+        <div class="pc-head">
+          <div><span class="pc-num novo">NOVO</span><span class="pc-num">#4772</span></div>
+          <span class="pc-valor">R$ 1.268,40</span>
+          <div class="pc-nomebloco">
+            <div class="pc-nome">Mercado Bom Preço Express Centro<span class="pin">1</span></div>
+            <div class="pc-razao">Comercial Bom Preço de Alimentos e Bebidas Ltda</div>
+            <div class="pc-avisos">
+              <span class="tchip novo">✦ 2 itens novos</span>
+              <span class="tchip voltou">↺ 1 item voltou</span><span class="pin">2</span>
+            </div>
+          </div>
+        </div>
+        <div class="pc-linha">
+          <span class="forte">📅 Entrega 19/12/2026</span>
+          <span>📍 INDAIAL - ESTRADA DAS AREIAS</span><span class="pin" style="margin:0">3</span>
+        </div>
+        <div class="pcm-mais">
+          <div class="selos"><span class="sel azul">Aberto</span></div>
+          <span class="link-mais">Mostrar mais ⌄<span class="pin">4</span></span>
+        </div>
+        <div class="pcm-botoes">
+          <div class="grupo">
+            <span class="bt cel icone wa">💬</span>
+            <span class="bt cel icone mais-off">⋯</span>
+          </div>
+          <span class="bt cel" style="background:var(--primary);color:#fff;flex:1">Editar</span>
+          <span class="bt cel det">Detalhes<span class="pin">5</span></span>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Nome completo</b>: fantasia em cima, razão social embaixo. Mesmo comprido, aparece inteiro.</span></div>
+      <div><span class="pin">2</span><span><b>Avisos</b> logo abaixo do nome, sem precisar abrir nada.</span></div>
+      <div><span class="pin">3</span><span><b>Entrega e cidade</b> sempre à vista.</span></div>
+      <div><span class="pin">4</span><span><b>"Mostrar mais"</b>: toque para ver criação, quem lançou, vendedor, embarque e observação.</span></div>
+      <div><span class="pin">5</span><span><b>Botões maiores</b>. O <b>"Detalhes"</b> fica sempre no mesmo canto, mesmo quando muda o resto.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Celular: Mostrar mais e Mais ações</div>
+    <div class="tela-corpo">
+      <div class="pc pcm">
+        <div class="pc-head">
+          <span class="pc-num">#4770</span>
+          <span class="pc-valor">R$ 3.482,90</span>
+          <div class="pc-nomebloco">
+            <div class="pc-nome">Padaria Pão Quente</div>
+            <div class="pc-razao">Maria Aparecida Souza ME</div>
+            <div class="pc-avisos">
+              <span class="tchip acima">↑ 2 itens acima da tabela</span>
+              <span class="tchip novo">✦ 1 item novo</span>
+            </div>
+          </div>
+        </div>
+        <div class="pc-linha">
+          <span class="forte">📅 Entrega 19/12/2026</span>
+          <span>📍 BLUMENAU - VELHA</span>
+        </div>
+        <div class="pcm-mais">
+          <div class="selos"><span class="sel verde">Recebido</span><span class="sel verde">Faturado</span></div>
+          <span class="link-mais">Mostrar menos ⌃<span class="pin">1</span></span>
+        </div>
+        <div class="pcm-lista">
+          <div>🕒 Criação <b>17/12/2026 16:13</b> · por <b>Letícia</b></div>
+          <div>👤 Vendedor: <b>Marcos Vieira</b></div>
+          <div>🚚 Embarque #495 · <b>Cláudio</b></div>
+          <div style="font-style:italic">💬 Observação: entregar pela porta lateral<span class="pin">2</span></div>
+        </div>
+        <div class="pcm-botoes">
+          <div class="grupo">
+            <span class="bt cel icone wa">💬</span>
+            <span class="bt cel icone dn">📄</span>
+            <span class="bt cel icone mais-on">⋯<span class="pin">3</span></span>
+          </div>
+          <span class="bt cel det">Detalhes<span class="pin">5</span></span>
+        </div>
+        <div class="pcm-painel">
+          <span class="bt bo">Boleto (Asaas)</span>
+          <span class="bt em">✉ E-mail da nota</span>
+          <span class="bt et">🏷 Etiqueta</span>
+          <span class="bt dv">↩ Devolver<span class="pin">4</span></span>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Depois de tocar em <b>"Mostrar mais"</b>, o texto vira <b>"Mostrar menos"</b>. Toque de novo para recolher.</span></div>
+      <div><span class="pin">2</span><span>Aparecem <b>criação, quem lançou, vendedor, embarque e observação</b>.</span></div>
+      <div><span class="pin">3</span><span><b>"⋯ Mais ações"</b>: guarda os botões que não cabem na linha. Toque para abrir e para fechar.</span></div>
+      <div><span class="pin">4</span><span>No painel, <b>cada botão tem o nome escrito</b> e ocupa uma área grande para o toque.</span></div>
+      <div><span class="pin">5</span><span><b>"Detalhes"</b> continua sempre no canto direito, no mesmo lugar de todos os cartões.</span></div>
+    </div>
+  </div>
+
+  <div class="aviso-int">💡 Se alguma informação "sumiu" no celular, procure em <b>"Mostrar mais"</b> ou em <b>"⋯ Mais ações"</b>. Nenhuma foi removida.</div>
+
+  <!-- ══════════ COMO USAR ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app:</b> toque no ícone de atualizar ↻ (ou feche e abra o app).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div>Abra <b>Pedidos</b>. O novo cartão já aparece, também nas abas <b>Especiais</b> e <b>Bonificação</b>.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>No celular, toque em <b>"Mostrar mais"</b> para ver criação, vendedor, embarque e observação.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div>Não achou um botão? Toque em <b>"⋯ Mais ações"</b>: lá estão Etiqueta, E-mail da nota, Devolver e outros, com o nome escrito.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">5</span>
+      <div>Para procurar um pedido, use a <b>busca</b>: ela acha pelo nome fantasia e também pela razão social.</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece a novidade.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>
