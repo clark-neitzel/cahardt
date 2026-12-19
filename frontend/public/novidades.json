@@ -1,5 +1,11 @@
 [
   {
+    "slug": "devolucao-fornecedor",
+    "titulo": "Devolução ao fornecedor com nota pelo app",
+    "resumo": "Em Financeiro → Notas Recebidas, dentro da nota aberta, agora tem a caixa \"Devolução ao fornecedor\": escolha o que volta (total ou parcial), escreva o motivo e o app emite a NF-e de devolução com o ICMS proporcional já calculado e a nota original referenciada. Dá para baixar DANFE e XML e cancelar dentro do prazo de 24h. Atenção: o app não ajusta o estoque, não ajusta o Contas a Pagar e não envia e-mail ao fornecedor — esses três passos continuam manuais. Só quem é administrador ou tem \"Pode Emitir Notas\" emite.",
+    "data": "2026-12-19"
+  },
+  {
     "slug": "cartao-pedido",
     "titulo": "Novo cartão do pedido na lista",
     "resumo": "Na lista de Pedidos (e nas abas Especiais e Bonificação) o nome do cliente nunca mais é cortado: nome fantasia em destaque e razão social junto. No computador os avisos ficam ao lado do nome e cabem mais pedidos na tela. No celular o cartão ganhou botões maiores, entrega e cidade à vista, e criação, vendedor, embarque e observação em \"Mostrar mais\"; as ações extras ficam em \"⋯ Mais ações\". Nada foi removido e a busca continua achando por fantasia e razão social.",

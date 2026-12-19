@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Devolução ao fornecedor pelo app — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem og:image: cartão compacto) -->
+<meta property="og:title" content="Novidade no Hardt App: devolução ao fornecedor com a nota fiscal emitida pelo app">
+<meta property="og:description" content="Mercadoria veio errada ou faltando? Agora a NF-e de devolução ao fornecedor sai direto do app, dentro da nota recebida. Veja o passo a passo.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 44px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.78);
+    font-size: 16px;
+    max-width: 48ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); overflow-wrap: anywhere; }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  .aviso {
+    background: #fff7e0;
+    border: 1px solid #ecd9a0;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    color: #6b5415;
+    margin: 4px 0 10px;
+  }
+  .aviso b { color: #4d3b0a; }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); min-width: 0; overflow-wrap: anywhere; }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 14px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+    overflow-wrap: anywhere;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #8a958f; margin-bottom: 2px; }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+    text-align: center;
+  }
+  .app-btn { text-transform: none; letter-spacing: 0; line-height: 1.2; }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-btn.neutro { background: #fff; border: 1.5px solid #d0cdc4; color: #44504a; }
+  .app-btn.perigo { background: #dc2626; }
+  .app-btn.perigo-claro { background: #fff; border: 1.5px solid #fca5a5; color: #b91c1c; }
+  .linha-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .faixa {
+    border-radius: 9px;
+    padding: 8px 10px;
+    font-size: 12px;
+    margin-bottom: 10px;
+    border: 1px solid;
+  }
+  .faixa.prod { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .faixa.homo { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+  .faixa.info { background: #f3f2ed; border-color: #e5e3dc; color: #44504a; }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .badge.verde { background: #dcfce7; color: #166534; }
+  .badge.ambar { background: #fef3c7; color: #b45309; }
+  .item-card {
+    border: 1px solid #e5e3dc;
+    border-radius: 10px;
+    padding: 10px;
+    background: #fff;
+    font-size: 12.5px;
+    margin-bottom: 8px;
+  }
+  .item-card .nome { font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .item-card .miudo { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 11.5px; color: var(--ink-soft); }
+  .item-card .miudo b { color: var(--ink); }
+  .qtd-linha { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .qtd-linha .app-input { flex: 1; margin: 0; text-align: right; font-weight: 700; }
+  .qtd-linha a { font-size: 11.5px; font-weight: 700; color: var(--primary); text-decoration: underline; white-space: nowrap; }
+  .totais { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .totais > div { background: #fff; border: 1px solid #e5e3dc; border-radius: 9px; padding: 7px 10px; font-size: 11px; color: var(--ink-soft); }
+  .totais > div b { display: block; font-size: 14px; color: var(--ink); }
+  .totais > div.destaque { background: rgba(212,233,226,.6); border-color: rgba(0,117,74,.3); }
+  .rotulo-sec { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; color: #6b756f; margin: 12px 0 6px; }
+  .nota-miuda { font-size: 11.5px; color: var(--ink-soft); margin: 8px 0 0; }
+  .folha {
+    background: #fff;
+    border-radius: 14px 14px 0 0;
+    border: 1px solid #e5e3dc;
+    padding: 14px;
+    box-shadow: 0 -4px 14px rgba(0,0,0,.08);
+    font-size: 12.5px;
+  }
+  .folha h4 { margin: 0 0 8px; font-size: 14px; }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda div > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+  .exemplo-aviso { font-size: 12px; color: var(--ink-soft); margin: -2px 4px 12px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>Devolução ao fornecedor<br>com a nota emitida pelo app</h1>
+    <p>Chegou mercadoria errada, faltando ou estragada? Agora a NF-e de devolução ao fornecedor sai direto do app, de dentro da nota recebida — com o imposto já calculado e a nota original referenciada.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- ══════════ O QUE É ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">↩️</span>
+      <strong>Para que serve</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Quando a gente <b>devolve uma compra para o fornecedor</b> (mercadoria faltante, errada, avariada), é preciso emitir uma <b>nota fiscal de saída</b> em nome dele. Antes isso era feito fora do app.</li>
+        <li>Agora você faz tudo em <b>Financeiro → Notas Recebidas</b>: abre a nota da compra, escolhe o que volta, e o app emite a NF-e.</li>
+        <li>Pode devolver a nota <b>inteira</b> ou só <b>uma parte</b> — e devolver mais de uma vez, até zerar o saldo da nota.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🔑</span>
+      <strong>Quem pode emitir</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Quem é <b>administrador</b> ou tem a permissão <b>"Pode Emitir Notas"</b>.</li>
+        <li>Quem só tem acesso às Notas Recebidas <b>não vê o botão de emitir</b>, mas enxerga as devoluções já feitas (e pode baixar DANFE e XML).</li>
+        <li>A caixa de devolução só aparece em <b>nota de mercadoria (NF-e) que tem o XML salvo</b> no app. Nota de serviço (NFS-e) não tem devolução.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🤖</span>
+      <strong>O que o app faz sozinho</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Calcula o imposto proporcional:</b> usa a mesma base e a mesma alíquota de ICMS da nota original, só que na quantidade que você está devolvendo. Quem calcula é o sistema — você só escolhe as quantidades.</li>
+        <li><b>Usa o código fiscal que a contabilidade pediu:</b> CSOSN 900 (Simples Nacional), sem IBS/CBS.</li>
+        <li><b>Referencia a nota original</b> (chave da NF-e de compra) dentro da nota de devolução.</li>
+        <li><b>Preenche o fornecedor</b> com os dados que vieram no XML da nota de compra (nome, CNPJ, IE e endereço).</li>
+        <li><b>Escolhe o CFOP padrão</b> (5201 para fornecedor de SC, 6201 para outro estado). Dá para trocar na janela, se a contabilidade orientar.</li>
+        <li><b>Escreve o motivo e a referência</b> no texto da nota.</li>
+        <li><b>Impede devolver mais do que foi comprado:</b> o app desconta o que já foi devolvido antes e trava o que passar do saldo. Também evita nota em dobro por clique repetido.</li>
+        <li><b>Mostra se é PRODUÇÃO ou HOMOLOGAÇÃO</b> (teste) antes de você confirmar.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">✋</span>
+      <strong>O que o app NÃO faz sozinho (atenção!)</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <div class="aviso"><b>Estoque e Contas a Pagar não são mexidos.</b> Depois de emitir, faça esses dois acertos manualmente.</div>
+      <ul>
+        <li><b>Não ajusta o estoque:</b> a mercadoria devolvida continua contada no estoque até você dar a baixa.</li>
+        <li><b>Não ajusta o Contas a Pagar:</b> o título da compra continua do mesmo valor até você acertar com o fornecedor.</li>
+        <li><b>Não envia e-mail ao fornecedor.</b> Se ele pedir a nota, toque em <b>XML</b>, baixe o arquivo e mande você mesmo (e-mail ou WhatsApp). Alguns fornecedores indicam na própria nota de compra o e-mail certo para receber o XML de devolução.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">⏱️</span>
+      <strong>Errou? Cancelamento só dentro do prazo</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Na devolução autorizada aparece o botão <b>"Cancelar"</b>. Você precisa escrever uma <b>justificativa de 15 a 255 caracteres</b> (o app mostra a contagem).</li>
+        <li>A SEFAZ só aceita o cancelamento <b>dentro do prazo — em regra, 24 horas depois da autorização</b>. Passou disso, o app mostra a recusa e a nota não é cancelada.</li>
+        <li>Depois de cancelada, o saldo daquela quantidade <b>volta</b> a ficar disponível para uma nova devolução.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">⚠️</span>
+      <strong>Deu erro ou "não se sabe se a nota foi emitida"?</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <div class="aviso"><b>Nunca tente emitir de novo na hora.</b> Se a primeira já tiver saído, a segunda vira nota em dobro.</div>
+      <ul>
+        <li>Se a janela mostrar <b>"Não se sabe se a nota foi emitida"</b> (internet caiu, servidor demorou), <b>não clique em emitir outra vez</b>. O botão de emitir fica travado nessa janela de propósito.</li>
+        <li>Feche a janela, <b>aguarde alguns instantes</b> e olhe a lista "Devoluções a fornecedor desta nota". Se a devolução aparecer, toque em <b>"Consultar"</b> para atualizar a situação na SEFAZ.</li>
+        <li>Enquanto a SEFAZ responde, a devolução fica <b>"Processando"</b> e a tela se atualiza sozinha. Também dá para tocar em Consultar.</li>
+        <li>Se a nota aparecer como <b>"Rejeitada"</b>, a mensagem da SEFAZ vem na tela ("Retorno do envio"). Rejeitada = a nota <b>não</b> foi emitida; corrija o que ela pede e emita de novo.</li>
+        <li>Na dúvida, chame quem cuida das notas fiscais antes de repetir.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app, sem mistério</div>
+  <p class="exemplo-aviso">Os nomes, números e valores abaixo são só um exemplo.</p>
+
+  <!-- TELA 1 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Notas Recebidas → nota aberta: a caixa de devolução</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">↩️ Devolução ao fornecedor<span class="pin">1</span></div>
+        <div class="app-card-body">
+          <div class="app-btn">↩ Emitir devolução<span class="pin">2</span></div>
+          <div class="rotulo-sec" style="margin-top:12px;">Devoluções a fornecedor desta nota<span class="pin">3</span></div>
+          <div class="item-card" style="margin-bottom:0;">
+            <span class="badge verde">Autorizada</span> <b>NF-e 1234 · série 1</b>
+            <div style="color:var(--ink-soft);font-size:11.5px;margin-top:3px;">1 CX de Banha suína 18 kg · R$ 207,54</div>
+          </div>
+          <p class="nota-miuda">A devolução não ajusta o estoque nem o Contas a Pagar: faça esses dois acertos manualmente.<span class="pin">4</span></p>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>A caixa <b>"Devolução ao fornecedor"</b> fica dentro da nota aberta, em <b>Financeiro → Notas Recebidas</b>.</span></div>
+      <div><span class="pin">2</span><span>O botão <b>"Emitir devolução"</b> abre a janela da Tela 2. Ele fica cinza, com a explicação ao lado, quando <b>não dá para devolver</b>: tudo já devolvido, devolução em processamento ou nota que não permite.</span></div>
+      <div><span class="pin">3</span><span>Aqui ficam <b>todas as devoluções já feitas</b> daquela nota, com a situação de cada uma (Processando, Autorizada, Rejeitada, Cancelada).</span></div>
+      <div><span class="pin">4</span><span>O lembrete que vale ouro: <b>estoque e Contas a Pagar você acerta na mão.</b></span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Janela "Devolução ao fornecedor" — escolher o que volta</div>
+    <div class="tela-corpo">
+      <div class="faixa prod">Ambiente de <b>PRODUÇÃO</b>: é uma nota fiscal de verdade, enviada à SEFAZ.<span class="pin">1</span></div>
+      <div class="item-card" style="background:#f9f8f5;">
+        <div class="nome">Fornecedor Exemplo S.A.</div>
+        <div style="font-size:11.5px;color:var(--ink-soft);">NF-e de origem 5678 · série 1 · 16/12/2026</div>
+      </div>
+      <div class="rotulo-sec" style="display:flex;align-items:center;">O que vai voltar<span class="pin">2</span>
+        <span style="margin-left:auto;display:flex;gap:6px;"><span class="app-btn neutro" style="padding:5px 10px;font-size:11px;">Zerar</span><span class="app-btn claro" style="padding:5px 10px;font-size:11px;">Devolver tudo</span></span>
+      </div>
+      <div class="item-card">
+        <div class="nome">BANHA SUINA 18KG</div>
+        <div class="miudo">
+          <span>Na nota: <b>10 CX</b></span><span>Já devolvida: <b>0</b></span>
+          <span>Unitário: <b>R$ 207,54</b></span><span>CST 00</span>
+          <span>Base: R$ 2.075,40</span><span>ICMS 12%: R$ 249,05</span>
+        </div>
+        <div style="font-size:12px;font-weight:600;margin-top:8px;">Quantidade a devolver (CX)</div>
+        <div class="qtd-linha"><div class="app-input">1</div><a>tudo (10)</a><span class="pin" style="margin:0;">3</span></div>
+      </div>
+      <div style="display:grid;gap:8px;margin-top:6px;">
+        <div class="app-input" style="margin:0;"><small>CFOP</small>5201<span class="pin">4</span></div>
+        <div class="app-input" style="margin:0;"><small>Motivo da devolução *</small>Mercadoria faltante na entrega<span class="pin">5</span></div>
+      </div>
+      <div class="rotulo-sec">Prévia da nota<span class="pin">6</span></div>
+      <div class="item-card" style="margin-bottom:0;">
+        <div class="nome">BANHA SUINA 18KG</div>
+        <div style="font-size:11.5px;color:var(--ink-soft);">1 CX × R$ 207,54 = R$ 207,54<br>CSOSN 900 · base R$ 207,54 · 12% · ICMS <b style="color:var(--ink);">R$ 24,90</b></div>
+      </div>
+      <div class="totais">
+        <div>Produtos<b>R$ 207,54</b></div>
+        <div>Base de ICMS<b>R$ 207,54</b></div>
+        <div>ICMS<b>R$ 24,90</b></div>
+        <div class="destaque">Valor da nota<b>R$ 207,54</b></div>
+      </div>
+      <div style="margin-top:12px;text-align:right;"><span class="app-btn">➤ Emitir NF-e de devolução<span class="pin" style="background:var(--gold);">7</span></span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>A faixa do topo avisa o ambiente:</b> vermelha = PRODUÇÃO (nota de verdade); amarela = HOMOLOGAÇÃO (teste, sem valor fiscal).</span></div>
+      <div><span class="pin">2</span><span>Lista dos itens da compra. <b>"Devolver tudo"</b> preenche tudo de uma vez; <b>"Zerar"</b> limpa. No computador a lista aparece em tabela.</span></div>
+      <div><span class="pin">3</span><span>Digite <b>quanto vai voltar</b> (use o "tudo" para o saldo do item). O app mostra o que já foi devolvido e <b>não deixa passar do saldo</b>.</span></div>
+      <div><span class="pin">4</span><span><b>CFOP:</b> já vem o padrão (5201 em SC / 6201 outro estado). Só troque se a contabilidade orientar.</span></div>
+      <div><span class="pin">5</span><span><b>Motivo (obrigatório):</b> vai escrito na nota. Seja claro e curto.</span></div>
+      <div><span class="pin">6</span><span><b>Prévia calculada pelo sistema</b>, item a item e com os totais. Muda sozinha quando você troca quantidade ou CFOP. O app só deixa emitir com a prévia atualizada.</span></div>
+      <div><span class="pin">7</span><span>Com quantidade e motivo preenchidos, o botão <b>"Emitir NF-e de devolução"</b> libera e abre a janelinha de confirmação (Tela 3).</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Confirmação antes de emitir</div>
+    <div class="tela-corpo" style="padding-bottom:0;">
+      <div class="folha">
+        <h4>Emitir esta NF-e de devolução?</h4>
+        <div class="faixa prod">Ambiente de <b>PRODUÇÃO</b>: é uma nota fiscal de verdade, enviada à SEFAZ.<span class="pin">1</span></div>
+        <div style="color:#44504a;line-height:1.5;">
+          Para <b>Fornecedor Exemplo S.A.</b>, CFOP 5201.<br>
+          1 CX de BANHA SUINA 18KG<span class="pin">2</span><br>
+          <div style="padding-top:5px;">Valor da nota <b>R$ 207,54</b> · ICMS <b>R$ 24,90</b></div>
+          <div style="color:var(--ink-soft);">Motivo: Mercadoria faltante na entrega</div>
+        </div>
+        <div class="linha-btns" style="margin-top:12px;justify-content:flex-end;">
+          <span class="app-btn neutro">Voltar</span>
+          <span class="app-btn perigo">Emitir em PRODUÇÃO<span class="pin" style="background:var(--gold);">3</span></span>
+        </div>
+        <div style="height:6px;"></div>
+        <div class="faixa homo" style="margin:10px 0 0;">Em teste, a faixa é amarela: <b>Ambiente de HOMOLOGAÇÃO (teste): a nota não tem valor fiscal.</b> O botão vira <b>"Emitir em homologação"</b> (verde).<span class="pin">4</span></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>Última chance de conferir o ambiente: <b>vermelho = nota de verdade</b>, enviada à SEFAZ.</span></div>
+      <div><span class="pin">2</span><span>Resumo do que vai sair: <b>fornecedor, CFOP, itens e quantidades, valor da nota, ICMS e motivo</b>. Confira antes de seguir.</span></div>
+      <div><span class="pin">3</span><span>O botão diz claramente onde vai emitir: <b>"Emitir em PRODUÇÃO"</b> (vermelho) ou <b>"Emitir em homologação"</b> (verde). <b>"Voltar"</b> não emite nada. Toque uma vez só e aguarde o "Enviando…".</span></div>
+      <div><span class="pin">4</span><span>Em homologação (ambiente de teste) a faixa muda para amarelo e a nota <b>não tem valor fiscal</b>.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 4 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 4 · Devolução emitida (Autorizada)</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">↩️ Devolução ao fornecedor</div>
+        <div class="app-card-body">
+          <div class="item-card" style="margin-bottom:0;">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+              <div><span class="badge verde">Autorizada</span><span class="pin">1</span> <b style="font-size:12.5px;">NF-e 1234 · série 1</b></div>
+              <b style="white-space:nowrap;">R$ 207,54</b>
+            </div>
+            <div style="font-size:11px;color:var(--ink-soft);margin-top:5px;">19/12/2026 · por Maria · CFOP 5201</div>
+            <div style="font-size:12px;margin-top:4px;">1 CX de BANHA SUINA 18KG</div>
+            <div style="font-size:11.5px;color:var(--ink-soft);">Motivo: Mercadoria faltante na entrega</div>
+            <div style="font-size:10.5px;color:#8a958f;overflow-wrap:anywhere;margin-top:2px;">Chave 4226 1202 9144 …</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+              <span class="app-btn claro">DANFE<span class="pin">2</span></span>
+              <span class="app-btn claro">XML<span class="pin">3</span></span>
+              <span class="app-btn neutro">Consultar<span class="pin">4</span></span>
+              <span class="app-btn perigo-claro">Cancelar<span class="pin">5</span></span>
+            </div>
+            <div class="nota-miuda">O app não envia e-mail ao fornecedor: se ele pedir o XML, baixe e envie você mesmo.<span class="pin">6</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>A <b>situação</b> da nota: <b>Processando</b> (azul, aguardando a SEFAZ; a tela se atualiza sozinha), <b>Autorizada</b> (verde), <b>Rejeitada</b> (vermelho, com a mensagem da SEFAZ) ou <b>Cancelada</b>. Em teste aparece também o selo "Teste".</span></div>
+      <div><span class="pin">2</span><span><b>DANFE:</b> abre o PDF da nota dentro do app, para ver ou imprimir.</span></div>
+      <div><span class="pin">3</span><span><b>XML:</b> baixa o arquivo da nota — é o que o fornecedor costuma pedir.</span></div>
+      <div><span class="pin">4</span><span><b>Consultar:</b> pergunta à SEFAZ a situação atual. Use quando a nota estiver "Processando" ou quando houver dúvida se ela saiu.</span></div>
+      <div><span class="pin">5</span><span><b>Cancelar:</b> abre a janela da Tela 5. Só para nota autorizada e só para quem pode emitir.</span></div>
+      <div><span class="pin">6</span><span>Lembrete de que o <b>envio ao fornecedor é manual</b>.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 5 -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 5 · Cancelar a devolução</div>
+    <div class="tela-corpo" style="padding-bottom:0;">
+      <div class="folha">
+        <h4>Cancelar a NF-e 1234</h4>
+        <div class="faixa prod">Ambiente de <b>PRODUÇÃO</b>: é uma nota fiscal de verdade, enviada à SEFAZ.</div>
+        <p style="margin:0 0 8px;color:#5f6b66;">A SEFAZ só aceita o cancelamento dentro do prazo (em regra, 24 horas depois da autorização).<span class="pin">1</span></p>
+        <div style="font-weight:600;font-size:12.5px;">Justificativa *</div>
+        <div class="app-input" style="min-height:58px;margin-top:3px;margin-bottom:2px;">Emitida com quantidade errada, vamos refazer a devolução<span class="pin">2</span></div>
+        <div style="font-size:11px;color:#166534;">57 de 15 a 255 caracteres<span class="pin">3</span></div>
+        <div class="linha-btns" style="margin-top:12px;justify-content:flex-end;">
+          <span class="app-btn neutro">Voltar</span>
+          <span class="app-btn perigo">Cancelar a NF-e<span class="pin" style="background:var(--gold);">4</span></span>
+        </div>
+        <div style="height:14px;"></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O aviso do <b>prazo</b>. Passou das 24 horas? A SEFAZ recusa e a mensagem aparece aqui na janela.</span></div>
+      <div><span class="pin">2</span><span>Escreva a <b>justificativa</b> com o motivo real. Fica registrada na SEFAZ.</span></div>
+      <div><span class="pin">3</span><span>O contador mostra quantos caracteres você já digitou. Fica <b>verde</b> quando atinge o mínimo de 15 (máximo 255).</span></div>
+      <div><span class="pin">4</span><span>O botão <b>"Cancelar a NF-e"</b> só libera com a justificativa no tamanho certo. Se a resposta não chegar, <b>não repita</b>: feche e toque em "Consultar".</span></div>
+    </div>
+  </div>
+
+  <!-- ══════════ PASSO A PASSO ══════════ -->
+  <div class="sec-label">Para devolver uma compra</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app:</b> toque no ícone de atualizar ↻ (ou feche e abra o app).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div>Vá em <b>Financeiro → Notas Recebidas</b> e abra a nota da compra que será devolvida.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>Na caixa <b>"Devolução ao fornecedor"</b>, toque em <b>"Emitir devolução"</b>.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div>Digite a <b>quantidade de cada item</b> que vai voltar (ou "Devolver tudo") e escreva o <b>motivo</b>. Confira a prévia.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">5</span>
+      <div>Toque em <b>"Emitir NF-e de devolução"</b>, confira o ambiente e o resumo e confirme <b>uma única vez</b>.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">6</span>
+      <div>Quando ficar <b>Autorizada</b>, toque em <b>XML</b> e envie o arquivo ao fornecedor (o app não envia).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">7</span>
+      <div>Por último, <b>acerte o estoque e o Contas a Pagar</b> manualmente. Pronto! ✅</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece a tela nova.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>
