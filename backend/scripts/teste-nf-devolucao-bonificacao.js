@@ -25,6 +25,8 @@ const path = require('path');
 const crypto = require('crypto');
 const prisma = require('../config/database');
 const emissao = require('../services/focusNfeEmissaoService');
+// Relógio congelado em dez/2026 SÓ nos montadores/emissores: este teste verifica o regime SIMPLES (a partir de 01/01/2027 a nota sai em regime normal).
+require('./_relogioNf').congelarRelogioNf(emissao);
 const devolucaoService = require('../services/devolucaoService');
 const pedidoService = require('../services/pedidoService');
 const focusNfe = require('../services/focusNfeService');

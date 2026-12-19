@@ -1492,7 +1492,9 @@ router.get('/diag-focus-nfe-eventos', async (req, res) => {
 });
 
 // POST /api/admin-exec/focus-nfe-emitir-teste — emite uma NF-e de ENSAIO no ambiente
-// configurado (só permite em homologação — sem valor fiscal). Body: { tipo: 'cnpj'|'cpf' }.
+// configurado (só permite em homologação — sem valor fiscal). Body: { tipo: 'cnpj'|'cpf', regime?: 'normal'|'simples' }.
+// `regime: 'normal'` força o regime normal (CRT 3 + ICMS 00 + IBS/CBS) para o QA testar ANTES da virada de
+// 01/01/2027; sem `regime` vale o regime pela data (a partir de 01/01/2027 sai normal sozinho).
 // Usa o perfil fiscal real extraído das notas do CA (backend/docs/focus-nfe-api.md, seção 12).
 router.post('/focus-nfe-emitir-teste', async (req, res) => {
     try {
@@ -1505,6 +1507,12 @@ router.post('/focus-nfe-emitir-teste', async (req, res) => {
         // rejeição 703 "Data-Hora de Emissao posterior ao horario de recebimento".
         const agora = new Date(Date.now() - 3 * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, '-03:00');
 
+        // Regime desta nota (pela data de emissão; `regime` do body força só em homologação — que é o único ambiente desta rota).
+        const emissaoSvc = require('../services/focusNfeEmissaoService');
+        const tributacao = require('../services/nfeTributacaoService');
+        const forcar = ['normal', 'simples'].includes(req.body?.regime) ? req.body.regime : null;
+        const rg = await emissaoSvc.resolverRegimeNota(agora, { forcar });
+        const normal = rg.regime === 'normal';
         const emitente = {
             cnpj_emitente: '08766459000102',
             nome_emitente: 'HARDT DOCES E SALGADOS LTDA',
@@ -1516,7 +1524,7 @@ router.post('/focus-nfe-emitir-teste', async (req, res) => {
             uf_emitente: 'SC',
             cep_emitente: '89239700',
             inscricao_estadual_emitente: '255372744',
-            regime_tributario_emitente: 1,
+            regime_tributario_emitente: normal ? 3 : 1,
         };
         // Em homologação a SEFAZ força este nome no destinatário.
         const destinatario = tipo === 'cpf'
@@ -1559,23 +1567,28 @@ router.post('/focus-nfe-emitir-teste', async (req, res) => {
             valor_unitario_tributavel: valor,
             valor_bruto: valor,
             inclui_no_total: 1,
-            icms_origem: 0,
-            pis_situacao_tributaria: '49',
-            cofins_situacao_tributaria: '49',
-            ...(tipo === 'cpf'
-                ? { icms_situacao_tributaria: '102' }
+            ...(normal
+                ? tributacao.tributosItem({ regime: 'normal', perfil: 'venda', bruto: valor, ehCPF: tipo === 'cpf', temIE: tipo === 'cnpj', aliquotaCreditoSimples: aliquotaCred, reforma: rg.reforma })
                 : {
-                    icms_situacao_tributaria: '101',
-                    icms_aliquota_credito_simples: aliquotaCred,
-                    icms_valor_credito_simples: +(valor * aliquotaCred / 100).toFixed(2),
+                    icms_origem: 0,
+                    pis_situacao_tributaria: '49',
+                    cofins_situacao_tributaria: '49',
+                    ...(tipo === 'cpf'
+                        ? { icms_situacao_tributaria: '102' }
+                        : {
+                            icms_situacao_tributaria: '101',
+                            icms_aliquota_credito_simples: aliquotaCred,
+                            icms_valor_credito_simples: +(valor * aliquotaCred / 100).toFixed(2),
+                        }),
                 }),
         };
 
-        const textosLegais = [
+        // Regime normal: sem frases do Simples (a contabilidade: "não há informações complementares a informar").
+        const textosLegais = normal ? [] : [
             'DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL.',
             'NAO GERA DIREITO A CREDITO FISCAL DE IPI.',
         ];
-        if (tipo === 'cnpj') {
+        if (tipo === 'cnpj' && !normal) {
             const vCred = (valor * aliquotaCred / 100).toFixed(2).replace('.', ',');
             textosLegais.push(`PERMITE O APROVEITAMENTO DO CREDITO DE ICMS NO VALOR DE R$ ${vCred}, CORRESPONDENTE A ALIQUOTA DE ${String(aliquotaCred).replace('.', ',')}%, NOS TERMOS DO ART. 23 DA LC 123/2006.`);
         }
@@ -1650,7 +1663,8 @@ router.post('/focus-nfe-homolog-numeracao', async (req, res) => {
 });
 
 // POST /api/admin-exec/focus-nfe-emitir-pedido — emite a NF-e de um pedido REAL pelo fluxo
-// oficial (focusNfeEmissaoService), para teste sem login de usuário. Body: { numero: 2268 }.
+// oficial (focusNfeEmissaoService), para teste sem login de usuário. Body: { numero: 2268, regime?: 'normal' }.
+// `regime: 'normal'` força o regime normal (virada de 01/01/2027) — só em homologação.
 // Só roda em homologação (produção é pela tela, com permissão).
 router.post('/focus-nfe-emitir-pedido', async (req, res) => {
     try {
@@ -1663,7 +1677,7 @@ router.post('/focus-nfe-emitir-pedido', async (req, res) => {
         const pedido = await prisma.pedido.findFirst({ where: { numero, especial: false, bonificacao: false } });
         if (!pedido) return res.status(404).json({ error: 'Pedido não encontrado.' });
         const emissao = require('../services/focusNfeEmissaoService');
-        const nota = await emissao.emitirVenda(pedido.id);
+        const nota = await emissao.emitirVenda(pedido.id, { regimeForcado: req.body?.regime === 'normal' ? 'normal' : null });
         res.json({ ok: true, nota });
     } catch (e) {
         res.status(400).json({ error: e.message });

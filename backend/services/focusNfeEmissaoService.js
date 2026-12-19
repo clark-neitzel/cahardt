@@ -14,6 +14,7 @@ const { gerarParcelasData, ehPedidoAPrazo } = require('./pedidoCalculos');
 const { normalizarChaveNFeTolerante } = require('../utils/documento');
 const { ncmDoItem } = require('../utils/ncm');
 const { mensagemCadastroIncompleto, documentoNormalizado, ehCPFDoc } = require('../utils/cadastroFiscal');
+const tributacao = require('./nfeTributacaoService');
 
 const EMITENTE = {
     cnpj_emitente: '08766459000102',
@@ -26,8 +27,13 @@ const EMITENTE = {
     uf_emitente: 'SC',
     cep_emitente: '89239700',
     inscricao_estadual_emitente: '255372744',
-    regime_tributario_emitente: 1, // Simples Nacional (CRT=1 nas notas do CA)
+    regime_tributario_emitente: 1, // Simples Nacional (CRT=1 nas notas do CA) — VALE ATÉ 31/12/2026; ver `emitenteDoRegime`
 };
+
+// Emitente com o CRT do regime da nota. Simples devolve o próprio EMITENTE (payload idêntico ao de sempre).
+function emitenteDoRegime(regime) {
+    return regime === 'normal' ? { ...EMITENTE, regime_tributario_emitente: 3 } : EMITENTE;
+}
 
 /**
  * Resolve o NCM de cada item da nota (regra única — ver utils/ncm.js).
@@ -90,6 +96,46 @@ async function getConfig() {
         cfg.textosLegais = textos;
     }
     return cfg;
+}
+
+// ── Regime tributário do emitente (virada Simples → regime normal em 01/01/2027) ─────────────
+// Chaves SEPARADAS em `app_configs` (mesmo motivo de `nfe_devolucao_ref_item`): o
+// PUT /api/config-notas/emissao REESCREVE `focus_nfe_config` inteira — nada novo pode morar nela.
+//   nfe_regime_emitente   → { modo: 'auto'|'simples'|'normal', dataVirada: '2027-01-01' }
+//   nfe_reforma_aliquotas → alíquotas/CST de ICMS/IBS/CBS (ver nfeTributacaoService.REFORMA_PADRAO)
+// Leitura segura: valor torto/ausente cai no padrão do código, nunca derruba a emissão.
+async function lerChaveConfig(key) {
+    try {
+        const reg = await prisma.appConfig.findUnique({ where: { key } });
+        return reg ? reg.value : null;
+    } catch (e) {
+        console.error(`[NFe] falha ao ler ${key} (usando o padrão):`, e.message);
+        return null;
+    }
+}
+
+let _avisouAliquotaPadrao = false; // aviso de alíquota padrão: UMA vez por processo (não por nota nem por item)
+const _resetarAvisoAliquotaPadrao = () => { _avisouAliquotaPadrao = false; }; // só para teste
+
+/**
+ * Regime e tabelas fiscais para UMA nota, decididos pela data de emissão DELA (`agora` = data_emissao).
+ * `forcar` ('normal'|'simples') só é honrado em HOMOLOGAÇÃO (rotas de teste do adminExec).
+ * Produção: a data da virada é sempre a oficial (2027-01-01), a `dataVirada` da config é ignorada (com log).
+ */
+async function resolverRegimeNota(agora, { forcar = null } = {}) {
+    const [valRegime, valReforma] = await Promise.all([lerChaveConfig('nfe_regime_emitente'), lerChaveConfig('nfe_reforma_aliquotas')]);
+    const homologacao = focusNfe.ambiente() === 'homologacao';
+    const r = tributacao.regimeParaData(agora.slice(0, 10), valRegime, { homologacao, forcar });
+    if (r.ignorado) console.warn(`[NFe] ${r.ignorado}`);
+    if (r.viradaIgnorada) console.warn(`[NFe] ${r.viradaIgnorada}`);
+    if (r.regime === 'normal' && !_avisouAliquotaPadrao && (!valReforma || typeof valReforma !== 'object' || Array.isArray(valReforma))) {
+        _avisouAliquotaPadrao = true;
+        console.warn('[NFe] ATENÇÃO: nota de regime normal montada SEM a chave `nfe_reforma_aliquotas` gravada em app_configs — '
+            + 'estão valendo os PADRÕES DO CÓDIGO (ICMS 12%/17%, CBS 10,4%, IBS 0,05%+0,05%, redução 60%, CST 200/200034, PIS/Cofins 49 na venda e 99 na devolução). '
+            + 'Confirme com a contabilidade e grave a chave se algum número precisar mudar. (Aviso emitido uma vez por processo.)');
+    }
+    // `regimeCfg.dataVirada` já é a EFETIVA (produção = constante oficial) — é o que `regimeDaNotaOrigem` deve usar.
+    return { ...r, reforma: tributacao.sanearReformaConfig(valReforma), regimeCfg: { ...tributacao.sanearRegimeConfig(valRegime), dataVirada: r.dataVirada } };
 }
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -274,16 +320,29 @@ function montarEnderecoDestinatario(cliente) {
  * Monta o JSON da NF-e de venda a partir do pedido (com cliente.fiscal e itens.produto carregados).
  * Lança Error com mensagem AMIGÁVEL quando falta cadastro (a UI mostra ao usuário o que corrigir).
  */
-async function montarNotaVenda(pedido) {
+async function montarNotaVenda(pedido, opts = {}) {
     const cfg = await getConfig();
     const cliente = pedido.cliente;
     const { doc, ehCPF, interestadual } = validarCadastroFiscal(cliente);
     const destinatario = montarDestinatario(cliente, doc, ehCPF);
+    const temIE = !ehCPF && !!String(cliente.fiscal?.inscricaoEstadual || '').replace(/\D/g, '');
 
     const itensValidos = ordenarItensPorNome((pedido.itens || []).filter(i => Number(i.quantidade) > 0)); // ordem alfabética (numero_item segue)
     if (!itensValidos.length) throw new Error('Pedido sem itens com quantidade.');
 
+    // Regime pela data de emissão DESTA nota (virada Simples → normal em 01/01/2027). `opts.regimeForcado`
+    // só é honrado em homologação (rotas de teste do adminExec).
+    const agora = agoraBrasilia(); // mesma constante na emissão, no regime e na cobrança (vencimento > emissão)
+    const rg = await resolverRegimeNota(agora, { forcar: opts.regimeForcado });
+
     const { ncmPorItem, avisos: avisosNcm } = resolverNcmItens(itensValidos, cfg, { estrito: true, rotulo: `venda #${pedido.numero}` });
+    if (rg.regime === 'normal') {
+        // FALHA FECHADA até o contador responder (cliente de outra UF; NCM sem classificação de IBS/CBS).
+        if (interestadual) throw new Error(tributacao.msgRegimeNormal.interestadual());
+        const fora = tributacao.produtosForaDaReducao(
+            itensValidos.map(i => ({ nome: i.produto?.nome || i.descricao || i.produtoId, codigo: i.produto?.codigo || i.produtoId, ncm: ncmPorItem.get(i) })), rg.reforma);
+        if (fora.length) throw new Error(tributacao.msgRegimeNormal.ncmSemReducao(fora, rg.reforma.ncmsComReducao));
+    }
     let total = 0;
     const items = itensValidos.map((item, idx) => {
         const q = Number(item.quantidade);
@@ -307,18 +366,12 @@ async function montarNotaVenda(pedido) {
             valor_unitario_tributavel: v,
             valor_bruto: bruto,
             inclui_no_total: 1,
-            icms_origem: 0,
-            // IPI omitido de propósito: mandar só o CST 99 gera IPITrib inválido no schema
-            // da SEFAZ (testado 23/07); sem IPI a nota autoriza igual (valores todos zero).
-            pis_situacao_tributaria: '49',
-            cofins_situacao_tributaria: '49',
-            ...(ehCPF
-                ? { icms_situacao_tributaria: '102' }
-                : {
-                    icms_situacao_tributaria: '101',
-                    icms_aliquota_credito_simples: cfg.aliquotaCreditoSimples,
-                    icms_valor_credito_simples: round2(bruto * cfg.aliquotaCreditoSimples / 100),
-                }),
+            // ICMS + PIS/Cofins (+ IBS/CBS no regime normal) — ver nfeTributacaoService.tributosItem.
+            // No Simples: CST 101 + crédito (CNPJ) / 102 (CPF), PIS/Cofins 49, IPI omitido de propósito.
+            ...tributacao.tributosItem({
+                regime: rg.regime, perfil: 'venda', bruto, ehCPF, temIE,
+                aliquotaCreditoSimples: cfg.aliquotaCreditoSimples, reforma: rg.reforma,
+            }),
         };
     });
 
@@ -330,18 +383,14 @@ async function montarNotaVenda(pedido) {
     const cond = (pedido.nomeCondicaoPagamento || '').toLowerCase();
     if (cond.includes('vendedor respons')) linhas.push('Cobrança: Vendedor responsável');
     if (cond.includes('escrit') && cond.includes('respons')) linhas.push('Cobrança: Escritório responsável');
-    if (!ehCPF) {
-        const credTotal = round2(items.reduce((s, it) => s + (it.icms_valor_credito_simples || 0), 0));
-        linhas.push(`PERMITE O APROVEITAMENTO DO CREDITO DE ICMS NO VALOR DE R$ ${fmtBR(credTotal)}, CORRESPONDENTE A ALIQUOTA DE ${String(cfg.aliquotaCreditoSimples).replace('.', ',')}%, NOS TERMOS DO ART. 23 DA LC 123/2006.`);
-    }
-    linhas.push(...cfg.textosLegais); // textos legais DEPOIS da frase do crédito (ordem pedida pelo dono)
+    // Frase do crédito + textos legais: só no Simples (no regime normal não há informações complementares legais).
+    linhas.push(...tributacao.linhasLegais({ regime: rg.regime, ehCPF, items, aliquotaCreditoSimples: cfg.aliquotaCreditoSimples, textosLegais: cfg.textosLegais }));
 
     // Cobrança (quadro FATURA/DUPLICATA) — só nas notas a prazo/boleto.
     // À vista (1 parcela, sem intervalo, sem boleto) → aPrazo=false → nota SEM esses
     // campos, idêntica ao comportamento de hoje. `indicador_pagamento: 1` (a prazo)
     // vai na forma de pagamento das notas a prazo; à vista não o inclui.
     const aPrazo = ehPedidoAPrazo(pedido);
-    const agora = agoraBrasilia(); // mesma constante na emissão e na cobrança (vencimento > emissão)
     const cobranca = aPrazo ? montarCobranca(pedido, total, agora.slice(0, 10)) : {};
     const formaPag = {
         forma_pagamento: formaPagamento(pedido),
@@ -358,7 +407,7 @@ async function montarNotaVenda(pedido) {
         local_destino: interestadual ? 2 : 1,
         consumidor_final: ehCPF ? 1 : 0,
         presenca_comprador: 1,
-        ...EMITENTE,
+        ...emitenteDoRegime(rg.regime),
         ...destinatario,
         ...montarEnderecoDestinatario(cliente),
         modalidade_frete: 0, // por conta do emitente, como todas as notas do CA
@@ -401,8 +450,12 @@ async function montarNotaVenda(pedido) {
  * nota zerada a SEFAZ não aceita). O cliente continua não pagando nada: bonificação
  * não vira conta a receber, boleto, PIX, comissão, meta nem receita.
  */
-async function montarNotaBonificacao(pedido) {
+async function montarNotaBonificacao(pedido, opts = {}) {
     const cfg = await getConfig();
+    // Regime normal (a partir de 01/01/2027): FALHA FECHADA até a contabilidade definir a tributação da bonificação.
+    const agora = agoraBrasilia();
+    const rg = await resolverRegimeNota(agora, { forcar: opts.regimeForcado });
+    if (rg.regime === 'normal') throw new Error(tributacao.msgRegimeNormal.bonificacao());
     const cliente = pedido.cliente;
     const { doc, ehCPF, interestadual } = validarCadastroFiscal(cliente);
     const destinatario = montarDestinatario(cliente, doc, ehCPF);
@@ -451,7 +504,6 @@ async function montarNotaBonificacao(pedido) {
     // ⚠️ NÃO acrescentar a frase "PERMITE O APROVEITAMENTO DO CREDITO DE ICMS…": ela é do
     // CSOSN 101 e aqui o CSOSN é 102 (sem crédito) — seria informação falsa na nota.
 
-    const agora = agoraBrasilia();
     const notaMontada = {
         natureza_operacao: 'Remessa em bonificacao',
         data_emissao: agora,
@@ -508,8 +560,16 @@ async function montarNotaBonificacao(pedido) {
  * Erros são amigáveis (a tela mostra `e.message`); os de referência por item levam
  * `err.codigo = 'REF_ITEM'` para o emissor gravar o motivo na NotaFiscalApp antes de subir.
  */
-async function montarNotaDevolucaoBonificacao({ dev, pedido, cliente, notaBonif, usarRefItem }) {
+async function montarNotaDevolucaoBonificacao({ dev, pedido, cliente, notaBonif, usarRefItem, regimeForcado = null }) {
     const cfg = await getConfig();
+    // Regime normal (a partir de 01/01/2027): FALHA FECHADA até a contabilidade definir a tributação.
+    const agora = agoraBrasilia();
+    const rg = await resolverRegimeNota(agora, { forcar: regimeForcado });
+    if (rg.regime === 'normal') {
+        const err = new Error(tributacao.msgRegimeNormal.devolucaoBonificacao());
+        err.codigo = 'REGIME_NORMAL'; // o emissor grava o motivo na NotaFiscalApp (aba Devoluções mostra)
+        throw err;
+    }
     if (!notaBonif) throw new Error('Esta bonificação não tem NF-e autorizada — a devolução fica registrada só no estoque, sem nota fiscal.');
     const { doc, ehCPF, interestadual } = validarCadastroFiscal(cliente);
     const destinatario = montarDestinatario(cliente, doc, ehCPF);
@@ -612,7 +672,6 @@ async function montarNotaDevolucaoBonificacao({ dev, pedido, cliente, notaBonif,
     ];
     // ⚠️ NUNCA acrescentar a frase "PERMITE O APROVEITAMENTO DO CREDITO DE ICMS…" (CSOSN 101).
 
-    const agora = agoraBrasilia();
     const nota = {
         natureza_operacao: 'Devolucao de mercadoria remetida a titulo de bonificacao',
         data_emissao: agora,
@@ -716,7 +775,7 @@ function aplicarRetornoFocus(dadosFocus) {
  * ref por ambiente ('nf-h-...' / 'nf-p-...') para o teste de homologação nunca
  * prender a ref que a produção vai usar.
  */
-async function emitirVenda(pedidoId) {
+async function emitirVenda(pedidoId, opts = {}) {
     assertNaoAgente('NFE'); // agente de IA nunca dispara isto (utils/agenteContexto.js)
     const pedido = await prisma.pedido.findUnique({
         where: { id: pedidoId },
@@ -777,7 +836,7 @@ async function emitirVenda(pedidoId) {
     // Mesma ref (`nf-<p|h>-<pedidoId>`) para venda e bonificação — DANFE, canhoto, ZIP de
     // XMLs e a coluna da fila dependem dela. O que muda é o montador e o `tipo`.
     const tipoNota = pedido.bonificacao ? 'BONIFICACAO' : 'VENDA';
-    const nota = pedido.bonificacao ? await montarNotaBonificacao(pedido) : await montarNotaVenda(pedido);
+    const nota = pedido.bonificacao ? await montarNotaBonificacao(pedido, opts) : await montarNotaVenda(pedido, opts);
     const registro = existente
         ? await prisma.notaFiscalApp.update({ where: { ref }, data: { tipo: tipoNota, status: 'PROCESSANDO', mensagemSefaz: null, payloadEnviado: nota } })
         : await prisma.notaFiscalApp.create({ data: { ref, ambiente, tipo: tipoNota, pedidoId: pedido.id, payloadEnviado: nota } });
@@ -1136,7 +1195,7 @@ async function registrarErroNotaDevolucao({ ref, ambiente, pedidoId, mensagem })
  * NÃO chama `marcarPedidoFaturado` (a BN# não fatura, e a devolução dela não mexe em
  * status nenhum). Sem `$transaction` — o arquivo não tem nenhuma.
  */
-async function emitirDevolucaoBonificacao(dev) {
+async function emitirDevolucaoBonificacao(dev, opts = {}) {
     assertNaoAgente('NFE'); // agente de IA nunca dispara isto (utils/agenteContexto.js)
     const pedido = dev.pedidoOriginal;
     if (!pedido) throw new Error('Devolução sem pedido de origem.');
@@ -1165,12 +1224,12 @@ async function emitirDevolucaoBonificacao(dev) {
     const usarRefItem = await refItemLigada();
     let montada;
     try {
-        montada = await montarNotaDevolucaoBonificacao({ dev, pedido, cliente: dev.cliente, notaBonif, usarRefItem });
+        montada = await montarNotaDevolucaoBonificacao({ dev, pedido, cliente: dev.cliente, notaBonif, usarRefItem, regimeForcado: opts.regimeForcado || null });
     } catch (err) {
         // Só o erro de referência por item deixa motivo gravado (a aba Devoluções mostra
         // "Rejeitada: …" e oferece "Emitir novamente"). Cadastro incompleto etc. sobem
         // sem registro, exatamente como na devolução de venda.
-        if (err && err.codigo === 'REF_ITEM') {
+        if (err && (err.codigo === 'REF_ITEM' || err.codigo === 'REGIME_NORMAL')) {
             await registrarErroNotaDevolucao({ ref, ambiente, pedidoId: pedido.id, mensagem: err.message });
         }
         throw err;
@@ -1212,7 +1271,7 @@ async function emitirDevolucaoBonificacao(dev) {
  * tipo ESPECIAL pelo ModalDevolucao (é assim que o Caixa a trata: sem cobrança). O que
  * barra a BN# sem nota é a trava própria de lá ("não tem NF-e autorizada").
  */
-async function emitirDevolucao(devolucaoId) {
+async function emitirDevolucao(devolucaoId, opts = {}) {
     assertNaoAgente('NFE'); // agente de IA nunca dispara isto (utils/agenteContexto.js)
     const dev = await prisma.devolucao.findUnique({
         where: { id: devolucaoId },
@@ -1225,7 +1284,7 @@ async function emitirDevolucao(devolucaoId) {
     if (!dev) throw new Error('Devolução não encontrada.');
     if (dev.status !== 'ATIVA') throw new Error('Devolução revertida não gera nota fiscal.');
     // Devolução de BONIFICAÇÃO (09/2026): caminho próprio. Antes da trava ESPECIAL de propósito (ver cabeçalho).
-    if (dev.pedidoOriginal?.bonificacao) return emitirDevolucaoBonificacao(dev);
+    if (dev.pedidoOriginal?.bonificacao) return emitirDevolucaoBonificacao(dev, opts);
     if (dev.tipo === 'ESPECIAL' || dev.pedidoOriginal?.especial) {
         throw new Error('Devolução de pedido especial não gera nota fiscal (pedido sem nota).');
     }
@@ -1256,6 +1315,27 @@ async function emitirDevolucao(devolucaoId) {
     }
 
     const cfg = await getConfig();
+
+    // ── Regime tributário (virada Simples → normal em 01/01/2027) ────────────────────
+    // Decidido pela data de emissão DESTA nota. Devolução de nota emitida no Simples, saindo já
+    // no regime normal, FALHA FECHADA até a contabilidade orientar — e o motivo é gravado na
+    // NotaFiscalApp (botão "Emitir NF de devolução" da aba Devoluções mostra "Rejeitada: motivo").
+    // A DEVOLUÇÃO continua registrada (estoque/cobrança já ajustados): só a nota não sai.
+    const agora = agoraBrasilia();
+    const rg = await resolverRegimeNota(agora, { forcar: opts.regimeForcado });
+    const dataOrigem = notaVendaApp?.criadoEm || pedido.dataVenda;
+    const dataOrigemYMD = dataOrigem ? new Date(dataOrigem).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : null;
+    const regimeOrigem = tributacao.regimeDaNotaOrigem(notaVendaApp?.payloadEnviado, dataOrigemYMD, rg.regimeCfg);
+    if (rg.regime === 'normal' && regimeOrigem === 'simples') {
+        const msg = tributacao.msgRegimeNormal.devolucaoDeNotaSimples();
+        await registrarErroNotaDevolucao({ ref, ambiente, pedidoId: pedido.id, mensagem: msg });
+        throw new Error(msg);
+    }
+    // Devolução ESPELHA a venda: alíquota de ICMS da nota original (todos os itens têm a mesma).
+    const aliqOrigem = rg.regime === 'normal'
+        ? ((notaVendaApp?.payloadEnviado?.items || []).map(i => Number(i?.icms_aliquota)).find(n => Number.isFinite(n)) ?? null)
+        : null;
+
     const cliente = dev.cliente;
     const doc = String(cliente?.Documento || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
     if (!doc) throw new Error(`Cliente "${cliente?.Nome}" sem CPF/CNPJ no cadastro.`);
@@ -1312,6 +1392,20 @@ async function emitirDevolucao(devolucaoId) {
     }
 
     const { ncmPorItem, avisos: avisosNcm } = resolverNcmItens(itensValidos, cfg, { estrito: false, rotulo: `devolução DEV#${dev.numero}` });
+    if (rg.regime === 'normal') {
+        // Mesmas falhas fechadas da venda (a devolução espelha a venda). O motivo fica gravado na nota.
+        let msgFechada = null;
+        if (interestadual) msgFechada = tributacao.msgRegimeNormal.interestadual();
+        else {
+            const fora = tributacao.produtosForaDaReducao(
+                itensValidos.map(i => ({ nome: i.produto?.nome || i.produtoId, codigo: i.produto?.codigo || i.produtoId, ncm: ncmPorItem.get(i) })), rg.reforma);
+            if (fora.length) msgFechada = tributacao.msgRegimeNormal.ncmSemReducao(fora, rg.reforma.ncmsComReducao);
+        }
+        if (msgFechada) {
+            await registrarErroNotaDevolucao({ ref, ambiente, pedidoId: pedido.id, mensagem: msgFechada });
+            throw new Error(msgFechada);
+        }
+    }
     let total = 0;
     const items = itensValidos.map((item, idx) => {
         const q = Number(item.quantidade);
@@ -1340,16 +1434,12 @@ async function emitirDevolucao(devolucaoId) {
             valor_unitario_tributavel: v,
             valor_bruto: bruto,
             inclui_no_total: 1,
-            icms_origem: 0,
-            pis_situacao_tributaria: '99', // na devolução o CA usava 99 (venda usa 49)
-            cofins_situacao_tributaria: '99',
-            ...(ehCPF
-                ? { icms_situacao_tributaria: '102' }
-                : {
-                    icms_situacao_tributaria: '101',
-                    icms_aliquota_credito_simples: cfg.aliquotaCreditoSimples,
-                    icms_valor_credito_simples: round2(bruto * cfg.aliquotaCreditoSimples / 100),
-                }),
+            // Simples: PIS/Cofins 99 (na devolução o CA usava 99; venda usa 49) + CST 101/102.
+            // Normal: espelha a venda (ICMS 00 com a alíquota da nota original + IBS/CBS).
+            ...tributacao.tributosItem({
+                regime: rg.regime, perfil: 'devolucao', bruto, ehCPF, temIE: !ehCPF && !!ie,
+                aliquotaCreditoSimples: cfg.aliquotaCreditoSimples, reforma: rg.reforma, aliquotaIcmsOrigem: aliqOrigem,
+            }),
         };
     });
 
@@ -1360,13 +1450,9 @@ async function emitirDevolucao(devolucaoId) {
         `DEVOLUCAO REFERENTE SUA NF N 1-${numeroOriginal || ''}${dataOrigBR ? ` DE ${dataOrigBR}` : ''}`.trim(),
         `Pedido #${pedido.numero}`,
     ];
-    if (!ehCPF) {
-        const credTotal = round2(items.reduce((s, it) => s + (it.icms_valor_credito_simples || 0), 0));
-        linhas.push(`PERMITE O APROVEITAMENTO DO CREDITO DE ICMS NO VALOR DE R$ ${fmtBR(credTotal)}, CORRESPONDENTE A ALIQUOTA DE ${String(cfg.aliquotaCreditoSimples).replace('.', ',')}%, NOS TERMOS DO ART. 23 DA LC 123/2006.`);
-    }
-    linhas.push(...cfg.textosLegais); // textos legais DEPOIS da frase do crédito
+    // Frase do crédito + textos legais: só no Simples (no regime normal não há informações complementares legais).
+    linhas.push(...tributacao.linhasLegais({ regime: rg.regime, ehCPF, items, aliquotaCreditoSimples: cfg.aliquotaCreditoSimples, textosLegais: cfg.textosLegais }));
 
-    const agora = agoraBrasilia();
     const nota = {
         natureza_operacao: 'Devolucao de venda',
         data_emissao: agora,
@@ -1376,7 +1462,7 @@ async function emitirDevolucao(devolucaoId) {
         local_destino: interestadual ? 2 : 1,
         consumidor_final: ehCPF ? 1 : 0,
         presenca_comprador: 1,
-        ...EMITENTE,
+        ...emitenteDoRegime(rg.regime),
         nome_destinatario: cliente.Nome,
         ...(ehCPF
             ? { cpf_destinatario: doc, indicador_inscricao_estadual_destinatario: 9 }
@@ -1479,7 +1565,7 @@ function resumoNotaParaFront(nota) {
     return { id: nota.id, numero: nota.numero ?? null, serie: nota.serie ?? null, chave: nota.chave ?? null };
 }
 
-module.exports = { montarCobranca, linhaNomeFantasia, linhaComObs, montarNotaVenda, montarNotaBonificacao, emitirVenda, emitirDevolucao, sincronizarEventos, consultarAtualizar, consultarPresas, getConfig, notaAutorizadaDoPedido,
+module.exports = { emitenteDoRegime, resolverRegimeNota, _resetarAvisoAliquotaPadrao, montarCobranca, linhaNomeFantasia, linhaComObs, montarNotaVenda, montarNotaBonificacao, emitirVenda, emitirDevolucao, sincronizarEventos, consultarAtualizar, consultarPresas, getConfig, notaAutorizadaDoPedido,
     // devolução de BONIFICAÇÃO (09/2026)
     montarNotaDevolucaoBonificacao, emitirDevolucaoBonificacao,
     mapaNotasBonificacaoAutorizadas, notaBonificacaoAutorizada, resumoNotaParaFront,
