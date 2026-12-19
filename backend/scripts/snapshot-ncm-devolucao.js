@@ -29,6 +29,9 @@ const norm = o => JSON.parse(JSON.stringify(o, (k, v) => (k === 'data_emissao' |
 (async () => {
     const velho = require('../services/_focus_old_tmp.js');
     const novo = require('../services/focusNfeEmissaoService.js');
+    // Relógio congelado em dez/2026 nos DOIS (velho e novo) — o comparativo é do regime SIMPLES; depois de 01/01/2027 o novo sairia em regime normal.
+    const { congelarRelogioNf } = require('./_relogioNf');
+    congelarRelogioNf(velho); congelarRelogioNf(novo);
     let falhas = 0;
     const cmp = (nome, a, b) => { const ok = JSON.stringify(norm(a)) === JSON.stringify(norm(b)); console.log((ok ? 'IDENTICO ' : 'DIFERENTE'), nome); if (!ok) falhas++; };
 

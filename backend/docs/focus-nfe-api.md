@@ -1046,3 +1046,41 @@ Sem `numero`, pega a devolução ATIVA mais recente de BN# com nota autorizada.
 regressão byte a byte da venda, estoque uma vez + sem conta a receber, contrato do front, PROCESSANDO, ERRO → reemissão.
 **Só a primeira nota real em homologação/produção prova a aceitação da SEFAZ** (CFOP 1949 com finalidade 4 e a regra
 "item OU cabeçalho, nunca os dois").
+
+## 15. Virada Simples Nacional → regime normal (01/01/2027)
+
+Resposta da contabilidade (18/12/2026): regime normal (CRT 3) a partir de 01/01/2027; ICMS origem 0 + CST 00
+(CNPJ com IE = 12%, CPF ou CNPJ sem IE = 17%, sem ST); PIS/Cofins não existe em 2027; IBS/CBS CST 200 +
+cClassTrib 200034 com redução de 60%, só para o NCM 1902.20.00; sem informações complementares legais.
+
+- Código: `services/nfeTributacaoService.js` (funções puras) + `focusNfeEmissaoService.js`.
+- **Virada automática pela data de emissão da PRÓPRIA nota** (`data_emissao`, Brasília): 31/12/2026 23:59 sai Simples,
+  01/01/2027 00:00 sai normal — sem deploy.
+- Chaves em `app_configs` (nunca dentro de `focus_nfe_config`, que o PUT `/config-notas/emissao` reescreve inteira):
+  - `nfe_regime_emitente` `{ modo: 'auto'|'simples'|'normal', dataVirada: '2027-01-01' }` (padrão `auto`). Forçar um regime
+    que contradiz a data só vale em **homologação**; em produção é ignorado (log `[NFe] regime ... ignorado`).
+    **`dataVirada` também só vale em homologação:** em produção a virada é SEMPRE a constante `2027-01-01`
+    (`nfeTributacaoService.DATA_VIRADA_OFICIAL`); uma data diferente gravada na config é ignorada com `console.warn('[NFe] dataVirada ... ignorada em produção')`
+    — vale para a venda e para o regime da nota de origem na devolução.
+  - `nfe_reforma_aliquotas` `{ icmsContribuinte, icmsConsumidorFinal, cbs, ibsUf, ibsMun, reducao, cst, cClassTrib, ncmsComReducao, pisCofinsCst, pisCofinsCstDevolucao }`.
+    **Pendentes de confirmação do contador:** CBS 10,4 / IBS 0,05+0,05, CST de PIS/Cofins ('49' na venda), base de IBS/CBS e de ICMS = valor do item
+    (`baseCalculoItem`, ponto único). **PIS/Cofins da DEVOLUÇÃO** (nota de ENTRADA) usa `pisCofinsCstDevolucao`, padrão **'99'** (igual ao Simples —
+    o 49 é código de saída). Sem a chave gravada, valem os padrões do código e sai UM `console.warn('[NFe] ATENÇÃO: ... SEM a chave nfe_reforma_aliquotas ...')`
+    por processo (não por nota/item) — a emissão não trava.
+- Campos do item no regime normal: `icms_situacao_tributaria '00'`, `icms_modalidade_base_calculo 3`, `icms_base_calculo`, `icms_aliquota`,
+  `icms_valor`, grupo `ibs_cbs_*` / `ibs_uf_*` / `ibs_mun_*` / `ibs_valor_total` / `cbs_*` calculados por item (2 casas). **Não** se manda total de
+  IBS/CBS: a Focus soma (`IBSCBSTot`). PIS/Cofins vai só com o CST (a Focus gera `PISOutr` com valores 0).
+- Informações complementares no normal: só nome fantasia, `Pedido #N`/observação (+ PROMO e "Cobrança:" quando existirem). Saem `textosLegais` e a frase do crédito.
+- **Falham fechado no regime normal** (mensagem "aguardando orientação da contabilidade"): bonificação, devolução de bonificação, venda
+  interestadual e produto com NCM fora de `ncmsComReducao` (a mensagem lista os produtos). Devolução de **nota emitida no Simples** que sai já
+  no regime normal também falha fechada; o motivo fica gravado na `NotaFiscalApp` (aba Devoluções mostra "Rejeitada: …") e a devolução continua registrada.
+- Devolução de nota emitida no regime normal **espelha** a venda (alíquota de ICMS lida de `payloadEnviado.items[].icms_aliquota` da original).
+- **Referência da nota original no regime normal (provado em homologação, 18/12/2026):** com `nfe_devolucao_ref_item = {"modo":"nunca"}` (como está em
+  produção) a devolução vai com `notas_referenciadas` no cabeçalho e o XML autorizado traz `<NFref><refNFe>` — tanto no Simples quanto no regime normal.
+  ⚠️ **Modo por item (`auto`/`sempre`) está QUEBRADO na Focus hoje:** os campos planos `chave_acesso_dfe_referenciado` / `numero_item_dfe_referenciado`
+  (que geravam `<DFeReferenciado>` em 17/11) agora são **ignorados em silêncio** (`dfes_referenciados: []` em `requisicao_nota_fiscal`; a nota autoriza em
+  homologação SEM nenhuma referência). O formato atual aceito é `dfes_referenciados: [{ "chave_acesso": "<44>", "numero_item": "<nItem original>" }]` dentro de cada item
+  (provado: XML com `<DFeReferenciado><chaveAcesso/><nItem/>`). Antes de ligar o modo por item em produção é preciso trocar os campos em `focusNfeEmissaoService`
+  (devolução de venda e de bonificação) — NÃO feito (produção roda em `nunca`).
+- Teste sem rede: `node scripts/teste-nf-regime-normal.js`. Homologação: `POST /api/admin-exec/focus-nfe-emitir-teste {"tipo":"cnpj","regime":"normal"}`
+  e `POST /api/admin-exec/focus-nfe-emitir-pedido {"numero":N,"regime":"normal"}` (só em homologação).

@@ -12,6 +12,8 @@ process.env.FOCUS_NFE_AMBIENTE = 'homologacao';
 
 const prisma = require('../config/database');
 const emissao = require('../services/focusNfeEmissaoService');
+// Relógio congelado em dez/2026 SÓ nos montadores/emissores: este teste verifica o regime SIMPLES (a partir de 01/01/2027 a nota sai em regime normal).
+require('./_relogioNf').congelarRelogioNf(emissao);
 const pedidoService = require('../services/pedidoService');
 
 const MARCA = 'TESTE-NFBONIF';

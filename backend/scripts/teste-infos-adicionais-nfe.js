@@ -1,5 +1,6 @@
 // Prova do formato das informações complementares (montagem do payload de VENDA). Uso: node scripts/teste-infos-adicionais-nfe.js
 const svc = require('../services/focusNfeEmissaoService');
+require('./_relogioNf').congelarRelogioNf(svc); // dez/2026 (Simples) — a partir de 01/01/2027 a nota sai em regime normal
 const cli = (extra) => ({ id: 'c1', Nome: 'PADARIA PAO QUENTE LTDA', NomeFantasia: 'Padaria Pão Quente', Documento: '11222333000181', IE: '123456789',
     End_Logradouro: 'Rua A', End_Numero: '10', End_Bairro: 'Centro', End_Cidade: 'Joinville', End_Estado: 'SC', End_CEP: '89200000', End_Cidade_Codigo: '4209102', End_Municipio_IBGE: '4209102', ...extra });
 const ped = (c, obs) => ({ id: 'p1', numero: 4821, observacoes: obs, cliente: c, nomeCondicaoPagamento: 'Boleto', dataVenda: new Date(),

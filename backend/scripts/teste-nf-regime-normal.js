@@ -1,0 +1,245 @@
+/**
+ * Teste (sem banco, sem Focus — prisma e Focus STUBADOS) da virada Simples -> regime normal da NF-e.
+ * Uso: cd backend && node scripts/teste-nf-regime-normal.js            (resumo)
+ *      cd backend && node scripts/teste-nf-regime-normal.js --payloads (imprime os payloads completos)
+ */
+const prisma = require('../config/database');
+const focus = require('../services/focusNfeService');
+require('../services/canhotoService').registrarDeNotaApp = async () => {};
+const svc = require('../services/focusNfeEmissaoService');
+const trib = require('../services/nfeTributacaoService');
+const MOSTRAR = process.argv.includes('--payloads');
+
+process.env.FOCUS_NFE_AMBIENTE = 'producao';
+const CHAVE_V = '42' + '2701' + '08766459000102' + '55001' + '000000321' + '1' + '12345678' + '0';
+// textosLegais do banco REAL carrega a frase do Simples — no regime normal NÃO pode sair.
+const CFG_FOCUS = { aliquotaCreditoSimples: 3.82, ncmPadrao: '19022000', textosLegais: ['DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL.', 'NAO GERA DIREITO A CREDITO FISCAL DE IPI.'] };
+let cfgRegime = null, cfgReforma = null, notaOrigem = null, notaBonif = null, DEV = null, capturado = null, refItemModo = 'sempre';
+prisma.appConfig.findUnique = async ({ where }) => {
+    if (where.key === 'focus_nfe_config') return { value: CFG_FOCUS };
+    if (where.key === 'nfe_devolucao_ref_item') return { value: refItemModo };
+    if (where.key === 'nfe_regime_emitente') return cfgRegime === undefined ? null : (cfgRegime === null ? null : { value: cfgRegime });
+    if (where.key === 'nfe_reforma_aliquotas') return cfgReforma === null ? null : { value: cfgReforma };
+    return null;
+};
+prisma.devolucao.findUnique = async () => DEV;
+prisma.notaFiscalApp.findUnique = async ({ where }) => where.ref.startsWith('nf-') ? notaOrigem : null;
+prisma.notaFiscalApp.findMany = async () => notaBonif ? [notaBonif] : [];
+prisma.notaFiscalApp.create = async ({ data }) => { capturado = data.payloadEnviado; return { id: 'x', ...data }; };
+prisma.notaFiscalApp.update = async ({ data }) => ({ id: 'x', ...data });
+let ultimoErroGravado = null;
+prisma.notaFiscalApp.upsert = async ({ create }) => { ultimoErroGravado = create.mensagemSefaz; return create; };
+focus.emitir = async () => ({ httpStatus: 200, data: { status: 'processando_autorizacao' } });
+
+// Captura os console.warn do serviço (aviso de alíquota padrão, dataVirada ignorada...) sem poluir a saída.
+const avisos = [];
+console.warn = (...a) => { avisos.push(a.join(' ')); };
+const avisosDe = (re) => avisos.filter(a => re.test(a));
+
+let falhas = 0;
+const ok = (c, m) => { if (!c) { falhas++; console.log('  X FALHOU: ' + m); } else console.log('  ok ' + m); };
+const t = (iso) => { Date.now = () => Date.parse(iso); };
+const r2 = (n) => Math.round(n * 100) / 100;
+
+const prod = (n, extra = {}) => ({ id: 'p' + n, codigo: String(100 + n), nome: 'Produto ' + n, ncm: '19022000', unidade: 'PT', nfeRevenda: false, ...extra });
+const cliBase = { Nome: 'CLIENTE TESTE LTDA', NomeFantasia: 'Fantasia Teste', End_Logradouro: 'Rua A', End_Numero: '10', End_Bairro: 'Centro', End_Cidade: 'Joinville', End_Estado: 'SC', End_CEP: '89200000' };
+const CLI = {
+    cnpjIE: { ...cliBase, Documento: '11222333000181', fiscal: { inscricaoEstadual: '255372744' } },
+    cpf: { ...cliBase, Nome: 'JOAO DA SILVA', NomeFantasia: null, Documento: '12345678909', fiscal: null },
+    cnpjSemIE: { ...cliBase, Documento: '11222333000181', fiscal: { inscricaoEstadual: '' } },
+    cnpjPR: { ...cliBase, Documento: '45111222000133', End_Estado: 'PR', End_Cidade: 'Curitiba', fiscal: { inscricaoEstadual: '9012345678' } },
+};
+const itens3 = (ncm3 = '19022000') => [
+    { id: 'i1', produtoId: 'p1', quantidade: 3, valor: 12.34, produto: prod(1) },
+    { id: 'i2', produtoId: 'p2', quantidade: 7, valor: 8.9, produto: prod(2) },
+    { id: 'i3', produtoId: 'p3', quantidade: 1.5, valor: 33.333, produto: prod(3, { ncm: ncm3 }) },
+];
+const ped = (cli, extra = {}) => ({ id: 'ped1', numero: 4821, observacoes: 'Entregar cedo', cliente: CLI[cli], itens: itens3(), nomeCondicaoPagamento: 'Boleto 15 dias', tipoPagamento: 'BOLETO', qtdParcelas: 2, intervaloDias: 15, dataVenda: new Date('2027-01-01T15:00:00Z'), ...extra });
+const erroDe = async (fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
+
+function resumo(nota) {
+    console.log(`  CRT=${nota.regime_tributario_emitente} data_emissao=${nota.data_emissao} natOp="${nota.natureza_operacao}" consumidor_final=${nota.consumidor_final} ind_IE=${nota.indicador_inscricao_estadual_destinatario}`);
+    console.log(`  valor_produtos=${nota.valor_produtos} valor_total=${nota.valor_total}`);
+    console.log(`  infCpl: ${nota.informacoes_adicionais_contribuinte}`);
+    for (const i of nota.items) {
+        console.log(`  item ${i.numero_item} bruto=${i.valor_bruto} ICMS ${i.icms_situacao_tributaria} ${i.icms_aliquota}% vICMS=${i.icms_valor} | PIS/COF ${i.pis_situacao_tributaria} | IBS/CBS CST ${i.ibs_cbs_situacao_tributaria}/${i.ibs_cbs_classificacao_tributaria} vBC=${i.ibs_cbs_base_calculo} IBSuf=${i.ibs_uf_valor} IBSmun=${i.ibs_mun_valor} IBS=${i.ibs_valor_total} CBS=${i.cbs_valor}`);
+    }
+    const s = (k) => r2(nota.items.reduce((a, i) => a + (i[k] || 0), 0));
+    console.log(`  SOMAS: bruto=${s('valor_bruto')} ICMS=${s('icms_valor')} IBS=${s('ibs_valor_total')} CBS=${s('cbs_valor')}`);
+    return { bruto: s('valor_bruto'), icms: s('icms_valor'), ibs: s('ibs_valor_total'), cbs: s('cbs_valor') };
+}
+
+(async () => {
+    cfgRegime = null; cfgReforma = null; // padrões do código
+
+    console.log('\n=== 1. Venda em 2027-01-02, regime normal (default auto) ===');
+    t('2027-01-02T15:00:00Z');
+    for (const [nome, cli, aliq] of [['CNPJ com IE (contribuinte)', 'cnpjIE', 12], ['CPF', 'cpf', 17], ['CNPJ sem IE', 'cnpjSemIE', 17]]) {
+        console.log(`\n-- ${nome}, 3 itens`);
+        const n = await svc.montarNotaVenda(ped(cli));
+        const s = resumo(n);
+        if (MOSTRAR) console.log(JSON.stringify(n, null, 1));
+        ok(n.regime_tributario_emitente === 3, 'CRT 3');
+        ok(n.items.every(i => i.icms_aliquota === aliq && i.icms_situacao_tributaria === '00' && i.icms_origem === 0), `ICMS CST 00, origem 0, alíquota ${aliq}%`);
+        ok(n.items.every(i => i.ibs_cbs_situacao_tributaria === '200' && i.ibs_cbs_classificacao_tributaria === '200034'), 'IBS/CBS CST 200 / cClassTrib 200034');
+        ok(s.bruto === n.valor_produtos && n.valor_produtos === n.valor_total, 'soma dos itens == valor_produtos == valor_total');
+        ok(!/SIMPLES|LC 123|CREDITO/i.test(n.informacoes_adicionais_contribuinte), 'sem frases do Simples nas informações complementares');
+        ok(n.items.every(i => i.ibs_valor_total === r2(i.ibs_uf_valor + i.ibs_mun_valor)), 'ibs_valor_total = uf + mun por item');
+        ok(!('icms_valor_credito_simples' in n.items[0]), 'sem campos de crédito do Simples');
+        ok(!Object.keys(n).some(k => /^(ibs|cbs)/.test(k)), 'sem totais de IBS/CBS no cabeçalho (a Focus soma)');
+        ok(n.items.every(i => i.pis_situacao_tributaria === '49' && i.cofins_situacao_tributaria === '49'), 'VENDA: PIS/Cofins CST 49 (saída)');
+    }
+    // Aviso de alíquota padrão: 3 notas x 3 itens montadas sem a chave nfe_reforma_aliquotas -> UM aviso só (por processo), claro, sem travar a emissão
+    ok(avisosDe(/nfe_reforma_aliquotas/).length === 1 && /\[NFe\]/.test(avisosDe(/nfe_reforma_aliquotas/)[0]), 'AVISO de alíquota padrão: exatamente 1 console.warn "[NFe] ..." para 3 notas / 9 itens');
+
+    console.log('\n=== 2. Virada: 2026-12-31 23:59 BRT x 2027-01-01 00:00 BRT ===');
+    t('2027-01-01T02:59:00Z'); // 23:59 de 31/12 em Brasília
+    let n = await svc.montarNotaVenda(ped('cnpjIE'));
+    console.log(`  data_emissao=${n.data_emissao} CRT=${n.regime_tributario_emitente} ICMS CST=${n.items[0].icms_situacao_tributaria}`);
+    ok(n.regime_tributario_emitente === 1 && n.items[0].icms_situacao_tributaria === '101', '31/12 23:59 sai SIMPLES');
+    t('2027-01-01T03:00:00Z'); // 00:00 de 01/01
+    n = await svc.montarNotaVenda(ped('cnpjIE'));
+    console.log(`  data_emissao=${n.data_emissao} CRT=${n.regime_tributario_emitente} ICMS CST=${n.items[0].icms_situacao_tributaria}`);
+    ok(n.regime_tributario_emitente === 3 && n.items[0].icms_situacao_tributaria === '00', '01/01 00:00 sai NORMAL');
+
+    console.log('\n=== 3. Falhas fechadas (regime normal, 2027-01-02) ===');
+    t('2027-01-02T15:00:00Z');
+    let e;
+    e = await erroDe(() => svc.montarNotaBonificacao(ped('cnpjIE', { bonificacao: true }))); console.log('  bonificação: ' + e); ok(/aguardando orienta/.test(e || ''), 'bonificação falha fechada');
+    e = await erroDe(() => svc.montarNotaVenda(ped('cnpjPR'))); console.log('  venda interestadual: ' + e); ok(/outro estado/.test(e || ''), 'venda interestadual falha fechada');
+    e = await erroDe(() => svc.montarNotaVenda({ ...ped('cnpjIE'), itens: itens3('21069090') })); console.log('  NCM fora: ' + e); ok(/Produto 3 \(cód\. 103, NCM 2106\.90\.90\)/.test(e || '') && !/Produto 1 /.test(e), 'NCM fora da redução falha fechada e lista só o produto errado');
+    // devolução de bonificação
+    const pedBonif = ped('cnpjIE', { bonificacao: true });
+    notaBonif = { id: 'nb1', pedidoId: 'ped1', status: 'AUTORIZADO', tipo: 'BONIFICACAO', chave: CHAVE_V, numero: 322, serie: 1, criadoEm: new Date('2026-12-14T15:00:00Z'), payloadEnviado: { items: [] } };
+    DEV = { id: 'dev2', numero: 8, status: 'ATIVA', tipo: 'ESPECIAL', notaDevolucaoCA: null, cliente: CLI.cnpjIE, itens: itens3().map(i => ({ id: 'd' + i.id, produtoId: i.produtoId, quantidade: 1, valorUnitario: i.valor, produto: i.produto })), pedidoOriginal: { ...pedBonif, especial: false } };
+    ultimoErroGravado = null;
+    e = await erroDe(() => svc.emitirDevolucao('dev2')); console.log('  devolução de bonificação: ' + e); ok(/aguardando orienta/.test(e || ''), 'devolução de bonificação falha fechada');
+    ok(ultimoErroGravado === e, 'motivo gravado na NotaFiscalApp (aba Devoluções mostra)');
+    notaBonif = null;
+
+    console.log('\n=== 4. Devolução de venda ===');
+    const devDe = (cli, extraPed = {}) => ({ id: 'dev1', numero: 7, status: 'ATIVA', tipo: 'CONTA_AZUL', notaDevolucaoCA: null, cliente: CLI[cli], itens: itens3().map(i => ({ id: 'd' + i.id, produtoId: i.produtoId, quantidade: 1, valorUnitario: i.valor, produto: i.produto })), pedidoOriginal: { ...ped(cli), especial: false, bonificacao: false, nfeChave: null, nfeNumero: null, ...extraPed } });
+    // 4a: origem Simples (venda de dezembro), devolução em 2027 -> falha fechada
+    t('2026-12-20T15:00:00Z');
+    const vendaDez = await svc.montarNotaVenda(ped('cnpjIE'));
+    ok(vendaDez.regime_tributario_emitente === 1, 'venda de 20/12 foi Simples');
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 321, serie: 1, criadoEm: new Date('2026-12-20T15:00:00Z'), payloadEnviado: vendaDez };
+    t('2027-01-05T15:00:00Z');
+    DEV = devDe('cnpjIE'); ultimoErroGravado = null;
+    e = await erroDe(() => svc.emitirDevolucao('dev1')); console.log('  origem Simples + devolução 2027: ' + e);
+    ok(/Devolução de nota emitida no Simples: aguardando orientação da contabilidade/.test(e || ''), 'devolução de nota do Simples em regime normal falha fechada');
+    ok(ultimoErroGravado === e, 'motivo gravado na NotaFiscalApp (botão de fallback mostra)');
+    // 4a2: nota antiga do CA (sem NotaFiscalApp): decide pela data da venda
+    notaOrigem = null; DEV = devDe('cnpjIE', { nfeChave: CHAVE_V, nfeNumero: 321, dataVenda: new Date('2026-11-10T15:00:00Z') });
+    e = await erroDe(() => svc.emitirDevolucao('dev1')); console.log('  origem nota antiga do CA (nov/2026): ' + e);
+    ok(/emitida no Simples/.test(e || ''), 'nota antiga do CA (anterior à virada) também falha fechada');
+    // 4b: origem NORMAL (venda de janeiro) -> espelha
+    for (const [cli, aliq] of [['cnpjIE', 12], ['cpf', 17], ['cnpjSemIE', 17]]) {
+        t('2027-01-05T15:00:00Z');
+        const vendaJan = await svc.montarNotaVenda(ped(cli));
+        notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 330, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: vendaJan };
+        t('2027-01-09T15:00:00Z');
+        DEV = devDe(cli); capturado = null;
+        await svc.emitirDevolucao('dev1');
+        console.log(`\n-- devolução espelhada (${cli})`);
+        const s = resumo(capturado);
+        if (MOSTRAR) console.log(JSON.stringify(capturado, null, 1));
+        ok(capturado.regime_tributario_emitente === 3 && capturado.natureza_operacao === 'Devolucao de venda' && capturado.finalidade_emissao === 4, 'CRT 3, natOp/finalidade de devolução');
+        ok(capturado.items.every(i => i.icms_aliquota === aliq && i.ibs_cbs_classificacao_tributaria === '200034' && i.cfop === '1201'), `espelha: ICMS ${aliq}%, IBS/CBS, CFOP 1201`);
+        ok(!/SIMPLES|LC 123/i.test(capturado.informacoes_adicionais_contribuinte), 'sem frases do Simples');
+        ok(capturado.items.every(i => i.pis_situacao_tributaria === '99' && i.cofins_situacao_tributaria === '99'), 'DEVOLUÇÃO normal: PIS/Cofins CST 99 (nota de ENTRADA — não o 49 de saída)');
+        ok(/Pedido #4821/.test(capturado.informacoes_adicionais_contribuinte), 'mantém "Pedido #N"');
+        ok(s.bruto === capturado.valor_total, 'soma dos itens fecha com valor_total');
+    }
+    // 4c: devolução com NCM fora da redução
+    t('2027-01-05T15:00:00Z');
+    const vendaJan2 = await svc.montarNotaVenda(ped('cnpjIE'));
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 330, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: vendaJan2 };
+    DEV = devDe('cnpjIE'); DEV.itens[2].produto = prod(3, { ncm: '21069090' });
+    e = await erroDe(() => svc.emitirDevolucao('dev1')); console.log('  devolução NCM fora: ' + e); ok(/Produto 3/.test(e || ''), 'devolução com NCM fora da redução falha fechada');
+    // 4d: travas intactas no regime normal
+    DEV = devDe('cnpjIE'); DEV.status = 'REVERTIDA'; ok(/revertida/i.test(await erroDe(() => svc.emitirDevolucao('dev1'))), 'trava: só ATIVA');
+    DEV = devDe('cnpjIE', { especial: true }); ok(/especial/i.test(await erroDe(() => svc.emitirDevolucao('dev1'))), 'trava: especial nunca emite');
+    DEV = devDe('cnpjIE'); DEV.notaDevolucaoCA = '999'; ok(/antiga/i.test(await erroDe(() => svc.emitirDevolucao('dev1'))), 'trava: notaDevolucaoCA');
+    notaOrigem = null; DEV = devDe('cnpjIE', { dataVenda: new Date('2027-01-05T12:00:00Z') }); ok(/original da venda não encontrada/.test(await erroDe(() => svc.emitirDevolucao('dev1')) || ''), 'trava: exige NF original');
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 330, criadoEm: new Date(), payloadEnviado: vendaJan2 };
+    const refAnt = prisma.notaFiscalApp.findUnique;
+    prisma.notaFiscalApp.findUnique = async ({ where }) => where.ref.startsWith('nfd-') ? { status: 'AUTORIZADO' } : notaOrigem;
+    DEV = devDe('cnpjIE'); ok(/já está "AUTORIZADO"/.test(await erroDe(() => svc.emitirDevolucao('dev1')) || ''), 'trava: idempotência pela ref nfd-');
+    prisma.notaFiscalApp.findUnique = refAnt;
+
+    console.log('\n=== 5. Configuração: leitura segura e regras de forçar ===');
+    t('2027-01-02T15:00:00Z');
+    cfgRegime = { modo: 'simples', dataVirada: '2027-01-01' };
+    n = await svc.montarNotaVenda(ped('cnpjIE')); ok(n.regime_tributario_emitente === 3, 'PRODUÇÃO: forçar "simples" com data >= virada é IGNORADO (sai normal)');
+    cfgRegime = { modo: 'normal' }; t('2026-12-15T15:00:00Z');
+    n = await svc.montarNotaVenda(ped('cnpjIE')); ok(n.regime_tributario_emitente === 1, 'PRODUÇÃO: forçar "normal" antes da virada é IGNORADO (sai Simples)');
+    process.env.FOCUS_NFE_AMBIENTE = 'homologacao';
+    n = await svc.montarNotaVenda(ped('cnpjIE')); ok(n.regime_tributario_emitente === 3, 'HOMOLOGAÇÃO: modo "normal" antes da virada é aceito');
+    cfgRegime = null;
+    n = await svc.montarNotaVenda(ped('cnpjIE'), { regimeForcado: 'normal' }); ok(n.regime_tributario_emitente === 3, 'HOMOLOGAÇÃO: regimeForcado "normal" (rotas de teste) aceito');
+    process.env.FOCUS_NFE_AMBIENTE = 'producao';
+    n = await svc.montarNotaVenda(ped('cnpjIE'), { regimeForcado: 'normal' }); ok(n.regime_tributario_emitente === 1, 'PRODUÇÃO: regimeForcado "normal" ignorado');
+    for (const torto of ['lixo', 123, [], { modo: 'xyz', dataVirada: 'ontem' }, { dataVirada: '2027-13-45' }]) {
+        cfgRegime = torto; t('2027-01-02T15:00:00Z');
+        n = await svc.montarNotaVenda(ped('cnpjIE')); if (n.regime_tributario_emitente !== 3) ok(false, 'config torta ' + JSON.stringify(torto));
+    }
+    ok(true, 'regime: valores tortos (lixo/número/array/data inválida) caem no padrão e a nota sai');
+    cfgRegime = null;
+    cfgReforma = { icmsContribuinte: 'abc', cbs: '', ibsUf: -4, reducao: 500, cst: '99', ncmsComReducao: 'x', pisCofinsCst: null };
+    n = await svc.montarNotaVenda(ped('cnpjIE'));
+    ok(n.items[0].icms_aliquota === 12 && n.items[0].cbs_aliquota === 10.4 && n.items[0].ibs_uf_aliquota === 0.05 && n.items[0].ibs_uf_percentual_reducao_aliquota === 60, 'reforma: valores tortos caem no padrão (ausência NÃO vira zero)');
+    cfgReforma = { icmsContribuinte: 12.5, cbs: 8.8, ibsUf: 0.1, ibsMun: 0, reducao: 60, pisCofinsCst: '08', ncmsComReducao: ['1902.20.00', '21069090'] };
+    n = await svc.montarNotaVenda({ ...ped('cnpjIE'), itens: itens3('21069090') });
+    ok(n.items[0].icms_aliquota === 12.5 && n.items[0].cbs_aliquota === 8.8 && n.items[0].pis_situacao_tributaria === '08' && n.items[0].ibs_mun_valor === 0, 'reforma configurável: valores novos valem e NCM extra liberado');
+    cfgReforma = null;
+
+    console.log('\n=== 6. PIS/Cofins da devolução configurável; venda não muda ===');
+    t('2027-01-09T15:00:00Z');
+    cfgReforma = { pisCofinsCstDevolucao: '98' };
+    const vendaJan3 = await svc.montarNotaVenda(ped('cnpjIE'));
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 330, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: vendaJan3 };
+    DEV = devDe('cnpjIE'); capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado.items.every(i => i.pis_situacao_tributaria === '98' && i.cofins_situacao_tributaria === '98'), 'devolução usa pisCofinsCstDevolucao da config (98)');
+    ok(vendaJan3.items.every(i => i.pis_situacao_tributaria === '49'), 'venda segue com pisCofinsCst (49) — a chave da devolução não a afeta');
+    cfgReforma = { pisCofinsCstDevolucao: 'xx' };
+    DEV = devDe('cnpjIE'); capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado.items.every(i => i.pis_situacao_tributaria === '99'), 'pisCofinsCstDevolucao torto cai no padrão 99');
+    cfgReforma = null;
+    ok(trib.sanearReformaConfig(null).pisCofinsCstDevolucao === '99' && trib.sanearReformaConfig(null).pisCofinsCst === '49', 'padrões do código: venda 49 / devolução 99');
+
+    console.log('\n=== 7. dataVirada: em PRODUÇÃO é sempre 2027-01-01; a da config só vale em HOMOLOGAÇÃO ===');
+    process.env.FOCUS_NFE_AMBIENTE = 'producao';
+    avisos.length = 0;
+    cfgRegime = { modo: 'auto', dataVirada: '2027-03-01' }; t('2027-01-02T15:00:00Z');   // admin tentou ADIAR a virada
+    n = await svc.montarNotaVenda(ped('cnpjIE')); ok(n.regime_tributario_emitente === 3, 'PRODUÇÃO: dataVirada adiada na config é IGNORADA (02/01/2027 sai normal)');
+    ok(avisosDe(/dataVirada.*ignorada em produ/).length >= 1, 'PRODUÇÃO: ignorar a dataVirada da config é LOGADO (console.warn)');
+    cfgRegime = { modo: 'auto', dataVirada: '2026-12-01' }; t('2026-12-15T15:00:00Z');   // admin tentou ANTECIPAR a virada
+    n = await svc.montarNotaVenda(ped('cnpjIE')); ok(n.regime_tributario_emitente === 1 && n.items[0].icms_situacao_tributaria === '101', 'PRODUÇÃO: dataVirada antecipada na config é IGNORADA (15/12/2026 sai Simples)');
+    cfgRegime = { modo: 'auto', dataVirada: '2027-01-01' }; avisos.length = 0; t('2026-12-15T15:00:00Z');
+    n = await svc.montarNotaVenda(ped('cnpjIE')); ok(avisosDe(/dataVirada/).length === 0, 'PRODUÇÃO: dataVirada igual à oficial NÃO gera aviso');
+    // a origem (devolução) também usa a data oficial: venda de 15/01/2027 em prod com config "2027-03-01" ainda é NORMAL
+    cfgRegime = { modo: 'auto', dataVirada: '2027-03-01' }; t('2027-01-09T15:00:00Z');
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 331, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: { ...vendaJan3, regime_tributario_emitente: undefined, data_emissao: '2027-01-05T12:00:00-03:00' } };
+    DEV = devDe('cnpjIE'); capturado = null; e = await erroDe(() => svc.emitirDevolucao('dev1'));
+    ok(e === null && capturado && capturado.regime_tributario_emitente === 3, 'PRODUÇÃO: regime da nota de ORIGEM (sem CRT no payload) também usa a data oficial, não a da config');
+    ok(trib.dataViradaEfetiva({ dataVirada: '2027-03-01' }, { homologacao: false }).data === '2027-01-01', 'dataViradaEfetiva: produção -> constante');
+    process.env.FOCUS_NFE_AMBIENTE = 'homologacao';
+    cfgRegime = { modo: 'auto', dataVirada: '2027-03-01' }; t('2027-01-02T15:00:00Z'); avisos.length = 0;
+    n = await svc.montarNotaVenda(ped('cnpjIE')); ok(n.regime_tributario_emitente === 1, 'HOMOLOGAÇÃO: dataVirada da config VALE (02/01/2027 com virada 01/03 sai Simples)');
+    ok(avisosDe(/dataVirada/).length === 0, 'HOMOLOGAÇÃO: sem aviso (a config vale)');
+    process.env.FOCUS_NFE_AMBIENTE = 'producao'; cfgRegime = null;
+
+    console.log('\n=== 8. Aviso de alíquota padrão: com a chave gravada NÃO avisa; reinício do processo avisa de novo ===');
+    svc._resetarAvisoAliquotaPadrao(); avisos.length = 0; t('2027-01-02T15:00:00Z');
+    cfgReforma = { cbs: 10.4 };
+    await svc.montarNotaVenda(ped('cnpjIE')); ok(avisosDe(/nfe_reforma_aliquotas/).length === 0, 'chave nfe_reforma_aliquotas gravada: sem aviso');
+    cfgReforma = null;
+    await svc.montarNotaVenda(ped('cnpjIE')); await svc.montarNotaVenda(ped('cpf'));
+    ok(avisosDe(/nfe_reforma_aliquotas/).length === 1, 'sem a chave: 1 aviso (e não 1 por nota)');
+    t('2026-12-15T15:00:00Z'); svc._resetarAvisoAliquotaPadrao(); avisos.length = 0;
+    await svc.montarNotaVenda(ped('cnpjIE')); ok(avisosDe(/nfe_reforma_aliquotas/).length === 0, 'nota de SIMPLES não gera o aviso (alíquotas de IBS/CBS não se aplicam)');
+
+    console.log(falhas ? `\nRESULTADO: ${falhas} FALHA(S)` : '\nRESULTADO: tudo certo');
+    process.exit(falhas ? 1 : 0);
+})().catch(err => { console.error('ERRO NO TESTE:', err); process.exit(2); });
