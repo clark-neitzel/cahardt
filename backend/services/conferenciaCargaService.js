@@ -20,6 +20,7 @@ const prisma = require('../config/database');
 const { interpretarCodigoCarga } = require('../utils/codigoCarga');
 const localEntregaService = require('./localEntregaService');
 const { cidadeDaEntrega, entregaForaDoCadastro } = require('../utils/enderecoEntrega');
+const { nomeClienteSaida, SELECT_NOTA_SAIDA, nfNumeroDoPedido } = require('../utils/nomeCliente');
 
 // ── Formatação ───────────────────────────────────────────────────────────────
 
@@ -34,6 +35,7 @@ function etiquetaAmostra(a) {
 const SELECT_PEDIDO = {
     id: true, numero: true, especial: true, bonificacao: true, embarqueId: true,
     nfeChave: true, nfeNumero: true, statusEntrega: true,
+    ...SELECT_NOTA_SAIDA, // inclui nfeNumero (repetido, inofensivo) + a NF-e do app, p/ `nfNumero`
     cargaConferidaEm: true, cargaConferidaPorId: true, cargaConferidaPorNome: true, cargaConferidaOrigem: true,
     // Fatia 6 (local de entrega): caminho QUENTE (bipe a bipe) — traz de uma vez os campos de entrada do resolvedor, para não haver
     // consulta extra a cada bipe. Só alimentam o resolvedor; o item devolvido é montado à mão (nada daqui vaza para o JSON).
@@ -66,6 +68,10 @@ function itemPedido(p) {
         numero: p.numero ?? null,
         etiqueta: etiquetaPedido(p),
         cliente: p.cliente?.NomeFantasia || p.cliente?.Nome || null,
+        // Nome da NOTA: razão social em destaque + fantasia (se diferente) + nº da NF-e (null = especial/sem nota)
+        clienteRazao: nomeClienteSaida(p.cliente).razao,
+        clienteFantasia: nomeClienteSaida(p.cliente).fantasia,
+        nfNumero: nfNumeroDoPedido(p),
         // a doca decide pela cidade se o volume sobe neste caminhão: é a do LOCAL de entrega quando ele é fora do cadastro
         cidade: cidadeDaEntrega(p.localEntrega, p.cliente?.End_Cidade) || null,
         especial: !!p.especial,
@@ -84,6 +90,9 @@ function itemAmostra(a) {
         numero: a.numero ?? null,
         etiqueta: etiquetaAmostra(a),
         cliente: a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || null,
+        clienteRazao: nomeClienteSaida(a.cliente, a.lead?.nomeEstabelecimento).razao,
+        clienteFantasia: nomeClienteSaida(a.cliente, a.lead?.nomeEstabelecimento).fantasia,
+        nfNumero: null, // amostra não tem NF-e
         cidade: a.cliente?.End_Cidade || a.lead?.cidade || null,
         status: a.status,
         embarqueId: a.embarqueId || null,

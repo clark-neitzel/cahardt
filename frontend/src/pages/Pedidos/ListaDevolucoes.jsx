@@ -5,6 +5,7 @@ import api, { API_URL } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import ClientePopup from '../Rota/ClientePopup';
+import { nomeSaida } from '../../utils/nomeCliente';
 
 const STATUS_BADGE = {
     ATIVA: 'bg-red-100 text-red-700 border-red-200',
@@ -195,12 +196,15 @@ const ListaDevolucoes = ({ filtros }) => {
                                                     className="text-left hover:underline hover:text-primaryDark py-1 -my-1"
                                                     title="Ver ficha do cliente"
                                                 >
-                                                    {dev.cliente?.NomeFantasia || dev.cliente?.Nome || 'Cliente'}
+                                                    {nomeSaida(dev.cliente, 'Cliente').principal}
                                                 </button>
                                             ) : (
                                                 'Cliente'
                                             )}
                                         </h3>
+                                        {nomeSaida(dev.cliente, 'Cliente').secundario && (
+                                            <p className="text-[11px] text-gray-500 truncate">{nomeSaida(dev.cliente, 'Cliente').secundario}</p>
+                                        )}
                                         <p className="text-[11px] text-gray-500">
                                             Pedido {numPedido} · {fmtDate(dev.dataDevolucao)} · Registrado por {dev.registradoPor?.nome || '-'}
                                         </p>

@@ -4,6 +4,7 @@ import entregasService from '../../../services/entregasService';
 import { diaMes, diaMesHora } from '../../../utils/entregaCaixa';
 import { FaixaOutraLoja } from '../../../components/LocalEntrega/SeletorLocalEntrega';
 import { foraDoCadastro, rotuloDaFaixa, linhaEnderecoCartaoLocal } from '../../../components/LocalEntrega/lojaUtils';
+import NomeClienteSaida from '../../../components/NomeClienteSaida';
 
 const STATUS_LABEL = {
     ENTREGUE: { label: 'Entregue', cls: 'bg-green-100 text-green-800' },
@@ -104,7 +105,7 @@ const ModalDetalheEntrega = ({ entregaId, onClose }) => {
                                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1">
                                     <User className="h-3.5 w-3.5" /> Cliente
                                 </p>
-                                <p className="font-bold text-gray-900">{dados.cliente?.NomeFantasia || dados.cliente?.Nome}</p>
+                                <NomeClienteSaida cliente={dados.cliente} className="font-bold text-gray-900" fantasiaClassName="text-sm font-semibold text-gray-700" />
                                 <p className="text-xs text-gray-500 font-mono">{dados.cliente?.Documento}</p>
                                 {dados.cliente?.End_Cidade && (
                                     <p className="text-xs text-gray-500 flex items-center gap-1">

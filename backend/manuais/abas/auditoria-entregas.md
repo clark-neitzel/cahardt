@@ -135,3 +135,7 @@ Desde 08/2026, **estornar** ou **editar** o lançamento de uma entrega é **recu
 O caminho certo, nesta ordem:
 1. Financeiro → **Contas a Receber** → estornar a baixa (ou "desfazer a quitação" do especial) — isso desfaz tudo em cascata: histórico de pagamento, status da parcela e conciliação bancária;
 2. só então volte aqui e estorne/edite a entrega.
+
+
+## Nome do cliente (novo — 12/2026)
+Nas divergências e no detalhe da entrega, o cliente aparece com a **razão social** em destaque (o nome da nota fiscal) e a **fantasia** logo abaixo, quando existe e é diferente.

@@ -6,6 +6,7 @@ import SelectBusca from '../../../components/SelectBusca';
 import MultiSelect from '../../../components/MultiSelect';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../../components/FiltroPeriodo';
 import { useFiltrosSalvos } from '../../../hooks/useFiltrosSalvos';
+import { nomeSaida } from '../../../utils/nomeCliente';
 import { FaixaOutraLoja } from '../../../components/LocalEntrega/SeletorLocalEntrega';
 import { FaixaFaltaEscolher } from '../../../components/LocalEntrega/BlocoLocalEntrega';
 import { useModalLocalEntrega } from '../../../components/LocalEntrega/useModalLocalEntrega';
@@ -52,11 +53,11 @@ const ValorPedido = ({ pedido }) => {
     return <span className="font-bold text-primaryDark">{moeda(v)}</span>;
 };
 
-const nomeCli = (p) => p.cliente?.NomeFantasia || p.cliente?.Nome || 'Cliente não encontrado';
-const razao = (p) => {
-    const f = p.cliente?.NomeFantasia, n = p.cliente?.Nome;
-    return f && n && f !== n ? n : null;
-};
+// Tela de SAÍDA: razão social em destaque (é o nome da nota) + fantasia abaixo, só quando distinta (sem acento/caixa)
+const nomeCli = (p) => nomeSaida(p.cliente, 'Cliente não encontrado').principal;
+const razao = (p) => nomeSaida(p.cliente, 'Cliente não encontrado').secundario; // fantasia (nome mantido p/ não mexer nos usos)
+// Amostra: sem cliente cadastrado cai no nome do estabelecimento do lead
+const nomeAmostra = (a) => nomeSaida(a.cliente, a.lead?.nomeEstabelecimento || '-');
 const condicaoDe = (p) => p.nomeCondicaoPagamento || p.opcaoCondicaoPagamento || p.tipoPagamento || '';
 const numeroDe = (p) => p.numero || 'S/N';
 
@@ -147,7 +148,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
         const termo = searchTerm.toLowerCase();
         const lista = pedidosLivres.filter(p => {
             const condicao = condicaoDe(p).toLowerCase();
-            const clienteNome = (p.cliente?.NomeFantasia || p.cliente?.Nome || '').toLowerCase();
+            const clienteNome = `${p.cliente?.Nome || ''} ${p.cliente?.NomeFantasia || ''}`.toLowerCase(); // acha pela razão OU pela fantasia
             // acha pela cidade da ENTREGA e também pela do cadastro (a busca antiga continua valendo)
             const cidade = `${cidadeEntrega(p)} ${p.cliente?.End_Cidade || ''}`.toLowerCase();
             const vendedorNome = (p.vendedor?.nome || '').toLowerCase();
@@ -200,7 +201,7 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
     const amostrasFiltradas = useMemo(() => {
         const termo = searchTerm.toLowerCase();
         return amostrasLivres.filter(a => {
-            const clienteNome = (a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || '').toLowerCase();
+            const clienteNome = `${a.cliente?.Nome || ''} ${a.cliente?.NomeFantasia || ''} ${a.lead?.nomeEstabelecimento || ''}`.toLowerCase(); // razão OU fantasia OU lead
             const cidade = (a.cliente?.End_Cidade || '').toLowerCase();
             const usuarioNome = (a.solicitadoPor?.nome || '').toLowerCase();
 
@@ -307,8 +308,8 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                     </div>
                 </td>
                 <td className="px-2 py-2.5 text-sm min-w-0">
-                    <div className="font-semibold text-gray-900 leading-tight">{nomeCli(pedido)}</div>
-                    {rz && <div className="text-[11px] text-gray-400 leading-tight">{rz}</div>}
+                    <div className="font-semibold text-gray-900 leading-tight break-words">{nomeCli(pedido)}</div>
+                    {rz && <div className="text-xs font-semibold text-gray-600 leading-tight break-words">{rz}</div>}
                     {renderBlocoLocal(pedido)}
                 </td>
                 <td className="px-2 py-2.5 text-right text-sm whitespace-nowrap"><ValorPedido pedido={pedido} /></td>
@@ -335,9 +336,9 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                     <div className="flex items-center gap-2">
                         <TipoBadge pedido={pedido} />
                         <span className="text-xs font-mono font-bold text-gray-600">#{numeroDe(pedido)}</span>
-                        <span className="text-sm font-semibold text-gray-900 truncate">{nomeCli(pedido)}</span>
+                        <span className="text-sm font-semibold text-gray-900 break-words min-w-0">{nomeCli(pedido)}</span>
                     </div>
-                    {rz && <div className="text-[11px] text-gray-400 truncate">{rz}</div>}
+                    {rz && <div className="text-xs font-semibold text-gray-600 break-words">{rz}</div>}
                     {renderBlocoLocal(pedido)}
                     <div className="flex items-center justify-between gap-2 mt-1">
                         <span className="text-xs text-gray-500 min-w-0 truncate">{sub}</span>
@@ -590,7 +591,8 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                                                         <td className="pl-4 pr-2 py-2.5 w-8"><Caixa estado={selA ? 'todos' : 'nenhum'} cor="text-orange-500" /></td>
                                                         <td className="px-2 py-2.5 text-xs font-mono font-bold text-orange-600 whitespace-nowrap">AM#{a.numero}</td>
                                                         <td className="px-2 py-2.5 text-sm font-semibold text-gray-900">
-                                                            {a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || '-'}
+                                                            <div className="break-words">{nomeAmostra(a).principal}</div>
+                                                            {nomeAmostra(a).secundario && <div className="text-xs font-semibold text-gray-600 break-words">{nomeAmostra(a).secundario}</div>}
                                                         </td>
                                                         <td className="px-2 py-2.5 text-xs text-gray-500">{a.cliente?.End_Cidade || ''}</td>
                                                         <td className="px-2 py-2.5 text-xs text-gray-500">{a.solicitadoPor?.nome || ''}</td>
@@ -618,10 +620,11 @@ const AdicionarPedidosModal = ({ embarqueId, onClose, onSuccess }) => {
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex items-center gap-2">
                                                             <span className="text-xs font-mono font-bold text-orange-600">AM#{amostra.numero}</span>
-                                                            <span className="text-sm font-semibold text-gray-900 truncate">
-                                                                {amostra.cliente?.NomeFantasia || amostra.cliente?.Nome || amostra.lead?.nomeEstabelecimento || '-'}
+                                                            <span className="text-sm font-semibold text-gray-900 break-words min-w-0">
+                                                                {nomeAmostra(amostra).principal}
                                                             </span>
                                                         </div>
+                                                        {nomeAmostra(amostra).secundario && <div className="text-xs font-semibold text-gray-600 break-words">{nomeAmostra(amostra).secundario}</div>}
                                                         <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5">
                                                             <span className="text-xs text-gray-500">{amostra.itens?.length || 0} itens</span>
                                                             {amostra.solicitadoPor?.nome && (

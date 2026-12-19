@@ -93,3 +93,7 @@ O painel da aba Inadimplentes, o botão **Cobrar agora** e o envio automático u
 
 ## O que fica fora da lista de inadimplentes
 O aviso "parcelas fora da cobrança" conta o que não é dívida do cliente ainda: dinheiro/Pix/cartão apontado na entrega esperando o caixa ou a conciliação (inclui o "a confirmar"), compra de funcionário e pedido especial ainda não entregue. **Boleto apontado na entrega não fica de fora**: continua em atraso até o banco ou o caixa confirmar.
+
+
+## Nome do cliente (novo — 12/2026)
+Nas abas **Inadimplentes** e **Histórico**, o cliente aparece com a **razão social** em destaque (igual à nota fiscal que ele recebeu) e a **fantasia** logo abaixo, quando existe e é diferente — para a cobrança ficar clara tanto para quem conhece o cliente pela razão quanto pelo nome do balcão. A mensagem enviada ao cliente não muda.

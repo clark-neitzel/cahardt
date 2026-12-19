@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import caixaService from '../../services/caixaService';
 import { diaMes } from '../../utils/entregaCaixa';
+import { nomesSaida, textoClienteSaida } from '../../utils/nomeNotaSaida';
 
 const CATEGORIA_LABELS = {
     MERCADORIA_EMPRESA: 'Mercadoria',
@@ -15,10 +16,68 @@ const CATEGORIA_LABELS = {
 
 const STATUS_LABELS = { ENTREGUE: 'ENTREGUE', ENTREGUE_PARCIAL: 'PARCIAL', DEVOLVIDO: 'DEVOLVIDO' };
 
-// Folha 1 comporta ~55 linhas densas; 52 deixa margem p/ subtotal + assinaturas
-const ENTREGAS_FOLHA_1 = 52;
-const ENTREGAS_FOLHA_EXTRA = 62;
+// ── Paginação das entregas por ALTURA REAL em px (medida no DOM em 08/2026 — ver docs/nome-cliente-saida/qa3) ──
+// Folha A4 com @page margin 8mm 10mm → área útil 190mm x 281mm (96px/in = 3,7795px/mm).
+const PX_MM = 96 / 25.4;
+const FOLHA_ALTURA_PX = 281 * PX_MM;       // ≈ 1062px
+const FOLHA_SEGURANCA_PX = 22;             // folga p/ diferença de fonte entre navegadores/iPad (~2%)
+const TOPO_FOLHA_1_PX = 97;                // cabeçalho (28,5) + faixa "valor a prestar" (45,5) + thead (17,5) + respiros
+const TOPO_FOLHA_EXTRA_PX = 40;            // linha "continuação das entregas" (22,5) + thead (17,5)
+const SUBTOTAL_PX = 23;                    // linha "TOTAL EM DINHEIRO"
+const ASSINATURAS_PX = 35;                 // margem 4,5mm (17) + linha de assinatura (17,5)
+const LARG_UTIL_PX = 190 * PX_MM;          // ≈ 718px
+// Colunas fixas da tabela (th width + padding): # 20, Condição 86, Valor 58, Status 54, Pagamento 110, Dinheiro 64, ✓ 18
+const LARG_COLS_FIXAS_PX = 410;
+const LARG_CLIENTE_TXT_PX = LARG_UTIL_PX - LARG_COLS_FIXAS_PX - 10;  // coluna Cliente ocupa o que sobra (≈308) − padding 10
+const LARG_COND_TXT_PX = 76;               // Condição 86 − 10
+const LARG_PAG_TXT_PX = 100;               // Pagamento 110 − 10
+const LH_CEL = 11.25;                      // 9px × line-height 1,25 (célula comum da tabela de entregas)
+const LH_RAZAO = 12;                       // 10px × 1,2
+const LH_FANTASIA = 10.8;                  // 9px × 1,2
+const LH_MIN_CONTEUDO = 12;                // linha de 1 linha mede 16,19px (a célula ☐ / status impõe ~12px de conteúdo)
+const PAD_LINHA_PX = 4.2;                  // padding 1,6+1,6 + borda 1
+const FONTE_RAZAO = 'bold 10px Arial, Helvetica, sans-serif';
+const FONTE_FANTASIA = 'bold 9px Arial, Helvetica, sans-serif';
+const FONTE_CEL = '9px Arial, Helvetica, sans-serif';
 const LINHAS_BLANK_FORM = 20;
+
+// Largura real do texto na fonte da folha (canvas). O app aplica letter-spacing -0,01em no :root (16px → -0,16px por
+// caractere) — o canvas não sabe disso, então descontamos (medido: razão de 27 letras = 4,3px mais curta que o canvas).
+// +2% de folga para o iPad/Safari, que pode medir um pouco diferente do Chrome.
+const LETTER_SPACING_PX = 0.16;
+let _ctxMedida;
+const larguraTexto = (txt, fonte) => {
+    const t = String(txt);
+    let w;
+    try {
+        _ctxMedida = _ctxMedida || document.createElement('canvas').getContext('2d');
+        _ctxMedida.font = fonte;
+        w = _ctxMedida.measureText(t).width;
+    } catch {
+        w = t.length * (parseFloat((fonte.match(/(\d+(?:\.\d+)?)px/) || [])[1]) || 9) * 0.6;
+    }
+    return Math.max(0, w - t.length * LETTER_SPACING_PX) * 1.02;
+};
+
+// Quantas linhas o texto ocupa numa coluna de `larg` px (quebra por palavra).
+// `quebraPalavra`: só a coluna Cliente quebra palavra no meio (word-break); nas demais, palavra maior que a coluna
+// NÃO cria linha — a tabela alarga a coluna. `recuo` = largura já ocupada na 1ª linha (selos ESP/DEV./Delivery).
+const linhasTexto = (txt, fonte, larg, { recuo = 0, quebraPalavra = false } = {}) => {
+    const palavras = String(txt == null ? '' : txt).split(/\s+/).filter(Boolean);
+    if (!palavras.length) return 0;
+    const esp = larguraTexto(' ', fonte);
+    let linhas = 1;
+    let usado = recuo;
+    palavras.forEach((p) => {
+        const w = larguraTexto(p, fonte);
+        const sep = usado > 0 ? esp : 0;
+        if (usado + sep + w <= larg) { usado += sep + w; return; }
+        if (usado > 0) { linhas += 1; usado = 0; }
+        if (w > larg && quebraPalavra) { const extra = Math.ceil(w / larg) - 1; linhas += extra; usado = w - extra * larg; }
+        else usado = w;
+    });
+    return linhas;
+};
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 
@@ -117,15 +176,6 @@ const RelatorioCaixaPrint = () => {
     const formasNaoCaixa = Object.entries(formasResumo).filter(([, f]) => !f.debitaCaixa);
     const formasCaixaDetalhe = Object.entries(formasResumo).filter(([, f]) => f.debitaCaixa);
 
-    // ── Paginação: 52 na folha 1, 62 nas extras (raro passar de 1) ──
-    const paginasEntregas = [];
-    if (entregasCalc.length > 0) {
-        paginasEntregas.push(entregasCalc.slice(0, ENTREGAS_FOLHA_1));
-        for (let i = ENTREGAS_FOLHA_1; i < entregasCalc.length; i += ENTREGAS_FOLHA_EXTRA) {
-            paginasEntregas.push(entregasCalc.slice(i, i + ENTREGAS_FOLHA_EXTRA));
-        }
-    }
-
     // ── Atendimentos: só o resumo sai na folha (detalhe fica na tela do caixa) ──
     const TIPO_LABELS = { WHATSAPP: 'WhatsApp', VISITA: 'Visita', LIGACAO: 'Ligação', LEAD_NOVO: 'Lead novo', PEDIDO: 'Pedido' };
     const atendPorTipo = {};
@@ -136,7 +186,7 @@ const RelatorioCaixaPrint = () => {
     const leadsNovosCount = atendimentos.filter(a => a.tipo === 'LEAD_NOVO').length;
     const pedidosLabel = pedidosVendedor.map(p => {
         const num = p.bonificacao ? `BN#${p.numero || '—'}` : p.especial ? `ZZ#${p.numero || '—'}` : `#${p.numero || '—'}`;
-        return `${num} (${p.clienteNome})`;
+        return `${num} (${textoClienteSaida({ ...p, cliente: p.clienteNome })})`;
     });
 
     const cabecalhoEntregas = (
@@ -170,14 +220,66 @@ const RelatorioCaixaPrint = () => {
         return partes.join(' | ');
     };
 
-    const linhaEntrega = (e, idx) => (
+    const lancadasTexto = lancadasDepois
+        .map(e => `linha ${e._linha} por ${e.entregaDireta.lancadoPorNome || '—'}${e.entregaDireta.entregueEm ? ` (entregue em ${diaMes(e.entregaDireta.entregueEm)})` : ''}`)
+        .join(' · ');
+
+    // ── Paginação por altura estimada (px): cada entrega pesa o que ocupa de verdade ──
+    // Altura da linha = a maior entre as células que quebram (Cliente = razão + fantasia, Condição, Pagamento, Status) + padding.
+    // Calibrado por medida no DOM (Chrome, print, 718px): linha simples = 16,2px; razão + fantasia = 27px; Pagamento em 2 linhas = 26,7px; em 3 = 37,9px.
+    const alturaEntrega = (e) => {
+        const n = nomesSaida({ ...e, cliente: e.clienteNome });
+        const recuo = (e.especial ? 24 : 0) + (e.seloEntrega ? String(e.seloEntrega).length * 4.6 + 9 : 0) + (e.temDevolucao ? 27 : 0);
+        const hCliente = linhasTexto(n.principal, FONTE_RAZAO, LARG_CLIENTE_TXT_PX, { recuo, quebraPalavra: true }) * LH_RAZAO
+            + linhasTexto(n.fantasia, FONTE_FANTASIA, LARG_CLIENTE_TXT_PX, { quebraPalavra: true }) * LH_FANTASIA;
+        const hCond = linhasTexto(e.condicaoPagamento || e.condicao, FONTE_CEL, LARG_COND_TXT_PX) * LH_CEL;
+        const hPag = linhasTexto(textoPagamento(e), FONTE_CEL, LARG_PAG_TXT_PX) * LH_CEL;
+        return Math.max(hCliente, hCond, hPag, LH_MIN_CONTEUDO) + PAD_LINHA_PX;
+    };
+    // Rodapé da ÚLTIMA página de entregas: subtotal + (lançadas depois) + (dinheiro conferido) + assinaturas
+    const confDin = relatorio.conferenciaDinheiro;
+    const confDinTexto = confDin
+        ? `DINHEIRO CONFERIDO por ${confDin.conferidoPorNome || '—'} em 00/00/0000 00:00 · contado R$ ${fmt(confDin.valorContado || 0)} · FALTOU R$ ${fmt(Math.abs(Number(confDin.diferenca || 0)))}${confDin.motivoDiferenca ? ` — ${confDin.motivoDiferenca}` : ''}${confDin.autorizadoPorNome ? ` (autorizado por ${confDin.autorizadoPorNome})` : ''}`
+        : '';
+    const rodapeUltimaPx = SUBTOTAL_PX + ASSINATURAS_PX
+        + (lancadasDepois.length > 0 ? 3 + linhasTexto(`Lançadas depois no caixa: ${lancadasTexto}`, '8.5px Arial, Helvetica, sans-serif', LARG_UTIL_PX) * 11.5 : 0)
+        + (confDin ? 22 + linhasTexto(confDinTexto, '10px Arial, Helvetica, sans-serif', LARG_UTIL_PX - 14) * 15 : 0);
+
+    const paginasEntregas = [];
+    const offsetsPaginas = [];
+    if (entregasCalc.length > 0) {
+        const paginas = [{ linhas: [], usado: 0, cap: FOLHA_ALTURA_PX - FOLHA_SEGURANCA_PX - TOPO_FOLHA_1_PX, inicio: 0 }];
+        entregasCalc.forEach((e, idx) => {
+            const h = alturaEntrega(e);
+            let pg = paginas[paginas.length - 1];
+            if (pg.linhas.length > 0 && pg.usado + h > pg.cap) {
+                pg = { linhas: [], usado: 0, cap: FOLHA_ALTURA_PX - FOLHA_SEGURANCA_PX - TOPO_FOLHA_EXTRA_PX, inicio: idx };
+                paginas.push(pg);
+            }
+            pg.linhas.push({ e, h });
+            pg.usado += h;
+        });
+        // O rodapé (total + assinaturas) tem que caber na última página: se não couber, a última entrega vai para uma página nova
+        const ult = paginas[paginas.length - 1];
+        if (ult.usado + rodapeUltimaPx > ult.cap && ult.linhas.length > 1) {
+            const mov = ult.linhas.pop();
+            ult.usado -= mov.h;
+            paginas.push({ linhas: [mov], usado: mov.h, cap: FOLHA_ALTURA_PX - FOLHA_SEGURANCA_PX - TOPO_FOLHA_EXTRA_PX, inicio: entregasCalc.length - 1 });
+        }
+        paginas.forEach((pg) => { paginasEntregas.push(pg.linhas.map(l => l.e)); offsetsPaginas.push(pg.inicio); });
+    }
+
+    const linhaEntrega = (e, idx) => {
+        const nomesE = nomesSaida({ ...e, cliente: e.clienteNome });
+        return (
         <tr key={idx}>
             <td className="c" style={{ fontWeight: 700 }}>{idx + 1}</td>
-            <td style={{ fontWeight: 700, maxWidth: e.seloEntrega ? '230px' : '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <td style={{ fontWeight: 700, fontSize: '10px', whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.2 }}>
                 {e.especial && <span className="tag-esp">ESP</span>}
                 {e.seloEntrega && <span className="tag-semcarga">{e.seloEntrega}</span>}
                 {e.temDevolucao && <span className="tag-dev">DEV.</span>}
-                {e.clienteNome}
+                {nomesE.principal}
+                {nomesE.fantasia && <div style={{ fontSize: '9px', fontWeight: 700, color: '#222' }}>{nomesE.fantasia}</div>}
             </td>
             <td>{e.condicaoPagamento || e.condicao}</td>
             <td className="r">{fmt(e.valorPedido)}</td>
@@ -188,7 +290,8 @@ const RelatorioCaixaPrint = () => {
             </td>
             <td className="c">{e.conferida || e.conferido ? '✓' : '☐'}</td>
         </tr>
-    );
+        );
+    };
 
     return (
         <>
@@ -210,6 +313,9 @@ const RelatorioCaixaPrint = () => {
                 .rpt table { border-collapse: collapse; width: 100%; }
                 .rpt th { background: #fff; font-size: 8px; text-transform: uppercase; letter-spacing: .5px; color: #666; font-weight: 800; padding: 2.5px 5px; border-bottom: 1.5px solid #bbb; text-align: left; }
                 .rpt td { font-size: 9px; padding: 1.6px 5px; border-bottom: 1px solid #e5e5e5; }
+                /* tabela de entregas: linha comum mais compacta (o line-height 1,5 do app deixava 13,5px por linha) e linha nunca é cortada ao meio */
+                .rpt table.ent tbody tr:not(.subtotal) td { line-height: 1.25; }
+                .rpt table.ent tr { page-break-inside: avoid; break-inside: avoid; }
                 .rpt .r { text-align: right; }
                 .rpt .c { text-align: center; }
                 .rpt .dinheiro-col { background: #f3faf7; }
@@ -297,7 +403,7 @@ const RelatorioCaixaPrint = () => {
 
                 {temDados ? (
                     paginasEntregas.map((pagina, pageIdx) => {
-                        const offset = pageIdx === 0 ? 0 : ENTREGAS_FOLHA_1 + (pageIdx - 1) * ENTREGAS_FOLHA_EXTRA;
+                        const offset = offsetsPaginas[pageIdx] || 0;
                         const isUltima = pageIdx === paginasEntregas.length - 1;
                         return (
                             <div key={pageIdx} className={pageIdx > 0 ? 'page-break' : ''}>
@@ -306,7 +412,7 @@ const RelatorioCaixaPrint = () => {
                                         HARDT — CAIXA DIÁRIO — {dataFormatada} — {relatorio.vendedorNome} — continuação das entregas
                                     </div>
                                 )}
-                                <table>
+                                <table className="ent">
                                     <thead>{cabecalhoEntregas}</thead>
                                     <tbody>
                                         {pagina.map((e, i) => linhaEntrega(e, offset + i))}
@@ -323,7 +429,7 @@ const RelatorioCaixaPrint = () => {
                         );
                     })
                 ) : (
-                    <table>
+                    <table className="ent">
                         <thead>{cabecalhoEntregas}</thead>
                         <tbody>
                             {Array.from({ length: LINHAS_BLANK_FORM }, (_, i) => (
@@ -345,7 +451,7 @@ const RelatorioCaixaPrint = () => {
                 {lancadasDepois.length > 0 && (
                     <div className="lancadas">
                         <b>Lançadas depois no caixa:</b>{' '}
-                        {lancadasDepois.map(e => `linha ${e._linha} por ${e.entregaDireta.lancadoPorNome || '—'}${e.entregaDireta.entregueEm ? ` (entregue em ${diaMes(e.entregaDireta.entregueEm)})` : ''}`).join(' · ')}
+                        {lancadasTexto}
                     </div>
                 )}
 
@@ -492,7 +598,7 @@ const RelatorioCaixaPrint = () => {
                                         <tr key={idx}>
                                             <td style={{ fontWeight: 600 }}>{i.produtoNome}{i.sobra ? ' (sobra avulsa)' : ''}</td>
                                             <td style={{ fontSize: '9px' }}>
-                                                {(i.pedidosOrigem || []).map(po => `${po.numero || '?'} ${po.cliente || ''}`).join(' / ') || '—'}
+                                                {(i.pedidosOrigem || []).map(po => `${po.numero || '?'} ${textoClienteSaida(po)}`).join(' / ') || '—'}
                                             </td>
                                             <td className="c">{Number(i.qtdEsperada)}</td>
                                             <td className="c">{Number(i.qtdRecebida)}</td>
@@ -535,7 +641,7 @@ const RelatorioCaixaPrint = () => {
                                 {amostras.map((am, i) => (
                                     <tr key={i}>
                                         <td className="c" style={{ fontWeight: 700 }}>{am.numero}</td>
-                                        <td style={{ fontWeight: 600 }}>{am.destinatario}</td>
+                                        <td style={{ fontWeight: 600 }}>{textoClienteSaida({ ...am, cliente: am.destinatario })}</td>
                                         <td>{am.solicitadoPor}</td>
                                         <td>{am.itens?.map(it => `${it.nome} ×${it.quantidade}`).join(', ')}</td>
                                     </tr>

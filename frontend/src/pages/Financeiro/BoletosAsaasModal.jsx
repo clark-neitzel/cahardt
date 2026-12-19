@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, FileText, Copy, Send, Trash2, ExternalLink, CheckCircle, Loader2, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import asaasService from '../../services/asaasService';
+import { nomesSaida } from '../../utils/nomeNotaSaida';
 import { rotuloCurtoCobrancaAsaas, badgeCobrancaAsaas } from '../../utils/statusCobrancaAsaas';
 
 // Gestão de boletos Asaas de uma conta a receber:
@@ -131,8 +132,11 @@ const BoletosAsaasModal = ({ conta, onClose, onAtualizado }) => {
                         <div className="min-w-0">
                             <h3 className="font-bold text-gray-900 leading-tight truncate">Boletos Asaas</h3>
                             <p className="text-xs text-gray-500 truncate">
-                                {conta.clienteNome}{conta.pedidoNumero ? ` · Pedido #${conta.pedidoNumero}` : ''}
+                                {nomesSaida({ ...conta, cliente: conta.clienteNome }).principal}{conta.pedidoNumero ? ` · Pedido #${conta.pedidoNumero}` : ''}
                             </p>
+                            {nomesSaida({ ...conta, cliente: conta.clienteNome }).fantasia && (
+                                <p className="text-xs text-gray-500 truncate">{nomesSaida({ ...conta, cliente: conta.clienteNome }).fantasia}</p>
+                            )}
                         </div>
                     </div>
                     <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0">

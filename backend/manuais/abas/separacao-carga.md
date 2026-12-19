@@ -125,3 +125,14 @@ Registra quem concluiu, quando e um resumo (quantos produtos completos, quantos 
 
 ## Sair da tela
 - *Quero sair sem separar nada*: toque em **‹ Sair** (canto esquerdo da barra escura do topo, ou no alto da tela de escolher carga). A contagem já feita fica guardada no aparelho e os toques ainda não enviados sincronizam depois; nada é perdido.
+
+---
+
+## Nome do cliente e número da nota (novo — 12/2026)
+
+Para você achar o pedido certo na câmara fria **batendo com a nota de papel**, o nome que aparece em destaque agora é a **razão social** — o mesmo nome impresso na nota fiscal (antes saía o nome fantasia):
+- **Lista de pedidos e cabeçalho do pedido (modo "Por pedido"):** a **razão social** em letra grande e, **logo abaixo**, a **fantasia** (só quando o cliente tem fantasia e ela é diferente da razão). Ex.: razão "LUIZ INACIO DA SILVA" / fantasia "Hamburgão" — se o vendedor disse "entrega no Hamburgão", a fantasia está ali embaixo.
+- **Chip "NF 85142"** ao lado do número do pedido: é o número da nota fiscal. **Pedido especial (ZZ#) não tem nota**, então não mostra o chip; pedido ainda não faturado (nota não emitida) também não.
+- **Etiqueta da bolsa ("BOLSA i de N"):** a razão social em destaque, a fantasia em letra menor logo abaixo, e **"NF n"** ao lado da palavra BOLSA. Nome muito grande é encurtado com reticências (…) no fim, para ninguém achar que é o nome inteiro.
+- O nome e o número da NF são lidos **quando a carga é baixada** para o aparelho (como a cidade). Se a nota foi emitida depois que você baixou a carga, **baixe a carga de novo** (com internet) para o "NF n" aparecer. Etiqueta que já estava na fila antes disso sai como antes.
+- Nada de contagem muda: a separação, as faltas e as bolsas continuam iguais.

@@ -266,3 +266,7 @@ Na etapa de pagamentos do checkout aparece uma faixa amarela "Este cliente tem R
 ## Conferência da carga pelo motorista (novo — 11/2026)
 - No topo de Minhas Entregas, ao lado de **Folha**, aparece o botão **Conferir carga** para quem tem a permissão *Conferir Carga (Motorista)*. Ele abre a tela de conferência (veja o manual "Conferir Carga (Motorista)").
 - Depois de conferir **por pedido**, o cartão da entrega (aqui e em Rota → Entregas) mostra **"N bolsas"** e **"Faltou: produto (motivo)"**. Só informativo: não bloqueia a entrega. Se a informação não puder ser carregada, o roteiro abre normalmente sem esse aviso.
+
+
+## Nome do cliente nas entregas (novo — 12/2026)
+No painel do motorista — cartão da entrega, **check-in/baixa (checkout)**, entrega de amostra, conferência da folha, receber do cliente e a sub-aba **Cobranças** — o nome em destaque é a **razão social** (igual à nota fiscal que o motorista leva na mão), com a **fantasia** logo abaixo quando existe e é diferente. Assim, se o vendedor falou "entrega no Hamburgão" e a nota está no nome da pessoa, o motorista vê os dois.

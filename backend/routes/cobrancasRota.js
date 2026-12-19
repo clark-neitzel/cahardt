@@ -10,6 +10,7 @@ const {
     avaliarTitulo, carregarTitulos, travarParcelas, centavos, ordenarMaisAntigoPrimeiro, alocarEmCentavos
 } = require('../services/tituloCobravelService');
 const { fmtBRL } = require('../services/inadimplenciaService');
+const { camposNomeSaida } = require('../utils/nomeCliente'); // clienteRazao/clienteFantasia (12/2026)
 
 // ─────────────────────────────────────────────────────────────────────────
 // COBRANÇA EM ROTA
@@ -107,6 +108,7 @@ const formatarCobranca = (c) => ({
     dataVencimento: c.parcela?.dataVencimento || null,
     statusParcela: c.parcela?.status || null,
     clienteNome: nomeClienteConta(c.parcela?.contaReceber),
+    ...camposNomeSaida(c.parcela?.contaReceber?.cliente),
     clienteId: c.parcela?.contaReceber?.clienteId || null,
     pedidoNumero: c.parcela?.contaReceber?.pedido?.numero || null,
     especial: !!c.parcela?.contaReceber?.pedido?.especial,
@@ -171,6 +173,7 @@ const formatarTituloBusca = ({ parcela, conta }, a, contexto, hoje) => {
         parcelaId: parcela.id,
         clienteId: conta.clienteId,
         clienteNome: nomeClienteConta(conta),
+        ...camposNomeSaida(conta?.cliente),
         pedidoNumero: pedido?.numero || null,
         especial: !!pedido?.especial,
         numeroExibicao: numeroExibicao(pedido),

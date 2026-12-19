@@ -97,3 +97,10 @@ Relatório detalhado de pedidos com filtros avançados. Diferente da aba Pedidos
 | `frontend/src/pages/Relatorios/RelatorioPedidos.jsx` | Componente completo da aba |
 | `backend/routes/pedidoRoutes.js` | Rota `GET /pedidos/relatorio` |
 | `backend/controllers/pedidoController.js` | Função `relatorio` |
+
+---
+
+## Razão social e Fantasia (novo — 12/2026)
+- Na lista (computador e celular) o cliente aparece com a **razão social** em destaque (igual à nota fiscal) e a **fantasia** logo abaixo, quando existe e é diferente.
+- A **busca** por cliente acha pela **razão social OU pela fantasia** (sem se importar com acento ou maiúscula) ou pelo CNPJ/CPF.
+- No **CSV** a coluna "Cliente" virou **duas colunas**: **"Razão social"** e **"Fantasia"** (a fantasia fica vazia quando é igual à razão ou não existe). As demais colunas seguem iguais.

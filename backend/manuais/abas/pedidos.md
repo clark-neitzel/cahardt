@@ -683,3 +683,12 @@ A confirmação do pedido que o cliente recebe no WhatsApp traz **todos os itens
 ## Ordem dos itens
 
 - Enquanto o vendedor digita o pedido, os itens ficam na ordem em que foram digitados. Depois de salvo, os itens aparecem em **ordem alfabética** (números primeiro, por valor: 2 antes de 10; depois letras) no detalhe do pedido, na impressão, no recibo, na mensagem de WhatsApp e na NF-e (a numeração 1, 2, 3… da nota segue essa ordem). Notas já emitidas não mudam.
+
+---
+
+## Razão social e fantasia: na venda e na saída (novo — 12/2026)
+A regra é simples: **na venda o vendedor fala pelo nome fantasia; do faturamento em diante tudo segue o nome da nota fiscal (a razão social).**
+- **Novo Pedido — escolher o cliente:** a busca acha por **razão social, fantasia ou CNPJ/CPF** (o campo diz "Razão, fantasia ou CNPJ/CPF..."). Em cada resultado a **fantasia vem em destaque** e a **razão social embaixo** ("Razão: …"); quando as duas são iguais, aparece só uma. O cliente já escolhido, o resumo e a janela de revisão mostram os dois nomes do mesmo jeito.
+- **Recibo e impressão do pedido** (A4, cupom e térmica; pedido normal, **especial ZZ#**, **bonificação** e **amostra**): a **razão social** sai em destaque (igual à DANFE) e logo abaixo **"Fantasia: X"**, só quando existe e é diferente. A nota fiscal em si **não muda**.
+- **Aba Devoluções:** o cartão mostra a razão social em destaque e a fantasia embaixo.
+- **Cargas, conferências, entregas, caixa e cobrança** (separação de carga, etiqueta da bolsa, romaneio, painel do motorista, Contas a Receber etc.) usam **razão em destaque + fantasia embaixo** — ver os manuais de cada tela. Nas telas de carga aparece também o chip **"NF n"** (pedido especial não tem).

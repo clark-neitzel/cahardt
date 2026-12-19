@@ -10,6 +10,15 @@ import PageHeader from '../../components/PageHeader';
 import EstadoVazio from '../../components/EstadoVazio';
 import { opcoesVendedorFiltro } from '../../utils/vendedoresFiltro';
 import { useFiltrosSalvos, useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
+import { nomesSaida } from '../../utils/nomeNotaSaida';
+import { normNome } from '../../utils/nomeCliente';
+
+// Razão social (principal, é o que a nota imprime) e fantasia (só quando existe e é distinta) por linha.
+// A CHAVE de agrupamento continua o `clienteNome` de sempre (ver `keyField` nas colunas).
+const comNomesCliente = (r) => {
+    const n = nomesSaida({ ...r, cliente: r?.clienteNome });
+    return { ...r, clienteRazaoExib: n.principal, clienteFantasiaExib: n.fantasia };
+};
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtData = (v) => v ? new Date(v + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
@@ -24,7 +33,8 @@ const TIPOS_PADRAO = ['Normal', 'Especial', 'Bonificação'];
 const COLUNAS = [
     { id: 'criacao',  label: 'Criação',   field: 'dataCriacao',           tipo: 'data',   filtravel: false },
     { id: 'data',     label: 'Dt Venda',  field: 'dataVenda',             tipo: 'data',   filtravel: false },
-    { id: 'cliente',   label: 'Cliente',   field: 'clienteNome',           tipo: 'texto',  filtravel: true  },
+    { id: 'razao',     label: 'Razão social', field: 'clienteRazaoExib',   tipo: 'texto',  filtravel: true, keyField: 'clienteNome', buscaExtra: 'clienteFantasiaExib' },
+    { id: 'fantasia',  label: 'Fantasia',  field: 'clienteFantasiaExib',   tipo: 'texto',  filtravel: true, keyField: 'clienteNome', buscaExtra: 'clienteRazaoExib' },
     { id: 'produto',   label: 'Produto',   field: 'produto',               tipo: 'texto',  filtravel: true  },
     { id: 'quantidade',label: 'Qtd',       field: 'quantidade',            tipo: 'numero', filtravel: false, align: 'right' },
     { id: 'valorUnit', label: 'Vl Unit',   field: 'valorUnit',             tipo: 'numero', filtravel: false, align: 'right' },
@@ -86,8 +96,20 @@ function FilterDropdown({ col, allData, selecao, onChange, onClose, pos }) {
         return () => document.removeEventListener('mousedown', handler);
     }, [onClose]);
 
+    // Colunas de nome de cliente: a busca do menu acha pela razão OU pela fantasia da mesma linha
+    const extras = useMemo(() => {
+        const m = new Map();
+        if (!col.buscaExtra) return m;
+        allData.forEach(r => {
+            const k = String(r[col.field] ?? '').toLowerCase();
+            m.set(k, `${m.get(k) || ''} ${normNome(r[col.buscaExtra])}`);
+        });
+        return m;
+    }, [allData, col.field, col.buscaExtra]);
+
+    const buscaNorm = normNome(busca);
     const valoresFiltrados = busca.trim()
-        ? todosValores.filter(v => v.toLowerCase().includes(busca.toLowerCase()))
+        ? todosValores.filter(v => normNome(v).includes(buscaNorm) || (extras.get(v.toLowerCase()) || '').includes(buscaNorm))
         : todosValores;
 
     const todosMarcados = pendente.size >= todosValores.length;
@@ -270,7 +292,9 @@ export default function RelatorioVendas() {
     const setF = (campo, valor) => setFiltros(prev => ({ ...prev, [campo]: valor }));
     const lista = (campo) => (Array.isArray(filtros[campo]) ? filtros[campo] : []);
 
-    const [sortCol, setSortCol] = useFiltroSalvo('relatorio-vendas:sortCol', 'dataVenda');
+    const [sortColSalvo, setSortCol] = useFiltroSalvo('relatorio-vendas:sortCol', 'dataVenda');
+    // ordenação salva com a coluna antiga 'cliente' (hoje Razão social) não some em silêncio: vira 'razao'
+    const sortCol = sortColSalvo === 'cliente' ? 'razao' : sortColSalvo;
     const [sortDir, setSortDir] = useFiltroSalvo('relatorio-vendas:sortDir', 'desc');
     const [colsVisiveis, setColsVisiveis] = useState(() => new Set(COLUNAS.map(c => c.id)));
     const [colOrdem, setColOrdem] = useState(() => COLUNAS.map(c => c.id));
@@ -280,6 +304,8 @@ export default function RelatorioVendas() {
         const out = {};
         if (filtrosAtivosSalvos && typeof filtrosAtivosSalvos === 'object') {
             for (const [k, arr] of Object.entries(filtrosAtivosSalvos)) {
+                // ignora filtro de coluna que não existe mais (ex.: 'cliente' antigo, hoje Razão social/Fantasia)
+                if (!COLUNAS.some(c => c.id === k)) continue;
                 if (Array.isArray(arr) && arr.length) out[k] = new Set(arr);
             }
         }
@@ -348,7 +374,7 @@ export default function RelatorioVendas() {
             });
             const { data } = await api.get('/pedidos/relatorio-vendas', { params });
             if (meu !== reqRef.current) return; // chegou resposta mais nova
-            setPedidos(data.pedidos || []);
+            setPedidos((data.pedidos || []).map(comNomesCliente));
             setResumo(data.resumo || {});
             setGerado(true);
             setErroCarga(false);
@@ -460,7 +486,7 @@ export default function RelatorioVendas() {
         // Agrupa por chave das colunas dimensão visíveis
         const map = new Map();
         dadosFiltrados.forEach(row => {
-            const key = dimCols.map(c => String(row[c.field] ?? '')).join('\x00');
+            const key = dimCols.map(c => String(row[c.keyField || c.field] ?? '')).join('\x00');
             if (!map.has(key)) {
                 const g = { _key: key, _count: 0, valorTotal: 0, quantidade: 0, valorUnit: null, custoTotal: 0, precoCusto: null, _temCusto: false };
                 dimCols.forEach(c => { g[c.field] = row[c.field]; });
@@ -571,7 +597,7 @@ export default function RelatorioVendas() {
         ].filter(Boolean).join(' | ');
         const thead = `<tr>${colsAtivas.map(c => `<th style="text-align:${c.align || 'left'}">${esc(c.label)}</th>`).join('')}</tr>`;
         const tbody = dadosAgrupados.map(row => `<tr>${colsAtivas.map(col =>
-            `<td class="${col.align === 'right' ? 'num' : ''}${['cliente', 'produto', 'vendedor', 'indicacao', 'bairro'].includes(col.id) ? ' txt' : ''}">${esc(celula(col, row[col.field], row))}</td>`).join('')}</tr>`).join('');
+            `<td class="${col.align === 'right' ? 'num' : ''}${['razao', 'fantasia', 'produto', 'vendedor', 'indicacao', 'bairro'].includes(col.id) ? ' txt' : ''}">${esc(celula(col, row[col.field], row))}</td>`).join('')}</tr>`).join('');
         const tfoot = `<tr>${colsAtivas.map((col, i) => `<td class="${col.align === 'right' ? 'num' : ''}">${
             i === 0 ? `${dadosAgrupados.length} linhas` : ''}${col.id === 'valor' ? `R$ ${fmt(totalFiltrado)}` : ''}${col.id === 'custoTotal' ? `R$ ${fmt(custoTotalGeral)}` : ''}${col.id === 'quantidade' ? totaisRodape.qtd.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : ''}${col.id === 'valorUnit' && totaisRodape.valorUnit != null ? `R$ ${fmt(totaisRodape.valorUnit)}` : ''}${col.id === 'precoCusto' && totaisRodape.precoCusto != null ? `R$ ${fmt(totaisRodape.precoCusto)}` : ''}</td>`).join('')}</tr>`;
         imprimirConteudo(PRINT_CSS, `<h1>RELATÓRIO DE VENDAS</h1><div class="sub">${esc(sub)}</div><table><thead>${thead}</thead><tbody>${tbody}</tbody><tfoot>${tfoot}</tfoot></table>`, 287); // A4 paisagem: 297mm - 2×5mm de margem
@@ -814,13 +840,18 @@ export default function RelatorioVendas() {
                         {/* Mobile: cards */}
                         <div className="md:hidden space-y-3">
                             {dadosAgrupados.slice(0, limiteCards).map(row => {
-                                const tituloCol = colsAtivas.find(c => c.id === 'cliente') || colsAtivas.find(c => c.id === 'produto') || colsAtivas.find(c => c.tipo === 'texto');
+                                const tituloCol = colsAtivas.find(c => c.id === 'razao') || colsAtivas.find(c => c.id === 'fantasia') || colsAtivas.find(c => c.id === 'produto') || colsAtivas.find(c => c.tipo === 'texto');
                                 const colValor = colsAtivas.find(c => c.id === 'valor');
-                                const resto = colsAtivas.filter(c => c !== tituloCol && c !== colValor);
+                                // Fantasia aparece logo abaixo da razão (título do card) — não repete na grade
+                                const fantasiaNoTitulo = tituloCol?.id === 'razao' && row.clienteFantasiaExib;
+                                const resto = colsAtivas.filter(c => c !== tituloCol && c !== colValor && !(fantasiaNoTitulo && c.id === 'fantasia'));
                                 return (
                                     <div key={row._key} className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
                                         <div className="flex items-start justify-between gap-2 mb-2">
-                                            <span className="font-semibold text-gray-900 text-sm break-words min-w-0">{tituloCol ? (row[tituloCol.field] || '-') : `${row._count} itens`}</span>
+                                            <span className="min-w-0">
+                                                <span className="block font-semibold text-gray-900 text-sm break-words">{tituloCol ? (row[tituloCol.field] || '-') : `${row._count} itens`}</span>
+                                                {fantasiaNoTitulo && <span className="block text-xs text-gray-500 break-words">{row.clienteFantasiaExib}</span>}
+                                            </span>
                                             {colValor && (
                                                 <span className="font-bold text-primaryDark text-sm whitespace-nowrap">
                                                     R$ {fmt(row.valorTotal)}{row._count > 1 && <span className="ml-1 text-[11px] text-gray-500 font-normal">({row._count})</span>}

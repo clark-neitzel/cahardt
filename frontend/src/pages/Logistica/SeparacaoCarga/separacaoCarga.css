@@ -36,7 +36,7 @@
 .sepc .prog .txt b{font-size:1.25em}
 .sepc .prog .txt small{display:block;font-size:.78em;font-weight:700;color:#374151;margin-top:.1em}
 .sepc .prog .fal{color:#b45309}
-.sepc .prog .cl{display:block;font-size:1.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sepc .prog .cl{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:1.1em;overflow:hidden;overflow-wrap:anywhere}
 .sepc .prog .bar{margin-top:.45em;height:.6em;background:#e5e7eb;border-radius:999px;overflow:hidden}
 .sepc .prog .bar i{display:block;height:100%;border-radius:999px}
 .sepc .prog .so{border:2px solid #6b7280;background:#fff;border-radius:999px;padding:.45em .8em;font-weight:800;font-size:.82em;cursor:pointer;min-height:max(44px,2.7em);color:#111;white-space:nowrap;flex-shrink:0}
@@ -132,6 +132,7 @@
 .sepc .pc{background:#fff;border:2px solid var(--border);border-radius:.8em;padding:.7em .8em;text-align:left;font-size:1em;cursor:pointer;width:100%;color:#111;min-width:0}
 .sepc .pc.on{border-color:var(--primary);background:#eef7f3}
 .sepc .pc .c{font-size:1.12em;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.sepc .pc .f{font-size:.95em;font-weight:700;color:#374151;line-height:1.2;margin-top:.1em;overflow-wrap:anywhere}
 .sepc .pc .d{font-size:.84em;color:#374151;font-weight:700;margin-top:.15em}
 .sepc .pc .l{display:flex;justify-content:space-between;align-items:center;gap:.5em;margin-top:.45em;flex-wrap:wrap}
 .sepc .pc .nn{font-family:ui-monospace,Menlo,monospace;font-weight:800;font-size:.9em}
@@ -139,7 +140,9 @@
 .sepc .det .lst{padding:0}
 .sepc .dh{background:#fff;border:1px solid var(--border);border-radius:.8em;padding:.8em .9em}
 .sepc .dh .c{font-size:1.4em;font-weight:800;line-height:1.15;overflow-wrap:anywhere}
+.sepc .dh .f{font-size:1.12em;font-weight:700;color:#374151;line-height:1.2;margin-top:.15em;overflow-wrap:anywhere}
 .sepc .dh .d{font-weight:700;color:#374151;margin-top:.2em}
+.sepc .nf{display:inline-block;margin-left:.5em;padding:.1em .6em;border-radius:999px;background:#1E3932;color:#fff;font-family:inherit;font-size:.88em;font-weight:800;white-space:nowrap;vertical-align:baseline}
 .sepc .volt{display:none;border:2px solid #6b7280;background:#fff;border-radius:999px;padding:.5em 1em;font-weight:800;font-size:.9em;cursor:pointer;min-height:max(44px,2.9em);margin-bottom:.6em;color:#111}
 .sepc .bol{background:#fff;border:2px solid var(--primary);border-radius:.8em;padding:.9em;display:grid;gap:.7em}
 .sepc .bol h4{margin:0;font-size:1.12em;font-weight:800;display:flex;gap:.4em;align-items:center}
@@ -153,8 +156,11 @@
 .sepc .dois.ab .pl{display:none}
 .sepc .dois:not(.ab) .det{display:none}
 .sepc .vt{display:inline-block}
-.sepc .dh .c{display:none}
-.sepc .dh .d{margin-top:0}
+/* razão = nome do papel da nota: aparece INTEIRA no cartão do pedido aberto (quebra de linha); a faixa fixa de cima fica compacta (1 linha) */
+.sepc .dh .c{font-size:1.2em}
+.sepc .dh .f{font-size:1.02em}
+.sepc .prog .cl{-webkit-line-clamp:1}
+.sepc .dh .d{margin-top:.2em}
 .sepc .cab, .sepc .prog{padding-left:.7em;padding-right:.7em}
 .sepc .cargas{padding:.6em .7em}
 .sepc .modo, .sepc .res{margin-left:0;margin-right:0}

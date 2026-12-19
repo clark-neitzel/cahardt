@@ -10,6 +10,11 @@ import SelectBusca from '../../components/SelectBusca';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFiltrosSalvos } from '../../hooks/useFiltrosSalvos';
 import CampoNumero from '../../components/CampoNumero';
+import { nomesSaida } from '../../utils/nomeNotaSaida';
+import { nomeSaida } from '../../utils/nomeCliente';
+
+// Painel de inadimplentes: razão social em destaque + fantasia; payload antigo só tem `nome`.
+const nomesPainel = (c) => nomesSaida({ clienteRazao: c?.clienteRazao, clienteFantasia: c?.clienteFantasia, cliente: c?.nome });
 
 const fmtMoeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR') : '-';
@@ -230,7 +235,10 @@ function AbaInadimplentes({ podeEditar }) {
                         return (
                             <div key={idx} className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
                                 <div className="flex items-center justify-between mb-1">
-                                    <span className="font-semibold text-gray-900 truncate">{item.cliente.nome}</span>
+                                    <span className="min-w-0">
+                                        <span className="block font-semibold text-gray-900 truncate">{nomesPainel(item.cliente).principal}</span>
+                                        {nomesPainel(item.cliente).fantasia && <span className="block text-xs text-gray-500 truncate">{nomesPainel(item.cliente).fantasia}</span>}
+                                    </span>
                                     <span className="font-bold text-red-600 whitespace-nowrap ml-2">{fmtMoeda(item.valorTotal)}</span>
                                 </div>
                                 <div className="text-xs text-gray-500 mb-2">
@@ -281,7 +289,8 @@ function AbaInadimplentes({ podeEditar }) {
                                     <Fragment key={idx}>
                                         <tr className="hover:bg-gray-50">
                                             <td className="px-5 py-3 text-gray-900">
-                                                <div className="font-medium">{item.cliente.nome}</div>
+                                                <div className="font-medium">{nomesPainel(item.cliente).principal}</div>
+                                                {nomesPainel(item.cliente).fantasia && <div className="text-xs text-gray-500">{nomesPainel(item.cliente).fantasia}</div>}
                                                 <div className="text-xs text-gray-500 flex items-center gap-2">
                                                     {item.cliente.celular
                                                         ? <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3 text-green-600" />{item.cliente.celular}</span>
@@ -939,7 +948,10 @@ function AbaHistorico() {
                             return (
                                 <div key={env.id} className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
                                     <div className="flex items-center justify-between mb-1">
-                                        <span className="font-semibold text-gray-900 truncate">{env.cliente?.NomeFantasia || env.cliente?.Nome}</span>
+                                        <span className="min-w-0">
+                                            <span className="block font-semibold text-gray-900 truncate">{nomeSaida(env.cliente, '—').principal}</span>
+                                            {nomeSaida(env.cliente, '—').secundario && <span className="block text-xs text-gray-500 truncate">{nomeSaida(env.cliente, '—').secundario}</span>}
+                                        </span>
                                         {env.status === 'ENVIADO'
                                             ? <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
                                             : <XCircle className="h-4 w-4 text-red-600 shrink-0" />}
@@ -972,7 +984,10 @@ function AbaHistorico() {
                                     return (
                                         <tr key={env.id} className="hover:bg-gray-50">
                                             <td className="px-5 py-3 text-gray-600 whitespace-nowrap">{fmtDataHora(env.createdAt)}</td>
-                                            <td className="px-5 py-3 text-gray-900 font-medium">{env.cliente?.NomeFantasia || env.cliente?.Nome}</td>
+                                            <td className="px-5 py-3 text-gray-900 font-medium">
+                                                {nomeSaida(env.cliente, '—').principal}
+                                                {nomeSaida(env.cliente, '—').secundario && <div className="text-xs font-normal text-gray-500">{nomeSaida(env.cliente, '—').secundario}</div>}
+                                            </td>
                                             <td className="px-5 py-3 text-gray-600"><span className="inline-flex items-center gap-1"><Icone className="h-4 w-4" />{env.canal}</span></td>
                                             <td className="px-5 py-3">
                                                 <span className={`px-2 py-1 text-xs font-semibold rounded-full ${env.tipo === 'LEMBRETE' ? 'bg-blue-100 text-blue-800' : env.tipo === 'MANUAL' ? 'bg-purple-100 text-purple-700' : 'bg-amber-100 text-amber-700'}`}>

@@ -23,6 +23,7 @@ import useInadimplenciaLote from '../../hooks/useInadimplenciaLote';
 import CampoNumero from '../../components/CampoNumero';
 import AtendimentosPendentesCaixa from './AtendimentosPendentesCaixa';
 import { diaMes } from '../../utils/entregaCaixa';
+import NomeClienteSaida, { textoNomeSaida } from '../../components/NomeClienteSaida';
 
 const SESSION_KEY = '@CAHardt:CaixaFiltros';
 
@@ -251,7 +252,7 @@ const ResultadoBaixaPainel = ({ dados, onFechar }) => {
                                     {estilo.rotulo}
                                 </span>
                                 <span className="text-xs font-mono text-gray-500">#{r.numero}</span>
-                                <span className="text-xs font-medium text-gray-900 break-words min-w-0">{r.cliente}</span>
+                                <NomeClienteSaida dados={r} antigo={r.cliente} className="text-xs font-medium text-gray-900" fantasiaClassName="text-[11px] font-semibold text-gray-600" />
                                 {r.status === 'OK' && (
                                     <span className="text-xs font-semibold text-gray-700 tabular-nums whitespace-nowrap">
                                         R$ {fmtMoeda(r.valor)}
@@ -471,7 +472,7 @@ const CaixaDiarioPage = () => {
         const pendentes = resumo?.entregas?.filter(e => e.pendenteBaixaCaixa) || [];
         if (pendentes.length > 0) {
             // Pedido especial não tem número — sem o fallback sai "#null" na cara do usuário.
-            const lista = pendentes.map(e => `#${e.numero || '?'} ${e.clienteNome}`).join(', ');
+            const lista = pendentes.map(e => `#${e.numero || '?'} ${textoNomeSaida({ dados: e, antigo: e.clienteNome })}`).join(', ');
             toast.error(`${pendentes.length} baixa(s) de recebimento pendente(s):\n${lista}`, { duration: 8000 });
             return;
         }
@@ -582,7 +583,7 @@ const CaixaDiarioPage = () => {
     // Desfaz a finalização "sem atendimento" de um cliente (volta a ser pendente do dia)
     const desfazerFinalizacao = async (c) => {
         if (desfazendoAtend) return;
-        const nome = c?.clienteNome || 'este cliente';
+        const nome = textoNomeSaida({ dados: c, antigo: c?.clienteNome, fallback: 'este cliente' });
         if (!confirm(`Desfazer a finalização de ${nome}? Ele volta a aparecer como cliente sem atendimento e como pendência de rota do vendedor.`)) return;
         setDesfazendoAtend(c.clienteId);
         try {
@@ -651,7 +652,7 @@ const CaixaDiarioPage = () => {
             return;
         }
         const ids = Array.from(selectedBaixa);
-        const nomes = resumo.entregas?.filter(e => ids.includes(e.pedidoId)).map(e => e.clienteNome).join(', ');
+        const nomes = resumo.entregas?.filter(e => ids.includes(e.pedidoId)).map(e => textoNomeSaida({ dados: e, antigo: e.clienteNome })).join(', ');
         if (!confirm(`Quitar ${ids.length} entrega(s) no caixa?\n\n${nomes}`)) return;
 
         try {
@@ -720,7 +721,7 @@ const CaixaDiarioPage = () => {
     // `saldoVencidoPedido` (quando o servidor informa) é a parte do atraso que é desta própria entrega.
     const seloDeve = (e) => (
         <SeloInadimplencia situacao={inadMapCaixa[e.clienteId]} compacto deve descontar={Number(e.saldoVencidoPedido || 0)}
-            onClick={() => setPopupInad({ id: e.clienteId, nome: e.clienteNome })} />
+            onClick={() => setPopupInad({ id: e.clienteId, nome: textoNomeSaida({ dados: e, antigo: e.clienteNome }) })} />
     );
 
     const temMovimentoCaixa = resumo?.temMovimento !== undefined ? !!resumo.temMovimento : true;
@@ -1155,7 +1156,7 @@ const CaixaDiarioPage = () => {
                                                         <div className="flex flex-wrap items-center gap-1">
                                                             {/* Delivery/balcão não registra GPS: o selo só confundiria */}
                                                             {!e.seloEntrega && <SeloGps selo={e.seloGps} />}
-                                                            <span className="truncate max-w-[180px] lg:max-w-[280px]" title={e.clienteNome}>{e.clienteNome}</span>
+                                                            <div className="max-w-[180px] lg:max-w-[280px] min-w-0"><NomeClienteSaida dados={e} antigo={e.clienteNome} truncar className="font-medium text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-600" /></div>
                                                             {e.clienteId && seloDeve(e)}
                                                             {e.especial && <span className="text-[10px] font-bold text-violet-700 bg-violet-100 px-1.5 py-0.5 rounded">ESP.</span>}
                                                             {aguardaConferencia(e) && (
@@ -1262,7 +1263,7 @@ const CaixaDiarioPage = () => {
                                                     <div className="flex items-center gap-1 text-sm">
                                                         <span className="text-gray-400 font-mono">#{e.numero}</span>
                                                         {!e.seloEntrega && <SeloGps selo={e.seloGps} />}
-                                                        <span className="font-medium text-gray-900 truncate" title={e.clienteNome}>{e.clienteNome}</span>
+                                                        <div className="min-w-0 flex-1"><NomeClienteSaida dados={e} antigo={e.clienteNome} truncar className="font-medium text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-600" /></div>
                                                         {e.clienteId && seloDeve(e)}
                                                     </div>
                                                     <p className="text-xs text-gray-500 mt-0.5 truncate">{e.condicaoPagamento}</p>
@@ -1441,7 +1442,7 @@ const CaixaDiarioPage = () => {
                                 {resumo.recebimentosTitulos.itens.map(r => (
                                     <div key={r.id} className="flex items-center justify-between gap-2 border border-gray-100 rounded-lg px-3 py-2">
                                         <div className="min-w-0">
-                                            <p className="text-sm font-medium text-gray-900 truncate">{r.clienteNome}</p>
+                                            <NomeClienteSaida dados={r} antigo={r.clienteNome} className="text-sm font-medium text-gray-900" />
                                             <p className="text-xs text-gray-500">
                                                 {r.pedidoNumero ? `Pedido #${r.pedidoNumero} · ` : ''}
                                                 {r.numeroParcela ? `Parcela ${r.numeroParcela}` : 'Parcela'}
@@ -1485,7 +1486,7 @@ const CaixaDiarioPage = () => {
                                             <div className="flex items-start justify-between">
                                                 <div>
                                                     <p className="font-medium text-gray-900 text-sm">
-                                                        AM#{am.numero} — {am.destinatario}
+                                                        AM#{am.numero} — {textoNomeSaida({ dados: am, antigo: am.destinatario })}
                                                     </p>
                                                     <p className="text-xs text-gray-500 mt-0.5">
                                                         Solicitado por: {am.vendedorNome}
@@ -1520,6 +1521,8 @@ const CaixaDiarioPage = () => {
                             ...peds.map(p => ({
                                 tipo: 'PEDIDO',
                                 clienteNome: p.clienteNome,
+                                clienteRazao: p.clienteRazao,
+                                clienteFantasia: p.clienteFantasia,
                                 observacao: p.observacao,
                                 detalhe: p.bonificacao ? `BN#${p.numero || '—'}` : p.especial ? `ZZ#${p.numero || '—'}` : `#${p.numero || '—'}`,
                                 cancelado: p.cancelado,
@@ -1604,9 +1607,7 @@ const CaixaDiarioPage = () => {
                                                             <span className="text-[10px] font-bold bg-white px-1.5 py-0.5 rounded border">
                                                                 {l.tipo}
                                                             </span>
-                                                            <span className="font-medium text-gray-900 truncate">
-                                                                {l.clienteNome || l.leadNome || '—'}
-                                                            </span>
+                                                            <NomeClienteSaida dados={l} antigo={l.clienteNome || l.leadNome} fallback="—" className="font-medium text-gray-900" />
                                                             {l.detalhe && (
                                                                 <span className={`text-xs font-semibold ${l.cancelado ? 'line-through text-gray-400' : 'text-blue-700'}`}>{l.detalhe}</span>
                                                             )}
@@ -1647,7 +1648,7 @@ const CaixaDiarioPage = () => {
                                         <div className="space-y-1.5">
                                             {resumo.clientesNaoAtendidos.map((c) => (
                                                 <div key={c.clienteId} className="flex items-center justify-between bg-red-50 border border-red-200 rounded px-2.5 py-1.5">
-                                                    <span className="text-sm font-medium text-gray-900 truncate">{c.clienteNome}</span>
+                                                    <div className="min-w-0 flex-1"><NomeClienteSaida dados={c} antigo={c.clienteNome} className="text-sm font-medium text-gray-900" /></div>
                                                     <span className="text-[10px] text-red-600 font-semibold whitespace-nowrap ml-2">{c.diaVenda}</span>
                                                 </div>
                                             ))}
@@ -1669,7 +1670,7 @@ const CaixaDiarioPage = () => {
                                                 return (
                                                     <div key={f.id || f.clienteId} className="flex items-start justify-between gap-2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
                                                         <div className="min-w-0 flex-1">
-                                                            <p className="text-sm font-medium text-gray-900 truncate">{f.clienteNome || '—'}</p>
+                                                            <NomeClienteSaida dados={f} antigo={f.clienteNome} fallback="—" className="text-sm font-medium text-gray-900" />
                                                             {motivoTxt && <p className="text-xs text-gray-600">{motivoTxt}</p>}
                                                             {f.observacao && <p className="text-xs text-gray-600 break-words">{f.observacao}</p>}
                                                             {rodape && <p className="text-[11px] text-gray-500 mt-0.5">{rodape}</p>}

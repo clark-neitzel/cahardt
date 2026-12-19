@@ -32,6 +32,7 @@ const cfgConferencia = require('../config/caixaConferenciaConfig');
 const { intervaloDoCaixa, ehFimDeSemana, dataCaixaDe } = require('../utils/diasUteisCaixa');
 // Clientes da rota sem atendimento + finalização em lote pelo Caixa (não é Atendimento)
 const caixaAtendimentoService = require('../services/caixaAtendimentoService');
+const { camposNomeSaida } = require('../utils/nomeCliente'); // clienteRazao/clienteFantasia (12/2026)
 
 // ── Helpers ──
 // Status de ContaReceber que NÃO representam dinheiro a prestar no caixa.
@@ -632,6 +633,7 @@ router.get('/resumo', async (req, res) => {
                 seloGps,
                 clienteId: e.clienteId || null,
                 clienteNome: e.cliente?.NomeFantasia || e.cliente?.Nome || 'N/A',
+                ...camposNomeSaida(e.cliente),
                 vendedorNome: e.vendedor?.nome,
                 embarqueNumero: e.embarque?.numero,
                 // Selo "Delivery / Balcão" (12/2026): origemEntrega, seloEntrega, entregaDireta
@@ -729,6 +731,7 @@ router.get('/resumo', async (req, res) => {
             id: a.id,
             numero: a.numero,
             destinatario: a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || '-',
+            ...camposNomeSaida(a.cliente, a.lead?.nomeEstabelecimento),
             vendedorNome: a.solicitadoPor?.nome,
             embarqueNumero: a.embarque?.numero,
             itensCount: a.itens?.length || 0,
@@ -788,6 +791,7 @@ router.get('/resumo', async (req, res) => {
                 clienteId: c.parcela?.contaReceber?.clienteId || null,
                 pedidoId: c.parcela?.contaReceber?.pedidoId || null,
                 clienteNome: c.parcela?.contaReceber?.cliente?.NomeFantasia || c.parcela?.contaReceber?.cliente?.Nome || 'Cliente',
+                ...camposNomeSaida(c.parcela?.contaReceber?.cliente),
                 pedidoNumero: c.parcela?.contaReceber?.pedido?.numero || null,
                 numeroParcela: c.parcela?.numeroParcela,
                 valorParcela: c.parcela ? Number(c.parcela.valor) : null,
@@ -838,6 +842,7 @@ router.get('/resumo', async (req, res) => {
             clienteId: r.parcela?.contaReceber?.clienteId || null,
             pedidoId: r.parcela?.contaReceber?.pedidoId || null,
             clienteNome: r.parcela?.contaReceber?.cliente?.NomeFantasia || r.parcela?.contaReceber?.cliente?.Nome || 'Cliente',
+            ...camposNomeSaida(r.parcela?.contaReceber?.cliente),
             pedidoNumero: r.parcela?.contaReceber?.pedido?.numero || null,
             numeroParcela: r.parcela?.numeroParcela || null,
             valor: Number(r.valorRecebido),
@@ -870,12 +875,14 @@ router.get('/resumo', async (req, res) => {
         });
         const clienteIdsAtend = atendimentosDia.filter(a => a.clienteId).map(a => a.clienteId);
         let mapaClientesAtend = {};
+        const mapaNomesAtend = {}; // UUID → { clienteRazao, clienteFantasia }
         if (clienteIdsAtend.length > 0) {
             const cs = await prisma.cliente.findMany({
                 where: { UUID: { in: clienteIdsAtend } },
                 select: { UUID: true, NomeFantasia: true, Nome: true }
             });
             mapaClientesAtend = Object.fromEntries(cs.map(c => [c.UUID, c.NomeFantasia || c.Nome]));
+            cs.forEach(c => { mapaNomesAtend[c.UUID] = camposNomeSaida(c); });
         }
         // Pedidos criados pelo vendedor no dia (createdAt no dia)
         const pedidosDoVendedorDia = await prisma.pedido.findMany({
@@ -1015,6 +1022,7 @@ router.get('/resumo', async (req, res) => {
                 tipo: a.tipo,
                 clienteId: a.clienteId || null,
                 clienteNome: a.clienteId ? (mapaClientesAtend[a.clienteId] || 'Cliente') : (a.lead?.nomeEstabelecimento || 'Lead'),
+                ...(a.clienteId && mapaNomesAtend[a.clienteId] ? mapaNomesAtend[a.clienteId] : camposNomeSaida(null, a.lead?.nomeEstabelecimento)),
                 leadNome: a.lead?.nomeEstabelecimento || null,
                 canal: a.lead?.origemLead || null,
                 pedidoId: a.pedidoId,
@@ -1033,6 +1041,7 @@ router.get('/resumo', async (req, res) => {
                 cancelado: p.statusEnvio === 'EXCLUIDO',
                 clienteId: p.clienteId || null,
                 clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || 'N/A',
+                ...camposNomeSaida(p.cliente),
                 createdAt: p.createdAt,
                 observacao: p.observacoes || null
             })),
@@ -1854,6 +1863,7 @@ const buscarDevolucoesEsperadas = async (vendedorId, data) => {
             pedidoId: pedido.id,
             numero: pedido.numero,
             cliente: clienteNome,
+            ...camposNomeSaida(pedido.cliente),
             quantidade: Number(quantidade)
         });
     };
@@ -2664,12 +2674,14 @@ router.get('/relatorio', async (req, res) => {
         // Buscar nomes de clientes atendidos (pelo clienteId)
         const clienteIds = atendimentos.filter(a => a.clienteId).map(a => a.clienteId);
         let mapaClientes = {};
+        const mapaNomesCli = {}; // UUID → { clienteRazao, clienteFantasia }
         if (clienteIds.length > 0) {
             const clientes = await prisma.cliente.findMany({
                 where: { UUID: { in: clienteIds } },
                 select: { UUID: true, NomeFantasia: true, Nome: true }
             });
             mapaClientes = Object.fromEntries(clientes.map(c => [c.UUID, c.NomeFantasia || c.Nome]));
+            clientes.forEach(c => { mapaNomesCli[c.UUID] = camposNomeSaida(c); });
         }
 
         // Assinatura da conferência do dinheiro (sai na folha, junto do "a prestar")
@@ -2717,6 +2729,7 @@ router.get('/relatorio', async (req, res) => {
                     especial: e.especial || false,
                     clienteId: e.clienteId || null,
                     clienteNome: e.cliente?.NomeFantasia || e.cliente?.Nome || 'N/A',
+                    ...camposNomeSaida(e.cliente),
                     condicao: e.nomeCondicaoPagamento || condicaoInfo?.nome || e.opcaoCondicaoPagamento || '-',
                     valorPedido: Math.round(valorPedido * 100) / 100,
                     status: e.statusEntrega,
@@ -2740,6 +2753,7 @@ router.get('/relatorio', async (req, res) => {
                 tipo: a.tipo,
                 clienteId: a.clienteId || null,
                 clienteNome: a.clienteId ? mapaClientes[a.clienteId] || 'Cliente' : a.lead?.nomeEstabelecimento || 'Lead',
+                ...(a.clienteId && mapaNomesCli[a.clienteId] ? mapaNomesCli[a.clienteId] : camposNomeSaida(null, a.lead?.nomeEstabelecimento)),
                 leadNome: a.lead?.nomeEstabelecimento || null,
                 canal: a.lead?.canalOrigem || null,
                 pedidoId: a.pedidoId,
@@ -2751,6 +2765,7 @@ router.get('/relatorio', async (req, res) => {
                 especial: p.especial || false,
                 clienteId: p.clienteId || null,
                 clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || 'N/A',
+                ...camposNomeSaida(p.cliente),
                 createdAt: p.createdAt,
                 observacao: p.observacoes || null
             })),
@@ -2758,6 +2773,7 @@ router.get('/relatorio', async (req, res) => {
                 id: a.id,
                 numero: a.numero,
                 destinatario: a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || '-',
+                ...camposNomeSaida(a.cliente, a.lead?.nomeEstabelecimento),
                 solicitadoPor: a.solicitadoPor?.nome,
                 itens: a.itens?.map(i => ({ nome: i.nomeProduto, quantidade: Number(i.quantidade) })) || []
             })),
@@ -2881,6 +2897,7 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
         const contaEspecieRota = await contaEspecieId(prisma);
 
         const resultados = [];
+        const nomesPorCobranca = new Map(); // id da cobrança → { clienteRazao, clienteFantasia }
         for (const id of ids) {
             const cobranca = await prisma.cobrancaRota.findUnique({
                 where: { id },
@@ -2891,6 +2908,7 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
             });
             const clienteNome = cobranca?.parcela?.contaReceber?.cliente?.NomeFantasia
                 || cobranca?.parcela?.contaReceber?.cliente?.Nome || 'Cliente';
+            nomesPorCobranca.set(id, camposNomeSaida(cobranca?.parcela?.contaReceber?.cliente));
 
             if (!cobranca) { resultados.push({ id, status: 'ERRO', motivo: 'Cobrança não encontrada.' }); continue; }
             if (cobranca.status === 'BAIXADA') { resultados.push({ id, cliente: clienteNome, status: 'JA_BAIXADO' }); continue; }
@@ -3037,6 +3055,11 @@ router.post('/cobrancas-rota/baixar', async (req, res) => {
             }
         }
 
+        // Acrescenta clienteRazao/clienteFantasia (o campo `cliente` antigo não muda)
+        for (const r of resultados) {
+            const n = nomesPorCobranca.get(r.id);
+            if (n) Object.assign(r, n);
+        }
         res.json({ resultados });
     } catch (error) {
         console.error('[CobrancaRota] Erro na baixa de cobranças de rota:', error);
@@ -3076,6 +3099,8 @@ router.post('/quitar-ca', async (req, res) => {
         if (pedidos.length === 0) {
             return res.status(400).json({ error: 'Nenhum pedido encontrado.' });
         }
+        // razão + fantasia de cada pedido, acrescentados em `resultados` na resposta (só leitura)
+        const nomesPorPedido = new Map(pedidos.map(p => [p.id, camposNomeSaida(p.cliente)]));
 
         // PIX registrado como "Pix" comum mas pago pelo QR do Asaas: se o pedido tem
         // cobrança Asaas RECEBIDA sem parcela (PIX de entrega/avulso) ainda não vinculada
@@ -4062,6 +4087,12 @@ router.post('/quitar-ca', async (req, res) => {
             }
         } catch (e) {
             console.error('[Caixa] Falha na varredura de cancelamento de QR PIX (baixa já efetivada):', e.message);
+        }
+
+        // Acrescenta clienteRazao/clienteFantasia em cada resultado (o campo `cliente` antigo não muda)
+        for (const r of resultados) {
+            const n = r.pedidoId != null ? nomesPorPedido.get(r.pedidoId) : null;
+            if (n) Object.assign(r, n);
         }
 
         const ok = resultados.filter(r => r.status === 'OK').length;

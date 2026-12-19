@@ -12,6 +12,7 @@ import LinhaSeparacao from '../SeparacaoCarga/LinhaSeparacao';
 import ListaPorPedido from '../SeparacaoCarga/ListaPorPedido';
 import FicouFaltando from '../SeparacaoCarga/FicouFaltando';
 import AvisoCargaMudou from '../SeparacaoCarga/AvisoCargaMudou';
+import { nomesSaida } from '../../../utils/nomeNotaSaida';
 import {
     celula, chavesDaCarga, classe, conta, faltas, fmtQtd, naoTocadas, ordenarPedidos, separado, todasChaves,
 } from '../SeparacaoCarga/separacaoCalculo';
@@ -183,7 +184,7 @@ export default function ConferenciaMotoristaPage() {
         const ks = idx.porPedido.get(pedidoAberto.id) || [];
         const r = conta(estado, idx, ks); pct = r.pct;
         vt = <button type="button" className="vt" onClick={() => setAberto(null)} aria-label="Todos os pedidos">‹</button>;
-        txt = <><span className="cl">{pedidoAberto.cliente}</span><small>{pct}% · {r.ok} de {ks.length}{falTxt(r)} · pedido {ordenados.indexOf(pedidoAberto) + 1} de {ordenados.length}</small></>;
+        txt = <><span className="cl">{nomesSaida(pedidoAberto).principal}</span><small>{pct}% · {r.ok} de {ks.length}{falTxt(r)} · pedido {ordenados.indexOf(pedidoAberto) + 1} de {ordenados.length}</small></>;
     } else {
         const f = ordenados.filter((p) => { const ks = idx.porPedido.get(p.id) || []; return ks.length && ks.every((k) => classe(estado, idx, k) === 'ok'); }).length;
         pct = ordenados.length ? Math.round((f / ordenados.length) * 100) : 0;

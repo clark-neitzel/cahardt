@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, CheckCircle, AlertTriangle, QrCode, Camera, RefreshCw, Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import entregasService from '../../../services/entregasService';
+import { textoClienteSaida } from '../../../utils/nomeNotaSaida';
 
 // Rótulos das ações do histórico (mesmos códigos do backend)
 const ACAO_LABELS = {
@@ -24,17 +25,19 @@ const descreverMudanca = (log) => {
         // Troca de local de um pedido que já está na carga: não "entrou" nem "saiu" — mudou
         alt.pedidos.forEach(p => {
             const num = p && typeof p === 'object' ? p.numero : p;
-            const cli = p && typeof p === 'object' && p.cliente ? ` — ${p.cliente}` : '';
+            const nomeCli = p && typeof p === 'object' ? textoClienteSaida(p) : '';
+            const cli = nomeCli ? ` — ${nomeCli}` : '';
             linhas.push({ tag: 'MUDOU', texto: `Local de entrega mudou: Pedido ${num != null ? num : ''}${cli}`.trim() }); // aqui não há título separado: a linha precisa dizer o que mudou
         });
     } else if (Array.isArray(alt.pedidos)) {
-        alt.pedidos.forEach(p => linhas.push({ tag, texto: `Pedido ${p.numero}${p.cliente ? ` — ${p.cliente}` : ''}` }));
+        alt.pedidos.forEach(p => { const nomeCli = textoClienteSaida(p); linhas.push({ tag, texto: `Pedido ${p.numero}${nomeCli ? ` — ${nomeCli}` : ''}` }); });
     }
     if (Array.isArray(alt.amostras)) {
         alt.amostras.forEach(a => {
             // Amostra que saiu por cancelamento traz o motivo (campo opcional — guardar antes de interpolar)
             const motivo = typeof a.motivoCancelamento === 'string' && a.motivoCancelamento.trim() ? ` (cancelada: ${a.motivoCancelamento.trim()})` : '';
-            linhas.push({ tag, texto: `${a.numero}${a.destinatario ? ` — ${a.destinatario}` : ''}${motivo}` });
+            const nomeDest = textoClienteSaida({ ...a, cliente: a.destinatario });
+            linhas.push({ tag, texto: `${a.numero}${nomeDest ? ` — ${nomeDest}` : ''}${motivo}` });
         });
     }
     if (linhas.length === 0) linhas.push({ tag: 'MUDOU', texto: ACAO_LABELS[log.acao] || log.acao });

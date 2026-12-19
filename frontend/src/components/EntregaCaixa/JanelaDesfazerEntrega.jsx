@@ -4,6 +4,7 @@ import { AlertTriangle, Ban, Loader2, RotateCcw } from 'lucide-react';
 import JanelaCaixa, { BOTAO_PERIGO, BOTAO_SECUNDARIO } from './JanelaCaixa';
 import deliveryService from '../../services/deliveryService';
 import { fmtNumero } from '../../utils/numeroPedido';
+import { textoClienteSaida } from '../../utils/nomeNotaSaida';
 import { reais, diaMesDeDia, mensagemDoErro, CODIGOS_FECHAR_E_RECARREGAR } from '../../utils/entregaCaixa';
 
 /**
@@ -81,7 +82,7 @@ export default function JanelaDesfazerEntrega({
     const pedido = dados?.pedido;
     const dono = dados?.caixa?.usuarioNome;
     const subtitulo = pedido
-        ? [`Pedido ${fmtNumero(pedido)}`, pedido.clienteNome].filter(Boolean).join(' · ')
+        ? [`Pedido ${fmtNumero(pedido)}`, textoClienteSaida({ ...pedido, cliente: pedido.clienteNome })].filter(Boolean).join(' · ')
         : (carregando ? 'Buscando a entrega…' : null);
 
     const rodape = (

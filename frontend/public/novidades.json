@@ -1,5 +1,11 @@
 [
   {
+    "slug": "nome-da-nota",
+    "titulo": "Nome do cliente igual ao da nota",
+    "resumo": "Na separação de carga, etiqueta da bolsa, conferência, romaneio, entrega, caixa e cobrança, o nome em destaque agora é a razão social (o mesmo da nota fiscal de papel), com a fantasia logo abaixo e o número da NF ao lado do pedido. Na venda (Novo Pedido) a busca acha por razão, fantasia ou CNPJ, e os relatórios e CSVs ganharam duas colunas: Razão social e Fantasia. A nota fiscal em si não mudou.",
+    "data": "2026-12-18"
+  },
+  {
     "slug": "produto-novo-no-pedido",
     "titulo": "Aviso de produto novo no pedido",
     "resumo": "Ao aprovar um pedido, etiquetas avisam se algum produto é NOVO para o cliente (nunca comprou) ou se ele VOLTOU a comprar (tinha parado nos últimos 3 pedidos), e também quando é o 1º pedido do cliente. Aparece na fila da Ana (Pedidos online) e na tela de Pedidos, no card e dentro do pedido, item por item. Serve para conferir a conversa quando a Ana lança um produto que o cliente não pediu. Só a equipe vê — o cliente nunca.",

@@ -1,4 +1,5 @@
 const pedidoService = require('../services/pedidoService');
+const { camposNomeSaida } = require('../utils/nomeCliente'); // clienteRazao/clienteFantasia (12/2026)
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
 const prisma = require('../config/database'); // singleton compartilhado (pool único)
 const axios = require('axios');
@@ -309,6 +310,7 @@ const pedidoController = {
                     numeroNovo: a.numeroNovo ?? a.pedido?.numero,
                     valorPago: a.valorPago != null ? Number(a.valorPago) : null,
                     cliente: a.pedido?.cliente?.NomeFantasia || a.pedido?.cliente?.Nome || '—',
+                    ...camposNomeSaida(a.pedido?.cliente),
                     situacaoCA: a.pedido?.situacaoCA || null,
                     criadoEm: a.createdAt
                 }))
@@ -345,6 +347,7 @@ const pedidoController = {
                 pedidos: pedidos.map(p => ({
                     id: p.id,
                     cliente: p.cliente?.NomeFantasia || p.cliente?.Nome || '—',
+                    ...camposNomeSaida(p.cliente),
                     dataEntrega: p.dataVenda,
                     especial: p.especial,
                     bonificacao: p.bonificacao
@@ -383,6 +386,7 @@ const pedidoController = {
                     pedidoId: a.pedidoId,
                     numeroPedido: a.numeroPedido ?? a.pedido?.numero ?? null,
                     cliente: a.pedido?.cliente?.NomeFantasia || a.pedido?.cliente?.Nome || '—',
+                    ...camposNomeSaida(a.pedido?.cliente),
                     valor: a.valor != null ? Number(a.valor) : null, // Decimal vira STRING no JSON: converte aqui
                     especialNaHora: a.especialNaHora === true,
                     criadoEm: a.createdAt,
@@ -1516,6 +1520,7 @@ const pedidoController = {
                     createdAt: p.createdAt,
                     dataVenda: p.dataVenda,
                     clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || '-',
+                    ...camposNomeSaida(p.cliente),
                     clienteDocumento: p.cliente?.Documento || '-',
                     vendedorNome: p.vendedor?.nome || '-',
                     especial: p.especial,
@@ -1624,6 +1629,7 @@ const pedidoController = {
                     especial: p.especial,
                     createdAt: p.createdAt,
                     clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || '-',
+                    ...camposNomeSaida(p.cliente),
                     flexTotal: ft,
                     valorTotal: p.itens.reduce((s, i) => s + Number(i.valor) * Number(i.quantidade), 0),
                     itens: ordenarItensPorNome(p.itens).map(i => ({
@@ -1855,6 +1861,7 @@ const pedidoController = {
                     dataVenda: p.dataVenda ? p.dataVenda.toISOString().split('T')[0] : null,
                     dataCriacao: p.createdAt ? p.createdAt.toISOString().split('T')[0] : null,
                     clienteNome: p.cliente?.NomeFantasia || p.cliente?.Nome || '-',
+                    ...camposNomeSaida(p.cliente),
                     nomeCondicaoPagamento: p.nomeCondicaoPagamento || 'Não informada',
                     tipo,
                     cidade: p.cliente?.End_Cidade || 'Não informada',

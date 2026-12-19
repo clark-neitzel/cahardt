@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 import './ListaTitulosPorCliente.css';
+import NomeClienteSaida from '../NomeClienteSaida';
 import {
     fmtMoeda, fmtData, nomeDoTitulo, textoParcela, textoVencimento,
     seloVencimento, corDoAviso, corDoBloqueio, tituloTravado, valorDoTitulo
@@ -10,7 +11,7 @@ const agruparPorCliente = (titulos) => {
     const grupos = new Map();
     for (const t of titulos) {
         const chave = t.clienteId || t.clienteNome;
-        if (!grupos.has(chave)) grupos.set(chave, { chave, nome: t.clienteNome || 'Cliente', titulos: [] });
+        if (!grupos.has(chave)) grupos.set(chave, { chave, nome: t.clienteNome || 'Cliente', primeiro: t, titulos: [] }); // a chave NÃO muda; `primeiro` só alimenta razão/fantasia do cabeçalho
         grupos.get(chave).titulos.push(t);
     }
     return Array.from(grupos.values());
@@ -99,7 +100,7 @@ export default function ListaTitulosPorCliente({ titulos, selecionadas, onToggle
             {grupos.map(g => (
                 <section key={g.chave}>
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1.5">
-                        <h4 className="text-sm font-extrabold text-gray-900 break-words min-w-0">{g.nome}</h4>
+                        <NomeClienteSaida as="h4" dados={g.primeiro} antigo={g.nome} fallback="Cliente" className="text-sm font-extrabold text-gray-900" />
                         <span className="text-xs text-gray-600">{resumoDoGrupo(g.titulos)}</span>
                     </div>
                     <div className="space-y-1.5">

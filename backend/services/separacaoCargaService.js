@@ -7,6 +7,7 @@ const prisma = require('../config/database');
 const { getDataReferencia } = require('../utils/dataReferenciaBrasilia');
 const localEntregaService = require('./localEntregaService');
 const { cidadeDaEntrega, entregaForaDoCadastro } = require('../utils/enderecoEntrega');
+const { nomeClienteSaida, SELECT_NOTA_SAIDA, nfNumeroDoPedido } = require('../utils/nomeCliente');
 
 const MAX_BOLSAS = 20;
 const MAX_OPS = 300;
@@ -85,6 +86,7 @@ async function montarCarga(embarqueId, { comLocal = false } = {}) {
                 orderBy: { cliente: { NomeFantasia: 'asc' } },
                 select: {
                     id: true, numero: true, especial: true, bonificacao: true,
+                    ...SELECT_NOTA_SAIDA, // nº da NF-e (só leitura — alimenta `nfNumero`)
                     // Fatia 6: com `comLocal` traz os campos de entrada do local de entrega (só alimentam o resolvedor; a resposta é montada à mão)
                     ...(comLocal ? localEntregaService.SELECT_ENTRADA_PEDIDO : {}),
                     cliente: { select: { NomeFantasia: true, Nome: true, End_Cidade: true, ...(comLocal ? localEntregaService.SELECT_ENTRADA_CLIENTE : {}) } },
@@ -114,10 +116,12 @@ async function montarCarga(embarqueId, { comLocal = false } = {}) {
             else prodMap.set(pr.id, { produtoId: pr.id, nome: pr.nome, unidade: pr.unidade, quantidadePorCaixa: pr.quantidadePorCaixa ?? null, total: arred3(q) });
         }
         const itens = [...soma.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+        const nomes = nomeClienteSaida(p.cliente);
         return {
             id: p.id, numero: p.numero, etiqueta: etiquetaDe(p),
             especial: !!p.especial, bonificacao: !!p.bonificacao,
             cliente: p.cliente?.NomeFantasia || p.cliente?.Nome || '—',
+            clienteRazao: nomes.razao, clienteFantasia: nomes.fantasia, nfNumero: nfNumeroDoPedido(p),
             cidade: cidadeDaEntrega(p.localEntrega, p.cliente?.End_Cidade) || '', ordemCarga: i, itens,
             ...(entregaForaDoCadastro(p.localEntrega) ? { localEntrega: p.localEntrega } : {}),
         };

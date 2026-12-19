@@ -6,6 +6,7 @@ import produtoService from '../../services/produtoService';
 import configService from '../../services/configService';
 import SelectBusca from '../../components/SelectBusca';
 import CampoNumero from '../../components/CampoNumero';
+import { textoClienteSaida } from '../../utils/nomeNotaSaida';
 
 const fmt = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 const fmtQtd = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -431,8 +432,8 @@ const ConferenciaDevolucaoCard = ({ data, vendedorId, caixaStatus, podeReverter,
         (item.pedidosOrigem || []).length > 0 && (
             <div className="text-xs text-gray-500 mt-1 space-y-0.5">
                 {item.pedidosOrigem.map((po, i) => (
-                    <div key={i} className="truncate">
-                        Ped. <b className="text-gray-600">{po.numero || '?'}</b> · {po.cliente} — {fmtQtd(po.quantidade)}
+                    <div key={i} className="break-words">
+                        Ped. <b className="text-gray-600">{po.numero || '?'}</b> · {textoClienteSaida(po)} — {fmtQtd(po.quantidade)}
                     </div>
                 ))}
             </div>
