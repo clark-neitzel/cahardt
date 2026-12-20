@@ -174,7 +174,8 @@ router.get('/amostras-disponiveis', verificarAuth, checkAcessoEmbarque, async (r
             },
             orderBy: { createdAt: 'asc' }
         });
-        res.json(amostrasLivres);
+        // ADITIVO: clienteRazao/clienteFantasia (razão social principal + fantasia junto); resto idêntico.
+        res.json(amostrasLivres.map(a => ({ ...a, ...camposNomeSaida(a.cliente, a.lead?.nomeEstabelecimento) })));
     } catch (error) {
         console.error('Erro ao listar amostras disponíveis:', error);
         res.status(500).json({ error: 'Erro ao buscar amostras livres.' });
@@ -300,6 +301,9 @@ router.get('/:id', verificarAuth, checkAcessoEmbarque, async (req, res) => {
                 nomeCondicaoPagamento: p.nomeCondicaoPagamento || mapaCondicoes[chave] || mapaCondicoesPorOpcao[p.opcaoCondicaoPagamento] || p.opcaoCondicaoPagamento || p.tipoPagamento || '-'
             };
         });
+
+        // ADITIVO nas amostras da carga: clienteRazao/clienteFantasia (razão social principal + fantasia junto).
+        embarque.amostras = (embarque.amostras || []).map(a => ({ ...a, ...camposNomeSaida(a.cliente, a.lead?.nomeEstabelecimento) }));
 
         // Local de entrega (flag desligada = nada acontece; falha segue sem o campo)
         await require('../services/localEntregaService').anexarSeLigado(embarque.pedidos);

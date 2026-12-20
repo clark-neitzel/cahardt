@@ -447,7 +447,7 @@ Status possíveis: `SOLICITADA → PREPARACAO → LIBERADO → ENTREGUE`
   especial, bonificação, até cancelado), ao lado de Detalhes/Editar, e também no rodapé dos detalhes do pedido; na aba
   Amostras fica no card (ao lado do WhatsApp) e no botão **Etiqueta** da linha aberta. A janela mostra a prévia do resumo
   para colar na caixa/sacola: faixa **PEDIDO / PEDIDO ESPECIAL / BONIFICAÇÃO / AMOSTRA** com o número (#N, ZZ#N, BN#N,
-  AM#N), destinatário (fantasia e razão social, endereço, bairro · cidade, telefone; amostra de lead sai com
+  AM#N), destinatário (**razão social em destaque** e a **fantasia embaixo**, só quando existe e é diferente; depois endereço, bairro · cidade, telefone; amostra de lead sai com
   contato/WhatsApp/cidade do lead), **data e hora da entrega**, **vendedor**, itens com quantidade e a observação.
   Bonificação e amostra levam "SEM VALOR COMERCIAL" no rodapé. **Nenhum item é escondido**: se não cabe numa etiqueta,
   continua em outra (1/2, 2/2…) e a janela avisa "Esta impressão sai em N etiquetas"; a prévia mostra todas. As **cópias**

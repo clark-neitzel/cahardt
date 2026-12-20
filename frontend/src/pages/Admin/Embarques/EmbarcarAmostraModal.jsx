@@ -3,6 +3,7 @@ import { X, Truck, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import embarqueService from '../../../services/embarqueService';
 import SelectBusca from '../../../components/SelectBusca';
+import { textoClienteSaida } from '../../../utils/nomeNotaSaida';
 
 // "Em qual carga?" — leva uma amostra que ainda está fora de carga para uma carga já montada.
 // Grava por POST /embarques/:id/amostras com liberar:true (libera e embarca de uma vez; se a
@@ -24,6 +25,9 @@ export default function EmbarcarAmostraModal({ amostra, embarques, hoje, onClose
         return (doDia || cargas[0])?.id || '';
     });
     const [salvando, setSalvando] = useState(false);
+
+    // Razão social (+ fantasia entre parênteses quando distinta); payload antigo cai em `destinatario`
+    const nomeDest = textoClienteSaida({ ...amostra, cliente: amostra?.destinatario });
 
     const precisaLiberar = amostra?.status !== 'LIBERADO';
     const rotulo = precisaLiberar ? 'Liberar e embarcar' : 'Embarcar';
@@ -48,7 +52,7 @@ export default function EmbarcarAmostraModal({ amostra, embarques, hoje, onClose
                 <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100">
                     <div className="min-w-0">
                         <p className="text-xs font-bold uppercase tracking-widest text-gray-600">Em qual carga?</p>
-                        <p className="text-sm text-gray-600 truncate">{amostra.etiqueta || 'Amostra'}{amostra.destinatario ? ` — ${amostra.destinatario}` : ''}</p>
+                        <p className="text-sm text-gray-600 break-words">{amostra.etiqueta || 'Amostra'}{nomeDest ? ` — ${nomeDest}` : ''}</p>
                     </div>
                     <button type="button" onClick={onClose} aria-label="Fechar" className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-gray-500 hover:bg-gray-100"><X className="h-5 w-5" /></button>
                 </div>

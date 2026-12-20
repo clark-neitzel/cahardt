@@ -6,6 +6,7 @@
 // número, cliente e data/horário da entrega. Impressão na própria página
 // (utils/imprimirNaPagina) — nunca window.open nem iframe (regra do iPad).
 import { escaparHtml } from '../../utils/imprimirNaPagina';
+import { nomeSaida } from '../../utils/nomeCliente';
 
 export const LINK_KIT_FESTA = 'https://hardtsalgados.com.br/kit-festa';
 
@@ -81,8 +82,138 @@ const PILHA_SERIFA = "Lora, Georgia, 'Times New Roman', serif";
 function tamanhoOlaPt(texto) {
     return medirPt(texto, { pilha: PILHA_CURSIVA, peso: 700, teto: 11.5, minimo: 7, larguraMm: 36 }).toFixed(1) + 'pt';
 }
-function tamanhoClientePt(texto) {
-    return medirPt(texto, { pilha: PILHA_SERIFA, peso: 600, teto: 10.5, minimo: 6.5, larguraMm: 36 }).toFixed(1) + 'pt';
+// ─── Nome do cliente na etiqueta "pedido" (40 × 25 mm) ─────────────────────────────────────────────
+// Regra: a RAZÃO SOCIAL (o nome da nota) é a prioridade e deve caber inteira sempre que possível; a FANTASIA
+// vai numa linha só, por baixo. Nada é cortado "no seco": o que não couber termina com "…" (reticências).
+//   • razão: 1 linha quando cabe com letra >= 7,5pt (como sempre foi); senão 2 linhas equilibradas (até 9pt,
+//     ou 8,2pt quando há fantasia, para sobrar altura para ela);
+//     piso de 6pt — o mesmo piso que a etiqueta já imprimia na Zebra (≈2,1mm de corpo, x-height ≈1mm = 8 pontos
+//     a 203 dpi). Abaixo disso não reduz: a 2ª linha termina em "…".
+//   • fantasia: 7,5pt no máximo (e nunca maior que a razão), piso 5,5pt (o mesmo de antes); se nem a 5,5pt couber, termina em "…".
+//     Se a razão ocupar a altura e não sobrar espaço seguro, a fantasia é omitida (razão nunca é cortada por ela).
+// Conta de altura (mm) — a área útil da etiqueta é 25 − 1,4 (topo) − 1,2 (base) = 22,4 mm:
+//   fixos: "Feito com carinho para" (pt × 1; cede a 9,5pt se o nome tem 2 linhas/fantasia) + entrega (7pt × 1,1) + ornamento (5,5pt × 1) + rodapé (6,3pt × ≈1,19 = line-height normal da Lora, medido)
+//   nome:  linhas × pt × line-height   (line-height 1,3 quando há 2 linhas ou fantasia: a caixa da linha contém
+//          as hastes de g/p/q/y/j e as vírgulas — sem overflow:hidden no nome, nada é cortado)
+//   sobra para o nome = 22,4 − fixos − folga de segurança.
+const PT_MM = 25.4 / 72;            // 1 pt = 0,3528 mm
+const ETQ_UTIL_MM = 22.4;           // 25 − padding 1,4 + 1,2
+const FOLGA_ALTURA_MM = 0.8;        // respiro entre os blocos + segurança (medida no DOM × calculada, fonte reserva)
+const PT_OLA_APERTADO = 9.5;        // "Feito com carinho para" quando o nome ocupa 2 linhas ou tem fantasia
+const LH_NOME_1 = 1.1;              // linha única sem fantasia: idêntico ao original
+const LH_NOME_N = 1.3;              // 2 linhas ou com fantasia: caixa da linha contém as hastes
+const PT_RAZAO_MIN = 6;
+const PT_FANT_MIN = 5.5;
+const PT_FANT_MAX = 7.5;
+const LARG_NOME_MM = 36;            // 40 − 2 × 2 de padding horizontal
+const ESTILO_RAZAO = { pilha: PILHA_SERIFA, peso: 600 };
+
+function garantirCtx() {
+    if (_ctx === undefined) _ctx = (typeof document !== 'undefined' && document.createElement('canvas').getContext('2d')) || null;
+    return _ctx;
+}
+// largura (mm) do texto num corpo de `pt` — canvas quando há; senão estimativa por nº de caracteres (testes em node)
+function larguraMm(texto, { pilha, peso }, pt) {
+    const t = String(texto || '');
+    if (!t) return 0;
+    try {
+        const c = garantirCtx();
+        if (!c) throw new Error('sem canvas');
+        c.font = `${peso} 100px ${pilha}`;
+        const w100 = c.measureText(t).width;
+        if (!(w100 > 0)) throw new Error('largura zero');
+        return (w100 / 100) * (pt / 0.75) / MM_PX;
+    } catch {
+        return t.length * 0.56 * pt * PT_MM;
+    }
+}
+const USO_MM = LARG_NOME_MM * 0.96; // mesma folga de 4% do resto da etiqueta
+// maior corpo (pt) em que o texto cabe em 1 linha, sem teto nem piso
+const ptQueCabe = (texto, estilo) => {
+    const L = larguraMm(texto, estilo, 100);
+    return L > 0 ? (100 * USO_MM) / L : 100;
+};
+// termina com "…": corta em fim de palavra quando dá; só corta letra se a 1ª palavra sozinha não couber
+function comReticencias(texto, estilo, pt) {
+    if (larguraMm(texto, estilo, pt) <= USO_MM) return texto;
+    const pal = texto.split(' ');
+    for (let n = pal.length - 1; n >= 1; n--) {
+        const c = `${pal.slice(0, n).join(' ')}…`;
+        if (larguraMm(c, estilo, pt) <= USO_MM) return c;
+    }
+    for (let n = texto.length - 1; n >= 1; n--) {
+        const c = `${texto.slice(0, n).trimEnd()}…`;
+        if (larguraMm(c, estilo, pt) <= USO_MM) return c;
+    }
+    return '…';
+}
+// Devolve { razao: { linhas, pt, lh }, fant: { texto, pt, lh } | null, truncou } — tudo já medido.
+export function layoutNomeCliente(razaoBruta, fantasiaBruta, ptOla = 11.5) {
+    const razao = String(razaoBruta || '').replace(/\s+/g, ' ').trim();
+    let fantTxt = String(fantasiaBruta || '').replace(/\s+/g, ' ').trim();
+    let truncou = false;
+
+    // ── razão ──
+    let linhas; let pt; let n;
+    const uma = ptQueCabe(razao, ESTILO_RAZAO);
+    if (uma >= 7.5 || !razao.includes(' ')) {
+        // 1 linha (como sempre foi); palavra única que não cabe nem no piso termina em "…"
+        pt = Math.max(PT_RAZAO_MIN, Math.min(10.5, uma));
+        const l = comReticencias(razao, ESTILO_RAZAO, pt);
+        if (l !== razao) truncou = true;
+        linhas = [l]; n = 1;
+    } else {
+        // 2 linhas: quebra no espaço que deixa as duas metades mais equilibradas (largura medida)
+        let melhor = null;
+        for (let i = 0; i < razao.length; i++) {
+            if (razao[i] !== ' ') continue;
+            const a = razao.slice(0, i); const b = razao.slice(i + 1);
+            const pior = Math.max(larguraMm(a, ESTILO_RAZAO, 100), larguraMm(b, ESTILO_RAZAO, 100));
+            if (!melhor || pior < melhor.pior) melhor = { a, b, pior };
+        }
+        const ptDuas = Math.min(9, (100 * USO_MM) / melhor.pior);
+        if (ptDuas >= PT_RAZAO_MIN) {
+            pt = ptDuas; linhas = [melhor.a, melhor.b];
+        } else {
+            // não cabe nem no piso: 1ª linha enche com palavras inteiras; a 2ª termina em "…"
+            pt = PT_RAZAO_MIN;
+            const pal = razao.split(' ');
+            let k = 1;
+            while (k < pal.length && larguraMm(pal.slice(0, k + 1).join(' '), ESTILO_RAZAO, pt) <= USO_MM) k++;
+            const l1 = comReticencias(pal.slice(0, k).join(' '), ESTILO_RAZAO, pt);
+            const resto = pal.slice(k).join(' ');
+            if (l1 !== pal.slice(0, k).join(' ')) { linhas = [l1]; } // 1ª palavra já estourou: só 1 linha com "…"
+            else linhas = resto ? [l1, comReticencias(resto, ESTILO_RAZAO, pt)] : [l1];
+            truncou = true;
+        }
+        n = linhas.length;
+    }
+    // altura. Com 2 linhas ou fantasia, "Feito com carinho para" cede até 9,5pt (nome curto sem fantasia: intacto)
+    const ptOlaFinal = (n > 1 || fantTxt) ? Math.min(ptOla, PT_OLA_APERTADO) : ptOla;
+    const fixosMm = ptOlaFinal * PT_MM + 7 * 1.1 * PT_MM + 5.5 * PT_MM + 6.3 * 1.19 * PT_MM;
+    const sobraMm = ETQ_UTIL_MM - fixosMm - FOLGA_ALTURA_MM;
+    // com fantasia, o corpo da razão é limitado para sobrar o mínimo seguro dela
+    const lh = (n === 1 && !fantTxt) ? LH_NOME_1 : LH_NOME_N;
+    const fantMinMm = PT_FANT_MIN * LH_NOME_N * PT_MM;
+    const ptMaxAltura = (sobraMm - (fantTxt ? fantMinMm : 0)) / (n * lh * PT_MM);
+    // com fantasia, a razão em 2 linhas fica em até 8,2pt: sobram ≈2,9mm para a fantasia (≈6,4pt) e as linhas respiram
+    pt = Math.min(pt, ptMaxAltura, (n > 1 && fantTxt) ? 8.2 : 99);
+    const razaoMm = n * pt * lh * PT_MM;
+
+    // ── fantasia: 1 linha; reduz/omite antes de cortar a razão ──
+    let fant = null;
+    if (fantTxt) {
+        const ptAltura = (sobraMm - razaoMm) / (LH_NOME_N * PT_MM);
+        // a fantasia nunca é maior que a razão (hierarquia: razão = nome da nota)
+        const ptTeto = Math.min(PT_FANT_MAX, Math.max(PT_FANT_MIN, pt - 1));
+        const ptF = Math.min(ptTeto, Math.max(PT_FANT_MIN, ptQueCabe(fantTxt, ESTILO_RAZAO)), ptAltura);
+        if (ptF >= PT_FANT_MIN) {
+            const f = comReticencias(fantTxt, ESTILO_RAZAO, ptF);
+            if (f !== fantTxt) truncou = true;
+            fant = { texto: f, pt: ptF, lh: LH_NOME_N };
+        } else { truncou = true; } // sem altura segura: omitida
+    }
+    return { razao: { linhas, pt, lh }, fant, truncou, ptOla: ptOlaFinal };
 }
 function tamanhoNomePt(texto, teto = 9.5) {
     return medirPt(texto, { pilha: PILHA_NOME, peso: 700, teto, larguraMm: 36.8, folga: 0.98 }).toFixed(1) + 'pt';
@@ -129,10 +260,14 @@ export function sequenciaEtiquetas(pedido, opcoes = {}) {
  */
 export function pedidoDoDelivery(card) {
     const kf = card?.kitFesta;
-    const nomeCliente = card?.cliente?.NomeFantasia || card?.cliente?.Nome || kf?.nomeCliente || '';
-    if (kf) return { numero: card.numero, nomeCliente, modo: kf.modo, data: kf.data, horario: kf.horario, itens: kf.itens || [] };
+    // Etiqueta é papel de SAÍDA: razão social (igual à NF) como nome principal e a fantasia na linha de baixo
+    // (só se existir e for distinta). Sem cliente cadastrado, segue o nome digitado no site (kf.nomeCliente).
+    const n = nomeSaida(card?.cliente, '');
+    const nomeCliente = n.principal || kf?.nomeCliente || '';
+    const nomeClienteSub = n.principal ? (n.secundario || '') : '';
+    if (kf) return { numero: card.numero, nomeCliente, nomeClienteSub, modo: kf.modo, data: kf.data, horario: kf.horario, itens: kf.itens || [] };
     return {
-        numero: card?.numero, nomeCliente, modo: 'entrega', data: card?.dataVenda, horario: '',
+        numero: card?.numero, nomeCliente, nomeClienteSub, modo: 'entrega', data: card?.dataVenda, horario: '',
         itens: (card?.itens || []).map((i) => ({ nomeProduto: i.produto?.nome, quantidade: i.quantidade, unidadesPorCaixa: null })),
     };
 }
@@ -151,9 +286,11 @@ export function montarEtiquetas(pedido, { qrSvg, cada, nomeLimpo, colunas, frase
     const etq = (e) => {
         if (e.tipo === 'pedido') {
             // "Clássica": serifa, centralizada, sem borda
+            const nc = layoutNomeCliente(pedido.nomeCliente, pedido.nomeClienteSub, parseFloat(tamanhoOlaPt('Feito com carinho para')));
             return `<div class="etq pedido">
-                <div class="ola" style="font-size:${tamanhoOlaPt('Feito com carinho para')}">Feito com carinho para</div>
-                <div class="cli" style="font-size:${tamanhoClientePt(pedido.nomeCliente)}">${escaparHtml(pedido.nomeCliente)}</div>
+                <div class="ola" style="font-size:${nc.ptOla.toFixed(1)}pt">Feito com carinho para</div>
+                <div class="cli" style="font-size:${nc.razao.pt.toFixed(1)}pt;line-height:${nc.razao.lh}">${nc.razao.linhas.map(escaparHtml).join('<br>')}</div>
+                ${nc.fant ? `<div class="fant" style="font-size:${nc.fant.pt.toFixed(1)}pt;line-height:${nc.fant.lh}">${escaparHtml(nc.fant.texto)}</div>` : ''}
                 <div class="ent">${entrega ? 'entrega' : 'retirada'} ${dataBr(pedido.data)}${pedido.horario ? ` às ${escaparHtml(pedido.horario)}` : ''}</div>
                 <div class="orn">✿ ❧ ✿</div>
                 <div class="rod">Pedido #${escaparHtml(pedido.numero)} · caixas ${e.de}–${e.ate} de ${e.total}</div>
@@ -203,7 +340,8 @@ export function montarEtiquetas(pedido, { qrSvg, cada, nomeLimpo, colunas, frase
         /* pedido — "Clássica", sem borda */
         #area-impressao .etq.pedido { font-family: Lora, Georgia, 'Times New Roman', serif; padding: 1.4mm 2mm 1.2mm; display: flex; flex-direction: column; justify-content: space-between; text-align: center; }
         #area-impressao .etq.pedido .ola { font-family: ${PILHA_CURSIVA}; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; }
-        #area-impressao .etq.pedido .cli { font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; }
+        #area-impressao .etq.pedido .cli { font-weight: 600; line-height: 1.1; white-space: nowrap; }
+        #area-impressao .etq.pedido .fant { font-weight: 600; line-height: 1.3; white-space: nowrap; }
         #area-impressao .etq.pedido .ent { font-style: italic; font-weight: 600; font-size: 7pt; line-height: 1.1; white-space: nowrap; }
         #area-impressao .etq.pedido .orn { font-size: 5.5pt; letter-spacing: .3em; line-height: 1; }
         #area-impressao .etq.pedido .rod { font-size: 6.3pt; white-space: nowrap; }

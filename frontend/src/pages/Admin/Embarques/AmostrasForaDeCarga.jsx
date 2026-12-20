@@ -7,6 +7,7 @@ import { useFiltroSalvo } from '../../../hooks/useFiltrosSalvos';
 import EtiquetaPedidoModal from '../../Pedidos/EtiquetaPedidoModal';
 import EmbarcarAmostraModal from './EmbarcarAmostraModal';
 import ModalCancelarAmostra from '../../Pedidos/ModalCancelarAmostra';
+import NomeClienteSaida from '../../../components/NomeClienteSaida';
 
 // Faixa "Amostras fora de carga" no topo do Painel de Expedição: amostras abertas
 // (Solicitada / Preparação / Liberado) que ainda NÃO estão em nenhuma carga. Some quando vazia.
@@ -113,7 +114,9 @@ export default function AmostrasForaDeCarga({ embarques, onMudou, onNovaCarga, r
                         <div key={a.id} className={`bg-white rounded-xl border border-gray-200 border-l-4 ${BARRA[a.urgencia] || BARRA.cinza} p-3`}>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <span className="text-[11px] font-bold px-1.5 py-0.5 rounded border text-orange-700 bg-orange-50 border-orange-200 shrink-0">{a.etiqueta || `AM#${a.numero}`}</span>
-                                <span className="text-sm font-bold text-gray-900 truncate min-w-0 flex-1 basis-40">{a.destinatario || 'Destinatário'}</span>
+                                <div className="min-w-0 flex-1 basis-40">
+                                    <NomeClienteSaida dados={a} antigo={a.destinatario} fallback="Destinatário" truncar className="text-sm font-bold text-gray-900" />
+                                </div>
                                 {a.tipoDestino === 'lead' && <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-purple-100 text-purple-700">Lead</span>}
                                 <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${STATUS_COR[a.status] || 'bg-gray-100 text-gray-700'}`}>{STATUS_LABEL[a.status] || a.status}</span>
                             </div>
@@ -153,8 +156,10 @@ export default function AmostrasForaDeCarga({ embarques, onMudou, onNovaCarga, r
                 <EtiquetaPedidoModal
                     amostra={{
                         id: etiqueta.id, numero: etiqueta.numero, status: etiqueta.status,
-                        cliente: etiqueta.tipoDestino === 'lead' ? null : { NomeFantasia: etiqueta.destinatario || '', End_Cidade: etiqueta.cidade || '' },
-                        lead: etiqueta.tipoDestino === 'lead' ? { nomeEstabelecimento: etiqueta.destinatario || '', cidade: etiqueta.cidade || '' } : null,
+                        // Razão social grande + fantasia embaixo (igual à etiqueta da Lista de Pedidos). Payload antigo (só `destinatario`)
+                        // cai no nome antigo como principal. Lead: nome do estabelecimento (razão = clienteRazao ?? destinatario).
+                        cliente: etiqueta.tipoDestino === 'lead' ? null : { Nome: etiqueta.clienteRazao ?? etiqueta.destinatario ?? '', NomeFantasia: etiqueta.clienteFantasia ?? null, End_Cidade: etiqueta.cidade || '' },
+                        lead: etiqueta.tipoDestino === 'lead' ? { nomeEstabelecimento: etiqueta.clienteRazao ?? etiqueta.destinatario ?? '', cidade: etiqueta.cidade || '' } : null,
                     }}
                     onClose={() => setEtiqueta(null)}
                     onStatus={(novo) => setDados((d) => d && { ...d, amostras: d.amostras.map((x) => (x.id === etiqueta.id ? { ...x, status: novo } : x)) })}

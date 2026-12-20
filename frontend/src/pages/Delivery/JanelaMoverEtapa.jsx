@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, BellOff, Info } from 'lucide-react';
+import NomeClienteSaida from '../../components/NomeClienteSaida';
 import deliveryService from '../../services/deliveryService';
 
 const { ETAPAS, LABELS } = deliveryService;
@@ -39,7 +40,6 @@ export default function JanelaMoverEtapa({ card, perm, onConfirmar, onFechar }) 
         return () => document.removeEventListener('keydown', tecla);
     }, [onFechar]);
 
-    const nome = card.cliente?.NomeFantasia || card.cliente?.Nome || 'Pedido';
     const silenciado = !!card.silenciarWhatsapp;
     const destinoValido = !!destino && destino !== card.etapa && permitida(destino);
     const semDestino = !destinoValido;
@@ -81,7 +81,7 @@ export default function JanelaMoverEtapa({ card, perm, onConfirmar, onFechar }) 
                 <div className="w-10 h-1 rounded-full bg-gray-300 mx-auto mb-3 md:hidden" />
                 <div className="flex items-start justify-between gap-2 mb-3">
                     <div className="min-w-0">
-                        <h3 className="text-base font-bold text-gray-900 truncate">{nome}</h3>
+                        <NomeClienteSaida as="h3" cliente={card.cliente} fallback="Pedido" className="text-base font-bold text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-600" />
                         <p className="text-xs text-gray-500">
                             {card.numero ? `Pedido #${card.numero} · ` : ''}agora em <b>{LABELS[card.etapa]}</b>
                         </p>

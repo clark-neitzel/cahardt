@@ -11,6 +11,7 @@ import { FaixaObservacoes, rotuloQtdObs } from '../../components/ObservacoesPedi
 import { ModalEnderecoEntrega, linkHttpSeguro } from '../../components/CamposEnderecoEntrega';
 import { normalizarDoc } from '../../utils/documento'; // inclui CNPJ ALFANUMÉRICO
 import { LINK_KIT_FESTA, precarregarFontesEtiqueta } from './etiquetasCaixas';
+import { nomeSaida } from '../../utils/nomeCliente';
 import PainelEtiquetas from './PainelEtiquetas';
 import ModalCadastroACorrigir from '../../components/ModalCadastroACorrigir';
 import { erroCadastroACorrigir } from '../../utils/cadastroACorrigir';
@@ -23,6 +24,12 @@ const docLabel = (doc) => (normalizarDoc(doc).length === 14 ? 'CNPJ' : 'CPF');
 const nomeDoSite = (nomeSite, nomeCadastro) => {
   const a = String(nomeSite || '').trim(), b = String(nomeCadastro || '').trim();
   return a && b && a.toLowerCase() !== b.toLowerCase() ? a : '';
+};
+// Etiqueta é papel de SAÍDA: com cadastro vinculado, razão social (a da NF) em destaque e a fantasia abaixo — igual à
+// etiqueta aberta pelo Delivery. Sem cadastro, segue o nome digitado no site (pedido.nomeCliente).
+const pedidoParaEtiqueta = (pedido, cliVinc) => {
+  const n = nomeSaida(cliVinc, '');
+  return n.principal ? { ...pedido, nomeCliente: n.principal, nomeClienteSub: n.secundario || '' } : pedido;
 };
 // Data/hora que o cliente fez o pedido, no fuso de São Paulo
 const feitoEm = (d) => {
@@ -338,7 +345,7 @@ function ModalPedido({ pedido, isAdmin, onClose, onChanged, onEnderecoSalvo }) {
           </div>
 
           {/* Etiquetas das caixas — rolo 40×25 mm (TLP 2844) */}
-          {etqAberto && <PainelEtiquetas pedido={pedido} qrSvg={qrSvg} />}
+          {etqAberto && <PainelEtiquetas pedido={pedidoParaEtiqueta(pedido, cliVinc)} qrSvg={qrSvg} />}
 
           {/* Itens */}
           <div>

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { X, Ban, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import amostraService from '../../services/amostraService';
+import { textoClienteSaida } from '../../utils/nomeNotaSaida';
+import { nomeSaida } from '../../utils/nomeCliente';
 
 // Cancelar amostra COM motivo (≠ excluir): a amostra continua na lista como "Cancelada", com o
 // motivo, quem cancelou e quando. Se estava numa carga, o servidor a tira da carga.
@@ -18,9 +20,17 @@ export default function ModalCancelarAmostra({ amostra, onClose, onCancelada }) 
     if (!amostra) return null;
 
     const rotulo = amostra.etiqueta || (amostra.numero != null ? `AM#${amostra.numero}` : 'Amostra');
-    const destinatario = amostra.destinatario
-        || amostra.cliente?.NomeFantasia || amostra.cliente?.Nome
-        || amostra.lead?.nomeEstabelecimento || '';
+    // Razão social (+ fantasia entre parênteses quando distinta). Vem de 2 telas: a faixa da Expedição
+    // (payload com destinatario/clienteRazao/clienteFantasia) e Pedidos → Amostras (objeto cliente/lead).
+    let destinatario = '';
+    if (amostra.destinatario || amostra.clienteRazao) {
+        destinatario = textoClienteSaida({ ...amostra, cliente: amostra.destinatario });
+    } else if (amostra.cliente) {
+        const n = nomeSaida(amostra.cliente, '');
+        destinatario = n.secundario ? `${n.principal} (${n.secundario})` : n.principal;
+    } else {
+        destinatario = amostra.lead?.nomeEstabelecimento || '';
+    }
     const ehLead = amostra.tipoDestino === 'lead' || (!amostra.cliente && !!amostra.lead);
     const cargaNumero = amostra.embarque?.numero ?? amostra.cargaNumero ?? null;
     const naCarga = !!amostra.embarqueId;
@@ -51,7 +61,7 @@ export default function ModalCancelarAmostra({ amostra, onClose, onCancelada }) 
                 <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100">
                     <div className="min-w-0">
                         <p className="text-xs font-bold uppercase tracking-widest text-gray-600">Cancelar amostra {rotulo}</p>
-                        <p className="text-sm text-gray-600 truncate">
+                        <p className="text-sm text-gray-600 break-words">
                             {destinatario || 'Destinatário'}{ehLead ? ' · lead' : ''}
                         </p>
                     </div>

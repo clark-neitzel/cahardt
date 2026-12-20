@@ -38,8 +38,8 @@ export default function PainelEtiquetas({ pedido, qrSvg, titulo, onClose, origem
   const painel = (
     <div className="bg-mint/40 border border-mint rounded-xl p-3 text-sm space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-semibold text-house"><Printer className="h-4 w-4" /> Etiquetas das caixas{titulo ? <span className="font-normal text-gray-600 truncate">· {titulo}</span> : null}</div>
-        {onClose && <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"><X className="h-4 w-4" /></button>}
+        <div className="flex items-center gap-2 font-semibold text-house min-w-0"><Printer className="h-4 w-4 shrink-0" /> <span className="shrink-0">Etiquetas das caixas</span>{titulo ? <span className="font-normal text-gray-600 truncate min-w-0" title={titulo}>· {titulo}</span> : null}</div>
+        {onClose && <button onClick={onClose} className="shrink-0 p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"><X className="h-4 w-4" /></button>}
       </div>
       <div className="text-xs text-gray-600">
         1 etiqueta por caixa com o sabor, o nº do pedido, o QR do site e uma frase · a cada {Number(op.cada) || OPCOES_PADRAO.cada} caixas, 1 etiqueta com pedido, cliente e horário.

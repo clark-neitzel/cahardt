@@ -10,6 +10,7 @@ import { FaixaObservacoes, SeloObservacoes } from '../../components/ObservacoesP
 import { ModalEnderecoEntrega } from '../../components/CamposEnderecoEntrega';
 import { useModalLocalEntrega } from '../../components/LocalEntrega/useModalLocalEntrega';
 import { localParaExibir, faltaEscolherLocal } from '../../components/LocalEntrega/lojaUtils';
+import NomeClienteSaida, { textoNomeSaida } from '../../components/NomeClienteSaida';
 import deliveryService from '../../services/deliveryService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
@@ -424,7 +425,8 @@ export default function DeliveryKanban() {
             out[etapa] = [];
             for (const card of (buckets[etapa] || [])) {
                 if (termo) {
-                    const nome = (card.cliente?.NomeFantasia || card.cliente?.Nome || '').toLowerCase();
+                    // busca casa com razão OU fantasia (o cartão mostra as duas)
+                    const nome = `${card.cliente?.Nome || ''} ${card.cliente?.NomeFantasia || ''}`.toLowerCase();
                     const numero = String(card.numero || '');
                     if (!nome.includes(termo) && !numero.includes(termo)) continue;
                 }
@@ -588,7 +590,7 @@ export default function DeliveryKanban() {
             )}
             {etqCard && (
                 <PainelEtiquetas origem="DELIVERY" pedido={pedidoDoDelivery(etqCard)} qrSvg={qrSvg}
-                    titulo={`#${etqCard.numero} ${etqCard.cliente?.NomeFantasia || etqCard.cliente?.Nome || ''}`}
+                    titulo={`#${etqCard.numero} ${textoNomeSaida({ cliente: etqCard.cliente })}`}
                     onClose={() => setEtqCard(null)} />
             )}
 
@@ -765,9 +767,7 @@ function Card({ card, perm, moving, onMover, onReenviar, onToggleSilenciar, onAb
             )}
 
             <div className="min-w-0">
-                <div className="font-bold text-sm text-gray-900 truncate">
-                    {card.cliente?.NomeFantasia || card.cliente?.Nome}
-                </div>
+                <NomeClienteSaida cliente={card.cliente} truncar className="font-bold text-sm text-gray-900" fantasiaClassName="text-xs font-semibold text-gray-600" />
                 {card.numero && <div className="text-[11px] text-gray-500">Pedido #{card.numero}</div>}
                 {entregaTexto && (
                     <div className={`mt-1 inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded border ${entregaBadgeCls}`}>
@@ -958,9 +958,7 @@ function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onE
             >
                 <div className="px-4 md:px-5 py-3 border-b flex items-center justify-between shrink-0">
                     <div className="min-w-0">
-                        <h3 className="text-lg font-bold text-gray-900 truncate">
-                            {cliente.NomeFantasia || cliente.Nome || 'Pedido'}
-                        </h3>
+                        <NomeClienteSaida as="h3" cliente={cliente} fallback="Pedido" className="text-lg font-bold text-gray-900" fantasiaClassName="text-sm font-semibold text-gray-600" />
                         <p className="text-xs text-gray-500">
                             Pedido #{card.numero || '—'} · Entrega {dataVendaStr}{card.horaEntrega ? ` · ${card.horaEntrega}` : ''} · {LABELS[card.etapa]}
                         </p>
@@ -984,7 +982,7 @@ function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onE
                         onFechar={() => setEditandoEndereco(false)}
                         modo="pedido"
                         pedidoId={card.id}
-                        subtitulo={`Pedido #${card.numero || '—'} · ${cliente.NomeFantasia || cliente.Nome || ''}`}
+                        subtitulo={`Pedido #${card.numero || '—'} · ${textoNomeSaida({ cliente })}`}
                         onSalvo={onEnderecoSalvo}
                     />
 
@@ -1146,7 +1144,7 @@ function ModalDetalhes({ card, perm, onClose, onMover, onLancar, onDesfazer, onE
 function ModalHoraEntrega({ card, onClose, onSalvar }) {
     const [hora, setHora] = useState(card.horaEntrega || '');
     const [salvando, setSalvando] = useState(false);
-    const nome = card.cliente?.NomeFantasia || card.cliente?.Nome || 'Pedido';
+    const nome = textoNomeSaida({ cliente: card.cliente, fallback: 'Pedido' });
     const salvar = async (valor) => {
         setSalvando(true);
         try { await onSalvar(valor); } finally { setSalvando(false); }

@@ -3,6 +3,7 @@ const gcal = require('./googleCalendarService');
 const amostraAvisoService = require('./amostraAvisoService');
 const conferenciaCarga = require('./conferenciaCargaService');
 const { getDataReferencia } = require('../utils/dataReferenciaBrasilia');
+const { camposNomeSaida } = require('../utils/nomeCliente');
 
 const STATUS_ABERTOS = ['SOLICITADA', 'PREPARACAO', 'LIBERADO'];
 
@@ -61,7 +62,8 @@ const amostraService = {
         gcal.disparar(gcal.sincronizarAmostra, criada.id);
         // Aviso no WhatsApp (best-effort, sem await: nunca atrasa nem derruba a criação).
         amostraAvisoService.avisarNovaAmostra(criada).catch(e => console.error('[AvisoAmostra]', e.message));
-        return criada;
+        // ADITIVO: razão social + fantasia (regra de saída). `cliente`/`lead` continuam no objeto como antes.
+        return { ...criada, ...camposNomeSaida(criada.cliente, criada.lead?.nomeEstabelecimento) };
     },
 
     listar: async (filtros = {}) => {
@@ -128,6 +130,7 @@ const amostraService = {
         const hoje = getDataReferencia();
         return lista.map(a => ({
             ...a,
+            ...camposNomeSaida(a.cliente, a.lead?.nomeEstabelecimento), // ADITIVO: clienteRazao/clienteFantasia
             dataEntregaDia: diaEntrega(a.dataEntrega),
             urgencia: aberta(a) ? urgencia(a.dataEntrega, hoje) : null,
         }));
@@ -159,6 +162,8 @@ const amostraService = {
             urgencia: urgencia(a.dataEntrega, hoje),
             tipoDestino: a.leadId && !a.clienteId ? 'lead' : 'cliente',
             destinatario: a.cliente?.NomeFantasia || a.cliente?.Nome || a.lead?.nomeEstabelecimento || 'Sem destinatário',
+            // ADITIVO (regra de saída: razão social principal + fantasia junto) — `destinatario` acima NÃO muda.
+            ...camposNomeSaida(a.cliente, a.lead?.nomeEstabelecimento),
             cidade: a.cliente?.End_Cidade || a.lead?.cidade || null,
             vendedor: a.solicitadoPor?.nome || null,
             qtdItens: a._count?.itens || 0,
@@ -200,7 +205,7 @@ const amostraService = {
     },
 
     buscarPorId: async (id) => {
-        return await prisma.amostra.findUnique({
+        const a = await prisma.amostra.findUnique({
             where: { id },
             include: {
                 itens: { include: { produto: { select: { nome: true, codigo: true, unidade: true } } } },
@@ -209,6 +214,8 @@ const amostraService = {
                 cliente: { select: { UUID: true, NomeFantasia: true, Nome: true, End_Logradouro: true, End_Numero: true, End_Bairro: true, End_Cidade: true, End_CEP: true, Telefone_Celular: true, Telefone: true } },
             }
         });
+        // ADITIVO: clienteRazao/clienteFantasia (etiqueta/telas de saída). Resto do objeto idêntico.
+        return a ? { ...a, ...camposNomeSaida(a.cliente, a.lead?.nomeEstabelecimento) } : a;
     },
 
     atualizarStatus: async (id, novoStatus) => {
