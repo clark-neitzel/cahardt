@@ -240,6 +240,98 @@ function resumo(nota) {
     t('2026-12-15T15:00:00Z'); svc._resetarAvisoAliquotaPadrao(); avisos.length = 0;
     await svc.montarNotaVenda(ped('cnpjIE')); ok(avisosDe(/nfe_reforma_aliquotas/).length === 0, 'nota de SIMPLES não gera o aviso (alíquotas de IBS/CBS não se aplicam)');
 
+
+    // ═════════════ RODADA 2 (19/12/2026) ═════════════
+    process.env.FOCUS_NFE_AMBIENTE = 'producao'; cfgRegime = null; cfgReforma = null;
+    const itensRev = () => [
+        { id: 'r1', produtoId: 'p1', quantidade: 3, valor: 12.34, produto: prod(1) },                                              // produção própria -> 5101
+        { id: 'r2', produtoId: 'p2', quantidade: 7, valor: 8.9, produto: prod(2, { nfeRevenda: true, nfeCest: '1707900' }) },    // revenda com CEST cadastrado -> 5102, SEM cest em 2027
+    ];
+    const pedRev = (cli) => ({ ...ped(cli), itens: itensRev() });
+
+    console.log('\n=== 9. Base do IBS/CBS EXCLUI o ICMS (LC 214/2025 art. 12 §2º) ===');
+    t('2027-01-02T15:00:00Z');
+    for (const [nome, cli, aliq] of [['CNPJ com IE (12%)', 'cnpjIE', 12], ['CPF (17%)', 'cpf', 17], ['CNPJ sem IE (17%)', 'cnpjSemIE', 17]]) {
+        n = await svc.montarNotaVenda(pedRev(cli));
+        console.log(`  ${nome}: ` + n.items.map(i => `bruto ${i.valor_bruto} | vBC ICMS ${i.icms_base_calculo} vICMS ${i.icms_valor} | vBC IBS/CBS ${i.ibs_cbs_base_calculo} CBS ${i.cbs_valor} IBS ${i.ibs_valor_total}`).join(' || '));
+        ok(n.items.every(i => i.icms_base_calculo === i.valor_bruto), `${nome}: base do ICMS = valor do item`);
+        ok(n.items.every(i => i.ibs_cbs_base_calculo === r2(i.valor_bruto - i.icms_valor)), `${nome}: base do IBS/CBS = valor do item - ICMS do item`);
+        ok(n.items.every(i => i.cbs_valor === r2(i.ibs_cbs_base_calculo * 4.16 / 100)), `${nome}: CBS calculada sobre a base SEM ICMS (efetiva 4,16%)`);
+        ok(n.items.every(i => i.ibs_uf_valor === r2(i.ibs_cbs_base_calculo * 0.02 / 100) && i.ibs_mun_valor === r2(i.ibs_cbs_base_calculo * 0.02 / 100)), `${nome}: IBS UF/Mun sobre a base SEM ICMS`);
+    }
+    // interruptor: baixa a base volta ao valor do item, sem deploy
+    cfgReforma = { baseIbsCbsExcluiIcms: false };
+    n = await svc.montarNotaVenda(pedRev('cnpjIE'));
+    ok(n.items.every(i => i.ibs_cbs_base_calculo === i.valor_bruto && i.icms_base_calculo === i.valor_bruto), 'baseIbsCbsExcluiIcms=false: base do IBS/CBS volta a ser o valor do item');
+    cfgReforma = { baseIbsCbsExcluiIcms: 'talvez' };
+    n = await svc.montarNotaVenda(pedRev('cnpjIE'));
+    ok(n.items.every(i => i.ibs_cbs_base_calculo === r2(i.valor_bruto - i.icms_valor)), 'baseIbsCbsExcluiIcms torto cai no padrão (true: exclui o ICMS)');
+    cfgReforma = null;
+    // devolução espelhada também exclui o ICMS
+    t('2027-01-05T15:00:00Z');
+    const vendaB = await svc.montarNotaVenda(ped('cnpjIE'));
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 340, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: vendaB };
+    t('2027-01-09T15:00:00Z');
+    DEV = devDe('cnpjIE'); capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado.items.every(i => i.ibs_cbs_base_calculo === r2(i.valor_bruto - i.icms_valor) && i.icms_base_calculo === i.valor_bruto), 'DEVOLUÇÃO espelhada: base do IBS/CBS = valor do item - ICMS');
+
+    console.log('\n=== 10. CFOP e CEST no regime normal ===');
+    t('2027-01-02T15:00:00Z');
+    n = await svc.montarNotaVenda(pedRev('cnpjIE'));
+    ok(n.items[0].cfop === '5101' && n.items[1].cfop === '5102', 'venda: produção própria 5101 / revenda 5102');
+    ok(n.items.every(i => !('cest' in i)), 'regime normal: NENHUM item leva cest (sem ICMS-ST), mesmo com nfeCest no produto');
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 341, serie: 1, criadoEm: new Date('2027-01-02T15:00:00Z'), payloadEnviado: n };
+    t('2027-01-09T15:00:00Z');
+    DEV = { ...devDe('cnpjIE'), itens: itensRev().map(i => ({ id: 'd' + i.id, produtoId: i.produtoId, quantidade: 1, valorUnitario: i.valor, produto: i.produto })) };
+    capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado.items[0].cfop === '1201' && capturado.items[1].cfop === '1202', 'devolução: produção própria 1201 / revenda 1202');
+    ok(capturado.items.every(i => !('cest' in i)), 'devolução em regime normal: sem cest');
+    // interestadual (6101/6102 e 2201/2202) segue em FALHA FECHADA
+    t('2027-01-02T15:00:00Z');
+    e = await erroDe(() => svc.montarNotaVenda(pedRev('cnpjPR'))); ok(/outro estado/.test(e || ''), 'venda interestadual (6101/6102) segue em falha fechada');
+    // Simples: CEST continua saindo como sempre
+    t('2026-12-15T15:00:00Z');
+    n = await svc.montarNotaVenda(pedRev('cnpjIE'));
+    ok(!('cest' in n.items[0]) && n.items[1].cest === '1707900' && n.items[1].cfop === '5102', 'SIMPLES (dez/2026): revenda 5102 continua com cest 1707900');
+
+    console.log('\n=== 11. PIS/Cofins 07/08 aceitos pela configuração (venda e devolução) ===');
+    t('2027-01-02T15:00:00Z');
+    for (const cst of ['07', '08', '49']) {
+        cfgReforma = { pisCofinsCst: cst };
+        n = await svc.montarNotaVenda(pedRev('cnpjIE'));
+        ok(n.items.every(i => i.pis_situacao_tributaria === cst && i.cofins_situacao_tributaria === cst), `venda: config pisCofinsCst "${cst}" vale`);
+    }
+    cfgReforma = { pisCofinsCstDevolucao: '08' };
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 340, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: vendaB };
+    t('2027-01-09T15:00:00Z');
+    DEV = devDe('cnpjIE'); capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado.items.every(i => i.pis_situacao_tributaria === '08' && i.cofins_situacao_tributaria === '08'), 'devolução: config pisCofinsCstDevolucao "08" vale');
+    cfgReforma = null;
+
+    console.log('\n=== 12. Validação estrita da tela de ajuste (validarReformaConfig) ===');
+    const atual = trib.sanearReformaConfig(null);
+    const v = (b) => trib.validarReformaConfig(b, atual);
+    ok(v({ icmsContribuinte: 0 }).ok === false && v({ icmsConsumidorFinal: '0' }).ok === false && v({ icmsContribuinte: 1 }).ok === true, 'ICMS zero (nota sem imposto) é RECUSADO; mínimo 1');
+    ok(['1e1', '0x10', '1e-1', '.5', '+12', '1_0'].every(x => v({ cbs: x }).ok === false), 'notação científica / hexadecimal / formatos esquisitos são RECUSADOS nos numéricos');
+    ok(v({ cbs: '10,4' }).valor.cbs === 10.4 && v({ cbs: 10.4 }).valor.cbs === 10.4, 'vírgula e ponto decimais continuam valendo');
+    ok(trib.sanearReformaConfig({ icmsContribuinte: 0 }).icmsContribuinte === trib.REFORMA_PADRAO.icmsContribuinte, 'leitura: ICMS 0 gravado antes cai no padrão (nunca emite sem ICMS)');
+    ok(v({ cbs: 'abc' }).ok === false && v({ cbs: '' }).ok === false && v({ cbs: -1 }).ok === false && v({ cbs: 31 }).ok === false, 'número torto / vazio / fora da faixa é RECUSADO (nunca vira zero nem padrão)');
+    ok(v({ cst: '20' }).ok === false && v({ cClassTrib: '2000' }).ok === false && v({ pisCofinsCst: '4' }).ok === false && v({ pisCofinsCst: '10' }).ok === false, 'CST/cClassTrib com tamanho errado e CST de PIS inexistente são recusados');
+    ok(v({ ncmsComReducao: ['1902.20.00', '123'] }).ok === false && v({ ncmsComReducao: [] }).ok === false && v({ ncmsComReducao: 'abc' }).ok === false, 'NCM com menos de 8 dígitos / lista vazia / lixo são recusados');
+    ok(v({ baseIbsCbsExcluiIcms: 'sim' }).ok === false && v({ foo: 1 }).ok === false && v({}).ok === false, 'booleano torto, campo desconhecido e corpo vazio são recusados');
+    const bom = v({ cbs: '8,8', ncmsComReducao: '1902.20.00\n2106.90.90', pisCofinsCst: '07', baseIbsCbsExcluiIcms: false });
+    ok(bom.ok && bom.valor.cbs === 8.8 && bom.valor.ncmsComReducao.join() === '19022000,21069090' && bom.valor.pisCofinsCst === '07' && bom.valor.baseIbsCbsExcluiIcms === false && bom.valor.reducao === 60, 'corpo válido: só os campos enviados mudam; os demais mantêm o valor atual');
+
+    console.log('\n=== 13. regimeDaNotaOrigem respeita homologação (dataVirada da config) ===');
+    // homologação com virada em 01/03/2027; devolução emitida em 10/03/2027 (normal) de nota de 05/01/2027 SEM CRT no payload => origem Simples
+    process.env.FOCUS_NFE_AMBIENTE = 'homologacao';
+    cfgRegime = { modo: 'auto', dataVirada: '2027-03-01' }; t('2027-03-10T15:00:00Z');
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 342, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: { data_emissao: '2027-01-05T12:00:00-03:00' } };
+    DEV = devDe('cnpjIE'); ultimoErroGravado = null;
+    e = await erroDe(() => svc.emitirDevolucao('dev1'));
+    ok(/emitida no Simples/.test(e || ''), 'HOMOLOGAÇÃO: a data de virada da config vale também para classificar a nota de ORIGEM (nota de jan/2027 = Simples)');
+    process.env.FOCUS_NFE_AMBIENTE = 'producao'; cfgRegime = null;
+
     console.log(falhas ? `\nRESULTADO: ${falhas} FALHA(S)` : '\nRESULTADO: tudo certo');
     process.exit(falhas ? 1 : 0);
 })().catch(err => { console.error('ERRO NO TESTE:', err); process.exit(2); });

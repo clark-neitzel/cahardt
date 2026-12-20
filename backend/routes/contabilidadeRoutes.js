@@ -1199,4 +1199,45 @@ router.get('/pacote-mes', verificarAuth, checkAcesso, async (req, res) => {
     }
 });
 
+// ═══════════════════════════════════════════════════════════════════
+// INVENTÁRIO 31/12 (Bloco H do SPED Fiscal) — só leitura, sempre recalculado
+// ═══════════════════════════════════════════════════════════════════
+// GET /inventario-bloco-h?data=YYYY-MM-DD&categorias=a,b&incluirPcp=1&contagemAte=YYYY-MM-DD
+//   → JSON com linhas, categorias, resumo e pendências (nenhuma bloqueia a exportação)
+// GET /inventario-bloco-h/exportar?formato=csv|xlsx&(mesmos filtros) → arquivo (o servidor RECALCULA)
+// Regras e fórmulas: backend/services/inventarioBlocoHService.js
+const inventarioBlocoH = require('../services/inventarioBlocoHService');
+
+router.get('/inventario-bloco-h', verificarAuth, checkAcesso, async (req, res) => {
+    const r = inventarioBlocoH.interpretarParametros(req.query);
+    if (r.erro) return res.status(400).json({ error: r.erro });
+    try {
+        res.json(await inventarioBlocoH.gerar(r.params));
+    } catch (error) {
+        console.error('[Contabilidade] inventario-bloco-h:', error);
+        res.status(500).json({ error: 'Erro ao gerar o inventário.' });
+    }
+});
+
+router.get('/inventario-bloco-h/exportar', verificarAuth, checkAcesso, async (req, res) => {
+    const formato = String(req.query.formato || 'csv').toLowerCase();
+    if (!['csv', 'xlsx'].includes(formato)) return res.status(400).json({ error: 'Formato inválido. Use formato=csv ou formato=xlsx.' });
+    const r = inventarioBlocoH.interpretarParametros(req.query);
+    if (r.erro) return res.status(400).json({ error: r.erro });
+    try {
+        const inv = await inventarioBlocoH.gerar(r.params);
+        const nome = `inventario-bloco-h-${inv.data}.${formato}`;
+        res.setHeader('Content-Disposition', `attachment; filename="${nome}"`);
+        if (formato === 'csv') {
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            return res.send(inventarioBlocoH.montarCsv(inv.linhas));
+        }
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.send(await inventarioBlocoH.montarXlsx(inv.linhas));
+    } catch (error) {
+        console.error('[Contabilidade] inventario-bloco-h/exportar:', error);
+        res.status(500).json({ error: 'Erro ao exportar o inventário.' });
+    }
+});
+
 module.exports = router;

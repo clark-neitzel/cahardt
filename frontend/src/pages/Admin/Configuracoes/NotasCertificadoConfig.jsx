@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import configNotasService from '../../../services/configNotasService';
-import { ShieldCheck, Upload, Lock, RefreshCw, Loader2, Receipt, Save, RotateCcw, Undo2, CalendarClock, Check } from 'lucide-react';
+import { useAuth } from '../../../contexts/AuthContext';
+import ReformaAliquotasCard from './ReformaAliquotasCard';
+import { ShieldCheck, Upload, Lock, RefreshCw, Loader2, Receipt, Save, RotateCcw, Undo2, CalendarClock, Check, FileSearch, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const fmtData = (d) => d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
@@ -52,6 +54,8 @@ const BadgeDiasRestantes = ({ dias }) => {
 // ── Seção "Notas & Certificado" das Configurações ──
 // Certificado digital A1 (consulta de notas na SEFAZ/NFS-e) + captura automática de NF-e + conexão CA.
 const NotasCertificadoConfig = () => {
+    const { user } = useAuth();
+    const ehAdmin = !!user?.permissoes?.admin;   // espelha o backend (`checkAdmin`: perms.admin) — a revisão de IE é só admin
     const [cert, setCert] = useState(null);       // { instalado, titular, cnpj, emissor, validade, diasRestantes }
     const [carregando, setCarregando] = useState(true);
     const [erroCarga, setErroCarga] = useState(false);
@@ -403,7 +407,7 @@ const NotasCertificadoConfig = () => {
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
                 <div className="flex items-center gap-2 px-5 py-3.5 border-b border-gray-100">
                     <Receipt className="h-4 w-4 text-blue-600" />
-                    <span className="text-xs font-bold uppercase tracking-widest text-gray-600">EMISSÃO DE NF-E — SIMPLES NACIONAL</span>
+                    <span className="text-xs font-bold uppercase tracking-widest text-gray-600">EMISSÃO DE NF-E — SIMPLES NACIONAL (VALE ATÉ 31/12/2026)</span>
                 </div>
                 <div className="p-5 space-y-4">
                     {emissaoErro ? (
@@ -506,6 +510,24 @@ const NotasCertificadoConfig = () => {
                     )}
                 </div>
             </div>
+
+            {/* ── NF-e a partir de 01/01/2027 (regime normal): alíquotas e parâmetros ── */}
+            <ReformaAliquotasCard />
+
+            {/* ── Revisão de clientes CNPJ sem inscrição estadual (só admin) ── */}
+            {ehAdmin && (
+                <Link
+                    to="/config/clientes-sem-ie"
+                    className="flex items-center gap-3 bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3.5 min-h-[44px] hover:bg-gray-50"
+                >
+                    <div className="bg-mint p-2 rounded-lg shrink-0"><FileSearch className="h-5 w-5 text-primary" /></div>
+                    <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold text-gray-900">Clientes sem inscrição estadual</div>
+                        <div className="text-xs text-gray-500 leading-snug">Quem tem inscrição ativa na SEFAZ paga 12% de ICMS em vez de 17% em 2027. Confira e corrija antes da virada.</div>
+                    </div>
+                    <ChevronRight className="h-5 w-5 text-gray-400 shrink-0" />
+                </Link>
+            )}
 
             {/* ── NF-e de devolução: referência da nota de origem POR ITEM (NT 2025.002) ── */}
             <div id={ANCORA_REF_ITEM} className="bg-white rounded-xl border border-gray-200 shadow-sm scroll-mt-4">

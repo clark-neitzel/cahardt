@@ -1154,9 +1154,9 @@ cClassTrib 200034 com redução de 60%, só para o NCM 1902.20.00; sem informaç
     **`dataVirada` também só vale em homologação:** em produção a virada é SEMPRE a constante `2027-01-01`
     (`nfeTributacaoService.DATA_VIRADA_OFICIAL`); uma data diferente gravada na config é ignorada com `console.warn('[NFe] dataVirada ... ignorada em produção')`
     — vale para a venda e para o regime da nota de origem na devolução.
-  - `nfe_reforma_aliquotas` `{ icmsContribuinte, icmsConsumidorFinal, cbs, ibsUf, ibsMun, reducao, cst, cClassTrib, ncmsComReducao, pisCofinsCst, pisCofinsCstDevolucao }`.
-    **Pendentes de confirmação do contador:** CBS 10,4 / IBS 0,05+0,05, CST de PIS/Cofins ('49' na venda), base de IBS/CBS e de ICMS = valor do item
-    (`baseCalculoItem`, ponto único). **PIS/Cofins da DEVOLUÇÃO** (nota de ENTRADA) usa `pisCofinsCstDevolucao`, padrão **'99'** (igual ao Simples —
+  - `nfe_reforma_aliquotas` `{ icmsContribuinte, icmsConsumidorFinal, cbs, ibsUf, ibsMun, reducao, cst, cClassTrib, ncmsComReducao, pisCofinsCst, pisCofinsCstDevolucao, baseIbsCbsExcluiIcms }`.
+    **Pendentes de confirmação do contador:** CBS 10,4 / IBS 0,05+0,05 e CST de PIS/Cofins ('49' na venda). **Base do ICMS = valor do item; base do IBS/CBS = valor do item − ICMS do item**
+    (decisão do dono 19/12/2026, LC 214/2025 art. 12 §2º; `baseIbsCbsItem`, ponto único; chave `baseIbsCbsExcluiIcms`, padrão `true`, `false` volta a base = valor do item sem deploy). **PIS/Cofins da DEVOLUÇÃO** (nota de ENTRADA) usa `pisCofinsCstDevolucao`, padrão **'99'** (igual ao Simples —
     o 49 é código de saída). Sem a chave gravada, valem os padrões do código e sai UM `console.warn('[NFe] ATENÇÃO: ... SEM a chave nfe_reforma_aliquotas ...')`
     por processo (não por nota/item) — a emissão não trava.
 - Campos do item no regime normal: `icms_situacao_tributaria '00'`, `icms_modalidade_base_calculo 3`, `icms_base_calculo`, `icms_aliquota`,
@@ -1176,3 +1176,32 @@ cClassTrib 200034 com redução de 60%, só para o NCM 1902.20.00; sem informaç
   (devolução de venda e de bonificação) — NÃO feito (produção roda em `nunca`).
 - Teste sem rede: `node scripts/teste-nf-regime-normal.js`. Homologação: `POST /api/admin-exec/focus-nfe-emitir-teste {"tipo":"cnpj","regime":"normal"}`
   e `POST /api/admin-exec/focus-nfe-emitir-pedido {"numero":N,"regime":"normal"}` (só em homologação).
+
+### 15.1 Rodada 2 (19/12/2026) — decisões do dono e provas em homologação
+
+Provado em **homologação** (Focus, regime normal forçado; emitente real, destinatário de teste). Todas AUTORIZADAS:
+
+| Nº | Caso | Resultado |
+|---|---|---|
+| 5076 | venda CNPJ com IE (12%), item 5101 + item 5102 (revenda com `nfeCest` cadastrado) | autorizada; `<CFOP>5101`, `<CFOP>5102`, **sem `<CEST>`**; ICMS00 vBC 37,02 vICMS 4,44; IBSCBS **vBC 32,58** (= 37,02 − 4,44), vCBS 1,36; `IBSCBSTot vBCIBSCBS 87,40` |
+| 5077 | venda CPF (17%) | autorizada; ICMS vBC 37,02 vICMS 6,29; IBSCBS **vBC 30,73** (= 37,02 − 6,29) |
+| 5078 | PIS/Cofins CST **07** | autorizada; XML `<PISNT><CST>07</CST></PISNT>` / `<COFINSNT>` |
+| 5079 | PIS/Cofins CST **08** | autorizada; `<PISNT><CST>08</CST>` |
+| 5080 | PIS/Cofins CST **49** zerado (padrão atual) | autorizada; `<PISOutr><CST>49</CST><vBC>0</vBC><pPIS>0</pPIS><vPIS>0</vPIS>` |
+| — | PIS/Cofins **omitidos** (sem `pis_situacao_tributaria`/`cofins_situacao_tributaria`) | **REJEITADA**: `Rejeicao: NF-e sem grupo do PIS` — o grupo é obrigatório no schema; **não dá para omitir**. Padrão mantido (49 venda / 99 devolução). |
+| 5081 | venda Simples (CRT 1), item 5102 com CEST | autorizada; CEST segue saindo no Simples |
+
+- **Base do IBS/CBS** exclui o ICMS (ver 15). Base do ICMS continua = valor do item.
+- **CFOP no regime normal:** 5101 (produção própria), 5102 (`produto.nfeRevenda`), devolução 1201/1202. Interestadual (6101/6102, 2201/2202) **segue em falha fechada**.
+- **CEST:** no regime normal o item **não leva `cest`** (não há ICMS-ST), mesmo com `produto.nfeCest`. Simples inalterado. O cadastro de produto não foi alterado (CESTs continuam lá; só deixam de ir na nota normal).
+- **PIS/Cofins:** a config aceita qualquer CST de 2 dígitos válido (`07`, `08`, `49`, `99`...); a tela de ajuste valida contra a lista do leiaute (`PIS_COFINS_CST_VALIDOS`).
+- **DANFE (layout novo da NT 2026.010 para TODAS as notas do app — decisão do dono, 19/12/2026):** qualquer `NotaFiscalApp` do ambiente do servidor (Simples ou regime normal; venda, devolução ou bonificação) usa o **PDF oficial da Focus** (`danfePdfService.danfeOficialFocus`): rota `/api/notas-fiscais/:id/danfe`, `/api/pedidos/:id/danfe`, impressão em lote e anexo do e-mail. Só muda o PDF — payload/XML da nota não mudam. Cache `uploads/cache-fiscal/danfe-focus-<chave>.pdf` (`../uploads` a partir de `services/` — volume), com **precedência** sobre o antigo `danfe-<chave>.pdf` (que nunca mais é lido para nota do app). Só AUTORIZADA/CANCELADA têm DANFE (processando/erro nem tenta a rede). Focus fora do ar, sem o arquivo (404) ou sem `caminhoDanfe`/caminho na consulta → **cai no gerador próprio sem ler nem gravar cache** (próxima chamada tenta a Focus de novo), nunca em erro. Nota recebida (compras), nota da era Conta Azul e nota de outro ambiente: gerador próprio, como antes. O PDF da Focus traz o bloco "TOTAL DO IBS / CBS / IS" e `[NCM ...] [cClassTrib ...]` por item (conferido com `pdftotext`, inclusive em nota do Simples — lote real de 5 notas em homologação).
+- **DANFE de nota CANCELADA (provado em homologação, 19/12/2026):** depois do cancelamento a Focus **regenera o mesmo `caminho_danfe` com a marca "CANCELADA"** (PDF autorizado 62.606 bytes → cancelado 63.262 bytes; carimbo diagonal visível). Por isso nota com `status = CANCELADO` **nunca lê nem grava** `danfe-focus-<chave>.pdf`: sempre baixa o PDF atual (um cache gravado antes do cancelamento seria servido SEM a marca). Vale para qualquer regime. (O app não tem botão de cancelar nota: o status vira CANCELADO pela consulta/webhook da Focus.)
+- **Impressão em lote com a Focus lenta/fora do ar** (`impressaoLoteService.pdfDanfe` + `gerar`): (1) depois da **1ª falha geral** da Focus no lote (rede, timeout, 5xx, 401/403/429, token ausente) as demais notas vão direto ao gerador próprio, sem esperar; (2) a rede da DANFE só usa os primeiros `DANFE_ORCAMENTO_LOTE_MS` (90 s) do lote — o resto do `ORCAMENTO_LOTE_MS` (180 s) fica para boletos; (3) cada passo de rede é limitado (consulta 8 s, download 12 s, e ao que resta do orçamento) em vez dos 30 s + 15 s de antes; (4) com a Focus fora e o XML da nota **não guardado** no servidor (`uploads/xml-nfe`), a nota falha na hora com "Focus indisponível e o XML desta nota não está guardado…" e o lote segue. O que saiu no layout antigo vira **aviso** em `X-Lote-Erros`: `"N nota(s) saíram no layout antigo do DANFE (PDF da Focus indisponível) — reimprima depois"` (lista os números das notas).
+- **Rotas de configuração** (`routes/configNotas.js`, permissão `configuracoes.edit` ou admin): `GET/PUT /api/config-notas/reforma-aliquotas` (chave `nfe_reforma_aliquotas`, separada de `focus_nfe_config`); **não há** rota para mudar o regime.
+- **Revisão de CNPJ sem IE** (só admin): `GET /api/config-notas/clientes-sem-ie`, `POST .../:uuid/consultar` (SEFAZ CadConsultaCadastro4 com o certificado A1 — só SUGERE), `POST .../:uuid/gravar` (2ª chamada, por cliente, com `AuditLog` `REVISAO_IE_CLIENTE`). Fila única com 700 ms entre consultas. A Focus não tem consulta de IE por CNPJ; BrasilAPI/CNPJá (Receita) não trazem IE.
+  - **UF do cliente nunca é adivinhada** (antes assumia SC): `consultar` de cliente sem UF (vazia ou fora de 2 letras) devolve `consultaOk:false`, `sugestao.motivo:"cliente sem UF no cadastro"`, `podeGravar:false`, `uf:null` e **não chama a SEFAZ**; `gravar` com `origem:'SEFAZ'` responde **400** "Não dá para confirmar na SEFAZ: cliente sem UF no cadastro…"; `origem:'MANUAL'` continua permitido.
+  - **Gravação condicional (corrida entre dois admins):** `gravar` só grava se a IE continua exatamente como lida no início (compare-and-swap em `cliente_fiscal`; linha fiscal ausente → `create`, com `P2002` tratado). Se outro admin gravou durante a consulta à SEFAZ: **409** "Outra pessoa acabou de gravar a inscrição estadual deste cliente (<IE>). Nada foi alterado — atualize a lista." (a IE dele fica intacta; sem AuditLog nem mudança de indicador).
+- **ICMS nunca zero por engano / números em decimal simples (`PUT /reforma-aliquotas`):** `icmsContribuinte` e `icmsConsumidorFinal` têm mínimo **1** (`GET` → `limites.*.min`); `0` é recusado ("deve ficar entre 1 e 30"). Os numéricos aceitam só decimal simples (`12`, `10,4`, `10.4`, `-1` cai na faixa); **`1e1`, `0x10`, `.5`, `+12`, `1_0`** são recusados com "informe um número". A leitura tolerante (`sanearReformaConfig`) também trata ICMS gravado como 0 → padrão do código. Teste: `tests/nfeReformaValidar.test.js`.
+- Teste sem rede: `node scripts/teste-nf-regime-normal.js` (seções 9 a 13 = esta rodada).
+

@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: o PDF da nota fiscal (DANFE) mudou — e em 01/01/2027 muda o imposto — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (cartão compacto) -->
+<meta property="og:title" content="🧾 O PDF da nota (DANFE) já mudou — e em 01/01/2027 muda o imposto">
+<meta property="og:description" content="O DANFE já está no layout novo desde dezembro (mesmos dados). Em 01/01/2027 a Hardt sai do Simples e a nota destaca ICMS, IBS e CBS. O valor cobrado do cliente NÃO muda. Veja os casos em que a nota ainda não sai.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  /* mock da tela flutuando sobre o hero */
+  .mock {
+    max-width: 420px;
+    margin: -68px auto 28px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28);
+    overflow: hidden;
+    text-align: left;
+  }
+  .mock-top {
+    background: var(--house);
+    color: #fff;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mock-top small {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    color: rgba(255,255,255,.55);
+  }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+  .mock-label {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--ink-soft);
+    margin-bottom: 4px;
+  }
+  .mock-input {
+    border: 1.5px solid #d8d5cc;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 15px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--ink);
+    background: #fff;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .mock-input.focado { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,117,74,.14); }
+  .cursor { display: inline-block; width: 2px; height: 18px; background: var(--primary); margin-left: 2px; animation: pisca 1s steps(1) infinite; }
+  @keyframes pisca { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+  .mock-campos { margin-top: 14px; display: grid; gap: 9px; }
+  .campo {
+    background: #f6f5f1;
+    border-radius: 9px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #b9b5aa;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background .4s, color .4s;
+  }
+  .campo b { font-weight: 700; }
+  .campo.cheio { background: var(--mint); color: var(--primary-dark); }
+  .campo .ck { opacity: 0; transition: opacity .4s; }
+  .campo.cheio .ck { opacity: 1; }
+  .mock-status {
+    margin-top: 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .mock-status.ok { color: var(--primary-dark); }
+
+  /* botão de demo */
+  .demo-cta {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto 8px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    padding: 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,117,74,.35);
+  }
+  .demo-cta:hover { background: var(--primary-dark); }
+  .demo-cta:focus-visible, .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .demo-hint { text-align: center; font-size: 12px; color: var(--ink-soft); margin: 0 0 34px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* extras desta página */
+  .aviso-toast { background:#fff; border:1px solid #e5e3dc; border-radius:12px; padding:11px 13px; font-size:12px; color:var(--ink); box-shadow:0 4px 14px rgba(20,40,34,.12); }
+  .aviso-toast b { color:#92400e; }
+  .badge { display:inline-block; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px; }
+  .b-verde { background:#dcfce7; color:#166534; } .b-roxo { background:#f3e8ff; color:#6b21a8; } .b-amar { background:#fef3c7; color:#92400e; } .b-cinza { background:#f3f4f6; color:#374151; }
+  .danfe { background:#fff; border:1px solid #cfcbbf; font-size:10.5px; color:#222; }
+  .danfe .lin { display:flex; justify-content:space-between; gap:8px; padding:5px 8px; border-bottom:1px solid #e5e3dc; }
+  .danfe .lin:last-child { border-bottom:0; }
+  .danfe .cab { background:#f0efe9; font-weight:800; text-transform:uppercase; letter-spacing:.06em; font-size:9.5px; }
+  .danfe .dest { background:var(--mint); }
+  .tab-mini { width:100%; border-collapse:collapse; font-size:11px; }
+  .tab-mini th { text-align:left; font-size:9px; text-transform:uppercase; letter-spacing:.08em; color:#8a948e; padding:4px 6px; border-bottom:1px solid #e5e3dc; }
+  .tab-mini td { padding:6px; border-bottom:1px solid #f0efe9; vertical-align:top; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+  .kpi { background:#fff; border:1px solid #e5e3dc; border-radius:10px; padding:8px 10px; font-size:10px; color:#8a948e; }
+  .kpi b { display:block; font-size:16px; color:var(--ink); }
+  .situacao { border-left:4px solid var(--gold); background:#fffaf0; border-radius:0 10px 10px 0; padding:10px 12px; margin-bottom:10px; font-size:13.5px; color:var(--ink-soft); }
+  .situacao b { color:var(--ink); }
+  .copiar { background:#fff; border:1px dashed #cfcbbf; border-radius:12px; padding:14px; font-size:13px; color:var(--ink-soft); white-space:pre-wrap; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HERO ══════════ -->
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>O PDF da nota já mudou de cara —<br>e em 1º de janeiro de 2027 muda o imposto</h1>
+    <p>O DANFE (o PDF da nota) <b style="color:#fff">já sai no layout novo desde dezembro</b>, com os mesmos dados. Em 01/01/2027 a Hardt deixa o Simples Nacional e a nota passa a destacar os impostos — mas <b style="color:#fff">o valor que o cliente paga não muda</b>.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- mock resumo -->
+  <div class="mock" aria-hidden="true">
+    <div class="mock-top">
+      <span class="mock-ico">🧾</span>
+      <div>
+        <small>Nota fiscal · DANFE novo já em dezembro</small>
+        <strong>Imposto muda sozinho, pela data</strong>
+      </div>
+    </div>
+    <div class="mock-body">
+      <div class="mock-campos" style="margin-top:0">
+        <div class="campo cheio"><span class="ck" style="opacity:1">✅</span> <span>Já agora: <b>DANFE no layout novo</b> (campos de IBS/CBS zerados no Simples)</span></div>
+        <div class="campo cheio"><span class="ck" style="opacity:1">✅</span> <span>A partir de <b>01/01/2027</b>: regime normal, imposto destacado na nota</span></div>
+        <div class="campo cheio"><span class="ck" style="opacity:1">✅</span> <span>Valor cobrado do cliente: <b>o mesmo</b></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que muda</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧾</span>
+      <strong>O DANFE já mudou; o imposto muda em 01/01/2027</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Já agora, em dezembro:</b> o <b>DANFE</b> (o PDF da nota) sai no <b>layout oficial novo</b> da Focus NFe — código do regime (CRT) no cabeçalho, um quadro com o <b>total de IBS/CBS/IS</b> e, em cada item, NCM + classificação + IBS/CBS. Vale para <b>todas as notas emitidas pelo app</b> (venda, devolução e bonificação). <b>Os dados da nota são os mesmos</b>; enquanto a Hardt está no Simples, os campos de IBS/CBS aparecem <b>zerados</b>. O botão DANFE continua no mesmo lugar.</li>
+        <li><b>Continuam no DANFE de sempre:</b> nota recebida de fornecedor e nota antiga, da época do Conta Azul. Nota cancelada sai com a marca <b>"Cancelada"</b>.</li>
+        <li>Se o serviço da Focus estiver fora do ar na hora, o app imprime no <b>layout antigo</b> para não parar ninguém; na impressão em lote ele avisa <i>"N nota(s) saíram no layout antigo do DANFE… reimprima depois"</i>.</li>
+        <li><b>A partir de 01/01/2027</b> muda o <b>imposto destacado</b>: a troca é <b>automática, pela data da nota</b> (nota de 31/12 sai como Simples; a de 01/01 já sai no regime normal). A nota passa a destacar ICMS (12% para cliente CNPJ com inscrição estadual, 17% para CPF ou CNPJ sem inscrição), mais <b>IBS e CBS</b> da reforma tributária, e as frases do Simples saem. Ninguém precisa mexer em nada.</li>
+        <li><b>O preço da tabela e o valor que o cliente paga não mudam.</b> Boleto, PIX e cobrança seguem iguais.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">👥</span>
+      <strong>E para cada um de nós?</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Vendedores:</b> o pedido é feito do mesmo jeito. Cadastro do cliente certo ajuda — principalmente a <b>inscrição estadual</b> (quem tem inscrição ativa paga 12% em vez de 17%).</li>
+        <li><b>Caixa:</b> a conferência e o registro de devolução funcionam como sempre. Em alguns casos (abaixo) a nota da devolução não sai — a devolução fica registrada do mesmo jeito.</li>
+        <li><b>Escritório / administrador:</b> há duas telas novas em Configurações → Notas — ajustar as alíquotas de 2027 sem esperar atualização do app e conferir os <b>clientes sem inscrição estadual</b> na SEFAZ.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ 3 CASOS ══════════ -->
+  <div class="sec-label">Quando a nota NÃO sai (por enquanto)</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">⏳</span>
+      <strong>"Aguardando orientação da contabilidade"</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <p>Em alguns casos a contabilidade ainda vai dizer como a nota deve ser feita no regime novo. Até lá o app <b>não emite</b> a nota (para não sair errada) e mostra a mensagem <b>"aguardando orientação da contabilidade"</b>.</p>
+      <div class="situacao"><b>1. Cliente de fora de Santa Catarina.</b> A nota de venda desse pedido não é emitida por enquanto.<br><b>O que fazer:</b> avise o escritório com o número do pedido. Não fique tentando emitir de novo — vai dar a mesma mensagem.</div>
+      <div class="situacao"><b>2. Bonificação com nota.</b> A nota da bonificação (e a da devolução dela) não sai por enquanto.<br><b>O que fazer:</b> avise o escritório com o número da bonificação.</div>
+      <div class="situacao"><b>3. Devolução, em 2027, de uma venda emitida antes de 01/01/2027.</b> Vale para qualquer venda de 2026 (não só a de dezembro): a venda saiu no Simples e a devolução cai no regime novo — a nota da devolução não sai por enquanto.<br><b>O que fazer:</b> registre a devolução normalmente (no Caixa ou em Pedidos) e avise o escritório.</div>
+      <div class="situacao"><b>4. Produto com NCM diferente do padrão (raro).</b> A classificação do imposto novo está definida só para o NCM 1902.20.00, e todos os produtos de venda ativos já estão nele — então é difícil acontecer. Se aparecer, a mensagem lista o produto.<br><b>O que fazer:</b> avise o escritório com o número do pedido e o produto.</div>
+      <p><b>A devolução fica registrada normalmente</b> — estoque e cobrança já ajustados. Só a nota espera. Quando a contabilidade responder, o escritório emite pelo botão <b>"Emitir NF de devolução"</b> (Pedidos → Devoluções).</p>
+      <p>Obs.: no caso 2, a devolução da bonificação também entra. Nada disso muda o valor que o cliente paga.</p>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS ══════════ -->
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <!-- TELA 1: aviso de devolução -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Registrar devolução quando a nota fica esperando</div>
+    <div class="tela-corpo">
+      <div class="aviso-toast">
+        ⚠️ <b>Devolução registrada</b>, mas a NF não saiu: Devolução de nota emitida no Simples: <b>aguardando orientação da contabilidade</b> (regime normal, a partir de 01/01/2027). A devolução continua registrada; a nota não foi emitida.<span class="pin">1</span>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="badge b-verde">DEVOLVIDO</span><span class="pin" style="margin:0">2</span>
+        <span class="app-btn claro">Emitir NF de devolução</span><span class="pin" style="margin:0">3</span>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O aviso amarelo aparece <b>depois de registrar</b>. Repare: ele <b>não</b> manda "emitir depois" — porque falharia de novo até a contabilidade responder.</span></div>
+      <div><span class="pin">2</span><span>A devolução <b>está registrada</b>: estoque e cobrança já foram ajustados, o pedido mostra o selo de devolvido.</span></div>
+      <div><span class="pin">3</span><span>O botão <b>"Emitir NF de devolução"</b> (Pedidos → Devoluções) só serve depois da orientação da contabilidade — quem usa é o escritório.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 2: DANFE novo -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · DANFE no layout novo (já vale em dezembro)</div>
+    <div class="tela-corpo">
+      <div class="danfe">
+        <div class="lin cab"><span>DANFE · NF-e nº 1234</span><span>CRT 1<span class="pin">1</span></span></div>
+        <div class="lin"><span>Destinatário: PANIFICADORA EXEMPLO LTDA</span><span>CNPJ 12.345.678/0001-90</span></div>
+        <div class="lin cab"><span>Item</span><span>NCM · cClassTrib · IBS/CBS<span class="pin">2</span></span></div>
+        <div class="lin"><span>Bolinho de queijo 1kg</span><span>1902.20.00 · IBS/CBS 0,00%</span></div>
+        <div class="lin"><span>Pastel de carne 1kg</span><span>1902.20.00 · IBS/CBS 0,00%</span></div>
+        <div class="lin dest"><span><b>Total do IBS/CBS/IS</b><span class="pin">3</span></span><span><b>quadro novo</b></span></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O <b>CRT</b> (código do regime da empresa) aparece no cabeçalho: 1 = Simples Nacional (hoje); passa a 3 = regime normal em 01/01/2027.</span></div>
+      <div><span class="pin">2</span><span>Cada item mostra <b>NCM + classificação + IBS/CBS</b>. No Simples esses campos de IBS/CBS aparecem <b>zerados</b>; a partir de 01/01/2027 trazem o imposto destacado.</span></div>
+      <div><span class="pin">3</span><span>Quadro novo com o <b>total de IBS/CBS/IS</b> da nota (zerado enquanto estamos no Simples). O botão <b>DANFE</b> continua onde sempre esteve (Notas Fiscais, Pedidos, e-mail da nota).</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 3: parâmetros fiscais -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Configurações → Notas → NF-e a partir de 2027 <span style="font-weight:600;opacity:.7">(escritório)</span></div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">🏛️ NF-e a partir de 2027 — regime normal</div>
+        <div class="app-card-body">
+          <div class="app-input"><small>Regime em vigor hoje (só leitura)</small><span class="badge b-verde">Simples Nacional</span> &nbsp; vira sozinho em <b>01/01/2027</b><span class="pin">1</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="app-input"><small>CBS (%)</small>10,4<span class="pin">2</span></div>
+            <div class="app-input"><small>Redução (%)</small>60</div>
+          </div>
+          <div class="app-input ok"><small>Como fica na nota (com a redução)<span class="pin">3</span></small>CBS 4,16% · IBS 0,04% · total 4,2%</div>
+          <div class="app-toggle-linha"><span><b>Base do IBS/CBS exclui o ICMS</b><small>valor do item menos o ICMS</small></span><span class="app-toggle"></span></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><span class="app-btn">💾 Salvar<span class="pin">4</span></span><span class="app-btn claro">↺ Restaurar padrão<span class="pin">5</span></span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>O <b>regime em vigor</b> e a data da virada só são mostrados — a troca é automática, ninguém altera.</span></div>
+      <div><span class="pin">2</span><span>ICMS, CBS, IBS, redução, CST, classificação, NCMs, PIS/Cofins: tudo ajustável <b>sem esperar atualização do app</b>. Vale a partir da próxima nota; nota já emitida não muda.</span></div>
+      <div><span class="pin">3</span><span>O quadro verde mostra <b>na hora</b> a alíquota já com a redução (CBS 10,4% com 60% de redução = 4,16%).</span></div>
+      <div><span class="pin">4</span><span>Valor fora do limite fica <b>vermelho</b> com a explicação e nada é salvo. A tela mostra quem alterou por último e quando.</span></div>
+      <div><span class="pin">5</span><span><b>Restaurar padrão</b> (pede confirmação) volta tudo ao que o sistema traz. <b>Só mexa seguindo a orientação da contabilidade</b> — muda o imposto da nota.</span></div>
+    </div>
+  </div>
+
+  <!-- TELA 4: clientes sem IE -->
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 4 · Configurações → Notas → Clientes sem inscrição estadual <span style="font-weight:600;opacity:.7">(só administrador)</span></div>
+    <div class="tela-corpo">
+      <div class="kpis"><div class="kpi">CNPJs sem inscrição<b>881</b></div><div class="kpi">Compraram em 90 dias<b>120</b></div></div>
+      <div class="app-card">
+        <div class="app-card-body">
+          <div style="font-size:13px;font-weight:700;">MERCADO EXEMPLO LTDA</div>
+          <div style="font-size:11px;color:#8a948e;margin-bottom:8px;">CNPJ 12.345.678/0001-90 · Cidade Exemplo/SC · R$ 4.200,00 em 90 dias</div>
+          <span class="app-btn claro">🔍 Consultar na SEFAZ<span class="pin">1</span></span>
+          <div class="app-input ok" style="margin-top:8px;"><small>A SEFAZ informa</small>IE 250.000.003 · habilitada</div>
+          <span class="app-btn">✔ Gravar inscrição<span class="pin">2</span></span>
+          <div style="font-size:11.5px;color:var(--primary-dark);font-weight:700;margin-top:8px;">✏️ Digitar a inscrição à mão<span class="pin">3</span></div>
+        </div>
+      </div>
+      <span class="app-btn">▶ Consultar todos da tela<span class="pin">4</span></span>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Consultar na SEFAZ</b> só <b>sugere</b> — nada é gravado. Se aparecer "SEFAZ indisponível, tente depois", a consulta falhou; <b>não</b> quer dizer que o cliente não tem inscrição.</span></div>
+      <div><span class="pin">2</span><span><b>Gravar inscrição</b> só aparece quando a SEFAZ diz que a inscrição está habilitada. O app confere de novo antes de gravar.</span></div>
+      <div><span class="pin">3</span><span>Dá para <b>digitar à mão</b> (pede confirmação, porque a SEFAZ não confere).</span></div>
+      <div><span class="pin">4</span><span>Cliente <b>sem estado (UF) no cadastro</b> não consulta: o app avisa "complete o endereço ou digite a inscrição à mão". <b>Consultar todos</b> consulta um por vez, com botão de parar, e <b>não grava nada sozinho</b>. Quem tem inscrição ativa paga 12% de ICMS em vez de 17%.</span></div>
+    </div>
+  </div>
+
+  <!-- ══════════ O QUE FAZER ══════════ -->
+  <div class="sec-label">Resumindo, o que fazer</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app:</b> toque no ícone de atualizar ↻ (ou feche e abra o app). O PDF da nota já aparece no layout novo.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div><b>Venda e cobrança seguem iguais</b> — o valor do cliente não muda.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div>Apareceu <b>"aguardando orientação da contabilidade"</b>? Não insista: a devolução/pedido está registrado. <b>Avise o escritório</b> com o número.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div><b>Escritório:</b> confira os clientes sem inscrição estadual (Configurações → Notas) antes da virada (01/01/2027).</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece as telas novas.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

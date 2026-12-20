@@ -164,7 +164,9 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo, peloPedido = false }) => {
                         // A mensagem do backend pode ou não terminar com pontuação — não duplicar o ponto.
                         const motivoNf = String(eNf.response?.data?.error || 'erro').trim();
                         const motivoNfPontuado = /[.!?…:]$/.test(motivoNf) ? motivoNf : `${motivoNf}.`;
-                        toast(`Devolução registrada, mas a NF não saiu: ${motivoNfPontuado}\nDá para emitir depois na aba Pedidos → Devoluções.`,
+                        // "Aguardando orientação da contabilidade" falha de novo até a contabilidade responder — não sugerir reemitir.
+                        const sugestaoDepois = /aguardando orienta[cç][aã]o da contabilidade/i.test(motivoNf) ? '' : '\nDá para emitir depois na aba Pedidos → Devoluções.';
+                        toast(`Devolução registrada, mas a NF não saiu: ${motivoNfPontuado}${sugestaoDepois}`,
                             { icon: '⚠️', duration: 10000, style: { maxWidth: '480px', whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' } });
                     }
                 }
@@ -211,7 +213,9 @@ const ModalDevolucao = ({ entrega, onClose, onSalvo, peloPedido = false }) => {
                     } catch (eNf) {
                         const motivoNf = String(eNf.response?.data?.error || 'erro').trim();
                         const motivoNfPontuado = /[.!?…:]$/.test(motivoNf) ? motivoNf : `${motivoNf}.`;
-                        toast(`Devolução registrada, mas a NF não saiu: ${motivoNfPontuado}\nDá para emitir depois na aba Pedidos → Devoluções.`,
+                        // "Aguardando orientação da contabilidade" falha de novo até a contabilidade responder — não sugerir reemitir.
+                        const sugestaoDepois = /aguardando orienta[cç][aã]o da contabilidade/i.test(motivoNf) ? '' : '\nDá para emitir depois na aba Pedidos → Devoluções.';
+                        toast(`Devolução registrada, mas a NF não saiu: ${motivoNfPontuado}${sugestaoDepois}`,
                             { icon: '⚠️', duration: 10000, style: { maxWidth: '480px', whiteSpace: 'pre-line', overflowWrap: 'anywhere', wordBreak: 'break-word' } });
                     }
                 } else if (peloPedido) {

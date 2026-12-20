@@ -22,6 +22,7 @@ const ListaVendedores = lazyComRetry(() => import('./pages/Admin/Vendedores/List
 const AgentesIA = lazyComRetry(() => import('./pages/Admin/Agentes/AgentesIA'));
 const SolicitacoesAgente = lazyComRetry(() => import('./pages/Admin/Agentes/SolicitacoesAgente'));
 const Configuracoes = lazyComRetry(() => import('./pages/Admin/Configuracoes/Configuracoes'));
+const ClientesSemIe = lazyComRetry(() => import('./pages/Admin/Configuracoes/ClientesSemIe'));
 const TabelaPrecos = lazyComRetry(() => import('./pages/Configuracoes/TabelaPrecos'));
 const ContasFinanceiras = lazyComRetry(() => import('./pages/Configuracoes/ContasFinanceiras'));
 const GerenciarMetas = lazyComRetry(() => import('./pages/Configuracoes/Metas/GerenciarMetas'));
@@ -1077,6 +1078,7 @@ function App() {
               <Route path="/admin/veiculos" element={<PrivateRoute tab="Pode_Acessar_Veiculos"><Veiculos /></PrivateRoute>} />
               <Route path="/admin/contabilidade" element={<PrivateRoute tab="Pode_Acessar_Contabilidade"><ContabilidadePage /></PrivateRoute>} />
               <Route path="/admin/config" element={<PrivateRoute tab="configuracoes"><Configuracoes /></PrivateRoute>} />
+              <Route path="/config/clientes-sem-ie" element={<PrivateRoute tab="admin"><ClientesSemIe /></PrivateRoute>} />
               <Route path="/config/tabela-precos" element={<PrivateRoute tab="configuracoes"><TabelaPrecos /></PrivateRoute>} />
               <Route path="/config/contas-financeiras" element={<PrivateRoute tab="configuracoes"><ContasFinanceiras /></PrivateRoute>} />
               <Route path="/config/pagamentos-entrega" element={<PrivateRoute tab="configuracoes"><FormasPagamentoEntrega /></PrivateRoute>} />

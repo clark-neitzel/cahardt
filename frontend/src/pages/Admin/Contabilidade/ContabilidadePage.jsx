@@ -22,6 +22,7 @@ import AbaPagar from './AbaPagar';
 import AbaExtratos from './AbaExtratos';
 import AbaNotas from './AbaNotas';
 import AbaPacote from './AbaPacote';
+import AbaInventario from './AbaInventario';
 
 // ── Colunas disponíveis (id estável = chave salva por usuário) ──
 const COLUNAS = [
@@ -135,6 +136,7 @@ const ABAS = [
     ['extratos', 'Extratos'],
     ['notas', 'Notas de Entrada'],
     ['pacote', 'Pacote do Mês'],
+    ['inventario', 'Inventário (Bloco H)'],
 ];
 
 export default function ContabilidadePage() {
@@ -368,6 +370,7 @@ export default function ContabilidadePage() {
                 {abaAtual === 'extratos' && <AbaExtratos />}
                 {abaAtual === 'notas' && <AbaNotas />}
                 {abaAtual === 'pacote' && <AbaPacote />}
+                {abaAtual === 'inventario' && <AbaInventario />}
                 {abaAtual === 'receber' && (<>
 
                 {/* KPIs */}

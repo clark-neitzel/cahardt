@@ -119,6 +119,7 @@ const ABAS = [
     { slug: 'estoque-historico',  nome: 'Estoque — Histórico',          rota: '/estoque/historico',                  perm: 'estoque' },
     // ── Configurações ────────────────────────────
     { slug: 'config-gerais',               nome: 'Configurações — Gerais',        rota: '/admin/config',                      perm: 'configuracoes' },
+    { slug: 'config-clientes-sem-ie',      nome: 'Configurações — Clientes sem inscrição estadual', rota: '/config/clientes-sem-ie', perm: 'admin' },
     { slug: 'config-precos',               nome: 'Configurações — Preços',        rota: '/config/tabela-precos',              perm: 'configuracoes' },
     { slug: 'config-bancos',               nome: 'Configurações — Bancos',        rota: '/config/contas-financeiras',         perm: 'configuracoes' },
     { slug: 'config-metas',                nome: 'Configurações — Metas',         rota: '/config/metas',                      perm: 'configuracoes' },

@@ -357,7 +357,9 @@ async function montarNotaVenda(pedido, opts = {}) {
             descricao: item.produto?.nome || item.descricao || 'PRODUTO',
             cfop: revenda ? (interestadual ? '6102' : '5102') : (interestadual ? '6101' : '5101'),
             codigo_ncm: ncm,
-            ...(revenda && item.produto?.nfeCest ? { cest: item.produto.nfeCest } : {}),
+            // CEST só no Simples (substituição tributária). No regime normal não há ICMS-ST: NÃO se envia `cest`
+            // mesmo que o produto tenha `nfeCest` cadastrado (decisão do dono, 19/12/2026).
+            ...(revenda && rg.regime !== 'normal' && item.produto?.nfeCest ? { cest: item.produto.nfeCest } : {}),
             unidade_comercial: item.produto?.unidade || 'PT',
             unidade_tributavel: item.produto?.unidade || 'PT',
             quantidade_comercial: q,
@@ -757,6 +759,49 @@ async function registrarCanhoto(nota) {
     }
 }
 
+/**
+ * Guarda no servidor o XML (e o DANFE oficial da Focus, em cache) da nota logo que ela fica AUTORIZADA, sem esperar
+ * alguém abrir a nota. Motivo: a impressão em lote usa o PDF da Focus e, se a Focus estiver fora, o gerador próprio —
+ * que PRECISA do XML; sem isto, nota recém-emitida que ninguém abriu não imprime durante uma queda da Focus.
+ *
+ * ⚠️ BEST-EFFORT, NUNCA LANÇA e NUNCA é aguardado pelo chamador (dispare sem `await`): roda DEPOIS do status já gravado,
+ * fora de qualquer `$transaction`, e falha só vira log — não muda o status da nota nem atrasa emissão/devolução/faturamento.
+ * Idempotente (arquivo já guardado → não baixa de novo). Vale para venda, devolução e bonificação, qualquer regime.
+ * Notas serializadas numa fila (sem rajada de downloads) e sem duplicar o trabalho da mesma chave em andamento.
+ * Devolve uma Promise que nunca rejeita (os testes a aguardam). Arquivos: `uploads/xml-nfe` e `uploads/cache-fiscal`
+ * (mesmas pastas e funções que a impressão já usa).
+ */
+const _guardando = new Set();
+let _filaGuardar = Promise.resolve();
+function guardarArquivosFiscais(nota) {
+    try {
+        if (!nota || nota.status !== 'AUTORIZADO') return Promise.resolve(); // cancelada/erro/processando: nada a guardar
+        const chave = String(nota.chave || '').replace(/\D/g, '');
+        if (chave.length !== 44 || _guardando.has(chave)) return Promise.resolve();
+        if (nota.ambiente && nota.ambiente !== focusNfe.ambiente()) return Promise.resolve(); // a Focus deste ambiente não a conhece
+        _guardando.add(chave);
+        const trabalho = async () => {
+            try {
+                await require('./xmlNfeService').guardarXmlNotaApp(nota);
+            } catch (e) {
+                console.warn(`[FocusNFe] XML da nota ${nota.ref} não guardado agora (status intacto; guarda quando alguém abrir/imprimir):`, e.message);
+            }
+            try {
+                // danfeOficialFocus nunca lança, só baixa se não houver cache e grava `danfe-focus-<chave>.pdf` (nunca nota cancelada)
+                await require('./danfePdfService').danfeOficialFocus({ nota, chave });
+            } catch (e) {
+                console.warn(`[FocusNFe] DANFE da nota ${nota.ref} não guardado agora:`, e.message);
+            }
+        };
+        const p = _filaGuardar.then(trabalho).catch(() => {}).finally(() => _guardando.delete(chave));
+        _filaGuardar = p;
+        return p;
+    } catch (e) {
+        console.warn('[FocusNFe] guardarArquivosFiscais:', e.message);
+        return Promise.resolve();
+    }
+}
+
 function aplicarRetornoFocus(dadosFocus) {
     return {
         status: MAPA_STATUS[dadosFocus.status] || 'PROCESSANDO',
@@ -851,6 +896,7 @@ async function emitirVenda(pedidoId, opts = {}) {
     const atualizada = await prisma.notaFiscalApp.update({ where: { ref }, data: aplicarRetornoFocus(data) });
     await marcarPedidoFaturado(atualizada);
     await registrarCanhoto(atualizada); // best-effort — nunca lança
+    guardarArquivosFiscais(atualizada); // sem await: XML + DANFE oficial guardados em segundo plano (best-effort)
     if (nota.avisosNcm?.length) atualizada.avisosNcm = nota.avisosNcm; // campo extra (só aviso; nada quebra)
     return atualizada;
 }
@@ -867,6 +913,7 @@ async function sincronizarEventos() {
                     const atualizada = await prisma.notaFiscalApp.update({ where: { ref: ev.ref }, data: aplicarRetornoFocus({ ...payload, status: ev.status || payload.status }) });
                     await marcarPedidoFaturado(atualizada);
                     await registrarCanhoto(atualizada); // best-effort — nunca lança
+                    guardarArquivosFiscais(atualizada); // sem await: XML + DANFE oficial guardados em segundo plano (best-effort)
                 }
             }
             await prisma.focusNfeEvento.update({ where: { id: ev.id }, data: { processado: true } });
@@ -897,6 +944,7 @@ async function sincronizarEventos() {
         for (const n of desalinhadas) {
             await marcarPedidoFaturado(n);
             await registrarCanhoto(n); // best-effort — nunca lança
+            guardarArquivosFiscais(n); // sem await: XML + DANFE oficial guardados em segundo plano (best-effort)
         }
     } catch (e) {
         console.error('[FocusNFe] Falha na reconciliação de faturados:', e.message);
@@ -913,6 +961,7 @@ async function consultarAtualizar(notaId) {
     const atualizada = await prisma.notaFiscalApp.update({ where: { id: nota.id }, data: aplicarRetornoFocus(data) });
     await marcarPedidoFaturado(atualizada);
     await registrarCanhoto(atualizada); // best-effort — nunca lança (caminho do `consultarPresas`)
+    guardarArquivosFiscais(atualizada); // sem await: XML + DANFE oficial guardados em segundo plano (best-effort)
     return atualizada;
 }
 
@@ -1255,6 +1304,7 @@ async function emitirDevolucaoBonificacao(dev, opts = {}) {
     // nota é de ENTRADA, `registrarDeNotaApp` a classifica como DESCONHECIDO, igual à
     // devolução de venda.
     await registrarCanhoto(atualizada);
+    guardarArquivosFiscais(atualizada); // sem await: XML + DANFE oficial guardados em segundo plano (best-effort)
     if (avisosNcm?.length) atualizada.avisosNcm = avisosNcm; // campo extra (só aviso)
     return atualizada;
 }
@@ -1325,7 +1375,7 @@ async function emitirDevolucao(devolucaoId, opts = {}) {
     const rg = await resolverRegimeNota(agora, { forcar: opts.regimeForcado });
     const dataOrigem = notaVendaApp?.criadoEm || pedido.dataVenda;
     const dataOrigemYMD = dataOrigem ? new Date(dataOrigem).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : null;
-    const regimeOrigem = tributacao.regimeDaNotaOrigem(notaVendaApp?.payloadEnviado, dataOrigemYMD, rg.regimeCfg);
+    const regimeOrigem = tributacao.regimeDaNotaOrigem(notaVendaApp?.payloadEnviado, dataOrigemYMD, rg.regimeCfg, { homologacao: focusNfe.ambiente() === 'homologacao' });
     if (rg.regime === 'normal' && regimeOrigem === 'simples') {
         const msg = tributacao.msgRegimeNormal.devolucaoDeNotaSimples();
         await registrarErroNotaDevolucao({ ref, ambiente, pedidoId: pedido.id, mensagem: msg });
@@ -1425,7 +1475,8 @@ async function emitirDevolucao(devolucaoId, opts = {}) {
             } : {}),
             cfop: revenda ? (interestadual ? '2202' : '1202') : (interestadual ? '2201' : '1201'), // entrada por devolução (espelho de 6102/6101/5102/5101)
             codigo_ncm: ncmPorItem.get(item),
-            ...(revenda && item.produto?.nfeCest ? { cest: item.produto.nfeCest } : {}),
+            // Regime normal: sem CEST (não há ICMS-ST) — ver a venda.
+            ...(revenda && rg.regime !== 'normal' && item.produto?.nfeCest ? { cest: item.produto.nfeCest } : {}),
             unidade_comercial: item.produto?.unidade || 'PT',
             unidade_tributavel: item.produto?.unidade || 'PT',
             quantidade_comercial: q,
@@ -1516,6 +1567,7 @@ async function emitirDevolucao(devolucaoId, opts = {}) {
     // a emissão parecer que falhou nem desfazer a devolução. `registrarCanhoto` engole
     // qualquer exceção e só loga; não há `$transaction` nenhuma neste arquivo.
     await registrarCanhoto(atualizada); // best-effort — nunca lança
+    guardarArquivosFiscais(atualizada); // sem await: XML + DANFE oficial guardados em segundo plano (best-effort)
     if (avisosNcm?.length) atualizada.avisosNcm = avisosNcm; // campo extra (só aviso)
     return atualizada;
 }
@@ -1565,7 +1617,7 @@ function resumoNotaParaFront(nota) {
     return { id: nota.id, numero: nota.numero ?? null, serie: nota.serie ?? null, chave: nota.chave ?? null };
 }
 
-module.exports = { emitenteDoRegime, resolverRegimeNota, _resetarAvisoAliquotaPadrao, montarCobranca, linhaNomeFantasia, linhaComObs, montarNotaVenda, montarNotaBonificacao, emitirVenda, emitirDevolucao, sincronizarEventos, consultarAtualizar, consultarPresas, getConfig, notaAutorizadaDoPedido,
+module.exports = { emitenteDoRegime, resolverRegimeNota, _resetarAvisoAliquotaPadrao, montarCobranca, linhaNomeFantasia, linhaComObs, montarNotaVenda, montarNotaBonificacao, emitirVenda, emitirDevolucao, sincronizarEventos, consultarAtualizar, consultarPresas, guardarArquivosFiscais, getConfig, notaAutorizadaDoPedido,
     // devolução de BONIFICAÇÃO (09/2026)
     montarNotaDevolucaoBonificacao, emitirDevolucaoBonificacao,
     mapaNotasBonificacaoAutorizadas, notaBonificacaoAutorizada, resumoNotaParaFront,

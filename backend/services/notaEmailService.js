@@ -203,7 +203,7 @@ async function montarAnexos(nota) {
     const xml = String(await require('./xmlNfeService').obterXmlNotaApp(nota.id) || '');
     if (!/<nfeProc|<NFe/.test(xml)) throw new Error('XML da nota não está disponível.');
     const dados = dadosDaNota(nota, xml);
-    const pdf = await require('./danfePdfService').gerarDanfePdf(xml, dados.chave || nota.chave);
+    const pdf = await require('./danfePdfService').gerarDanfePdf(xml, dados.chave || nota.chave, { notaAppId: nota.id });
     // Só dígitos do número (vira nome de arquivo); se não sobrar nada, cai no id da nota (também só dígitos/letras seguras).
     const nome = String(dados.numero || nota.numero || '').replace(/\D/g, '') || String(nota.id).replace(/[^A-Za-z0-9_-]/g, '') || 'nota';
     const anexos = [

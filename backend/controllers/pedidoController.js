@@ -2354,6 +2354,16 @@ const pedidoController = {
             const barrado = await pedidoController._respostaDanfeFiscal(pedido);
             if (barrado) return res.status(barrado.status).json({ error: barrado.error });
             const nota = await pedidoController._localizarNotaFiscal(pedido);
+            // Nota do app (NT 2026.010): DANFE oficial da Focus PRIMEIRO — vem do cache em disco, sem precisar do XML nem da
+            // Focus no ar. Só se não houver PDF oficial é que busca o XML e cai no gerador próprio, abaixo.
+            if (nota.origem === 'APP') {
+                const oficial = await require('../services/danfePdfService').danfeOficialFocus({ chave: nota.chave_acesso, notaAppId: nota.notaAppId });
+                if (oficial.pdf) {
+                    res.setHeader('Content-Type', 'application/pdf');
+                    res.setHeader('Content-Disposition', `inline; filename="danfe-nf-${nota.numero_nota || pedido.numero || 'pedido'}.pdf"`);
+                    return res.send(oficial.pdf);
+                }
+            }
             let xml;
             if (nota.origem === 'APP') {
                 // Nota emitida pelo app: XML vem da Focus (com cache local em uploads)

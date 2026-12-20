@@ -11,13 +11,26 @@ function caminhoLocal(chave) {
     return path.join(DIR, `${String(chave).replace(/\D/g, '')}.xml`);
 }
 
+// Grava em arquivo temporário e renomeia: quem lê nunca pega um XML pela metade (mesmo padrão do cache do DANFE).
 function salvarLocal(chave, xml) {
+    const destino = caminhoLocal(chave);
+    const temporario = `${destino}.${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`;
     try {
         fs.mkdirSync(DIR, { recursive: true });
-        fs.writeFileSync(caminhoLocal(chave), xml, 'utf8');
+        fs.writeFileSync(temporario, xml, 'utf8');
+        fs.renameSync(temporario, destino);
     } catch (e) {
+        try { fs.unlinkSync(temporario); } catch (_) { /* pode nem ter sido criado */ }
         console.error('[XmlNfe] Falha ao salvar XML local:', e.message);
     }
+}
+
+// XML inteiro = termina no fechamento do elemento raiz. Arquivo cortado (disco cheio, processo morto no meio da gravação)
+// NÃO pode valer como "guardado" para sempre. Aceita os fechamentos de documento fiscal que esta pasta pode ter:
+// nota autorizada (nfeProc), NFe sem protocolo, evento (procEventoNFe) e CT-e (cteProc/CTe).
+const FECHAMENTO_XML_COMPLETO = /<\/(nfeProc|NFe|procEventoNFe|cteProc|CTe)>\s*$/;
+function xmlCompleto(xml) {
+    return typeof xml === 'string' && FECHAMENTO_XML_COMPLETO.test(xml);
 }
 
 /**
@@ -32,7 +45,9 @@ function lerXmlLocal(chave) {
         const arq = caminhoLocal(chave);
         if (!fs.existsSync(arq)) return null;
         const xml = fs.readFileSync(arq, 'utf8');
-        return xml && xml.trim() ? xml : null;
+        if (xmlCompleto(xml)) return xml;
+        if (xml && xml.trim()) console.warn(`[XmlNfe] XML local incompleto (${path.basename(arq)}) — tratado como inexistente; será baixado de novo.`);
+        return null;
     } catch (e) {
         console.error('[XmlNfe] Falha ao ler XML local:', e.message);
         return null;
@@ -54,8 +69,8 @@ async function obterXmlNotaApp(notaAppId) {
     const nota = await prisma.notaFiscalApp.findUnique({ where: { id: notaAppId } });
     if (!nota) throw new Error('Nota do app não encontrada.');
     if (nota.chave) {
-        const arq = caminhoLocal(nota.chave);
-        if (fs.existsSync(arq)) return fs.readFileSync(arq, 'utf8');
+        const local = lerXmlLocal(nota.chave); // arquivo cortado conta como inexistente → baixa de novo e sobrescreve
+        if (local) return local;
     }
     const focusNfe = require('./focusNfeService');
     let caminho = nota.caminhoXml;
@@ -67,6 +82,31 @@ async function obterXmlNotaApp(notaAppId) {
     const xml = (await focusNfe.baixarArquivo(caminho)).toString('utf8');
     if (nota.chave) salvarLocal(nota.chave, xml);
     return xml;
+}
+
+/**
+ * Guarda no volume o XML de uma nota do app JÁ AUTORIZADA, sem ninguém precisar abri-la (chamado por
+ * `focusNfeEmissaoService.guardarArquivosFiscais`). Idempotente: se o arquivo já existe, não baixa de novo.
+ * Existe para a impressão em lote funcionar com a Focus fora do ar (o gerador próprio precisa do XML).
+ * LANÇA em caso de falha — o chamador (best-effort) captura. Devolve 'ja-existia' | 'guardado'.
+ */
+async function guardarXmlNotaApp(nota, { timeoutMs = 20000 } = {}) {
+    const chave = String(nota?.chave || '').replace(/\D/g, '');
+    if (chave.length !== 44) throw new Error('nota sem chave de 44 dígitos');
+    if (lerXmlLocal(chave)) return 'ja-existia';
+    const focusNfe = require('./focusNfeService');
+    let caminho = nota.caminhoXml;
+    if (!caminho) {
+        const { httpStatus, data } = await focusNfe.consultar(nota.ref);
+        if (httpStatus >= 400) throw new Error(`consulta à Focus: HTTP ${httpStatus}`);
+        caminho = data?.caminho_xml_nota_fiscal;
+        if (!caminho) throw new Error('XML ainda não disponível na Focus');
+    }
+    const xml = (await focusNfe.baixarArquivo(caminho, { timeoutMs })).toString('utf8');
+    if (!/<(nfeProc|NFe)[\s>]/.test(xml)) throw new Error('o arquivo baixado não é um XML de NF-e');
+    if (!xmlCompleto(xml)) throw new Error('o XML baixado veio incompleto (cortado)');
+    salvarLocal(chave, xml);
+    return lerXmlLocal(chave) ? 'guardado' : (() => { throw new Error('não consegui gravar o XML no disco'); })();
 }
 
 // ── Vincular XML ao pedido: o infCpl das notas do app/CA diz "Pedido #N" (notas antigas: "Referente ao pedido #N") ──
@@ -163,4 +203,4 @@ function backupStatus() {
     return { ...backup, arquivosNoDisco: arquivos };
 }
 
-module.exports = { obterXmlNotaCA, obterXmlNotaApp, lerXmlLocal, salvarLocal, backupXmlsCA, backupStatus, vincularXmlAoPedido, vincularXmlsBaixados };
+module.exports = { obterXmlNotaCA, obterXmlNotaApp, guardarXmlNotaApp, lerXmlLocal, salvarLocal, xmlCompleto, backupXmlsCA, backupStatus, vincularXmlAoPedido, vincularXmlsBaixados };

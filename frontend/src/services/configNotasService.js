@@ -45,6 +45,32 @@ const configNotasService = {
     setDevolucaoRefItem: async (modo) => {
         const response = await api.put('/config-notas/devolucao-ref-item', { modo });
         return response.data;
+    },
+    // ── NF-e a partir de 01/01/2027 (regime normal): alíquotas/parâmetros ajustáveis sem publicar ──
+    // GET → { personalizado, efetivo, gravado, padrao, limites, pisCofinsCstValidos, regime, ambiente, atualizadoEm, atualizadoPorNome, podeEditar }
+    getReformaAliquotas: async () => {
+        const response = await api.get('/config-notas/reforma-aliquotas');
+        return response.data;
+    },
+    // PUT só com os campos alterados → { ok, efetivo, alterados, atualizadoEm } | 400 { error, erros: [{ campo, mensagem }] }
+    setReformaAliquotas: async (dados) => {
+        const response = await api.put('/config-notas/reforma-aliquotas', dados);
+        return response.data;
+    },
+    // ── Revisão de CNPJ sem inscrição estadual (SÓ admin) ──
+    listarClientesSemIe: async (params) => {
+        const response = await api.get('/config-notas/clientes-sem-ie', { params });
+        return response.data;
+    },
+    // Só sugere (não grava): { consultaOk, sugestao: { ie, situacao, razaoSocial, motivo }, podeGravar, ieAtual }
+    consultarIeCliente: async (uuid) => {
+        const response = await api.post(`/config-notas/clientes-sem-ie/${encodeURIComponent(uuid)}/consultar`);
+        return response.data;
+    },
+    // origem: 'SEFAZ' | 'MANUAL' → { ok, inscricaoEstadual, situacao }
+    gravarIeCliente: async (uuid, ie, origem) => {
+        const response = await api.post(`/config-notas/clientes-sem-ie/${encodeURIComponent(uuid)}/gravar`, { ie, origem });
+        return response.data;
     }
 };
 

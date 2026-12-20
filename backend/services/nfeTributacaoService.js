@@ -34,6 +34,9 @@ const REFORMA_PADRAO = Object.freeze({
     ncmsComReducao: Object.freeze(['19022000']),
     pisCofinsCst: '49',            // PIS/Cofins na VENDA (saída)
     pisCofinsCstDevolucao: '99',   // PIS/Cofins na DEVOLUÇÃO (nota de ENTRADA) — o Simples também usa 99 na devolução
+    // Base de cálculo do IBS/CBS = valor do item MENOS o ICMS do item (LC 214/2025, art. 12, §2º — decisão do dono, 19/12/2026).
+    // `false` volta a base = valor do item (mesma base do ICMS) sem deploy. Só vale no regime normal.
+    baseIbsCbsExcluiIcms: true,
 });
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -65,6 +68,13 @@ const _num = (v, min, max) => {
     const n = Number(t);
     return Number.isFinite(n) && n >= min && n <= max ? n : null;
 };
+const _bool = (v) => {
+    if (v === true || v === false) return v;
+    const t = String(v ?? '').trim().toLowerCase();
+    if (t === 'true') return true;
+    if (t === 'false') return false;
+    return null; // ausente/torto → padrão do código
+};
 const _cod = (v, tam) => {
     const s = String(v ?? '').replace(/\D/g, '');
     return s.length === tam ? s : null;
@@ -75,20 +85,105 @@ function sanearReformaConfig(valor) {
     const cfg = { ...REFORMA_PADRAO, ncmsComReducao: [...REFORMA_PADRAO.ncmsComReducao] };
     try {
         const s = (valor && typeof valor === 'object' && !Array.isArray(valor)) ? valor : {};
-        for (const [campo, max] of [['icmsContribuinte', 40], ['icmsConsumidorFinal', 40], ['cbs', 100], ['ibsUf', 100], ['ibsMun', 100], ['reducao', 100]]) {
-            const n = _num(s[campo], 0, max);
+        // ICMS nunca zero em silêncio (zero = nota sem imposto): mínimo 1 — igual ao LIMITES_REFORMA da tela.
+        for (const [campo, max, min] of [['icmsContribuinte', 40, 1], ['icmsConsumidorFinal', 40, 1], ['cbs', 100, 0], ['ibsUf', 100, 0], ['ibsMun', 100, 0], ['reducao', 100, 0]]) {
+            const n = _num(s[campo], min, max);
             if (n !== null) cfg[campo] = n;
         }
         const cst = _cod(s.cst, 3); if (cst) cfg.cst = cst;
         const cc = _cod(s.cClassTrib, 6); if (cc) cfg.cClassTrib = cc;
         const pc = _cod(s.pisCofinsCst, 2); if (pc) cfg.pisCofinsCst = pc;
         const pcd = _cod(s.pisCofinsCstDevolucao, 2); if (pcd) cfg.pisCofinsCstDevolucao = pcd;
+        const bx = _bool(s.baseIbsCbsExcluiIcms); if (bx !== null) cfg.baseIbsCbsExcluiIcms = bx;
         if (Array.isArray(s.ncmsComReducao)) {
             const ncms = s.ncmsComReducao.map(n => String(n ?? '').replace(/\D/g, '')).filter(n => n.length === 8);
             if (ncms.length) cfg.ncmsComReducao = [...new Set(ncms)];
         }
     } catch { /* mantém o padrão */ }
     return cfg;
+}
+
+// ── Validação ESTRITA do que a tela de ajuste grava (PUT /api/config-notas/reforma-aliquotas) ─────
+// `sanearReformaConfig` é a leitura tolerante (valor torto cai no padrão); esta é a porta de ENTRADA: valor torto
+// é RECUSADO com a lista de erros — nunca vira padrão em silêncio nem zero.
+const LIMITES_REFORMA = Object.freeze({
+    icmsContribuinte: { min: 1, max: 30, rotulo: 'ICMS para cliente CNPJ com IE (%)' },
+    icmsConsumidorFinal: { min: 1, max: 30, rotulo: 'ICMS para CPF ou CNPJ sem IE (%)' },
+    cbs: { min: 0, max: 30, rotulo: 'Alíquota da CBS (%)' },
+    ibsUf: { min: 0, max: 30, rotulo: 'Alíquota do IBS estadual (%)' },
+    ibsMun: { min: 0, max: 30, rotulo: 'Alíquota do IBS municipal (%)' },
+    reducao: { min: 0, max: 100, rotulo: 'Redução de alíquota (%)' },
+});
+const MAX_NCMS_REDUCAO = 50;
+// CSTs de PIS/Cofins existentes no leiaute da NF-e (01-09, 49, 50-56, 60-67, 70-75, 98, 99).
+const PIS_COFINS_CST_VALIDOS = Object.freeze(['01', '02', '03', '04', '05', '06', '07', '08', '09', '49', '50', '51', '52', '53', '54', '55', '56', '60', '61', '62', '63', '64', '65', '66', '67', '70', '71', '72', '73', '74', '75', '98', '99']);
+
+/**
+ * Valida o corpo do PUT. Só os campos ENVIADOS são validados/alterados; os ausentes mantêm o valor atual (`atual` = config
+ * efetiva). Devolve { ok:true, valor:<config completa> } ou { ok:false, erros:[{campo,mensagem}] }.
+ */
+function validarReformaConfig(body, atual) {
+    const erros = [];
+    const b = (body && typeof body === 'object' && !Array.isArray(body)) ? body : null;
+    if (!b) return { ok: false, erros: [{ campo: '(corpo)', mensagem: 'Envie um objeto JSON com os campos a alterar.' }] };
+    const novo = { ...atual, ncmsComReducao: [...atual.ncmsComReducao] };
+    const conhecidos = new Set([...Object.keys(LIMITES_REFORMA), 'cst', 'cClassTrib', 'ncmsComReducao', 'pisCofinsCst', 'pisCofinsCstDevolucao', 'baseIbsCbsExcluiIcms']);
+    const enviados = Object.keys(b).filter(k => b[k] !== undefined);
+    for (const k of enviados) if (!conhecidos.has(k)) erros.push({ campo: k, mensagem: 'Campo desconhecido.' });
+    if (!enviados.some(k => conhecidos.has(k))) erros.push({ campo: '(corpo)', mensagem: 'Nenhum campo para alterar.' });
+
+    for (const [campo, { min, max, rotulo }] of Object.entries(LIMITES_REFORMA)) {
+        if (b[campo] === undefined) continue;
+        const v = b[campo];
+        const texto = String(v ?? '').replace(',', '.').trim();
+        // Só decimal simples ("12", "10,4", "-1"): recusa notação científica ("1e1") e hexadecimal ("0x10"), que o
+        // Number() aceitaria e virariam 10 / 16 sem o usuário perceber. Número já em JSON passa pelo mesmo crivo.
+        const n = /^-?\d+(\.\d+)?$/.test(texto) ? Number(texto) : NaN;
+        if (typeof v === 'boolean' || texto === '' || !Number.isFinite(n)) { erros.push({ campo, mensagem: `${rotulo}: informe um número (ex.: 12 ou 10,4).` }); continue; }
+        if (n < min || n > max) { erros.push({ campo, mensagem: `${rotulo}: deve ficar entre ${min} e ${max}.` }); continue; }
+        novo[campo] = Math.round(n * 10000) / 10000;
+    }
+    const codigo = (campo, tam, rotulo) => {
+        if (b[campo] === undefined) return;
+        const bruto = String(b[campo] ?? '').trim();
+        if (!new RegExp(`^\\d{${tam}}$`).test(bruto)) { erros.push({ campo, mensagem: `${rotulo}: deve ter exatamente ${tam} dígitos (só números).` }); return; }
+        novo[campo] = bruto;
+    };
+    codigo('cst', 3, 'CST do IBS/CBS');
+    codigo('cClassTrib', 6, 'Classificação tributária (cClassTrib)');
+    for (const [campo, rotulo] of [['pisCofinsCst', 'CST do PIS/Cofins na venda'], ['pisCofinsCstDevolucao', 'CST do PIS/Cofins na devolução']]) {
+        if (b[campo] === undefined) continue;
+        const bruto = String(b[campo] ?? '').trim();
+        if (!/^\d{2}$/.test(bruto)) { erros.push({ campo, mensagem: `${rotulo}: deve ter exatamente 2 dígitos (ex.: 49).` }); continue; }
+        if (!PIS_COFINS_CST_VALIDOS.includes(bruto)) { erros.push({ campo, mensagem: `${rotulo}: "${bruto}" não é um CST de PIS/Cofins válido.` }); continue; }
+        novo[campo] = bruto;
+    }
+    if (b.baseIbsCbsExcluiIcms !== undefined) {
+        if (typeof b.baseIbsCbsExcluiIcms !== 'boolean') erros.push({ campo: 'baseIbsCbsExcluiIcms', mensagem: 'Base do IBS/CBS exclui o ICMS: use true ou false.' });
+        else novo.baseIbsCbsExcluiIcms = b.baseIbsCbsExcluiIcms;
+    }
+    if (b.ncmsComReducao !== undefined) {
+        let lista = b.ncmsComReducao;
+        if (typeof lista === 'string') lista = lista.split(/[\n,;]+/);
+        if (!Array.isArray(lista)) erros.push({ campo: 'ncmsComReducao', mensagem: 'NCMs com redução: envie uma lista (ou um texto, um NCM por linha).' });
+        else {
+            const vistos = [];
+            let torto = false;
+            for (const bruto of lista) {
+                const t = String(bruto ?? '').trim();
+                if (t === '') continue;
+                const dig = t.replace(/\D/g, '');
+                if (!/^[\d.\s]+$/.test(t) || dig.length !== 8) { erros.push({ campo: 'ncmsComReducao', mensagem: `NCM "${t}" inválido: deve ter 8 dígitos (ex.: 1902.20.00).` }); torto = true; continue; }
+                if (!vistos.includes(dig)) vistos.push(dig);
+            }
+            if (!torto) {
+                if (!vistos.length) erros.push({ campo: 'ncmsComReducao', mensagem: 'Informe ao menos um NCM (sem NCM, nenhuma venda de 2027 sairia).' });
+                else if (vistos.length > MAX_NCMS_REDUCAO) erros.push({ campo: 'ncmsComReducao', mensagem: `No máximo ${MAX_NCMS_REDUCAO} NCMs.` });
+                else novo.ncmsComReducao = vistos;
+            }
+        }
+    }
+    return erros.length ? { ok: false, erros } : { ok: true, valor: novo };
 }
 
 // ── Decisão do regime ────────────────────────────────────────────────────────
@@ -150,8 +245,16 @@ function regimeDaNotaOrigem(payloadEnviado, dataOrigemYMD, regimeCfg, { homologa
 
 // ── Cálculo por item ─────────────────────────────────────────────────────────
 
-/** Base de cálculo de ICMS e de IBS/CBS = valor bruto do item. (PENDENTE de confirmação do contador — ponto único.) */
+/** Base de cálculo do ICMS = valor bruto do item (o ICMS vai "por dentro" do preço). */
 const baseCalculoItem = (bruto) => round2(bruto);
+
+/**
+ * Base de cálculo do IBS/CBS do item. Decisão do dono (19/12/2026, LC 214/2025 art. 12 §2º): exclui o ICMS —
+ * base = valor do item − ICMS do item. Com `reforma.baseIbsCbsExcluiIcms === false` volta ao valor do item.
+ * Ponto único: venda e devolução espelhada passam por aqui (via `tributosItem`).
+ */
+const baseIbsCbsItem = (bruto, icmsValor, reforma) =>
+    (reforma && reforma.baseIbsCbsExcluiIcms === false) ? round2(bruto) : round2(round2(bruto) - icmsValor);
 
 /** Alíquota de ICMS: CNPJ com IE (contribuinte) = 12%; CPF ou CNPJ sem IE = 17%. */
 function aliquotaIcms({ ehCPF, temIE }, reforma) {
@@ -184,15 +287,17 @@ function tributosItem({ regime, perfil = 'venda', bruto, ehCPF, temIE, aliquotaC
         };
     }
 
-    const base = baseCalculoItem(bruto);
+    const base = baseCalculoItem(bruto);                   // base do ICMS
     const pisCofins = perfil === 'devolucao' ? reforma.pisCofinsCstDevolucao : reforma.pisCofinsCst;
     const pIcms = aliquotaIcmsOrigem != null ? Number(aliquotaIcmsOrigem) : aliquotaIcms({ ehCPF, temIE }, reforma);
+    const icmsValor = round2(base * pIcms / 100);
+    const baseIbs = baseIbsCbsItem(bruto, icmsValor, reforma); // base do IBS/CBS (exclui o ICMS por padrão)
     const efetiva = (aliq) => round4(aliq * (1 - reforma.reducao / 100));
     const ibsUfEf = efetiva(reforma.ibsUf);
     const ibsMunEf = efetiva(reforma.ibsMun);
     const cbsEf = efetiva(reforma.cbs);
-    const ibsUfValor = round2(base * ibsUfEf / 100);
-    const ibsMunValor = round2(base * ibsMunEf / 100);
+    const ibsUfValor = round2(baseIbs * ibsUfEf / 100);
+    const ibsMunValor = round2(baseIbs * ibsMunEf / 100);
     return {
         icms_origem: 0,
         // PIS/Cofins não existe mais em 2027, mas o schema ainda exige o grupo: CST configurável, sem valores.
@@ -203,10 +308,10 @@ function tributosItem({ regime, perfil = 'venda', bruto, ehCPF, temIE, aliquotaC
         icms_modalidade_base_calculo: 3, // valor da operação
         icms_base_calculo: base,
         icms_aliquota: pIcms,
-        icms_valor: round2(base * pIcms / 100),
+        icms_valor: icmsValor,
         ibs_cbs_situacao_tributaria: reforma.cst,
         ibs_cbs_classificacao_tributaria: reforma.cClassTrib,
-        ibs_cbs_base_calculo: base,
+        ibs_cbs_base_calculo: baseIbs,
         ibs_uf_aliquota: reforma.ibsUf,
         ibs_uf_percentual_reducao_aliquota: reforma.reducao,
         ibs_uf_aliquota_efetiva: ibsUfEf,
@@ -219,7 +324,7 @@ function tributosItem({ regime, perfil = 'venda', bruto, ehCPF, temIE, aliquotaC
         cbs_aliquota: reforma.cbs,
         cbs_percentual_reducao_aliquota: reforma.reducao,
         cbs_aliquota_efetiva: cbsEf,
-        cbs_valor: round2(base * cbsEf / 100),
+        cbs_valor: round2(baseIbs * cbsEf / 100),
     };
 }
 
@@ -272,8 +377,8 @@ function produtosForaDaReducao(itens, reforma) {
 
 module.exports = {
     REGIME_PADRAO, REFORMA_PADRAO, DATA_VIRADA_OFICIAL,
-    sanearRegimeConfig, sanearReformaConfig,
+    sanearRegimeConfig, sanearReformaConfig, validarReformaConfig, LIMITES_REFORMA, PIS_COFINS_CST_VALIDOS,
     dataViradaEfetiva, regimeParaData, regimeDaNotaOrigem,
-    baseCalculoItem, aliquotaIcms, tributosItem, linhasLegais,
+    baseCalculoItem, baseIbsCbsItem, aliquotaIcms, tributosItem, linhasLegais,
     produtosForaDaReducao, msgRegimeNormal, formatarNcm,
 };

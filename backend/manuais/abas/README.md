@@ -97,7 +97,7 @@
 | Luke — chat e assistente (cachorro do canto da tela) | (qualquer tela) | O cachorro Luke no computador e no celular: novidades do sistema, aba "Tirar dúvida" (resposta na hora), aba "Pedir ao Luke" (conversa do financeiro com foto/PDF, limite diário, cartão de solicitação) e aba "Autorizações" (só admin decide os pedidos do Luke); liga em Agentes de IA → Chat do Luke | [chat-luke.md](chat-luke.md) |
 | Solicitações dos agentes de IA (Luke) | `/admin/agentes/solicitacoes` | Fila onde o dono autoriza ou recusa o que o agente de IA pede para fazer; mostra resultado, erro e "resultado incerto" (só administrador) | [solicitacoes-agente.md](solicitacoes-agente.md) |
 | Veículos | `/admin/veiculos` | Cadastro e controle da frota, manutenções, tipo do veículo, fotos modelo e checklist de saída por foto | [veiculos.md](veiculos.md) |
-| Contabilidade | `/admin/contabilidade` | Relatórios de consulta para o escritório de contabilidade (títulos, recebimentos, NF, banco da baixa) | [contabilidade.md](contabilidade.md) |
+| Contabilidade | `/admin/contabilidade` | Relatórios de consulta para o escritório de contabilidade (títulos, recebimentos, NF, banco da baixa, Inventário 31/12 — Bloco H) | [contabilidade.md](contabilidade.md) |
 
 ---
 
@@ -145,7 +145,8 @@
 
 | Aba | Rota | Descrição | Manual |
 |-----|------|-----------|--------|
-| Config — Gerais | `/admin/configuracoes` | Tipos de atendimento, ações, origens de lead e parâmetros gerais | [config-gerais.md](config-gerais.md) |
+| Config — Gerais | `/admin/configuracoes` | Tipos de atendimento, ações, origens de lead e parâmetros gerais; Notas & Certificado (certificado A1, captura de notas, emissão no Simples até 31/12/2026, parâmetros fiscais de 2027 — regime normal, devolução por item) | [config-gerais.md](config-gerais.md) |
+| Config — Clientes sem inscrição estadual | `/config/clientes-sem-ie` | Só administrador: lista CNPJs sem IE, consulta a SEFAZ (só sugere), grava a inscrição ou digita à mão, "consultar todos" sem gravar | [config-clientes-sem-ie.md](config-clientes-sem-ie.md) |
 | Config — Tabela de Preços | `/configuracoes/precos` | Condições de pagamento com parcelas, acréscimos e regras de uso | [config-precos.md](config-precos.md) |
 | Config — Bancos | `/configuracoes/bancos` | Contas financeiras (bancos e caixas) usadas nas baixas | [config-bancos.md](config-bancos.md) |
 | Config — Metas | `/configuracoes/metas` | Definição de metas mensais por vendedor com produtos, cidades e promoções | [config-metas.md](config-metas.md) |

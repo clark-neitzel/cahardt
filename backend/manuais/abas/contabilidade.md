@@ -9,7 +9,7 @@ permissao: Pode_Acessar_Contabilidade
 ## O que é
 Área de CONSULTA com os relatórios que o escritório de contabilidade precisa — pensada para o contador ter um cadastro próprio no sistema com só esta permissão ligada. Tudo aqui é somente leitura e exportação: não existe botão de baixa, edição ou cadastro.
 
-A área tem 5 abas: **Contas a Receber**, **Contas a Pagar**, **Extratos**, **Notas de Entrada** e **Pacote do Mês**. A aba escolhida fica salva por usuário.
+A área tem 6 abas: **Contas a Receber**, **Contas a Pagar**, **Extratos**, **Notas de Entrada**, **Pacote do Mês** e **Inventário (Bloco H)**. A aba escolhida fica salva por usuário.
 
 ## Aba Contas a Pagar
 - **Três visões**: Contas (competência, pela data de emissão), Pagamentos (caixa — uma linha por baixa, com **juros, multa e desconto**) e **Por categoria (DRE)** — totais por categoria calculados SEMPRE pelo rateio da nota (matéria-prima × uso e consumo), com a classificação (Operacional/Financeiro/Fora da DRE) e o grupo da DRE.
@@ -34,6 +34,40 @@ A área tem 5 abas: **Contas a Receber**, **Contas a Pagar**, **Extratos**, **No
 
 ## Aba Pacote do Mês
 - Um clique gera o **ZIP completo do mês** para mandar à contabilidade: títulos criados, recebimentos, contas a pagar com rateio DRE, pagamentos com juros/multa, extrato de cada conta com identificação, transferências/ajustes, devoluções com NF, e os XMLs de saída e de entrada.
+
+## Aba Inventário (Bloco H)
+Gera a lista de estoque que a contabilidade (Kontisa) precisa para o **Bloco H do SPED Fiscal**. É **só leitura**: nada é gravado — nem estoque, nem cadastro, nem movimentação. Cada vez que abre ou exporta, o sistema recalcula na hora.
+
+**De onde vem o estoque:** o inventário usa o **estoque de produtos do sistema** — o que foi lançado na contagem física (Estoque/Inventário) e as baixas manuais feitas depois. Os **itens do PCP (matérias-primas e embalagens controladas no PCP) ficam de fora**: o inventário não tem nada a ver com o PCP. Existe uma opção avançada ("Incluir itens do PCP...") para incluí-los, mas ela vem **desmarcada** e só serve para conferência.
+
+**Passo a passo (na tela)**
+1. No topo há um aviso: o saldo vem do estoque do sistema na data; para ficar certo, lance a **contagem física no Inventário do app** antes de gerar; o preço é o custo vigente na hora (aparece "gerado em ..."). A tela só consulta.
+2. Em **Data do inventário** deixe 31/12/2026 (é o padrão; a data não fica salva — sempre abre em 31/12/2026).
+3. Em **Categorias que entram** marque o que vale. Já vêm marcadas: Produto Acabado, Matéria-Prima, Embalagens e as de revenda (Material p/ revenda, Mercadoria para Revenda). Uso e Consumo, Imobilizado, Outras e "Categoria padrão" ficam de fora. O número ao lado de cada categoria é a quantidade de itens com saldo; o link **"Ver quanto vale cada categoria"** mostra também o valor de cada uma e se entra ou não. **"Voltar ao padrão"** desfaz a sua escolha. A seleção de categorias fica salva por usuário. Produto marcado como **revenda** entra sempre, qualquer que seja a categoria.
+4. Os **cartões** mostram: *Itens no arquivo*, *Valor total*, *Pendências vermelhas* (quantidade de itens) e *Ficam de fora* (itens e valor das categorias não marcadas). Faixas de aviso aparecem acima (ex.: "a data ainda não chegou").
+5. O quadro **Pendências** lista os problemas (abaixo). **Clique numa pendência** para filtrar a tabela só pelos itens dela (quando há detalhe, ele aparece sob o nome do produto); **"Limpar filtro"** volta a tudo.
+6. A **tabela** (no celular, cartões) traz Código, Produto, Estoque, UN, Preço unitário (com a origem do custo em letra pequena), Total, NCM, Categoria e selos de pendência; carrega 50 por vez ("Carregar mais") e tem busca por código/produto/NCM. Linha esmaecida = não entra no arquivo (o motivo aparece escrito).
+7. **Opções avançadas** (recolhidas):
+   - **Contagem lançada até (opcional):** use só se a contagem física de 31/12 foi digitada no sistema **depois** de 31/12; informe até que dia ela foi lançada e o valor contado passa a valer como saldo de 31/12. Sem isso, um inventário/ajuste feito depois da data é desfeito no cálculo (e a tela avisa).
+   - **Incluir itens do PCP que não têm produto no cadastro:** vem **desmarcada** e não fica salva. O inventário é o da contagem física e não tem relação com o PCP; só marque para conferência. Com ela desmarcada, a tela não mostra pendências do PCP.
+8. Antes de baixar, leia as pendências e corrija o que for preciso no cadastro — a correção é feita nas telas de Produtos/Estoque, **não aqui**.
+9. Clique em **Exportar Excel** ou **Exportar CSV**. Se ainda houver pendência vermelha, a tela avisa quantos itens e pergunta **"Baixar mesmo assim"** (não bloqueia). O arquivo sai com as colunas exatas do modelo da Kontisa: `Código · Produto · Estoque atual · UN · Preço unitário · Total · NCM` (CSV com ponto e vírgula e vírgula decimal; Excel com números de verdade). Só itens com saldo maior que zero, em ordem de código, sem linha de total.
+   - **Qual usar:** para enviar à contabilidade ou abrir no Excel, use o **Excel**. O CSV é para importação por sistema (aberto direto no Excel, ele perde os zeros à esquerda de código e NCM). A tela mostra esse aviso ao lado dos botões.
+   - Se você apagar o campo da data, a tela esconde a tabela e os totais, pede para escolher a data e desliga os botões de exportar.
+
+**Como o saldo da data é calculado:** saldo de hoje menos tudo que se moveu depois da data (entradas, saídas, inventários, ajustes), lendo o histórico de movimentações. Uma segunda leitura (o último saldo registrado até a data) serve de conferência. Na prática: se a contagem é lançada **antes** da data (ex.: esta semana) e as saídas são baixadas manualmente depois dela e antes da data, o saldo de 31/12 = **contagem − baixas** (nada é desfeito, porque tudo aconteceu até a data). Só o que for lançado **depois** de 31/12 é desfeito no cálculo — a não ser que a contagem de 31/12 seja digitada em janeiro e você informe "contagem digitada até". O **preço unitário é o custo vigente no momento de gerar** (ficha técnica para o que a Hardt fabrica; custo de compra ou custo do cadastro para o resto) — não o custo da data.
+
+**Pendências** (nenhuma trava a exportação; vermelha = precisa de atenção antes de mandar):
+- **Vermelhas:** *sem custo* (sai com total R$ 0,00), *sem NCM* (vazio ou diferente de 8 dígitos), *saldo negativo* (o item fica FORA do arquivo).
+- **Amarelas:** *unidade fora do padrão* (mostra o que está cadastrado, ex.: "Kilograma", "UNID"), *inativo com saldo*, *item do PCP sem produto no cadastro* (só aparece com a opção avançada do PCP ligada), *histórico não fecha* (as duas leituras do saldo deram valores diferentes — vale a primeira), *sem nenhuma movimentação* (saldo = o atual), *inventário/ajuste manual depois da data*.
+- **Informativas** (só com a opção avançada do PCP ligada): item do PCP ligado a um produto (não soma — vale o produto) com saldo preso estando inativo, ou com saldo diferente do produto.
+
+**Perguntas comuns**
+- *"A data ainda não chegou"* → antes de 31/12 o saldo é o de hoje; gere de novo depois do dia.
+- *"Por que um item com estoque zero hoje aparece?"* → porque na data ele tinha saldo (vendeu depois).
+- *"Item de uso e consumo do PCP apareceu"* → só acontece se a opção avançada de incluir o PCP estiver ligada; desligue-a (o padrão é desligada). O inventário é o estoque de produtos, não o do PCP.
+- *"Faltou um item que existe no PCP"* → de propósito: o PCP não entra. Se o item precisa constar, ele tem que ter saldo no estoque de produtos (lance a contagem no cadastro do produto).
+- *"Posso mudar o custo aqui?"* → não; ajuste a ficha técnica/custo no cadastro do produto e gere de novo.
 
 ## Aba Contas a Receber
 - **Duas visões do Contas a Receber** (botão no topo dos filtros):
@@ -64,6 +98,6 @@ A área tem 5 abas: **Contas a Receber**, **Contas a Pagar**, **Extratos**, **No
 - **O nome do escritório está aparecendo como vendedor (no Caixa, nos filtros de pedidos…)** → marque o cadastro dele como **Acesso externo** em Administração → Usuários (lápis na linha, caixinha "Acesso externo (contabilidade/parceiro)"). Ele continua entrando e vendo esta tela, mas some de todos os seletores de vendedor/motorista/equipe do app.
 
 ## O que esta tela NÃO faz
-- Não dá baixa, não edita títulos, não emite nota — é só consulta/exportação.
+- Não dá baixa, não edita títulos, não emite nota, **não altera estoque nem cadastro** (inclusive no Inventário 31/12) — é só consulta/exportação.
 - Não reclassifica categoria (ex.: o que é "Fora da DRE" vem do cadastro de categorias).
 - Bonificações e pedidos excluídos/cancelados não aparecem (mesma regra da tela de Contas a Receber).

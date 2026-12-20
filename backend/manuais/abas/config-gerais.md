@@ -27,7 +27,9 @@ Central de configurações do sistema. Agrupa todas as definições que afetam o
 - Configurar parâmetros do caixa diário
 - Configurar a mensagem padrão de WhatsApp para notificações
 - Instalar o **certificado digital A1** (.pfx/.p12) da empresa para o módulo de notas fiscais (seção Notas Fiscais / Certificado Digital)
-- Configurar a **emissão de NF-e (Simples Nacional)**: alíquota do crédito de ICMS que o cliente CNPJ aproveita, NCM padrão e os textos legais da nota (seção Emissão de NF-e — Simples Nacional)
+- Ajustar os **parâmetros fiscais da NF-e a partir de 2027 (regime normal)**: ICMS, CBS, IBS, redução, CST, cClassTrib, NCMs com redução, PIS/Cofins e base do IBS/CBS (card NF-e a partir de 2027 — regime normal)
+- (**só admin**) Revisar os **clientes CNPJ sem inscrição estadual** consultando a SEFAZ (tela Clientes sem inscrição estadual)
+- Configurar a **emissão de NF-e (Simples Nacional, vale até 31/12/2026)**: alíquota do crédito de ICMS que o cliente CNPJ aproveita, NCM padrão e os textos legais da nota (seção Emissão de NF-e — Simples Nacional)
 - Ligar ou desligar a **referência da nota de origem por item na NF-e de devolução** (seção NF-e de devolução — referência por item)
 - Configurar a integração **Asaas — Boleto e PIX** (seção só para admin): multa e juros do boleto, mensagem impressa no boleto, validade padrão e descrição do PIX, avisos do Asaas ao cliente
 
@@ -67,8 +69,8 @@ Central de configurações do sistema. Agrupa todas as definições que afetam o
 5. Desligar uma captura não apaga nada — só para de consultar
 6. **NFS-e**: só chegam notas de municípios já integrados ao sistema nacional da NFS-e (nfse.gov.br)
 
-### Emissão de NF-e — Simples Nacional (crédito de ICMS)
-1. Na seção **Emissão de NF-e — Simples Nacional**, o campo **Crédito de ICMS do Simples (%)** é o percentual que o cliente CNPJ pode aproveitar de crédito na nota (o `pCredSN` do XML)
+### Emissão de NF-e — Simples Nacional (crédito de ICMS) — vale até 31/12/2026
+1. Na seção **Emissão de NF-e — Simples Nacional (vale até 31/12/2026)**, o campo **Crédito de ICMS do Simples (%)** é o percentual que o cliente CNPJ pode aproveitar de crédito na nota (o `pCredSN` do XML)
 2. Esse percentual **muda conforme a faixa do Simples Nacional** da empresa — confirme o valor com a contabilidade antes de alterar
 3. **NCM padrão**: usado somente quando o produto não tem NCM próprio no cadastro (8 dígitos)
 4. **Textos legais da nota**: uma frase por linha; saem nas Informações Complementares da nota. A frase do crédito de ICMS ("PERMITE O APROVEITAMENTO DO CREDITO DE ICMS…") é montada sozinha pelo sistema e **não** deve ser digitada aqui
@@ -77,6 +79,29 @@ Central de configurações do sistema. Agrupa todas as definições que afetam o
 7. **Voltar ao padrão** repõe os valores originais do sistema (3,82% · NCM 19022000 · dois textos legais) — ainda é preciso clicar em Salvar
 8. O que for salvo vale para a **NF-e de venda e para a NF-e de devolução**, a partir da **próxima nota emitida**. Notas já autorizadas não mudam
 9. Travas: a alíquota é obrigatória (campo vazio é recusado, para não zerar o crédito sem querer) e precisa ficar entre 0 e 15%; o NCM precisa ter 8 dígitos
+
+### NF-e a partir de 2027 — regime normal (parâmetros fiscais)
+
+**O que é, em português:** em **01/01/2027** a empresa deixa o Simples e a nota passa a destacar ICMS, IBS e CBS. Os números que o sistema usa para calcular esses impostos ficam neste card e são lidos **na hora de emitir cada nota** — dá para corrigir sem esperar uma atualização do app. Fica em **Notas & Certificado**, logo abaixo da seção do Simples. Quem vê: `admin` ou `configuracoes.edit`.
+
+1. No topo, em destaque e **somente leitura**: o **regime em vigor hoje** (Simples Nacional até 31/12/2026, Regime normal depois) e a **data da virada** (01/01/2027). O regime **não é editável** — a nota muda sozinha pela data de emissão.
+2. Campos: **ICMS** para cliente CNPJ com inscrição (padrão 12%) e para CPF/CNPJ sem inscrição (padrão 17%); **CBS** (padrão 10,4%), **IBS estadual** e **IBS municipal** (0,05% cada), **Redução de alíquota** (60%, vale para as três), **CST do IBS/CBS** (3 dígitos, padrão 200), **cClassTrib** (6 dígitos, padrão 200034), **NCMs com redução** (um por linha, 8 dígitos), **CST de PIS/Cofins na venda** (padrão 49) e **na devolução** (padrão 99) e o interruptor **Base do IBS/CBS exclui o ICMS** (ligado = o IBS/CBS é calculado sobre o valor do item menos o ICMS).
+3. O quadro **"Como fica na nota (já com a redução)"** mostra em tempo real as alíquotas efetivas (ex.: CBS 10,4% com redução de 60% = 4,16%; total IBS + CBS 4,2%).
+4. **Salvar** envia só o que mudou. Se algum valor estiver fora do limite (ex.: ICMS acima de 30%, CST com menos de 3 dígitos, NCM com 7 dígitos), o campo fica **vermelho** com a explicação e nada é salvo. A tela mostra **quem alterou por último e quando** (e fica registrado no histórico de auditoria).
+5. **Restaurar padrão** pede uma confirmação e volta tudo aos valores padrão do sistema, já salvando.
+6. **Cuidado:** mexer aqui muda o imposto das notas — siga a orientação da contabilidade. Vale a partir da **próxima nota de regime normal**; notas já autorizadas não mudam, e o valor cobrado do cliente não muda.
+
+### Clientes sem inscrição estadual (só admin)
+
+**Por que existe:** em regime normal, CNPJ **com inscrição estadual (IE) ativa** paga ICMS de **12%** e CNPJ sem IE paga **17%**. Cliente que tem IE ativa na SEFAZ mas está sem IE no cadastro pode ter a nota **rejeitada**. A tela ajuda a conferir e corrigir antes da virada. Acesso: atalho **"Clientes sem inscrição estadual"** em Configurações → Notas & Certificado (rota `/config/clientes-sem-ie`); **só `admin`** vê e abre.
+
+1. No topo: explicação e quatro números — CNPJs ativos sem IE, quantos aparecem com os filtros, quantos **compraram nos últimos N dias** e o **faturamento** desses clientes. A lista vem ordenada pelo **maior faturamento recente**.
+2. Filtros: busca por nome/CNPJ/cidade (não é lembrada), **UF** e **janela de dias** (lembrados na próxima vez) e **"Ocultar quem já foi confirmado como sem inscrição"**.
+3. **Consultar na SEFAZ** (por cliente): o sistema consulta a inscrição do CNPJ e **só sugere** — nunca grava sozinho. Se a SEFAZ devolve uma IE **habilitada**, aparece o botão **Gravar inscrição**; a gravação confere de novo na SEFAZ antes de salvar. IE **não habilitada** não pode ser gravada (causaria rejeição). Se a SEFAZ **não encontrar** inscrição, o cliente segue como sem inscrição (17%).
+4. **"SEFAZ indisponível agora, tente depois"** significa que a consulta não funcionou (SEFAZ fora do ar ou certificado digital não instalado) — **não** quer dizer que o cliente não tem inscrição. Erros do servidor na hora de gravar (a SEFAZ não confirma a IE, o cliente já tem IE, SEFAZ fora) aparecem em vermelho e nada é gravado.
+5. **Digitar a inscrição à mão:** abre um campo (só números, 5 a 14 dígitos) e pede confirmação, avisando que não é conferida na SEFAZ. Fica registrada como digitada à mão.
+6. **Consultar todos da tela:** consulta um cliente por vez, com pausa entre eles, mostrando o andamento ("Parar (n de total)"). **Não grava nada** — depois é só gravar os que a SEFAZ confirmou, um a um. Se a SEFAZ falhar 3 vezes seguidas, a consulta para sozinha.
+7. Depois de gravar, a linha fica marcada **"Resolvido ✓"** e some da lista ao atualizar. A gravação marca o cliente como contribuinte e fica no histórico de auditoria.
 
 ### NF-e de devolução — referência por item (prazo da SEFAZ: 05/10/2026)
 
@@ -170,7 +195,7 @@ O sistema faz backup sozinho para o **Google Drive** (a mesma conta conectada pa
 | Permissão | Efeito |
 |-----------|--------|
 | `admin` | Acesso total às configurações gerais |
-| `configuracoes.edit` | Também pode instalar/consultar o certificado digital, ligar/desligar as capturas de NF-e e NFS-e, alterar a **referência por item da NF-e de devolução** e a **tolerância do aviso de preço** (seção Pedidos) |
+| `configuracoes.edit` | Também pode instalar/consultar o certificado digital, ligar/desligar as capturas de NF-e e NFS-e, alterar a **referência por item da NF-e de devolução**, os **parâmetros fiscais de 2027** (regime normal) e a **tolerância do aviso de preço** (seção Pedidos). **Não** abre a tela de clientes sem inscrição estadual (essa é só `admin`) |
 | *(qualquer usuário logado)* | A rota que informa o estado da referência por item (`GET /config-notas/devolucao-ref-item`) responde a qualquer usuário logado — é ela que alimenta o lembrete na tela. Hoje a **seção** só aparece dentro do bloco "Notas & Certificado", que é de `admin`/`configuracoes.edit` |
 
 ### Pedidos — tolerância do aviso de preço (novo — 12/2026)

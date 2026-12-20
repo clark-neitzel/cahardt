@@ -143,25 +143,82 @@ function compactarErros(erros) {
     return [...grupos, aviso()];
 }
 
+// Notas do app que saíram no layout ANTIGO do DANFE (gerador próprio) viram aviso na impressão (X-Lote-Erros).
+// Duas causas, dois avisos: Focus indisponível (reimprimir depois resolve) × Focus sem o PDF daquela nota (não resolve).
+// Cada texto fica abaixo do corte de 140 caracteres do compactarErros.
+function avisosLayoutAntigo(ctx) {
+    const semPdf = new Set(ctx?.layoutAntigoSemPdf || []);
+    const foraDoAr = (ctx?.layoutAntigo || []).filter(r => !semPdf.has(r));
+    const semPdfLista = (ctx?.layoutAntigo || []).filter(r => semPdf.has(r));
+    return [
+        ...foraDoAr.map(r => ({ numero: r, erro: `${foraDoAr.length} nota(s) saíram no layout antigo do DANFE (PDF da Focus indisponível) — reimprima depois` })),
+        ...semPdfLista.map(r => ({ numero: r, erro: `${semPdfLista.length} nota(s) saíram no layout antigo do DANFE (a Focus não tem o PDF novo dessas notas)` })),
+    ];
+}
+
 // Tempo máximo (desde o início do lote) para ainda baixar boleto: o proxy corta em 300s.
 const ORCAMENTO_LOTE_MS = 180 * 1000;
+const DANFE_ORCAMENTO_LOTE_MS = 90 * 1000; // parte do orçamento que a DANFE oficial da Focus pode gastar
 const MSG_AINDA_BAIXANDO = 'boleto ainda baixando — imprima de novo em alguns minutos';
 const MSG_BLOQUEADO = 'boleto Asaas não baixou (Asaas bloqueou o servidor) — imprima pelo botão do pedido';
 
 // PDF da DANFE — do cache se já geramos antes (a NF-e não muda)
-async function pdfDanfe(pedido) {
+// XML da nota do app para o gerador próprio. Guardado no servidor → lê na hora. Senão ele vem da Focus (consulta + download,
+// até 30 s cada): com a Focus fora do ar (já detectada neste lote) falha NA HORA em vez de gastar o tempo do lote nota a nota,
+// e a espera de uma nota é limitada pelo que resta do orçamento. A nota fica como aviso; o resto do lote segue.
+async function xmlDaNotaApp(xmlNfeService, nota, chaveLimpa, ctx) {
+    const local = chaveLimpa ? xmlNfeService.lerXmlLocal(chaveLimpa) : null;
+    if (local) return local;
+    if (ctx?.focusFora) throw new Error('Focus indisponível e o XML desta nota não está guardado no servidor — imprima de novo mais tarde');
+    const resta = ctx?.prazoAte ? Math.max(1000, ctx.prazoAte - Date.now()) : 12000;
+    const limite = Math.min(12000, resta);
+    let timer;
+    const estouro = new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error('a Focus demorou demais para devolver o XML da nota'), { code: 'FOCUS_PRAZO' })), limite); });
+    try {
+        return await Promise.race([xmlNfeService.obterXmlNotaApp(nota.notaAppId), estouro]);
+    } catch (e) {
+        if (ctx && require('./danfePdfService').ehFalhaGeralFocus(e)) ctx.focusFora = true;
+        throw e;
+    } finally { clearTimeout(timer); }
+}
+
+// `ctx` (opcional) é o estado de UM lote: { prazoAte, focusFora, layoutAntigo: [rótulos], layoutAntigoSemPdf: [rótulos] }.
+//  - focusFora: depois da 1ª falha geral da Focus (rede/timeout/5xx) as demais notas do lote nem tentam a rede;
+//  - prazoAte: orçamento de tempo do lote (o proxy corta em 300 s) — esgotado, também não tenta a rede;
+//  - layoutAntigo: notas do app que saíram pelo gerador próprio (sem o layout da NT 2026.010) — vira aviso;
+//  - layoutAntigoSemPdf: subconjunto de layoutAntigo em que a Focus RESPONDEU mas não tem o PDF da nota (404/sem caminho/arquivo
+//    inválido) — reimprimir não resolve, então o aviso é diferente do de "Focus indisponível".
+async function pdfDanfe(pedido, ctx = null, rotulo = '') {
     const pedidoController = require('../controllers/pedidoController');
     const nota = await pedidoController._localizarNotaFiscal(pedido);
     const chaveLimpa = String(nota.chave_acesso || '').replace(/\D/g, '');
     const nome = `danfe-${chaveLimpa}.pdf`;
-    const doCache = lerCache(nome);
+    // Nota emitida pelo APP (qualquer regime — NT 2026.010 vale para todas): DANFE oficial da Focus (cache próprio
+    // `danfe-focus-<chave>.pdf`, com precedência sobre o antigo `danfe-<chave>.pdf`). Nunca lança; sem PDF (Focus fora do
+    // ar, sem o arquivo) segue para o gerador próprio, SEM ler nem gravar `danfe-<chave>.pdf` (o layout velho não pode
+    // continuar sendo servido nem ficar preso no cache). Nota do CA (era anterior): caminho de sempre.
+    let semPdfOficial = false;
+    let layoutAntigoDestaNota = false;
+    let focusSemPdf = false;
+    if (nota.origem === 'APP') {
+        const oficial = await require('./danfePdfService').danfeOficialFocus({
+            chave: chaveLimpa, notaAppId: nota.notaAppId,
+            semRede: !!ctx?.focusFora, prazoAte: ctx?.prazoAte || 0,
+        });
+        if (oficial.pdf) return oficial.pdf;
+        semPdfOficial = oficial.aplica;
+        if (oficial.falhaGeral && ctx) ctx.focusFora = true;
+        layoutAntigoDestaNota = !!oficial.aplica;
+        focusSemPdf = !!oficial.semPdf;
+    }
+    const doCache = semPdfOficial ? null : lerCache(nome);
     if (doCache) return doCache;
 
     // Nota emitida pelo APP (Focus) não existe no CA — o XML vem da central xmlNfeService
     // (app → Focus; antiga → arquivo local do backup → API do CA como último recurso).
     const xmlNfeService = require('./xmlNfeService');
     const xml = nota.origem === 'APP'
-        ? await xmlNfeService.obterXmlNotaApp(nota.notaAppId)
+        ? await xmlDaNotaApp(xmlNfeService, nota, chaveLimpa, ctx)
         : await xmlNfeService.obterXmlNotaCA(chaveLimpa);
     const { gerarPDF } = require('@alexssmusica/node-pdf-nfe');
     const pathLogo = path.join(__dirname, '../assets/logo-danfe.png');
@@ -173,7 +230,13 @@ async function pdfDanfe(pedido) {
     if (paginas > 1) {
         console.warn(`[DANFE] NF ${nota.numero_nota || '?'} (chave ${nota.chave_acesso}) gerada com ${paginas} folhas — conferir dados adicionais/layout.`);
     }
-    gravarCache(nome, buf);
+    if (!semPdfOficial) gravarCache(nome, buf);
+    // só conta como "layout antigo" a nota que de fato saiu (a que falhou por falta de XML já vira aviso próprio)
+    if (layoutAntigoDestaNota && ctx) {
+        const r = rotulo || `NF ${nota.numero_nota || '?'}`;
+        ctx.layoutAntigo.push(r);
+        if (focusSemPdf) (ctx.layoutAntigoSemPdf = ctx.layoutAntigoSemPdf || []).push(r);
+    }
     return buf;
 }
 
@@ -378,6 +441,10 @@ const impressaoLoteService = {
         const saida = await PDFDocument.create();
         const erros = [];
         let asaasBloqueado = false; // 403 do Asaas: não insiste nos demais boletos do lote
+        // Estado da DANFE oficial da Focus neste lote (ver `pdfDanfe`): a Focus fora do ar nunca pode travar nem derrubar o lote
+        // A DANFE só gasta rede até `DANFE_ORCAMENTO_LOTE_MS` do início (o resto do orçamento fica para os boletos); passado
+        // isso, as notas sem cache vão direto ao gerador próprio (milissegundos) e o lote termina dentro do corte do proxy.
+        const ctxDanfe = { prazoAte: Math.min(prazoAte, Date.now() + impressaoLoteService.DANFE_ORCAMENTO_LOTE_MS), focusFora: false, layoutAntigo: [], layoutAntigoSemPdf: [] };
 
         const anexar = async (bytes, vezes = 1) => {
             const origem = await PDFDocument.load(bytes);
@@ -400,7 +467,7 @@ const impressaoLoteService = {
                 }
 
                 // DANFE (do cache em disco quando já gerada antes)
-                const danfeBuf = await pdfDanfe(pedido);
+                const danfeBuf = await pdfDanfe(pedido, ctxDanfe, rotulo);
                 await anexar(danfeBuf, duasVias ? 2 : 1);
 
                 // Boleto(s) na sequência — CA primeiro, depois Asaas; sempre em ordem de parcela.
@@ -480,6 +547,7 @@ const impressaoLoteService = {
             }
         }
 
+        erros.push(...avisosLayoutAntigo(ctxDanfe));
         const avisos = compactarErros(erros);
         if (saida.getPageCount() === 0) {
             const err = new Error(`Nada para imprimir: ${avisos.map(e => `${e.numero}: ${e.erro}`).join(' | ') || 'nenhum pedido válido'}`);
@@ -500,8 +568,11 @@ Object.assign(impressaoLoteService, {
     nomeCacheBoletoAsaas,
     requisitarPdfBoleto,
     compactarErros,
+    avisosLayoutAntigo,
+    pdfDanfe,
     DIR_CACHE,
-    ORCAMENTO_LOTE_MS
+    ORCAMENTO_LOTE_MS,
+    DANFE_ORCAMENTO_LOTE_MS
 });
 
 module.exports = impressaoLoteService;

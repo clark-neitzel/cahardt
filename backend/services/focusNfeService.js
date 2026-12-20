@@ -93,10 +93,10 @@ module.exports = {
      * Baixa um arquivo devolvido pela consulta (caminho_danfe / caminho_xml_nota_fiscal).
      * Devolve Buffer. O caminho já vem relativo à URL base do ambiente.
      */
-    async baixarArquivo(caminho) {
+    async baixarArquivo(caminho, { timeoutMs = 30000 } = {}) {
         const resp = await fetch(urlBase() + caminho, {
             headers: { Authorization: authHeader() },
-            signal: AbortSignal.timeout(30000),
+            signal: AbortSignal.timeout(timeoutMs),
         });
         if (!resp.ok) throw new Error(`Download ${caminho} falhou: HTTP ${resp.status}`);
         return Buffer.from(await resp.arrayBuffer());

@@ -12,6 +12,7 @@ const uploadCertificado = require('../middlewares/uploadCertificadoMiddleware');
 const certificadoService = require('../services/certificadoService');
 const focusNfe = require('../services/focusNfeService');
 const emissao = require('../services/focusNfeEmissaoService');
+const tributacao = require('../services/nfeTributacaoService');
 
 const getPerms = async (userId) => {
     const vendedor = await prisma.vendedor.findUnique({
@@ -429,5 +430,136 @@ router.put('/devolucao-ref-item', verificarAuth, checkConfig, async (req, res) =
     }
 });
 
-module.exports = router;
+// ═══════════════════════════════════════════════════════════════════════════════
+// Alíquotas / parâmetros fiscais do regime normal (IBS/CBS/ICMS) — ajuste SEM republicar (12/2026)
+// Chave `nfe_reforma_aliquotas` em `app_configs`, lida a CADA emissão por `focusNfeEmissaoService.resolverRegimeNota`
+// (`nfeTributacaoService.sanearReformaConfig`). Só vale para nota de regime normal (a partir de 01/01/2027); o Simples não lê.
+//
+// ⚠️ CHAVE SEPARADA de `focus_nfe_config` (o PUT /emissao reescreve aquela inteira) — e NÃO existe rota para mudar o
+// REGIME (`nfe_regime_emitente`): a virada é por data, decidida no código. O GET devolve o regime/data só para leitura.
+// ═══════════════════════════════════════════════════════════════════════════════
 
+const CHAVE_REFORMA = 'nfe_reforma_aliquotas';
+
+// ── GET /reforma-aliquotas — valores gravados, EFETIVOS (após saneamento), padrão do código e regime em vigor ──
+router.get('/reforma-aliquotas', verificarAuth, checkConfig, async (req, res) => {
+    try {
+        const [regReforma, regRegime] = await Promise.all([
+            prisma.appConfig.findUnique({ where: { key: CHAVE_REFORMA } }),
+            prisma.appConfig.findUnique({ where: { key: 'nfe_regime_emitente' } }),
+        ]);
+        const gravado = (regReforma?.value && typeof regReforma.value === 'object' && !Array.isArray(regReforma.value)) ? regReforma.value : null;
+        const homologacao = focusNfe.ambiente() === 'homologacao';
+        const r = tributacao.regimeParaData(hojeBrasilia(), regRegime?.value ?? null, { homologacao });
+        res.json({
+            chave: CHAVE_REFORMA,
+            personalizado: !!gravado,                                  // existe linha gravada (senão valem os padrões do código)
+            efetivo: tributacao.sanearReformaConfig(gravado),          // o que a emissão USA de verdade (mesma função)
+            gravado: gravado ? Object.fromEntries(Object.entries(gravado).filter(([k]) => !/^atualizadoPor|^atualizadoEm$/.test(k))) : null,
+            padrao: tributacao.REFORMA_PADRAO,
+            limites: tributacao.LIMITES_REFORMA,
+            pisCofinsCstValidos: tributacao.PIS_COFINS_CST_VALIDOS,
+            regime: {                                                  // SOMENTE LEITURA
+                vigenteHoje: r.regime,                                 // 'simples' | 'normal'
+                crt: r.crt,                                            // 1 | 3
+                dataVirada: r.dataVirada,                              // 'YYYY-MM-DD' (em produção é sempre 2027-01-01)
+                hoje: hojeBrasilia(),
+            },
+            ambiente: focusNfe.ambiente(),
+            atualizadoEm: gravado?.atualizadoEm || null,
+            atualizadoPorNome: gravado?.atualizadoPorNome || null,
+            podeEditar: true,                                          // quem chega aqui já passou por checkConfig
+        });
+    } catch (error) {
+        console.error('Erro ao consultar as alíquotas do regime normal:', error);
+        res.status(500).json({ error: 'Erro ao consultar as alíquotas fiscais.' });
+    }
+});
+
+// ── PUT /reforma-aliquotas — altera (só os campos enviados) ──
+router.put('/reforma-aliquotas', verificarAuth, checkConfig, async (req, res) => {
+    try {
+        const regAnterior = await prisma.appConfig.findUnique({ where: { key: CHAVE_REFORMA } });
+        const anterior = tributacao.sanearReformaConfig(regAnterior?.value);
+        const v = tributacao.validarReformaConfig(req.body, anterior);
+        if (!v.ok) return res.status(400).json({ error: v.erros.map(e => e.mensagem).join(' '), erros: v.erros });
+
+        const value = {
+            ...v.valor,
+            atualizadoEm: new Date().toISOString(),
+            atualizadoPorId: req.user.id,
+            atualizadoPorNome: req.user.nome || null
+        };
+        await prisma.appConfig.upsert({
+            where: { key: CHAVE_REFORMA },
+            update: { value },
+            create: { key: CHAVE_REFORMA, value }
+        });
+
+        // Auditoria FORA do caminho crítico (a chave JÁ está gravada): log lento/com defeito nunca desfaz a alteração.
+        const mudou = Object.keys(v.valor).filter(k => JSON.stringify(v.valor[k]) !== JSON.stringify(anterior[k]));
+        const resumo = mudou.length ? mudou.map(k => `${k}: ${JSON.stringify(anterior[k])} → ${JSON.stringify(v.valor[k])}`).join('; ') : '(nenhum valor mudou)';
+        try {
+            await prisma.auditLog.create({
+                data: {
+                    acao: 'ALTERAR_NFE_REFORMA_ALIQUOTAS',
+                    entidade: 'AppConfig',
+                    entidadeId: CHAVE_REFORMA,
+                    detalhes: `Parâmetros fiscais do regime normal: ${resumo} · ambiente ${focusNfe.ambiente()}`.slice(0, 1900),
+                    usuarioId: req.user.id,
+                    usuarioNome: req.user.nome || '(sem nome)'
+                }
+            });
+        } catch (logErr) {
+            console.error('[ConfigNotas] falha no audit log das alíquotas (a chave JÁ foi gravada):', logErr.message);
+        }
+        try { console.log(`[ConfigNotas] ${CHAVE_REFORMA} alterada por ${req.user.nome || req.user.id}: ${resumo}`); } catch { /* log não bloqueia */ }
+
+        res.json({ ok: true, chave: CHAVE_REFORMA, efetivo: tributacao.sanearReformaConfig(value), alterados: mudou, atualizadoEm: value.atualizadoEm });
+    } catch (error) {
+        console.error('Erro ao salvar as alíquotas do regime normal:', error);
+        res.status(500).json({ error: 'Erro ao salvar as alíquotas fiscais.' });
+    }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Revisão dos clientes CNPJ sem inscrição estadual (preparação do regime normal, 01/01/2027) — SÓ ADMIN
+// Lógica em `services/revisaoIeClientesService.js`. A consulta à SEFAZ só SUGERE; gravar é outra chamada, por cliente.
+// ═══════════════════════════════════════════════════════════════════════════════
+const revisaoIe = require('../services/revisaoIeClientesService');
+
+const checkAdmin = async (req, res, next) => {
+    const perms = req._perms || await getPerms(req.user.id);
+    req._perms = perms;
+    if (!perms.admin) return res.status(403).json({ error: 'Apenas administradores podem revisar a inscrição estadual dos clientes.' });
+    next();
+};
+const responderErroRevisaoIe = (res, e, contexto) => {
+    if (e instanceof revisaoIe.ErroRevisaoIe) return res.status(e.status).json({ error: e.message });
+    console.error(`[ConfigNotas] revisão de IE (${contexto}):`, e);
+    return res.status(500).json({ error: 'Não foi possível concluir agora. Tente de novo em instantes.' });
+};
+
+// ── GET /clientes-sem-ie?dias=90&uf=SC&busca=&ocultarConfirmados=1 ──
+router.get('/clientes-sem-ie', verificarAuth, checkAdmin, async (req, res) => {
+    try {
+        res.json(await revisaoIe.listar({
+            dias: req.query.dias, uf: req.query.uf, busca: req.query.busca,
+            ocultarConfirmados: ['1', 'true'].includes(String(req.query.ocultarConfirmados || '').toLowerCase()),
+        }));
+    } catch (e) { responderErroRevisaoIe(res, e, 'listar'); }
+});
+
+// ── POST /clientes-sem-ie/:uuid/consultar — consulta a IE na SEFAZ e SUGERE (não grava) ──
+router.post('/clientes-sem-ie/:uuid/consultar', verificarAuth, checkAdmin, async (req, res) => {
+    try { res.json(await revisaoIe.consultar(req.params.uuid)); }
+    catch (e) { responderErroRevisaoIe(res, e, 'consultar'); }
+});
+
+// ── POST /clientes-sem-ie/:uuid/gravar { ie, origem?: 'SEFAZ'|'MANUAL' } — grava a IE de UM cliente (com log) ──
+router.post('/clientes-sem-ie/:uuid/gravar', verificarAuth, checkAdmin, async (req, res) => {
+    try { res.json(await revisaoIe.gravar(req.params.uuid, { ie: req.body?.ie, origem: req.body?.origem }, { id: req.user.id, nome: req.user.nome })); }
+    catch (e) { responderErroRevisaoIe(res, e, 'gravar'); }
+});
+
+module.exports = router;

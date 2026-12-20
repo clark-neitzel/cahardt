@@ -425,6 +425,15 @@ async function baixar(req, res, qual) {
     if (nota.status !== 'AUTORIZADO' && nota.status !== 'CANCELADO') {
         return res.status(400).json({ error: `Nota ainda "${nota.status}" — arquivo disponível só após autorização.` });
     }
+    // DANFE: PDF oficial da Focus PRIMEIRO (NT 2026.010 — o nosso gerador não desenha o layout novo). Vem do cache em disco
+    // sem precisar do XML nem da Focus no ar; só se não houver PDF oficial é que busca o XML e cai no gerador próprio.
+    if (qual === 'danfe') {
+        const oficial = await require('../services/danfePdfService').danfeOficialFocus({ nota, chave: nota.chave });
+        if (oficial.pdf) {
+            res.setHeader('Content-Type', 'application/pdf');
+            return res.send(oficial.pdf);
+        }
+    }
     const caminho = nota.caminhoXml || (await emissao.consultarAtualizar(nota.id)).caminhoXml;
     if (!caminho) return res.status(404).json({ error: 'XML ainda não disponível na Focus.' });
     const xml = (await focusNfe.baixarArquivo(caminho)).toString('utf8');
