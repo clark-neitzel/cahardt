@@ -623,30 +623,43 @@ Rate limit: **não documentado nas páginas baixadas** — ver doc online se nec
 ### Informações adicionais (`infAdic/infCpl`) — catálogo COMPLETO (20 notas analisadas 23/07)
 
 Campo na Focus: **`informacoes_adicionais_contribuinte`** (vira o `infCpl` do XML). **Separador de
-linhas: usar `#`, igual ao CA.** Testado na prática (23/07): mandar `\n` de verdade faz a Focus
-gravar `\\n` LITERAL no XML (aparece "\n" escrito na DANFE do app); com `#` o XML fica idêntico ao
-padrão do CA. A DANFE do app (patch do `node-pdf-nfe`) converte em quebra de linha todo `#` **NÃO
-seguido de dígito** (`/#(?!\d)/`) — assim `Pedido #4821`, `BN#12` e `DEV#3` ficam inteiros. Por isso
-nenhum texto livre (observação, nome fantasia) pode conter `#` (o montador troca por espaço). Se o
-texto não couber no quadro, a DANFE reduz a fonte (6 → 5,5 → 5 → 4,5) antes de abrir a folha 2/2.
+linhas: `\n` (quebra de linha real) — desde 21/12/2026** (pedido do dono: nome, pedido e observação em
+linhas próprias; textos legais separados embaixo). Provado em homologação (13 notas, 12/2026): o DANFE
+oficial da Focus (o PDF que o app usa desde 19/12) **só quebra linha com `\n`**. LF real e a sequência
+barra+n geram o MESMO XML (a Focus grava a barra+n LITERAL no `infCpl`); `\n\n` gera linha em branco;
+`#`, `|`, `;` e `<br>` saem LITERAIS no PDF. (Antes — até 20/12 — o separador era `#`, como o CA fazia:
+ficava tudo num parágrafo só com os `#` impressos. **Notas antigas continuam com `#` no XML**, por isso
+todo leitor aceita os dois formatos.)
 
-**Formato (08/11/2026): UMA informação POR LINHA, sem linha em branco:**
+Tudo é montado por **uma função só**: `montarInfoComplementar({ proprias, legais })` em
+`backend/utils/infoComplementarNfe.js` — `proprias` (linhas do documento, na ordem) + linha em branco +
+`legais` (crédito de ICMS e textos legais). Texto livre (nome fantasia, observação, motivo, nome de produto)
+passa por `higienizarTexto`: remove `#`, CR/LF, a sequência barra+n e quebras Unicode — ninguém consegue
+injetar quebra. O `#` de `Pedido #N`, `BN#N` e `DEV#N` é legítimo e fica. Se o texto não couber no quadro, o
+DANFE reduz a fonte / abre a folha 2/2 (a Focus cuida); não há corte do nosso lado — o leiaute limita o
+`infCpl` a 5000 caracteres (nota de teste com ~4.400 caracteres autorizou normalmente).
+
+**Formato (21/12/2026): UMA informação POR LINHA, linha em branco antes dos textos legais:**
 ```
-PADARIA PAO QUENTE            <- nome fantasia em MAIÚSCULAS (só CNPJ; omitido se vazio ou igual à razão social)
-Pedido #4821 - Entregar na porta dos fundos   <- observação na MESMA linha, após " - "
+PADARIA PAO QUENTE                    <- nome fantasia em MAIÚSCULAS (só CNPJ; omitido se vazio ou igual à razão social)
+Pedido #4821                          <- linha própria
+Obs: Entregar na porta dos fundos     <- observação do pedido (só se houver; sem anotação interna)
+PROMO - Pão Francês; ...              <- demais linhas próprias do documento (PROMO / Cobrança / DEVOLUCAO REFERENTE... / bonificação)
+                                      <- linha em branco
 PERMITE O APROVEITAMENTO DO CREDITO DE ICMS NO VALOR DE R$ 12,34, CORRESPONDENTE A ALIQUOTA DE 1,25%, ...
 DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL.
 NAO GERA DIREITO A CREDITO FISCAL DE IPI.
 ```
-Ordem na venda: fantasia · `Pedido #N[ - obs]` · `PROMO - ...` · `Cobrança: ...` · crédito de ICMS (só CNPJ) · textos legais. Devolução de venda: fantasia · `DEVOLUCAO REFERENTE SUA NF...` · `Pedido #N` · crédito de ICMS (só CNPJ) · textos legais.
-(Quem lê o infCpl para achar o pedido usa `/(?:^|[#>])\s*(?:Referente ao )?pedido\s*#?(\d+)/i` — ancorada no início do infCpl ou logo após um separador `#`, casa a forma nova e a antiga `Referente ao pedido #N`/`pedido N`, mas NÃO casa um "pedido #12" escrito dentro da observação de uma bonificação.)
+Ordem na venda: fantasia · `Pedido #N` · `Obs: ...` · `PROMO - ...` · `Cobrança: ...` · (linha em branco) · crédito de ICMS (só CNPJ) · textos legais. Devolução de venda: fantasia · `Pedido #N` · `DEVOLUCAO REFERENTE SUA NF...` · (em branco) · crédito de ICMS (só CNPJ) · textos legais. Bonificação: fantasia · `Bonificação BN#N` · `Obs: ...` · `MERCADORIA ENTREGUE EM BONIFICACAO...` · (em branco) · textos legais. No **regime normal** (a partir de 01/01/2027) `linhasLegais` devolve vazio: só as linhas do documento, sem linha em branco. O Simples e o regime normal usam a mesma função.
+
+**Leitura (achar o pedido no infCpl):** `numeroPedidoDoInfCpl(xmlOuTexto)` (mesmo arquivo) — regex `/(?:^|[#>\n]|\\n)\s*(?:Referente ao )?pedido\s*#?(\d+)/i`: "Pedido" no início do infCpl ou depois de `#` (formato antigo), `>` (abertura da tag), LF real ou a sequência barra+n (formato novo). Ancorada: NÃO casa um "pedido #12" escrito dentro de uma observação ("Obs: igual ao pedido #12"), o que vincularia a nota ao pedido errado. Usada em `xmlNfeService.vincularXmlAoPedido` e nas duas rotas de diagnóstico do `adminExec`. O DANFE em HTML (`danfeHtmlService`) converte barra+n em quebra via `quebrasReaisDoInfCpl`; o gerador próprio de reserva (patch do `node-pdf-nfe`) quebra em barra+n **e** em `#` não seguido de dígito (notas antigas).
 
 O texto de hoje tem DUAS partes:
 
 **Parte 1 — vem do NOSSO app** (já existe pronta em `syncPedidosService.js:251-252`, enviada ao CA
 como `observacoes` da venda — na Focus é só reusar o mesmo montador):
 - Nome fantasia em MAIÚSCULAS (CNPJ, quando houver e diferente da razão social)
-- `Pedido #<numero>` + ` - <observação do pedido>` na MESMA linha (ex.: `ENCAIXE DE ENTREGA`, texto livre; `#` e quebras viram espaço)
+- `Pedido #<numero>` em linha própria e, na linha seguinte, `Obs: <observação do pedido>` (ex.: `ENCAIXE DE ENTREGA`, texto livre; `#` e quebras viram espaço). *Até 20/12/2026 era `Pedido #N - obs` na mesma linha.*
 - `PROMO - <nomes dos itens em promoção>` (quando houver item em promoção)
 - `Cobrança: Vendedor responsável` / `Cobrança: Escritório responsável` (condições especiais)
 
@@ -961,7 +974,7 @@ implementação, marcar a flag `revenda` nesses dois.
 | `formas_pagamento` | 01/03/15/17 com o valor da nota | **`[{ forma_pagamento: '90', valor_pagamento: 0 }]`** (sem pagamento), **sem** `indicador_pagamento` |
 | Fatura / duplicatas | nas notas a prazo/boleto | **NUNCA** — `montarCobranca` não é chamada |
 | Valor | preço do item | preço de tabela do item (nota zerada a SEFAZ não aceita) |
-| `informacoes_adicionais_contribuinte` | fantasia + `Pedido #N[ - obs]` + PROMO/Cobrança + crédito (CNPJ) + textos legais | fantasia + `MERCADORIA ENTREGUE EM BONIFICACAO - SEM COBRANCA AO DESTINATARIO.` + `Bonificação BN#N[ - obs]` + textos legais |
+| `informacoes_adicionais_contribuinte` | fantasia + `Pedido #N` + `Obs: ...` + PROMO/Cobrança + (linha em branco) + crédito (CNPJ) + textos legais | fantasia + `Bonificação BN#N` + `Obs: ...` + `MERCADORIA ENTREGUE EM BONIFICACAO - SEM COBRANCA AO DESTINATARIO.` + (linha em branco) + textos legais |
 | Efeito no pedido | vira `situacaoCA = FATURADO` | **nenhum** — o status da BN# continua sendo de aprovar/reverter |
 
 **`ref`:** a mesma da venda — `nf-<p|h>-<pedidoId>` (DANFE, canhoto, ZIP de XMLs e a coluna da fila
@@ -1005,7 +1018,7 @@ e a gravada como ESPECIAL era barrada sem nota nenhuma. Agora a BN# tem caminho 
 | Valor | `DevolucaoItem.valorUnitario` × qtd | igual (preço de tabela gravado na BN#) |
 | Nota referenciada | NF-e da **venda** (`notaAutorizadaDoPedido` ou `pedido.nfeChave`) | NF-e da **bonificação** (`notaBonificacaoAutorizada`: `tipo BONIFICACAO` + `AUTORIZADO`, ref `nf-<amb>-<pedidoId>`) — por item (`chave_acesso_dfe_referenciado` + `numero_item_dfe_referenciado`) quando o interruptor `nfe_devolucao_ref_item` está ligado; senão só cabeçalho `notas_referenciadas` (nunca os dois — SEFAZ rejeita) |
 | Fonte dos itens/nItem da origem | payload → xml-local → xml-ca | `payloadEnviado.items` da nota de bonificação (fonte `payload`, banco, sem rede) |
-| `informacoes_adicionais_contribuinte` | fantasia + `DEVOLUCAO REFERENTE SUA NF N 1-N DE dd/mm/aaaa` + `Pedido #N` + frase de crédito (CNPJ) + textos legais | fantasia + `DEVOLUCAO DE MERCADORIA RECEBIDA EM BONIFICACAO (REMESSA CFOP <5910|6910 lido de notaBonif.payloadEnviado.items[0].cfop>) - REFERENTE A NF-e N <serie>-<numero> DE <dd/mm/aaaa>` · `Bonificação BN#N - Devolução DEV#N` · `SEM COBRANCA E SEM EFEITO FINANCEIRO - MERCADORIA HAVIA SIDO REMETIDA SEM ONUS AO DESTINATARIO.` · textos legais. **NUNCA** a frase de aproveitamento de crédito de ICMS |
+| `informacoes_adicionais_contribuinte` | fantasia + `Pedido #N` + `DEVOLUCAO REFERENTE SUA NF N 1-N DE dd/mm/aaaa` + (linha em branco) + frase de crédito (CNPJ) + textos legais | fantasia + `Bonificação BN#N - Devolução DEV#N` · `DEVOLUCAO DE MERCADORIA RECEBIDA EM BONIFICACAO (REMESSA CFOP <5910|6910 lido de notaBonif.payloadEnviado.items[0].cfop>) - REFERENTE A NF-e N <serie>-<numero> DE <dd/mm/aaaa>` · `SEM COBRANCA E SEM EFEITO FINANCEIRO - MERCADORIA HAVIA SIDO REMETIDA SEM ONUS AO DESTINATARIO.` · (linha em branco) · textos legais. **NUNCA** a frase de aproveitamento de crédito de ICMS |
 | Efeito financeiro | parcelas/boletos ajustados no registro da devolução | **nenhum** (bonificação não tem conta a receber). Só o estoque, creditado UMA vez no registro da devolução (`estoqueService.creditarDevolucao`) — a emissão da nota não mexe em estoque |
 | `marcarPedidoFaturado` | não chama | **não chama** |
 
@@ -1142,7 +1155,7 @@ Travas (recusa rodar): `FOCUS_NFE_AMBIENTE` diferente de `homologacao`; host da 
 ## 15. Virada Simples Nacional → regime normal (01/01/2027)
 
 Resposta da contabilidade (18/12/2026): regime normal (CRT 3) a partir de 01/01/2027; ICMS origem 0 + CST 00
-(CNPJ com IE = 12%, CPF ou CNPJ sem IE = 17%, sem ST); PIS/Cofins não existe em 2027; IBS/CBS CST 200 +
+(CNPJ com IE = 12%, CPF = 17%, CNPJ sem IE/isento = 17% — alíquota própria `icmsIsento`; sem ST); PIS/Cofins não existe em 2027; IBS/CBS CST 200 +
 cClassTrib 200034 com redução de 60%, só para o NCM 1902.20.00; sem informações complementares legais.
 
 - Código: `services/nfeTributacaoService.js` (funções puras) + `focusNfeEmissaoService.js`.
@@ -1154,7 +1167,7 @@ cClassTrib 200034 com redução de 60%, só para o NCM 1902.20.00; sem informaç
     **`dataVirada` também só vale em homologação:** em produção a virada é SEMPRE a constante `2027-01-01`
     (`nfeTributacaoService.DATA_VIRADA_OFICIAL`); uma data diferente gravada na config é ignorada com `console.warn('[NFe] dataVirada ... ignorada em produção')`
     — vale para a venda e para o regime da nota de origem na devolução.
-  - `nfe_reforma_aliquotas` `{ icmsContribuinte, icmsConsumidorFinal, cbs, ibsUf, ibsMun, reducao, cst, cClassTrib, ncmsComReducao, pisCofinsCst, pisCofinsCstDevolucao, baseIbsCbsExcluiIcms }`.
+  - `nfe_reforma_aliquotas` `{ icmsContribuinte, icmsConsumidorFinal, icmsIsento, cbs, ibsUf, ibsMun, reducao, cst, cClassTrib, ncmsComReducao, pisCofinsCst, pisCofinsCstDevolucao, baseIbsCbsExcluiIcms }`.
     **Pendentes de confirmação do contador:** CBS 10,4 / IBS 0,05+0,05 e CST de PIS/Cofins ('49' na venda). **Base do ICMS = valor do item; base do IBS/CBS = valor do item − ICMS do item**
     (decisão do dono 19/12/2026, LC 214/2025 art. 12 §2º; `baseIbsCbsItem`, ponto único; chave `baseIbsCbsExcluiIcms`, padrão `true`, `false` volta a base = valor do item sem deploy). **PIS/Cofins da DEVOLUÇÃO** (nota de ENTRADA) usa `pisCofinsCstDevolucao`, padrão **'99'** (igual ao Simples —
     o 49 é código de saída). Sem a chave gravada, valem os padrões do código e sai UM `console.warn('[NFe] ATENÇÃO: ... SEM a chave nfe_reforma_aliquotas ...')`
@@ -1203,5 +1216,11 @@ Provado em **homologação** (Focus, regime normal forçado; emitente real, dest
   - **UF do cliente nunca é adivinhada** (antes assumia SC): `consultar` de cliente sem UF (vazia ou fora de 2 letras) devolve `consultaOk:false`, `sugestao.motivo:"cliente sem UF no cadastro"`, `podeGravar:false`, `uf:null` e **não chama a SEFAZ**; `gravar` com `origem:'SEFAZ'` responde **400** "Não dá para confirmar na SEFAZ: cliente sem UF no cadastro…"; `origem:'MANUAL'` continua permitido.
   - **Gravação condicional (corrida entre dois admins):** `gravar` só grava se a IE continua exatamente como lida no início (compare-and-swap em `cliente_fiscal`; linha fiscal ausente → `create`, com `P2002` tratado). Se outro admin gravou durante a consulta à SEFAZ: **409** "Outra pessoa acabou de gravar a inscrição estadual deste cliente (<IE>). Nada foi alterado — atualize a lista." (a IE dele fica intacta; sem AuditLog nem mudança de indicador).
 - **ICMS nunca zero por engano / números em decimal simples (`PUT /reforma-aliquotas`):** `icmsContribuinte` e `icmsConsumidorFinal` têm mínimo **1** (`GET` → `limites.*.min`); `0` é recusado ("deve ficar entre 1 e 30"). Os numéricos aceitam só decimal simples (`12`, `10,4`, `10.4`, `-1` cai na faixa); **`1e1`, `0x10`, `.5`, `+12`, `1_0`** são recusados com "informe um número". A leitura tolerante (`sanearReformaConfig`) também trata ICMS gravado como 0 → padrão do código. Teste: `tests/nfeReformaValidar.test.js`.
-- Teste sem rede: `node scripts/teste-nf-regime-normal.js` (seções 9 a 13 = esta rodada).
+- **CNPJ sem IE: ou tem inscrição ou é ISENTO (regra do dono, 21/12/2026).** Indicador `CONTRIBUINTE_ISENTO` = isento. Estado do cliente (`utils/cadastroFiscal.js` → `statusIeCliente`): `CPF` | `COM_IE` (IE numérica prevalece sobre o indicador) | `ISENTO` | `PENDENTE` (CNPJ sem IE e sem isento — inclui `NAO_CONTRIBUINTE`, `CONTRIBUINTE` sem número, vazio; CNPJ alfanumérico conta como CNPJ). `NAO_CONTRIBUINTE` continua LIDO como sempre (200 cadastros assim em produção; nada é reclassificado em lote).
+  - **Trava do CADASTRO (sem chave, vale sempre):** `POST /api/clientes` (perfil CLIENTE/AMBOS), `PATCH /api/clientes/:uuid` e `PATCH /api/analytics/v1/clientes/:id/cadastro` (painel do bot) recusam CNPJ sem IE e sem isento: **400** `{ error: "Cliente com CNPJ sem inscrição estadual: preencha a inscrição ou marque como isento no cadastro", campo: "Inscricao_Estadual", codigo: "CNPJ_SEM_IE" }` (no painel: `erros:[{campo:"inscricaoEstadual",mensagem}]`). Na edição só bloqueia quando documento, IE ou indicador MUDAM e o estado final é PENDENTE (a ficha manda o formulário inteiro; cadastro legado segue salvando observação/vendedor). Fora da regra: fornecedor puro, `PUT /clientes/lote`, Conta Azul, site de congelados, `/api/ia-consulta/v1`. Kit Festa (`adminCriarCadastroDoPedido`) não bloqueia: devolve um texto a mais em `avisos[]`.
+  - **Trava da NOTA (chave `cadastro_ie_config` `{ exigirNaNota }` em `app_configs`, NASCE DESLIGADA, leitura fresca, fail-open):** com `exigirNaNota: true`, `validarCadastroFiscal` (venda, bonificação, devolução de bonificação) e `emitirDevolucao` (logo após a checagem de endereço; grava o motivo na `NotaFiscalApp` para a aba Devoluções mostrar "Rejeitada: …") recusam destinatário PENDENTE: `Cliente "<nome>" com CNPJ sem inscrição estadual: preencha a inscrição ou marque como isento no cadastro para emitir a nota.` (erro com `codigo: 'IE_CNPJ'`). Desligada = a nota sai EXATAMENTE como sempre. Payload do ISENTO inalterado (indicador 2, sem tag de IE). Intocados: chamada automática da devolução, botão de fallback, ATIVA-only, especial nunca emite, idempotência pela `ref`, `devolucaoFornecedorNfeService`. Rotas (só admin): `GET/PUT /api/config-notas/cadastro-ie` (`{ exigirNaNota: boolean }`; PUT com `AuditLog ALTERAR_CADASTRO_IE_CONFIG`).
+  - **Alíquota do isento:** `nfe_reforma_aliquotas.icmsIsento` (padrão 17; limites 1–30). CPF → `icmsConsumidorFinal` (rótulo "ICMS para CPF (%)"); CNPJ com IE → `icmsContribuinte`; CNPJ sem IE → `icmsIsento`. **Ausente na config gravada, herda `icmsConsumidorFinal`** (nota idêntica à de antes desta chave) — `GET /reforma-aliquotas` → `efetivo.icmsIsento` + `efetivo.icmsIsentoHerdado`; um `PUT` que não envia `icmsIsento` não o grava (mexer só no ICMS do CPF não "congela" o do isento). A devolução continua espelhando a alíquota da nota original.
+  - **Apoio à revisão (só admin):** `GET /clientes-sem-ie` devolve `situacaoIe: 'PENDENTE'|'ISENTO'` por cliente e os totais `pendentes`, `isentos`, `pendentesComCompra` (antes dos filtros da tela; `ocultarConfirmados` esconde só ISENTO); `POST /clientes-sem-ie/:uuid/isento` marca `CONTRIBUINTE_ISENTO` (consulta a SEFAZ: IE HABILITADA → **409** mandando gravar a IE; SEFAZ fora/CNPJ alfanumérico/sem UF aceita com `origem:'MANUAL'`; gravação condicional e idempotente `jaEstava:true`; `AuditLog REVISAO_IE_CLIENTE_ISENTO` + histórico do cliente). `gravar` agora também registra o histórico do cliente. `GET /api/clientes` e `GET /api/clientes/:uuid` ganham `ieNota: { ok, motivo, status }`; `GET /api/notas-fiscais/fila` ganha `pedidos[].cliente.ieNota`.
+  - `camposFaltandoParaNota(cliente, { comIe: true })` é opt-in e NÃO está ligado em nenhum caller (os callers não carregam `fiscal` → falso positivo).
+- Teste sem rede: `node scripts/teste-nf-regime-normal.js` (seções 9 a 14 = estas rodadas; a 14 é a regra do CNPJ sem IE). Testes: `tests/cadastroIeCnpj.test.js`.
 

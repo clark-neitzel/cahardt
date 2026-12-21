@@ -71,6 +71,23 @@ const configNotasService = {
     gravarIeCliente: async (uuid, ie, origem) => {
         const response = await api.post(`/config-notas/clientes-sem-ie/${encodeURIComponent(uuid)}/gravar`, { ie, origem });
         return response.data;
+    },
+    // Marca o CNPJ como "Contribuinte Isento" (a SEFAZ é consultada antes; com log) → { ok, jaEstava, clienteUuid, cnpj, indicador, origem: 'SEFAZ'|'MANUAL'|null, situacao }
+    // 409 (SEFAZ diz que TEM IE habilitada / já tem IE / cadastro mudou no meio) com { error } pronto.
+    marcarIsentoCliente: async (uuid) => {
+        const response = await api.post(`/config-notas/clientes-sem-ie/${encodeURIComponent(uuid)}/isento`);
+        return response.data;
+    },
+    // ── Trava "CNPJ sem inscrição estadual não emite nota" (SÓ admin; nasce desligada) ──
+    // GET → { chave, exigirNaNota, atualizadoEm, atualizadoPorNome }
+    getCadastroIe: async () => {
+        const response = await api.get('/config-notas/cadastro-ie');
+        return response.data;
+    },
+    // PUT { exigirNaNota: boolean } → { ok, chave, exigirNaNota, anterior }
+    setCadastroIe: async (exigirNaNota) => {
+        const response = await api.put('/config-notas/cadastro-ie', { exigirNaNota });
+        return response.data;
     }
 };
 

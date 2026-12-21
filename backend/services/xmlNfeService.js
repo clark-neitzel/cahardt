@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const prisma = require('../config/database');
+const { numeroPedidoDoInfCpl } = require('../utils/infoComplementarNfe');
 
 const DIR = path.join(__dirname, '../uploads/xml-nfe');
 
@@ -115,12 +116,11 @@ async function guardarXmlNotaApp(nota, { timeoutMs = 20000 } = {}) {
 async function vincularXmlAoPedido(chave, xml) {
     try {
         if (!xml.includes('<CNPJ>08766459000102</CNPJ>')) return false; // não é nota nossa
-        const mPed = xml.match(/(?:^|[#>])\s*(?:Referente ao )?pedido\s*#?(\d+)/i);
+        const numeroPedido = numeroPedidoDoInfCpl(xml); // aceita '#', LF e barra+n antes de "Pedido" (utils/infoComplementarNfe.js)
         const mNum = xml.match(/<nNF>(\d+)<\/nNF>/);
         const mTpNF = xml.match(/<tpNF>(\d)<\/tpNF>/);
-        if (!mPed || !mNum) return false;
+        if (numeroPedido === null || !mNum) return false;
         if (mTpNF && mTpNF[1] === '0') return false; // nota de ENTRADA (devolução) não é a nota da venda
-        const numeroPedido = parseInt(mPed[1], 10);
         const atualizados = await prisma.pedido.updateMany({
             where: { numero: numeroPedido, nfeChave: null },
             data: { nfeChave: String(chave).replace(/\D/g, ''), nfeNumero: parseInt(mNum[1], 10), nfeConsultadoEm: new Date() },

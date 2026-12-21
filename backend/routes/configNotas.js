@@ -13,6 +13,7 @@ const certificadoService = require('../services/certificadoService');
 const focusNfe = require('../services/focusNfeService');
 const emissao = require('../services/focusNfeEmissaoService');
 const tributacao = require('../services/nfeTributacaoService');
+const cadastroIeConfig = require('../services/cadastroIeConfigService');
 
 const getPerms = async (userId) => {
     const vendedor = await prisma.vendedor.findUnique({
@@ -95,12 +96,14 @@ router.post('/certificado', verificarAuth, checkConfig, (req, res) => {
                 return res.status(400).json({ error: `Este certificado está VENCIDO (validade: ${new Date(dados.validade).toLocaleDateString('pt-BR')}). Envie um certificado válido.` });
             }
 
-            await prisma.$transaction([
-                prisma.certificadoDigital.updateMany({
+            // Interativa + timeout generoso (banco compartilhado é lento em pico; o padrão de 5s dá rollback intermitente).
+            // Só banco aqui dentro: trocar o certificado ativo é atômico (desativa o antigo + cria o novo).
+            await prisma.$transaction(async (tx) => {
+                await tx.certificadoDigital.updateMany({
                     where: { ativo: true },
                     data: { ativo: false }
-                }),
-                prisma.certificadoDigital.create({
+                });
+                await tx.certificadoDigital.create({
                     data: {
                         titular: dados.titular,
                         cnpj: dados.cnpj,
@@ -111,8 +114,8 @@ router.post('/certificado', verificarAuth, checkConfig, (req, res) => {
                         ativo: true,
                         instaladoPorId: req.user.id
                     }
-                })
-            ]);
+                });
+            }, { timeout: 20000, maxWait: 10000 });
 
             res.json({ ok: true, titular: dados.titular, cnpj: dados.cnpj, validade: dados.validade });
         } catch (error) {
@@ -158,22 +161,23 @@ router.put('/captura', verificarAuth, checkConfig, async (req, res) => {
         if (typeof nfeAtiva !== 'boolean' && typeof nfseAtiva !== 'boolean') {
             return res.status(400).json({ error: 'Informe nfeAtiva e/ou nfseAtiva como true ou false.' });
         }
-        const ops = [];
-        if (typeof nfeAtiva === 'boolean') {
-            ops.push(prisma.appConfig.upsert({
-                where: { key: 'captura_nfe_ativa' },
-                update: { value: nfeAtiva ? 'true' : 'false' },
-                create: { key: 'captura_nfe_ativa', value: nfeAtiva ? 'true' : 'false' }
-            }));
-        }
-        if (typeof nfseAtiva === 'boolean') {
-            ops.push(prisma.appConfig.upsert({
-                where: { key: 'captura_nfse_ativa' },
-                update: { value: nfseAtiva ? 'true' : 'false' },
-                create: { key: 'captura_nfse_ativa', value: nfseAtiva ? 'true' : 'false' }
-            }));
-        }
-        await prisma.$transaction(ops);
+        // Interativa + timeout generoso (ver nota no POST /certificado). Só banco dentro.
+        await prisma.$transaction(async (tx) => {
+            if (typeof nfeAtiva === 'boolean') {
+                await tx.appConfig.upsert({
+                    where: { key: 'captura_nfe_ativa' },
+                    update: { value: nfeAtiva ? 'true' : 'false' },
+                    create: { key: 'captura_nfe_ativa', value: nfeAtiva ? 'true' : 'false' }
+                });
+            }
+            if (typeof nfseAtiva === 'boolean') {
+                await tx.appConfig.upsert({
+                    where: { key: 'captura_nfse_ativa' },
+                    update: { value: nfseAtiva ? 'true' : 'false' },
+                    create: { key: 'captura_nfse_ativa', value: nfseAtiva ? 'true' : 'false' }
+                });
+            }
+        }, { timeout: 20000, maxWait: 10000 });
         res.json({ ok: true, nfeAtiva, nfseAtiva });
     } catch (error) {
         console.error('Erro ao alterar captura de notas:', error);
@@ -560,6 +564,61 @@ router.post('/clientes-sem-ie/:uuid/consultar', verificarAuth, checkAdmin, async
 router.post('/clientes-sem-ie/:uuid/gravar', verificarAuth, checkAdmin, async (req, res) => {
     try { res.json(await revisaoIe.gravar(req.params.uuid, { ie: req.body?.ie, origem: req.body?.origem }, { id: req.user.id, nome: req.user.nome })); }
     catch (e) { responderErroRevisaoIe(res, e, 'gravar'); }
+});
+
+// ── POST /clientes-sem-ie/:uuid/isento — marca o CNPJ como CONTRIBUINTE ISENTO (consulta a SEFAZ antes; com log) ──
+// 200 { ok, jaEstava, clienteUuid, cnpj, indicador:'CONTRIBUINTE_ISENTO', origem:'SEFAZ'|'MANUAL'|null, situacao }
+// 400 não é CNPJ · 404 cliente não existe · 409 a SEFAZ diz que TEM IE habilitada (grave a IE) / já tem IE / mudou no meio.
+router.post('/clientes-sem-ie/:uuid/isento', verificarAuth, checkAdmin, async (req, res) => {
+    try { res.json(await revisaoIe.marcarIsento(req.params.uuid, { id: req.user.id, nome: req.user.nome })); }
+    catch (e) { responderErroRevisaoIe(res, e, 'isento'); }
+});
+
+// ── Chave "CNPJ sem IE não emite nota" (`cadastro_ie_config` → { exigirNaNota }) — SÓ ADMIN, NASCE DESLIGADA ──
+// A trava do CADASTRO (criar/editar cliente) não depende desta chave. Esta só liga a trava da EMISSÃO da nota.
+router.get('/cadastro-ie', verificarAuth, checkAdmin, async (req, res) => {
+    try {
+        const reg = await prisma.appConfig.findUnique({ where: { key: cadastroIeConfig.CHAVE } });
+        const salvo = (reg?.value && typeof reg.value === 'object' && !Array.isArray(reg.value)) ? reg.value : {};
+        res.json({
+            chave: cadastroIeConfig.CHAVE,
+            exigirNaNota: cadastroIeConfig.normalizarCfg(reg?.value).exigirNaNota,
+            atualizadoEm: salvo.atualizadoEm || null,
+            atualizadoPorNome: salvo.atualizadoPorNome || null,
+        });
+    } catch (e) {
+        console.error('[ConfigNotas] cadastro-ie (GET):', e);
+        res.status(500).json({ error: 'Erro ao consultar a configuração de inscrição estadual.' });
+    }
+});
+
+// ── PUT /cadastro-ie { exigirNaNota: boolean } ──
+router.put('/cadastro-ie', verificarAuth, checkAdmin, async (req, res) => {
+    try {
+        const v = req.body?.exigirNaNota;
+        if (typeof v !== 'boolean') return res.status(400).json({ error: 'Informe exigirNaNota como true ou false.' });
+        const { anterior, atual } = await cadastroIeConfig.salvarConfig({ exigirNaNota: v }, { id: req.user.id, nome: req.user.nome || null });
+        // Auditoria FORA do caminho crítico: a chave JÁ está gravada.
+        try {
+            await prisma.auditLog.create({
+                data: {
+                    acao: 'ALTERAR_CADASTRO_IE_CONFIG',
+                    entidade: 'AppConfig',
+                    entidadeId: cadastroIeConfig.CHAVE,
+                    detalhes: `CNPJ sem inscrição estadual não emite nota: ${anterior.exigirNaNota ? 'LIGADO' : 'desligado'} → ${atual.exigirNaNota ? 'LIGADO' : 'desligado'}`,
+                    usuarioId: req.user.id,
+                    usuarioNome: req.user.nome || '(sem nome)'
+                }
+            });
+        } catch (logErr) {
+            console.error('[ConfigNotas] falha no audit log da chave de IE (a chave JÁ foi gravada):', logErr.message);
+        }
+        try { console.log(`[ConfigNotas] ${cadastroIeConfig.CHAVE}: ${anterior.exigirNaNota} → ${atual.exigirNaNota} por ${req.user.nome || req.user.id}`); } catch { /* log não bloqueia */ }
+        res.json({ ok: true, chave: cadastroIeConfig.CHAVE, exigirNaNota: atual.exigirNaNota, anterior: anterior.exigirNaNota });
+    } catch (e) {
+        console.error('[ConfigNotas] cadastro-ie (PUT):', e);
+        res.status(500).json({ error: 'Erro ao salvar a configuração de inscrição estadual.' });
+    }
 });
 
 module.exports = router;

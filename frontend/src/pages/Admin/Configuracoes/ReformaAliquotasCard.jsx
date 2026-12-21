@@ -9,7 +9,7 @@ import SelectBusca from '../../../components/SelectBusca';
 // notas de 2027 sem publicar nada. O REGIME (Simples × normal) NÃO é editável: a virada é por data, só leitura.
 // Permissão (espelha o backend): admin ou configuracoes.edit — quem monta o componente já passou por esse teste.
 
-const CAMPOS_NUM = ['icmsContribuinte', 'icmsConsumidorFinal', 'cbs', 'ibsUf', 'ibsMun', 'reducao'];
+const CAMPOS_NUM = ['icmsContribuinte', 'icmsConsumidorFinal', 'icmsIsento', 'cbs', 'ibsUf', 'ibsMun', 'reducao'];
 const CAMPOS_COD = ['cst', 'cClassTrib', 'pisCofinsCst', 'pisCofinsCstDevolucao'];
 
 const fmtDataSimples = (iso) => {
@@ -43,6 +43,7 @@ const ncmsDoTexto = (t) => String(t || '').split(/[\n,;]+/).map(s => s.trim()).f
 function diffParaEnvio(form, ef) {
     const out = {};
     for (const c of CAMPOS_NUM) {
+        if (ef[c] === undefined) continue;   // servidor sem este campo (ex.: `icmsIsento` em versão antiga): não envia
         const n = textoParaNum(form[c]);
         // inválido vai como veio (texto) para o servidor devolver o erro do campo; válido só se mudou
         if (!Number.isFinite(n)) out[c] = form[c];
@@ -76,6 +77,8 @@ const ReformaAliquotasCard = () => {
     const [erroGeral, setErroGeral] = useState('');
     const [salvando, setSalvando] = useState(false);
     const [confirmaRestaurar, setConfirmaRestaurar] = useState(false);
+    // O isento "herdado" do CPF só deixa de espelhar o CPF quando o usuário mexe no próprio campo (e só aí ele é enviado).
+    const [isentoMexido, setIsentoMexido] = useState(false);
 
     // `aposSalvar`: o PUT já deu certo — se reler falhar, NÃO trocar o card pelo estado de erro (os valores salvos continuam na tela)
     const carregar = async ({ aposSalvar = false } = {}) => {
@@ -83,6 +86,7 @@ const ReformaAliquotasCard = () => {
             const d = await configNotasService.getReformaAliquotas();
             setDados(d || {});
             setForm(efetivoParaForm(d?.efetivo));
+            setIsentoMexido(false);
             setErroCarga(false);
             return true;
         } catch {
@@ -115,6 +119,7 @@ const ReformaAliquotasCard = () => {
         const erros = {};
         const lim = dados?.limites || {};
         for (const c of CAMPOS_NUM) {
+            if (dados?.efetivo?.[c] === undefined) continue;   // campo que o servidor não conhece: não valida
             const n = textoParaNum(form[c]);
             // limites vêm do servidor (ICMS mínimo 1, por exemplo); sem limites carregados, quem decide é o servidor
             const { min, max, rotulo = c } = lim[c] || {};
@@ -182,7 +187,7 @@ const ReformaAliquotasCard = () => {
         if (salvando || !dados?.padrao) return;
         const p = dados.padrao;
         await enviar({
-            ...Object.fromEntries(CAMPOS_NUM.map(c => [c, p[c]])),
+            ...Object.fromEntries(CAMPOS_NUM.filter(c => p[c] !== undefined).map(c => [c, p[c]])),
             ...Object.fromEntries(CAMPOS_COD.map(c => [c, p[c]])),
             ncmsComReducao: p.ncmsComReducao,
             baseIbsCbsExcluiIcms: p.baseIbsCbsExcluiIcms,
@@ -253,9 +258,17 @@ const ReformaAliquotasCard = () => {
                                 <Campo rotulo="Cliente CNPJ com inscrição estadual (%)" erro={errosCampo.icmsContribuinte} ajuda="Padrão 12%.">
                                     <input type="text" inputMode="decimal" value={form.icmsContribuinte} onChange={e => mudar('icmsContribuinte', e.target.value)} className={inputCls(errosCampo.icmsContribuinte)} />
                                 </Campo>
-                                <Campo rotulo="CPF ou CNPJ sem inscrição (%)" erro={errosCampo.icmsConsumidorFinal} ajuda="Padrão 17%.">
+                                <Campo rotulo="Cliente CPF (%)" erro={errosCampo.icmsConsumidorFinal} ajuda="Padrão 17%.">
                                     <input type="text" inputMode="decimal" value={form.icmsConsumidorFinal} onChange={e => mudar('icmsConsumidorFinal', e.target.value)} className={inputCls(errosCampo.icmsConsumidorFinal)} />
                                 </Campo>
+                                {dados.efetivo?.icmsIsento !== undefined && (
+                                    <Campo rotulo="CNPJ isento de inscrição (%)" erro={errosCampo.icmsIsento}
+                                        ajuda={dados.efetivo.icmsIsentoHerdado
+                                            ? 'Hoje igual ao do CPF (nunca foi definido à parte). Padrão 17%. Se a contabilidade confirmar 12%, troque aqui — o CPF não muda.'
+                                            : 'Padrão 17%. Se a contabilidade confirmar 12%, troque aqui — o CPF não muda.'}>
+                                        <input type="text" inputMode="decimal" value={dados.efetivo.icmsIsentoHerdado && !isentoMexido ? form.icmsConsumidorFinal : form.icmsIsento} onChange={e => { setIsentoMexido(true); mudar('icmsIsento', e.target.value); }} className={inputCls(errosCampo.icmsIsento)} />
+                                    </Campo>
+                                )}
                             </div>
                         </div>
 

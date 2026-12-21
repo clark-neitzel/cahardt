@@ -9,7 +9,7 @@ const R = (rel) => path.join(__dirname, '..', rel);
 const { makeMockPrisma, stubModule, limparCacheContendo } = require('./helpers/mockPrisma');
 
 // ── banco em memória ──
-const db = { clientes: new Map(), fiscal: new Map(), audit: [], indicador: [], hookAntesDeGravar: null };
+const db = { clientes: new Map(), fiscal: new Map(), audit: [], indicador: [], historico: [], faturamento: [], hookAntesDeGravar: null };
 function cliente(uuid, extra = {}) {
     const c = { UUID: uuid, Nome: `Cliente ${uuid}`, Documento: '11222333000181', End_Estado: 'SC', Ativo: true, Indicador_Inscricao_Estadual: null, ...extra };
     db.clientes.set(uuid, c);
@@ -24,7 +24,11 @@ const fakePrisma = makeMockPrisma({
             return { ...c, fiscal: f ? { inscricaoEstadual: f.inscricaoEstadual } : null };
         },
         update: async ({ where, data }) => { db.indicador.push([where.UUID, data.Indicador_Inscricao_Estadual]); Object.assign(db.clientes.get(where.UUID), data); return {}; },
+        // lista da tela: ativos com documento e SEM IE (mesma ideia do `where` do serviço)
+        findMany: async () => [...db.clientes.values()].filter(c => c.Ativo && !(db.fiscal.get(c.UUID)?.inscricaoEstadual)).map(c => ({ ...c, vendedor: null, fiscal: null })),
     },
+    clienteAlteracao: { createMany: async ({ data }) => { db.historico.push(...data); return { count: data.length }; } },
+    $queryRaw: async () => db.faturamento,
     clienteFiscal: {
         findUnique: async ({ where }) => db.fiscal.get(where.clienteUuid) || null,
         // compare-and-swap: só atualiza se o valor atual bate EXATAMENTE com o do filtro (null ou texto)
@@ -52,7 +56,7 @@ test.after(() => { restaurar(); limparCacheContendo(R('services/revisaoIeCliente
 let chamadasSefaz = [];
 const sefaz = (resposta) => svc._injetarConsultor(async (cnpj, uf) => { chamadasSefaz.push([cnpj, uf]); return typeof resposta === 'function' ? resposta(cnpj, uf) : resposta; });
 const HABILITADA = { ok: true, ie: '255372744', situacaoIe: 'HABILITADO', razaoSocial: 'EMPRESA TESTE' };
-function zerar() { db.clientes.clear(); db.fiscal.clear(); db.audit.length = 0; db.indicador.length = 0; db.hookAntesDeGravar = null; chamadasSefaz = []; }
+function zerar() { db.clientes.clear(); db.fiscal.clear(); db.audit.length = 0; db.indicador.length = 0; db.historico.length = 0; db.faturamento = []; db.hookAntesDeGravar = null; chamadasSefaz = []; }
 const U = { id: 'u1', nome: 'Admin Teste' };
 const erroDe = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
 
@@ -206,4 +210,43 @@ test('gravar: falha no AuditLog / no indicador NÃO desfaz a IE já gravada', as
         assert.equal(r.ok, true);
         assert.equal(db.fiscal.get('c1').inscricaoEstadual, '255372744');
     } finally { db.audit.push = original; void log; }
+});
+
+// ── regra do dono (21/12/2026): CNPJ sem IE = PENDENTE ou ISENTO ──
+test('gravar: registra o histórico do cliente (IE e indicador, antes → depois, com o nome de quem gravou)', async () => {
+    zerar(); cliente('c1', { Indicador_Inscricao_Estadual: 'NAO_CONTRIBUINTE' }); sefaz(HABILITADA);
+    await svc.gravar('c1', { ie: '255372744' }, U);
+    const ie = db.historico.find(h => h.campo === 'Inscricao_Estadual');
+    const ind = db.historico.find(h => h.campo === 'Indicador_Inscricao_Estadual');
+    assert.equal(ie.valorNovo, '255372744');
+    assert.equal(ind.valorAntigo, 'NAO_CONTRIBUINTE');
+    assert.equal(ind.valorNovo, 'CONTRIBUINTE');
+    assert.equal(ie.autorNome, 'Admin Teste');
+});
+
+test('listar: situacaoIe PENDENTE/ISENTO, totais (pendentes, isentos, pendentesComCompra) e "ocultar confirmados" esconde SÓ o isento', async () => {
+    zerar();
+    cliente('pend-null', { Indicador_Inscricao_Estadual: null, Documento: '11222333000181' });
+    cliente('pend-nc', { Indicador_Inscricao_Estadual: 'NAO_CONTRIBUINTE', Documento: '45111222000133' });      // NAO_CONTRIBUINTE em CNPJ = pendente
+    cliente('pend-contr', { Indicador_Inscricao_Estadual: 'CONTRIBUINTE', Documento: '12345678000195' });       // contribuinte SEM número = pendente
+    cliente('isento', { Indicador_Inscricao_Estadual: 'CONTRIBUINTE_ISENTO', Documento: '98765432000110' });
+    cliente('cpf', { Documento: '12345678909' });                                                              // CPF fica fora da lista
+    db.faturamento = [
+        { clienteUuid: 'pend-nc', faturamento: 500, pedidosJanela: 2, ultimaData: new Date('2026-12-10T15:00:00Z'), ultimoNumero: 10, ultimoValor: 250 },
+        { clienteUuid: 'isento', faturamento: 900, pedidosJanela: 3, ultimaData: new Date('2026-12-11T15:00:00Z'), ultimoNumero: 11, ultimoValor: 300 },
+    ];
+    const r = await svc.listar({});
+    const sit = Object.fromEntries(r.clientes.map(c => [c.clienteUuid, c.situacaoIe]));
+    assert.deepEqual(sit, { 'pend-null': 'PENDENTE', 'pend-nc': 'PENDENTE', 'pend-contr': 'PENDENTE', isento: 'ISENTO' });
+    assert.equal(r.totalSemIe, 4);
+    assert.equal(r.pendentes, 3);
+    assert.equal(r.isentos, 1);
+    assert.equal(r.pendentesComCompra, 1, 'só o pend-nc comprou entre os pendentes (o isento comprou mas não conta)');
+    // campo legado continua na resposta
+    assert.equal(r.clientes.find(c => c.clienteUuid === 'pend-nc').naoContribuinteConfirmado, true);
+
+    const oculto = await svc.listar({ ocultarConfirmados: true });
+    assert.deepEqual(oculto.clientes.map(c => c.clienteUuid).sort(), ['pend-contr', 'pend-nc', 'pend-null'], 'esconde só o ISENTO — NAO_CONTRIBUINTE continua à vista');
+    assert.equal(oculto.totalSemIe, 4, 'os totais do topo contam o universo antes dos filtros');
+    assert.equal(oculto.pendentes, 3);
 });

@@ -8,12 +8,14 @@
 const prisma = require('../config/database');
 const { ordenarItensPorNome } = require('../utils/ordenarItens');
 const { obsParaCliente } = require('../utils/obsInterna'); // infCpl da NF-e vai ao cliente
+const { higienizarTexto, montarInfoComplementar } = require('../utils/infoComplementarNfe');
 const focusNfe = require('./focusNfeService');
 const { assertNaoAgente } = require('../utils/agenteContexto');
 const { gerarParcelasData, ehPedidoAPrazo } = require('./pedidoCalculos');
 const { normalizarChaveNFeTolerante } = require('../utils/documento');
 const { ncmDoItem } = require('../utils/ncm');
-const { mensagemCadastroIncompleto, documentoNormalizado, ehCPFDoc } = require('../utils/cadastroFiscal');
+const { mensagemCadastroIncompleto, documentoNormalizado, ehCPFDoc, mensagemIePendenteNaNota } = require('../utils/cadastroFiscal');
+const cadastroIeConfig = require('./cadastroIeConfigService'); // chave `cadastro_ie_config` (CNPJ sem IE não emite) — nasce DESLIGADA
 const tributacao = require('./nfeTributacaoService');
 
 const EMITENTE = {
@@ -142,26 +144,27 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const fmtBR = (n) => n.toFixed(2).replace('.', ',');
 
 // ── Informações complementares da DANFE ──────────────────────────────────────
-// Separador '#' vai no XML (a Focus grava '\n' como literal); a DANFE do app (patch do
-// node-pdf-nfe) converte '#' NÃO seguido de dígito em quebra de linha. Por isso 'Pedido #4821',
-// 'BN#12' e 'DEV#3' (# + dígito) ficam inteiros e nenhum outro texto pode conter '#'.
+// Formato (dez/2026, pedido do dono): UMA informação por LINHA ('\n'), com os textos legais separados
+// por uma linha em branco no fim — ver utils/infoComplementarNfe.js (montagem, higiene e leitura).
+// O DANFE oficial da Focus só quebra linha com '\n'; o '#' dos documentos antigos saía literal no PDF.
+// Texto livre (fantasia, observação, nome de produto) passa por `higienizarTexto`: sem '#', CR/LF ou barra+n.
 const _semAcentoMin = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 // Nome fantasia em MAIÚSCULAS (1ª linha das informações) — null se CPF, vazio ou igual à razão social.
 function linhaNomeFantasia(cliente, ehCPF) {
     if (ehCPF || !cliente) return null;
-    const fant = String(cliente.NomeFantasia || '').replace(/#/g, ' ').replace(/\s+/g, ' ').trim();
+    const fant = higienizarTexto(cliente.NomeFantasia);
     if (!fant) return null;
     if (_semAcentoMin(fant) === _semAcentoMin(cliente.Nome)) return null;
     return fant.toUpperCase();
 }
-// Observação do pedido numa linha só (quebras viram espaço; '#' vira espaço — é o separador).
+// Texto livre numa linha só (quebras, '#' e barra+n viram espaço).
 function obsEmUmaLinha(obs) {
-    return String(obs || '').replace(/[\r\n#]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return higienizarTexto(obs);
 }
-// 'Pedido #N' + ' - observação' (mesma linha)
-function linhaComObs(base, obs) {
-    const o = obsEmUmaLinha(obsParaCliente(obs)); // a nota vai ao CLIENTE: sem anotação interna
-    return o ? `${base} - ${o}` : base;
+// Linha "Obs: ..." do pedido (a nota vai ao CLIENTE: sem anotação interna) — null se não houver.
+function linhaObs(obs) {
+    const o = obsEmUmaLinha(obsParaCliente(obs));
+    return o ? `Obs: ${o}` : null;
 }
 
 // Data/hora de Brasília REAL etiquetada -03:00 (UTC puro etiquetado dá rejeição 703).
@@ -262,6 +265,19 @@ function montarCobranca(pedido, total, emissaoYMD) {
 }
 
 /**
+ * Trava da IE (21/12/2026): destinatário CNPJ sem inscrição estadual e sem "Contribuinte Isento" NÃO emite nota.
+ * Devolve a mensagem de bloqueio, ou null quando pode seguir. Só consulta a chave `cadastro_ie_config` quando o
+ * cliente está pendente (cliente em ordem nunca gera leitura); chave DESLIGADA (padrão) ou ilegível = null, ou seja, a
+ * nota sai exatamente como sempre saiu. Exige `cliente.fiscal` carregado (toda emissão já o carrega).
+ */
+async function bloqueioIeDoDestinatario(cliente) {
+    const msg = mensagemIePendenteNaNota(cliente);
+    if (!msg) return null;
+    const cfg = await cadastroIeConfig.lerConfigFresca();
+    return cfg.exigirNaNota ? msg : null;
+}
+
+/**
  * Cadastro fiscal do destinatário — cliente presente, CPF/CNPJ e endereço completos.
  * Extraída de `montarNotaVenda` em 09/2026 (a bonificação com nota usa a MESMA regra).
  * As mensagens vêm de `utils/cadastroFiscal.js` e são IDÊNTICAS às de sempre.
@@ -269,10 +285,12 @@ function montarCobranca(pedido, total, emissaoYMD) {
  * troca o CFOP (5xxx → 6xxx) e o local_destino (1 → 2); sem o idDest=2 a SEFAZ rejeita
  * ("idDest incompatível com a UF de destino").
  */
-function validarCadastroFiscal(cliente) {
+async function validarCadastroFiscal(cliente) {
     if (!cliente) throw new Error('Pedido sem cliente.');
     const msg = mensagemCadastroIncompleto(cliente);
     if (msg) throw new Error(msg);
+    const msgIe = await bloqueioIeDoDestinatario(cliente);
+    if (msgIe) { const e = new Error(msgIe); e.codigo = 'IE_CNPJ'; throw e; }
     const doc = documentoNormalizado(cliente);
     return {
         doc,
@@ -323,7 +341,7 @@ function montarEnderecoDestinatario(cliente) {
 async function montarNotaVenda(pedido, opts = {}) {
     const cfg = await getConfig();
     const cliente = pedido.cliente;
-    const { doc, ehCPF, interestadual } = validarCadastroFiscal(cliente);
+    const { doc, ehCPF, interestadual } = await validarCadastroFiscal(cliente);
     const destinatario = montarDestinatario(cliente, doc, ehCPF);
     const temIE = !ehCPF && !!String(cliente.fiscal?.inscricaoEstadual || '').replace(/\D/g, '');
 
@@ -378,15 +396,15 @@ async function montarNotaVenda(pedido, opts = {}) {
     });
 
     // Dados adicionais — mesmas partes de hoje (app) + textos legais (que o CA acrescentava).
-    // Separador '#' (ver linhaNomeFantasia): a DANFE converte '#' não seguido de dígito em quebra.
-    const linhas = [linhaNomeFantasia(cliente, ehCPF), linhaComObs(`Pedido #${pedido.numero}`, pedido.observacoes)];
+    // Informações complementares: fantasia, pedido e observação em linhas próprias; textos legais embaixo.
+    const proprias = [linhaNomeFantasia(cliente, ehCPF), `Pedido #${pedido.numero}`, linhaObs(pedido.observacoes)];
     const promos = itensValidos.filter(i => i.emPromocao && i.nomePromocao);
-    if (promos.length) linhas.push(`PROMO - ${promos.map(i => i.produto?.nome).filter(Boolean).join('; ')}`);
+    if (promos.length) proprias.push(`PROMO - ${promos.map(i => higienizarTexto(i.produto?.nome)).filter(Boolean).join('; ')}`);
     const cond = (pedido.nomeCondicaoPagamento || '').toLowerCase();
-    if (cond.includes('vendedor respons')) linhas.push('Cobrança: Vendedor responsável');
-    if (cond.includes('escrit') && cond.includes('respons')) linhas.push('Cobrança: Escritório responsável');
+    if (cond.includes('vendedor respons')) proprias.push('Cobrança: Vendedor responsável');
+    if (cond.includes('escrit') && cond.includes('respons')) proprias.push('Cobrança: Escritório responsável');
     // Frase do crédito + textos legais: só no Simples (no regime normal não há informações complementares legais).
-    linhas.push(...tributacao.linhasLegais({ regime: rg.regime, ehCPF, items, aliquotaCreditoSimples: cfg.aliquotaCreditoSimples, textosLegais: cfg.textosLegais }));
+    const legais = tributacao.linhasLegais({ regime: rg.regime, ehCPF, items, aliquotaCreditoSimples: cfg.aliquotaCreditoSimples, textosLegais: cfg.textosLegais });
 
     // Cobrança (quadro FATURA/DUPLICATA) — só nas notas a prazo/boleto.
     // À vista (1 parcela, sem intervalo, sem boleto) → aPrazo=false → nota SEM esses
@@ -421,7 +439,7 @@ async function montarNotaVenda(pedido, opts = {}) {
         valor_total: total,
         formas_pagamento: [formaPag],
         ...cobranca, // numero_fatura/valor_*_fatura/duplicatas — só quando a prazo/boleto
-        informacoes_adicionais_contribuinte: linhas.filter(Boolean).join('#'),
+        informacoes_adicionais_contribuinte: montarInfoComplementar({ proprias, legais }),
         items,
     };
     // Avisos de NCM fora do JSON (não enumerável: não vai à Focus nem ao payloadEnviado).
@@ -459,7 +477,7 @@ async function montarNotaBonificacao(pedido, opts = {}) {
     const rg = await resolverRegimeNota(agora, { forcar: opts.regimeForcado });
     if (rg.regime === 'normal') throw new Error(tributacao.msgRegimeNormal.bonificacao());
     const cliente = pedido.cliente;
-    const { doc, ehCPF, interestadual } = validarCadastroFiscal(cliente);
+    const { doc, ehCPF, interestadual } = await validarCadastroFiscal(cliente);
     const destinatario = montarDestinatario(cliente, doc, ehCPF);
 
     const itensValidos = ordenarItensPorNome((pedido.itens || []).filter(i => Number(i.quantidade) > 0)); // ordem alfabética (numero_item segue)
@@ -499,10 +517,14 @@ async function montarNotaBonificacao(pedido, opts = {}) {
         };
     });
 
-    // Dados adicionais. Separador '#': a DANFE do app converte '#' não seguido de dígito em quebra.
-    const linhas = [linhaNomeFantasia(cliente, ehCPF), 'MERCADORIA ENTREGUE EM BONIFICACAO - SEM COBRANCA AO DESTINATARIO.'];
-    linhas.push(linhaComObs(`Bonificação BN#${pedido.numero}`, pedido.observacoes));
-    linhas.push(...cfg.textosLegais);
+    // Dados adicionais: fantasia, identificação da bonificação e observação em linhas próprias; textos legais embaixo.
+    const proprias = [
+        linhaNomeFantasia(cliente, ehCPF),
+        `Bonificação BN#${pedido.numero}`,
+        linhaObs(pedido.observacoes),
+        'MERCADORIA ENTREGUE EM BONIFICACAO - SEM COBRANCA AO DESTINATARIO.',
+    ];
+    const legais = [...cfg.textosLegais];
     // ⚠️ NÃO acrescentar a frase "PERMITE O APROVEITAMENTO DO CREDITO DE ICMS…": ela é do
     // CSOSN 101 e aqui o CSOSN é 102 (sem crédito) — seria informação falsa na nota.
 
@@ -527,7 +549,7 @@ async function montarNotaBonificacao(pedido, opts = {}) {
         valor_total: total,
         // Sem pagamento — e SEM numero_fatura/duplicatas/valor_*_fatura (não há o que cobrar).
         formas_pagamento: [{ forma_pagamento: '90', valor_pagamento: 0 }],
-        informacoes_adicionais_contribuinte: linhas.filter(Boolean).join('#'),
+        informacoes_adicionais_contribuinte: montarInfoComplementar({ proprias, legais }),
         items,
     };
     // Avisos de NCM fora do JSON (não enumerável: não vai à Focus nem ao payloadEnviado).
@@ -573,7 +595,7 @@ async function montarNotaDevolucaoBonificacao({ dev, pedido, cliente, notaBonif,
         throw err;
     }
     if (!notaBonif) throw new Error('Esta bonificação não tem NF-e autorizada — a devolução fica registrada só no estoque, sem nota fiscal.');
-    const { doc, ehCPF, interestadual } = validarCadastroFiscal(cliente);
+    const { doc, ehCPF, interestadual } = await validarCadastroFiscal(cliente);
     const destinatario = montarDestinatario(cliente, doc, ehCPF);
 
     // Chave da NF-e da bonificação (emitida pelo app: já vem só com os 44 caracteres, mas a
@@ -664,14 +686,14 @@ async function montarNotaDevolucaoBonificacao({ dev, pedido, cliente, notaBonif,
     const cfopRemessa = String(notaBonif.payloadEnviado?.items?.[0]?.cfop || (interestadual ? '6910' : '5910'));
     const dataOrig = notaBonif.criadoEm || pedido.dataVenda;
     const dataOrigBR = dataOrig ? new Date(dataOrig).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null;
-    // Separador '#': a DANFE do app converte '#' não seguido de dígito em quebra.
-    const linhas = [
+    // Fantasia e identificação (BN#/DEV#) em linhas próprias; o resto do documento depois; textos legais embaixo.
+    const proprias = [
         linhaNomeFantasia(cliente, ehCPF),
-        `DEVOLUCAO DE MERCADORIA RECEBIDA EM BONIFICACAO (REMESSA CFOP ${cfopRemessa}) - REFERENTE A NF-e N ${serieOriginal}-${numeroOriginal || ''}${dataOrigBR ? ` DE ${dataOrigBR}` : ''}`.trim(),
         `Bonificação BN#${pedido.numero} - Devolução DEV#${dev.numero}`,
+        `DEVOLUCAO DE MERCADORIA RECEBIDA EM BONIFICACAO (REMESSA CFOP ${cfopRemessa}) - REFERENTE A NF-e N ${serieOriginal}-${numeroOriginal || ''}${dataOrigBR ? ` DE ${dataOrigBR}` : ''}`.trim(),
         'SEM COBRANCA E SEM EFEITO FINANCEIRO - MERCADORIA HAVIA SIDO REMETIDA SEM ONUS AO DESTINATARIO.',
-        ...cfg.textosLegais,
     ];
+    const legais = [...cfg.textosLegais];
     // ⚠️ NUNCA acrescentar a frase "PERMITE O APROVEITAMENTO DO CREDITO DE ICMS…" (CSOSN 101).
 
     const nota = {
@@ -700,7 +722,7 @@ async function montarNotaDevolucaoBonificacao({ dev, pedido, cliente, notaBonif,
         // ("Rejeicao: NF-e com referenciamento de documento a nivel de nota e a nivel de item").
         // Autoriza só por item ou só no cabeçalho (NT 2025.002 v1.53).
         ...(usarRefItem ? {} : { notas_referenciadas: [{ chave_nfe: chaveOriginal }] }),
-        informacoes_adicionais_contribuinte: linhas.filter(Boolean).join('#'),
+        informacoes_adicionais_contribuinte: montarInfoComplementar({ proprias, legais }),
         items,
     };
     return { nota, refItem, avisosNcm };
@@ -1278,7 +1300,7 @@ async function emitirDevolucaoBonificacao(dev, opts = {}) {
         // Só o erro de referência por item deixa motivo gravado (a aba Devoluções mostra
         // "Rejeitada: …" e oferece "Emitir novamente"). Cadastro incompleto etc. sobem
         // sem registro, exatamente como na devolução de venda.
-        if (err && (err.codigo === 'REF_ITEM' || err.codigo === 'REGIME_NORMAL')) {
+        if (err && (err.codigo === 'REF_ITEM' || err.codigo === 'REGIME_NORMAL' || err.codigo === 'IE_CNPJ')) {
             await registrarErroNotaDevolucao({ ref, ambiente, pedidoId: pedido.id, mensagem: err.message });
         }
         throw err;
@@ -1399,6 +1421,13 @@ async function emitirDevolucao(devolucaoId, opts = {}) {
     if (!cliente.End_Estado) faltando.push('UF');
     if (!cliente.End_CEP) faltando.push('CEP');
     if (faltando.length) throw new Error(`Cliente "${cliente.Nome}" com cadastro incompleto: falta ${faltando.join(', ')}.`);
+    // CNPJ sem IE e sem "isento" (chave `cadastro_ie_config`, DESLIGADA por padrão): o motivo fica gravado na nota para a
+    // aba Devoluções mostrar "Rejeitada: …" (a devolução continua registrada — só a nota não sai).
+    const msgIe = await bloqueioIeDoDestinatario(cliente);
+    if (msgIe) {
+        await registrarErroNotaDevolucao({ ref, ambiente, pedidoId: pedido.id, mensagem: msgIe });
+        throw new Error(msgIe);
+    }
 
     // Devolução interestadual (entrada de UF diferente de SC): CFOP 2xxx e local_destino 2.
     const interestadual = String(cliente.End_Estado || '').trim().toUpperCase() !== EMITENTE.uf_emitente;
@@ -1496,13 +1525,14 @@ async function emitirDevolucao(devolucaoId, opts = {}) {
 
     const dataOrig = notaVendaApp?.criadoEm || pedido.dataVenda;
     const dataOrigBR = dataOrig ? new Date(dataOrig).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null;
-    const linhas = [
+    // Fantasia e pedido em linhas próprias; a referência à NF de origem depois; textos legais embaixo.
+    const proprias = [
         linhaNomeFantasia(cliente, ehCPF),
-        `DEVOLUCAO REFERENTE SUA NF N 1-${numeroOriginal || ''}${dataOrigBR ? ` DE ${dataOrigBR}` : ''}`.trim(),
         `Pedido #${pedido.numero}`,
+        `DEVOLUCAO REFERENTE SUA NF N 1-${numeroOriginal || ''}${dataOrigBR ? ` DE ${dataOrigBR}` : ''}`.trim(),
     ];
     // Frase do crédito + textos legais: só no Simples (no regime normal não há informações complementares legais).
-    linhas.push(...tributacao.linhasLegais({ regime: rg.regime, ehCPF, items, aliquotaCreditoSimples: cfg.aliquotaCreditoSimples, textosLegais: cfg.textosLegais }));
+    const legais = tributacao.linhasLegais({ regime: rg.regime, ehCPF, items, aliquotaCreditoSimples: cfg.aliquotaCreditoSimples, textosLegais: cfg.textosLegais });
 
     const nota = {
         natureza_operacao: 'Devolucao de venda',
@@ -1544,7 +1574,7 @@ async function emitirDevolucao(devolucaoId, opts = {}) {
         // ("Rejeicao: NF-e com referenciamento de documento a nivel de nota e a nivel de item").
         // Autoriza só por item ou só no cabeçalho (NT 2025.002 v1.53).
         ...(usarRefItem ? {} : { notas_referenciadas: [{ chave_nfe: chaveOriginal }] }),
-        informacoes_adicionais_contribuinte: linhas.filter(Boolean).join('#'),
+        informacoes_adicionais_contribuinte: montarInfoComplementar({ proprias, legais }),
         items,
     };
 
@@ -1617,7 +1647,7 @@ function resumoNotaParaFront(nota) {
     return { id: nota.id, numero: nota.numero ?? null, serie: nota.serie ?? null, chave: nota.chave ?? null };
 }
 
-module.exports = { emitenteDoRegime, resolverRegimeNota, _resetarAvisoAliquotaPadrao, montarCobranca, linhaNomeFantasia, linhaComObs, montarNotaVenda, montarNotaBonificacao, emitirVenda, emitirDevolucao, sincronizarEventos, consultarAtualizar, consultarPresas, guardarArquivosFiscais, getConfig, notaAutorizadaDoPedido,
+module.exports = { emitenteDoRegime, resolverRegimeNota, bloqueioIeDoDestinatario, _resetarAvisoAliquotaPadrao, montarCobranca, linhaNomeFantasia, linhaObs, montarNotaVenda, montarNotaBonificacao, emitirVenda, emitirDevolucao, sincronizarEventos, consultarAtualizar, consultarPresas, guardarArquivosFiscais, getConfig, notaAutorizadaDoPedido,
     // devolução de BONIFICAÇÃO (09/2026)
     montarNotaDevolucaoBonificacao, emitirDevolucaoBonificacao,
     mapaNotasBonificacaoAutorizadas, notaBonificacaoAutorizada, resumoNotaParaFront,

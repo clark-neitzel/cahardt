@@ -15,18 +15,19 @@ index 55abdc6..f6d982b 100644
          return '';
      }
 diff --git a/node_modules/@alexssmusica/node-pdf-nfe/lib/application/helpers/generate-pdf/nfe/get-dados-adicionais.js b/node_modules/@alexssmusica/node-pdf-nfe/lib/application/helpers/generate-pdf/nfe/get-dados-adicionais.js
-index df4f2b7..c9a0649 100644
+index df4f2b7..1293878 100644
 --- a/node_modules/@alexssmusica/node-pdf-nfe/lib/application/helpers/generate-pdf/nfe/get-dados-adicionais.js
 +++ b/node_modules/@alexssmusica/node-pdf-nfe/lib/application/helpers/generate-pdf/nfe/get-dados-adicionais.js
-@@ -7,11 +7,25 @@ const secao_1 = require("./secao");
+@@ -7,11 +7,26 @@ const secao_1 = require("./secao");
  const titulo_1 = require("./titulo");
  function getDadosAdicionais({ doc, ajusteX, ajusteY, margemEsquerda, margemTopo, margemDireita, larguraDoFormulario, infAdic, finalEspacoDet, earlyClose, fecharAposConteudo }) {
      const maxBottom = 821.8;
 -    const text = infAdic?.infCpl ?? '';
-+    // PATCH CA-Hardt: inclui infAdFisco (MOC 3.1.8). O separador '#' do app vira quebra de linha
-+    // quando NAO seguido de digito ('Pedido #4821' / 'BN#12' / 'DEV#3' ficam inteiros).
++    // PATCH CA-Hardt: inclui infAdFisco (MOC 3.1.8). Quebra de linha: o '\n' real e a sequencia barra+n
++    // (como a Focus grava o '\n' no XML) e, nas notas antigas, o separador '#' quando NAO seguido de digito
++    // ('Pedido #4821' / 'BN#12' / 'DEV#3' ficam inteiros).
 +    const text = ((infAdic?.infAdFisco ? infAdic.infAdFisco + '\n' : '') + (infAdic?.infCpl ?? ''))
-+        .replace(/#(?!\d)/g, '\n')
++        .replace(/\\n|#(?!\d)/g, '\n')
 +        .replace(/[ \t]*\n[ \t]*/g, '\n')
 +        .replace(/\n{2,}/g, '\n')
 +        .trim();
@@ -47,7 +48,7 @@ index df4f2b7..c9a0649 100644
      const fullHeight = doc.heightOfString(text, textOpts);
      const hasOverflow = fullHeight > availableHeight;
      const fecharCedo = (earlyClose || fecharAposConteudo) && !hasOverflow;
-@@ -53,8 +67,10 @@ function getDadosAdicionais({ doc, ajusteX, ajusteY, margemEsquerda, margemTopo,
+@@ -53,8 +68,10 @@ function getDadosAdicionais({ doc, ajusteX, ajusteY, margemEsquerda, margemTopo,
      });
      const textX = margemEsquerda + ajusteX + 1;
      const textY = margemTopo + ajusteY + finalEspacoDet + 17.5;
@@ -59,7 +60,7 @@ index df4f2b7..c9a0649 100644
          return '';
      }
      const heightForText = availableHeight - 9;
-@@ -73,7 +89,7 @@ function getDadosAdicionais({ doc, ajusteX, ajusteY, margemEsquerda, margemTopo,
+@@ -73,7 +90,7 @@ function getDadosAdicionais({ doc, ajusteX, ajusteY, margemEsquerda, margemTopo,
      const splitAt = lastSpace > 0 ? lastSpace : lo;
      const page1Text = text.slice(0, splitAt).trimEnd();
      const remainingText = text.slice(splitAt).trimStart();

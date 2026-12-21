@@ -34,6 +34,7 @@ const contatosSvc = require('./clienteContatoService');
 const inativacao = require('./clienteInativacaoService');
 const whatsCliente = require('./whatsappClienteService');
 const { normalizarDoc, validarDoc, ehCnpj } = require('../utils/documento');
+const { validarIeCnpjNoCadastro } = require('../utils/cadastroFiscal'); // CNPJ sem IE não entra no cadastro (21/12/2026)
 const cidadeService = require('./cidadeService');                       // cidade só da lista oficial (modo estrito)
 const enderecoHistorico = require('./clienteEnderecoHistoricoService'); // trilha do endereço (quem/quando/restaurar)
 
@@ -389,6 +390,22 @@ async function editar(clienteId, body, { agente } = {}) {
     if (tem('telefonePreferido') && String(src.telefonePreferido ?? '').trim()) {
         const v = lerTelefone(src.telefonePreferido, 'telefonePreferido', 'Telefone preferido', uf, erros);
         if (v) preferido = v;
+    }
+
+    // CNPJ sem inscrição estadual não entra no cadastro (regra do dono, 21/12/2026): ou tem IE ou é
+    // "Contribuinte isento". Mesma regra do PATCH /clientes/:uuid do app — só confere quando documento, IE ou
+    // indicador MUDAM (cadastro legado sem IE segue salvando observação/telefone/etc.).
+    if (tem('documento') || tem('inscricaoEstadual') || tem('indicadorIe')) {
+        const msgIe = validarIeCnpjNoCadastro(
+            {
+                Documento: data.Documento !== undefined ? data.Documento : cli.Documento,
+                Indicador_Inscricao_Estadual: 'Indicador_Inscricao_Estadual' in data ? data.Indicador_Inscricao_Estadual : cli.Indicador_Inscricao_Estadual,
+                Inscricao_Estadual: ie !== undefined ? (ie || '') : (cli.fiscal?.inscricaoEstadual ?? ''),
+            },
+            { Documento: cli.Documento, Indicador_Inscricao_Estadual: cli.Indicador_Inscricao_Estadual, Inscricao_Estadual: cli.fiscal?.inscricaoEstadual ?? '' });
+        if (msgIe && !erros.some((e) => e.campo === 'inscricaoEstadual' || e.campo === 'indicadorIe' || e.campo === 'documento')) {
+            erros.push({ campo: 'inscricaoEstadual', mensagem: msgIe });
+        }
     }
 
     if (erros.length) throw erroValidacao(erros);

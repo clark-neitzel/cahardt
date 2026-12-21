@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
@@ -185,6 +186,26 @@ const AvisoRejeicao = ({ pedido }) => {
     );
 };
 
+// CNPJ sem inscrição estadual e sem "isento" (regra do dono, 12/2026): aviso âmbar com atalho para corrigir o cadastro.
+// `cliente.ieNota` e `cliente.uuid` são aditivos (backend antigo não manda → nada aparece / cai na busca por CNPJ).
+// Com uuid abre direto a ficha do cliente; sem uuid, a lista de clientes já buscando pelo CNPJ.
+const ieFaltando = (cliente) => cliente?.ieNota?.ok === false;
+const AvisoIe = ({ cliente }) => {
+    if (!ieFaltando(cliente)) return null;
+    const doc = String(cliente.documento || '').replace(/[^0-9A-Za-z]/g, '');
+    return (
+        <div className="mt-1" data-aviso-ie>
+            <Link
+                to={cliente.uuid ? `/clientes/${cliente.uuid}` : (doc ? `/clientes?search=${encodeURIComponent(doc)}` : '/clientes')}
+                title={cliente.ieNota.motivo || 'CNPJ sem inscrição estadual: preencha a inscrição ou marque como isento no cadastro'}
+                className="inline-flex items-center gap-1 max-w-full px-3 sm:px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700 hover:bg-amber-200 min-h-[44px] sm:min-h-[28px]"
+            >
+                <AlertTriangle className="h-3 w-3" /> CNPJ sem inscrição — corrigir
+            </Link>
+        </div>
+    );
+};
+
 const BadgeDoc = ({ cliente }) => {
     if (!cliente?.documento) return null;
     return (
@@ -235,6 +256,9 @@ const NotasFiscais = () => {
     const [cadastroBloqueio, setCadastroBloqueio] = useState(null); // 403 CADASTRO_A_CORRIGIR ao emitir NF de venda
     const [selecionados, setSelecionados] = useState(() => new Set()); // pedidoIds marcados p/ emitir
     const loteAtivoRef = useRef(false);
+    // Chave "Recusar nota de CNPJ sem inscrição": vem na própria resposta da fila (vale para qualquer usuário).
+    // Só `true` pula pedidos no "Emitir todas"; ausente/false = ninguém é pulado (o servidor decide e recusa uma a uma).
+    const [exigeIeNaNota, setExigeIeNaNota] = useState(false);
 
     const carregar = useCallback(async (silencioso = false) => {
         if (!silencioso) setLoading(true);
@@ -245,6 +269,7 @@ const NotasFiscais = () => {
             const resp = await api.get('/notas-fiscais/fila', { params });
             setAmbiente(resp.data?.ambiente || null);
             setTruncado(Boolean(resp.data?.truncado));
+            setExigeIeNaNota(resp.data?.exigirIeNaNota === true);
             setPedidos(Array.isArray(resp.data?.pedidos) ? resp.data.pedidos : []);
         } catch (e) {
             if (!silencioso) toast.error(msgErroApi(e, 'Erro ao carregar a fila de notas.'));
@@ -278,6 +303,12 @@ const NotasFiscais = () => {
     // ainda não aprovada fica de fora — o backend recusaria uma a uma).
     const pedidosSemNota = useMemo(
         () => pedidos.filter(p => !p.notaCA && !p.nota && p.podeEmitir !== false),
+        [pedidos]
+    );
+
+    // Pedidos que ainda vão emitir (sem nota ou com erro) de CNPJ sem inscrição e sem isento
+    const pedidosSemIe = useMemo(
+        () => pedidos.filter(p => !p.notaCA && (!p.nota || p.nota.status === 'ERRO') && ieFaltando(p.cliente)),
         [pedidos]
     );
 
@@ -367,8 +398,15 @@ const NotasFiscais = () => {
 
     const emitirTodas = async () => {
         // Com checkboxes marcados emite SÓ os selecionados; sem marcação, todas as elegíveis
-        const fila = selecionadosValidos.length > 0 ? selecionadosValidos : pedidosSemNota;
-        if (fila.length === 0) return;
+        const filaBruta = selecionadosValidos.length > 0 ? selecionadosValidos : pedidosSemNota;
+        // Com a chave LIGADA (exigirIeNaNota === true na resposta da fila) os CNPJ pendentes são pulados — o servidor
+        // recusaria um a um. Chave desligada ou ausente: ninguém é pulado.
+        const pulados = exigeIeNaNota === true ? filaBruta.filter(p => ieFaltando(p.cliente)) : [];
+        const fila = pulados.length ? filaBruta.filter(p => !ieFaltando(p.cliente)) : filaBruta;
+        if (fila.length === 0) {
+            if (pulados.length) toast.error(`Nenhuma nota enviada: ${pulados.length} pedido(s) de CNPJ sem inscrição estadual — corrija o cadastro (inscrição ou isento).`, { duration: 9000 });
+            return;
+        }
         loteAtivoRef.current = true;
         let erros = 0;
         try {
@@ -389,8 +427,10 @@ const NotasFiscais = () => {
             loteAtivoRef.current = false;
             setProgressoLote(null);
         }
-        if (erros === 0) toast.success(`${fila.length} nota(s) enviada(s) para emissão.`);
-        else toast(`${fila.length - erros} enviada(s), ${erros} com erro.`, { icon: '⚠️' });
+        const avisoPulados = pulados.length ? ` ${pulados.length} pedido(s) de CNPJ sem inscrição estadual ficaram de fora — corrija o cadastro (inscrição ou isento).` : '';
+        if (erros === 0 && !pulados.length) toast.success(`${fila.length} nota(s) enviada(s) para emissão.`);
+        else if (erros === 0) toast(`${fila.length} nota(s) enviada(s) para emissão.${avisoPulados}`, { icon: '⚠️', duration: 9000 });
+        else toast(`${fila.length - erros} enviada(s), ${erros} com erro.${avisoPulados}`, { icon: '⚠️', duration: 9000 });
         setSelecionados(new Set());
         await carregar(true);
     };
@@ -575,6 +615,20 @@ const NotasFiscais = () => {
                 </div>
             )}
 
+            {/* CNPJ sem inscrição estadual na fila: avisa antes do clique (a nota é recusada se a chave estiver ligada) */}
+            {filtroStatus !== 'canhotos' && filtroStatus !== 'devolucoes' && pedidosSemIe.length > 0 && (
+                <div data-faixa-ie-fila className="mx-3 md:mx-6 mt-3 md:mt-4 flex items-start gap-2 bg-amber-50 border border-amber-300 text-amber-900 rounded-lg px-4 py-3 text-sm">
+                    <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                    <span>
+                        <span className="font-semibold">{pedidosSemIe.length} pedido(s) da fila são de CNPJ sem inscrição estadual.</span>{' '}
+                        {exigeIeNaNota === true
+                            ? 'A nota deles está sendo recusada até o cadastro ter a inscrição ou ser marcado como isento.'
+                            : 'Abra o cadastro do cliente e preencha a inscrição ou marque “Isento de inscrição” — a nota pode ser recusada.'}
+                        {' '}Use o aviso “CNPJ sem inscrição — corrigir” na linha do pedido.
+                    </span>
+                </div>
+            )}
+
             {/* Período grande demais: a lista veio cortada — avisar em vez de esconder notas.
                 Só nas abas da fila: a aba Canhotos mostra o aviso equivalente dela, e os
                 dois juntos viravam dois banners âmbar quase idênticos na mesma tela. */}
@@ -720,6 +774,7 @@ const NotasFiscais = () => {
                                         <div className="text-sm text-gray-900">{p.cliente?.nome || '—'}</div>
                                         <MarcadaPor pedido={p} />
                                         <div className="mt-1"><BadgeDoc cliente={p.cliente} /></div>
+                                        <AvisoIe cliente={p.cliente} />
                                         <div className="flex items-center justify-between mt-2 text-sm">
                                             <span className="text-gray-500">
                                                 {subtituloLinha(p)}
@@ -788,6 +843,7 @@ const NotasFiscais = () => {
                                                     <div>{p.cliente?.nome || '—'}</div>
                                                     <MarcadaPor pedido={p} />
                                                     <div className="mt-0.5"><BadgeDoc cliente={p.cliente} /></div>
+                                                    <AvisoIe cliente={p.cliente} />
                                                 </td>
                                                 <td className="px-5 py-3 text-right font-semibold text-gray-900 whitespace-nowrap">{fmt(p.total)}</td>
                                                 <td className="px-5 py-3">

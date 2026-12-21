@@ -19,7 +19,7 @@ const REGRAS = [
         passos: [
             'Não é falta de dado no app: a SEFAZ recusou o próprio cliente.',
             'Clique em "Conferir na Receita/SEFAZ" abaixo para ver a situação do CNPJ e da inscrição estadual.',
-            'CNPJ baixado/inapto ou IE não habilitada → a empresa do cliente foi encerrada ou está bloqueada. Falar com o cliente: ou ele passa o CNPJ novo, ou a compra é no CPF dele (aí o cadastro vira pessoa física, não contribuinte).',
+            'CNPJ baixado/inapto ou IE não habilitada → a empresa do cliente foi encerrada ou está bloqueada. Falar com o cliente: ou ele passa o CNPJ novo, ou a compra é no CPF dele (aí o cadastro vira pessoa física, sem inscrição estadual).',
             'Cadastro tudo certo na consulta → é bloqueio interno da SEFAZ; só o contador do cliente resolve.',
         ],
     },
@@ -31,7 +31,7 @@ const REGRAS = [
         passos: [
             'Abrir o cadastro do cliente (aba Clientes) e conferir a inscrição estadual.',
             'Use "Conferir na Receita/SEFAZ" abaixo: ele traz a IE que a SEFAZ reconhece para esse CNPJ.',
-            'Cliente que não tem IE (isento ou pessoa física) deve ficar marcado como não contribuinte no cadastro.',
+            'CNPJ que não tem inscrição estadual deve ficar marcado como "Isento de inscrição" no cadastro (e pessoa física, com CPF, não tem IE).',
             'Corrigir o cadastro e clicar em "Reemitir NF-e".',
         ],
     },

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, FileSearch, Search, Loader2, RefreshCw, CheckCircle2, AlertTriangle, Square, Play, Pencil } from 'lucide-react';
+import { ArrowLeft, FileSearch, Search, Loader2, RefreshCw, CheckCircle2, AlertTriangle, Square, Play, Pencil, Copy, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import configNotasService from '../../../services/configNotasService';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -8,9 +8,10 @@ import { useFiltrosSalvos } from '../../../hooks/useFiltrosSalvos';
 import SelectBusca from '../../../components/SelectBusca';
 
 // ── Configurações → Notas → "Clientes sem inscrição estadual" (SÓ admin — espelha `checkAdmin` do backend) ──
-// Em regime normal (01/01/2027) o ICMS de CNPJ COM inscrição estadual (IE) é 12% e sem IE é 17%; nota emitida como
-// "sem IE" para quem tem IE ativa pode ser rejeitada pela SEFAZ. Esta tela lista os CNPJs ativos sem IE no app para
-// conferir. A consulta à SEFAZ só SUGERE; gravar é sempre um clique do admin, por cliente.
+// Regra do dono (21/12/2026): CNPJ ou tem inscrição estadual (IE) ou é ISENTO. Esta tela lista os CNPJs ativos sem IE:
+// PENDENTE = falta decidir (gravar a IE ou marcar isento); ISENTO = já decidido. Nota emitida como "sem IE" para quem tem
+// IE ativa pode ser rejeitada pela SEFAZ. A consulta à SEFAZ só SUGERE; gravar/marcar é sempre um clique do admin, por cliente.
+// A chave "Recusar nota de CNPJ sem inscrição" (GET/PUT /config-notas/cadastro-ie) liga a trava da NOTA e nasce desligada.
 
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 const JANELAS = [30, 60, 90, 180, 365];
@@ -26,6 +27,35 @@ const msgErro = (e, padrao) => e?.response?.data?.error || padrao;
 // Cliente sem estado (UF) no cadastro: o servidor nem tenta a SEFAZ e devolve consultaOk:false com este motivo.
 // Não é "SEFAZ fora do ar" — só dá para gravar a inscrição digitada à mão.
 const semUf = (r) => !!r && !r.consultaOk && /sem UF/i.test(String(r.sugestao?.motivo || ''));
+// Linha resolvida nesta sessão: IE gravada ('gravado') ou marcada como isento ('isento')
+const resolvido = (st) => st?.fase === 'gravado' || st?.fase === 'isento';
+
+// Copia texto (CNPJs): API moderna + plano B para navegador/iPad que recusa
+const copiarTexto = async (texto) => {
+    try {
+        if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(texto); return true; }
+    } catch { /* cai no plano B */ }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = texto;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+    } catch { return false; }
+};
+
+// Situação mostrada na linha: PENDENTE (falta decidir) | ISENTO | null (já tem IE gravada nesta sessão)
+const situacaoDa = (c, st) => (st?.fase === 'gravado' ? null : st?.fase === 'isento' ? 'ISENTO' : (c.situacaoIe || 'PENDENTE'));
+const BadgeSituacao = ({ situacao }) => {
+    if (situacao === 'ISENTO') return <span className="inline-block px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Isento</span>;
+    if (situacao === 'PENDENTE') return <span className="inline-block px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">Falta decidir: inscrição ou isento</span>;
+    return null;
+};
 
 const BadgeRegime = ({ regime }) => {
     const nome = nomeRegime(regime);
@@ -34,13 +64,21 @@ const BadgeRegime = ({ regime }) => {
 };
 
 // Resultado da consulta + ações de gravar (usado igual na tabela e no cartão)
-const PainelCliente = ({ c, st, onGravarSefaz, onGravarManual, onAbrirManual, onFecharManual, onMudarManual, gravando }) => {
+const PainelCliente = ({ c, st, onGravarSefaz, onGravarManual, onAbrirManual, onFecharManual, onMudarManual, onCancelarIsento, onMarcarIsento, gravando }) => {
     if (!st) return null;
     if (st.fase === 'gravado') {
         return (
             <div className="flex items-start gap-2 bg-green-50 border border-green-200 rounded-lg p-3 text-xs text-green-800">
                 <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>Inscrição <span className="font-semibold">{st.ie}</span> gravada{st.origem === 'MANUAL' ? ' (digitada à mão)' : ' (confirmada na SEFAZ)'}. Este cliente já sai com ICMS de contribuinte nas próximas notas.</span>
+            </div>
+        );
+    }
+    if (st.fase === 'isento') {
+        return (
+            <div className="flex items-start gap-2 bg-green-50 border border-green-200 rounded-lg p-3 text-xs text-green-800">
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>Marcado como <span className="font-semibold">isento de inscrição</span>{st.origemIsento === 'SEFAZ' ? ' (a SEFAZ confirmou que não há inscrição).' : st.origemIsento === 'MANUAL' ? ' (sem conferência da SEFAZ, que não respondeu para este CNPJ).' : '.'} A nota deste cliente deixa de ficar pendente por falta de inscrição.</span>
             </div>
         );
     }
@@ -71,7 +109,7 @@ const PainelCliente = ({ c, st, onGravarSefaz, onGravarManual, onAbrirManual, on
             )}
             {r && r.consultaOk && !r.ieAtual && !r.sugestao?.ie && (
                 <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs text-gray-700">
-                    A SEFAZ não encontrou inscrição estadual para este CNPJ{r.sugestao?.motivo ? ` (${r.sugestao.motivo})` : ''}. Pode seguir como cliente sem inscrição (17%).
+                    A SEFAZ não encontrou inscrição estadual para este CNPJ{r.sugestao?.motivo ? ` (${r.sugestao.motivo})` : ''}. Se o cliente realmente não tem inscrição, use “Marcar como isento”.
                 </div>
             )}
             {r && r.consultaOk && !r.ieAtual && r.sugestao?.ie && (
@@ -92,6 +130,22 @@ const PainelCliente = ({ c, st, onGravarSefaz, onGravarManual, onAbrirManual, on
                             Gravar inscrição {r.sugestao.ie}
                         </button>
                     )}
+                </div>
+            )}
+
+            {/* Marcar como isento — confirmação (só aparece depois do clique em "Marcar como isento") */}
+            {st.isento && (
+                <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
+                    <div className="text-xs font-semibold text-gray-800">Marcar {c.nome} como isento de inscrição estadual?</div>
+                    <p className="text-xs text-gray-700">Só faça isso se este CNPJ realmente não tem inscrição (confira no Sintegra). O sistema consulta a SEFAZ antes e recusa se ela mostrar uma inscrição habilitada.</p>
+                    <div className="flex gap-2">
+                        <button onClick={() => onMarcarIsento(c)} disabled={st.isento.marcando}
+                            className="flex-1 md:flex-none px-4 py-2.5 min-h-[44px] bg-primary hover:bg-primaryDark text-white rounded-full font-semibold text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2">
+                            {st.isento.marcando && <Loader2 className="h-4 w-4 animate-spin" />} Sim, marcar como isento
+                        </button>
+                        <button onClick={() => onCancelarIsento(c)} disabled={st.isento.marcando}
+                            className="flex-1 md:flex-none px-4 py-2.5 min-h-[44px] bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-full font-medium text-sm">Cancelar</button>
+                    </div>
                 </div>
             )}
 
@@ -145,7 +199,7 @@ const ClientesSemIe = () => {
     const ehAdmin = !!user?.permissoes?.admin;
 
     // Filtros que a pessoa quer ver de novo ao reabrir. Busca por texto NÃO é salva.
-    const [filtros, setFiltros] = useFiltrosSalvos('clientes-sem-ie', { uf: '', dias: 90, ocultarConfirmados: false });
+    const [filtros, setFiltros] = useFiltrosSalvos('clientes-sem-ie', { uf: '', dias: 90, ocultarConfirmados: false, soComprou: false });
     const [busca, setBusca] = useState('');
     const [buscaAplicada, setBuscaAplicada] = useState('');
 
@@ -153,10 +207,17 @@ const ClientesSemIe = () => {
     const [carregando, setCarregando] = useState(true);
     const [erroLista, setErroLista] = useState('');
     const reqId = useRef(0);
+    // "Só quem comprou" é filtro do app (a lista do servidor já traz `pedidosRecentes` por cliente)
+    const clientes = (dados?.clientes || []).filter(c => !filtros.soComprou || Number(c.pedidosRecentes) > 0);
 
     // uuid → { fase: 'consultando'|'resultado'|'gravando'|'gravado', resultado, erro, manual: {valor, confirmando}, ie, origem }
     const [estado, setEstado] = useState({});
     const patch = (uuid, p) => setEstado(e => ({ ...e, [uuid]: { ...(e[uuid] || {}), ...p } }));
+
+    // Trava da NOTA ("Recusar nota de CNPJ sem inscrição") — GET/PUT /config-notas/cadastro-ie. `null` = ainda lendo; `erro` = leitura falhou.
+    const [cfgIe, setCfgIe] = useState(null);       // { exigirNaNota, atualizadoEm, atualizadoPorNome } | { erro: true } | null
+    const [confirmandoLigar, setConfirmandoLigar] = useState(false);
+    const [salvandoCfgIe, setSalvandoCfgIe] = useState(false);
 
     // Consultar todos
     const [lote, setLote] = useState(null);       // { atual, total } | null
@@ -198,18 +259,28 @@ const ClientesSemIe = () => {
 
     useEffect(() => { if (ehAdmin) carregar(); }, [carregar, ehAdmin]);
 
+    // Lê a chave da trava da nota uma vez. Se falhar, mostra aviso e NÃO deixa mexer (sem chute).
+    useEffect(() => {
+        if (!ehAdmin) return undefined;
+        let vivo = true;
+        configNotasService.getCadastroIe()
+            .then(r => { if (vivo) setCfgIe(r); })
+            .catch(() => { if (vivo) setCfgIe({ erro: true }); });
+        return () => { vivo = false; };
+    }, [ehAdmin]);
+
     // Devolve a resposta do servidor; em falha devolve { falhou: true, status } (status 0 = sem resposta/rede);
     // se o cliente já foi gravado, devolve { ignorado: true } e não mexe na linha ("Resolvido ✓" nunca é sobrescrito).
     const consultar = async (c, { silencioso = false } = {}) => {
-        if (estadoRef.current[c.clienteUuid]?.fase === 'gravado') return { ignorado: true };
+        if (resolvido(estadoRef.current[c.clienteUuid])) return { ignorado: true };
         patch(c.clienteUuid, { fase: 'consultando', erro: '', resultado: null });
         try {
             const r = await configNotasService.consultarIeCliente(c.clienteUuid);
-            if (estadoRef.current[c.clienteUuid]?.fase === 'gravado') return { ignorado: true };
+            if (resolvido(estadoRef.current[c.clienteUuid])) return { ignorado: true };
             patch(c.clienteUuid, { fase: 'resultado', resultado: r, erro: '' });
             return r;
         } catch (e) {
-            if (estadoRef.current[c.clienteUuid]?.fase === 'gravado') return { ignorado: true };
+            if (resolvido(estadoRef.current[c.clienteUuid])) return { ignorado: true };
             patch(c.clienteUuid, { fase: 'resultado', erro: msgErro(e, 'Não foi possível consultar agora. Tente de novo.') });
             if (!silencioso) toast.error(msgErro(e, 'Não foi possível consultar agora.'));
             return { falhou: true, status: e?.response?.status || 0 };
@@ -233,6 +304,61 @@ const ClientesSemIe = () => {
         }
     };
 
+    // Marcar como isento: o clique no botão da linha só ABRE a confirmação; quem grava é o "Sim, marcar como isento".
+    const isentoEmCurso = useRef(new Set()); // trava síncrona: clique duplo não dispara 2 requisições antes do React re-renderizar
+    const marcarIsento = async (c) => {
+        if (isentoEmCurso.current.has(c.clienteUuid)) return;
+        isentoEmCurso.current.add(c.clienteUuid);
+        patch(c.clienteUuid, { erro: '', isento: { marcando: true } });
+        try {
+            const r = await configNotasService.marcarIsentoCliente(c.clienteUuid);
+            patch(c.clienteUuid, { fase: 'isento', isento: null, origemIsento: r?.origem || null, resultado: null, erro: '', manual: null });
+            if (r?.jaEstava) toast('Este cliente já estava marcado como isento.');
+            else {
+                toast.success(`${c.nome} marcado como isento.`);
+                // Placar do topo sem esperar a próxima leitura da lista
+                if (c.situacaoIe !== 'ISENTO') setDados(d => d && ({
+                    ...d,
+                    pendentes: Math.max(0, (d.pendentes ?? 0) - 1),
+                    isentos: (d.isentos ?? 0) + 1,
+                    pendentesComCompra: Math.max(0, (d.pendentesComCompra ?? 0) - (Number(c.pedidosRecentes) > 0 ? 1 : 0)),
+                }));
+            }
+        } catch (e) {
+            // 409: a SEFAZ diz que TEM inscrição habilitada (grave a inscrição) / já tem IE / cadastro mudou no meio.
+            // 400/404/rede: mensagem do servidor. Nada foi gravado em nenhum caso de erro.
+            const msg = msgErro(e, 'Não foi possível marcar como isento agora.');
+            patch(c.clienteUuid, { isento: null, erro: msg });
+            toast.error(msg, { duration: 8000 });
+            if (e?.response?.status === 409 && !/TEM inscri/i.test(msg)) carregar();   // lista velha: recarrega
+        } finally {
+            isentoEmCurso.current.delete(c.clienteUuid);
+        }
+    };
+
+    const copiarCnpjs = async () => {
+        // Só quem ainda precisa de decisão: fora os já isentos e os resolvidos agora há pouco
+        const lista = clientes.filter(c => !resolvido(estado[c.clienteUuid]) && (c.situacaoIe || 'PENDENTE') !== 'ISENTO').map(c => c.cnpjFormatado || c.cnpj);
+        if (!lista.length) { toast('Nenhum CNPJ pendente na lista para copiar.'); return; }
+        const ok = await copiarTexto(lista.join('\n'));
+        if (ok) toast.success(`${lista.length} CNPJ(s) copiado(s), um por linha.`);
+        else toast.error('Não consegui copiar. Tente de novo.');
+    };
+
+    const salvarCfgIe = async (valor) => {
+        setSalvandoCfgIe(true);
+        try {
+            const r = await configNotasService.setCadastroIe(valor);
+            setCfgIe(c => ({ ...(c || {}), exigirNaNota: !!r?.exigirNaNota, atualizadoEm: new Date().toISOString(), atualizadoPorNome: user?.nome || null }));
+            setConfirmandoLigar(false);
+            toast.success(r?.exigirNaNota ? 'Pronto: a nota de CNPJ sem inscrição passa a ser recusada.' : 'Pronto: a nota de CNPJ sem inscrição volta a sair normalmente.');
+        } catch (e) {
+            toast.error(msgErro(e, 'Não foi possível salvar agora. Nada foi alterado.'), { duration: 7000 });
+        } finally {
+            setSalvandoCfgIe(false);
+        }
+    };
+
     const gravarSefaz = (c, ie) => gravar(c, ie, 'SEFAZ');
     const gravarManual = (c, confirmado) => {
         const st = estado[c.clienteUuid];
@@ -242,7 +368,7 @@ const ClientesSemIe = () => {
     };
 
     const consultarTodos = async () => {
-        const lista = (dados?.clientes || []).filter(c => estado[c.clienteUuid]?.fase !== 'gravado');
+        const lista = clientes.filter(c => !resolvido(estado[c.clienteUuid]));
         if (!lista.length) return;
         parar.current = false;
         let falhasSeguidas = 0, comIe = 0, indisponiveis = 0, semEstado = 0, pulados = 0, feitos = 0;
@@ -250,7 +376,7 @@ const ClientesSemIe = () => {
         for (const c of lista) {
             if (parar.current) break;
             // gravado pelo admin durante a rodada: não consulta de novo
-            if (estadoRef.current[c.clienteUuid]?.fase === 'gravado') continue;
+            if (resolvido(estadoRef.current[c.clienteUuid])) continue;
             setLote({ atual: feitos + 1, total: lista.length });
             const r = await consultar(c, { silencioso: true });
             if (r?.ignorado) continue;
@@ -279,7 +405,6 @@ const ClientesSemIe = () => {
         return <div className="p-8 text-center text-red-600 font-bold">Acesso Negado a esta tela.</div>;
     }
 
-    const clientes = dados?.clientes || [];
     const rodando = !!lote;
     const painelProps = {
         onGravarSefaz: gravarSefaz,
@@ -287,27 +412,42 @@ const ClientesSemIe = () => {
         onAbrirManual: (c) => patch(c.clienteUuid, { manual: { valor: '', confirmando: false } }),
         onFecharManual: (c) => patch(c.clienteUuid, { manual: null }),
         onMudarManual: (c, valor, confirmando = false) => patch(c.clienteUuid, { manual: { valor, confirmando } }),
+        onConfirmarIsento: (c) => patch(c.clienteUuid, { isento: { marcando: false } }),
+        onCancelarIsento: (c) => patch(c.clienteUuid, { isento: null }),
+        onMarcarIsento: marcarIsento,
     };
 
     const botaoConsultar = (c) => {
         const st = estado[c.clienteUuid];
         const ocupado = st?.fase === 'consultando';
-        if (st?.fase === 'gravado') return <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Resolvido ✓</span>;
+        if (resolvido(st)) return <span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Resolvido ✓</span>;
+        const podeIsento = (c.situacaoIe || 'PENDENTE') === 'PENDENTE';
         return (
-            <button
-                onClick={() => consultar(c)}
-                disabled={ocupado || rodando}
-                className="w-full md:w-auto px-4 py-2.5 md:py-1.5 min-h-[44px] md:min-h-0 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
-            >
-                {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                {st?.resultado ? 'Consultar de novo' : 'Consultar na SEFAZ'}
-            </button>
+            <div className="flex flex-col md:flex-row gap-2">
+                <button
+                    onClick={() => consultar(c)}
+                    disabled={ocupado || rodando}
+                    className="w-full md:w-auto px-4 py-2.5 md:py-1.5 min-h-[44px] md:min-h-0 bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                >
+                    {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                    {st?.resultado ? 'Consultar de novo' : 'Consultar na SEFAZ'}
+                </button>
+                {podeIsento && (
+                    <button
+                        onClick={() => { if (!isentoEmCurso.current.has(c.clienteUuid)) painelProps.onConfirmarIsento(c); }}
+                        disabled={rodando || !!st?.isento || isentoEmCurso.current.has(c.clienteUuid)}
+                        className="w-full md:w-auto px-4 py-2.5 md:py-1.5 min-h-[44px] md:min-h-0 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-full font-medium text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                    >
+                        <ShieldAlert className="h-4 w-4" /> Marcar como isento
+                    </button>
+                )}
+            </div>
         );
     };
 
     const temPainel = (c) => {
         const st = estado[c.clienteUuid];
-        return !!st && (st.fase === 'consultando' || st.fase === 'gravado' || st.resultado || st.erro || st.manual);
+        return !!st && (st.fase === 'consultando' || resolvido(st) || st.resultado || st.erro || st.manual || st.isento);
     };
 
     return (
@@ -322,19 +462,78 @@ const ClientesSemIe = () => {
             </div>
 
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 text-sm text-gray-600 leading-snug">
-                A partir de 01/01/2027 o ICMS da nota depende da inscrição estadual do cliente:
-                <span className="font-semibold"> CNPJ com inscrição ativa paga 12%</span> e <span className="font-semibold">sem inscrição paga 17%</span>.
-                Hoje, nota emitida como "sem inscrição" para quem tem inscrição ativa pode ser <span className="font-semibold">rejeitada pela SEFAZ</span>.
-                Consulte cada cliente abaixo; o sistema só <span className="font-semibold">sugere</span> — nada é gravado sem o seu clique.
+                <span className="font-semibold">Regra do cadastro:</span> todo CNPJ precisa ter <span className="font-semibold">inscrição estadual</span> ou ser marcado como <span className="font-semibold">isento</span>.
+                Os clientes abaixo estão sem inscrição: os marcados <span className="font-semibold">“Falta decidir”</span> precisam de uma das duas respostas
+                (grave a inscrição ou use “Marcar como isento”); os marcados <span className="font-semibold">“Isento”</span> já estão decididos.
+                A partir de 01/01/2027 o ICMS da nota depende disso: CNPJ com inscrição ativa paga 12%, e o isento usa a alíquota definida em
+                Configurações → Notas → Nota fiscal 2027. Nota emitida como “sem inscrição” para quem tem inscrição ativa pode ser <span className="font-semibold">rejeitada pela SEFAZ</span>.
+                O sistema só <span className="font-semibold">sugere</span> — nada é gravado sem o seu clique.
+            </div>
+
+            {/* Trava da nota: recusar nota de CNPJ sem inscrição (nasce desligada) */}
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm" data-cfg-cadastro-ie>
+                <div className="flex items-center gap-2 px-4 md:px-5 py-3.5 border-b border-gray-100">
+                    <ShieldAlert className="h-4 w-4 text-primary" />
+                    <span className="text-xs font-bold uppercase tracking-widest text-gray-600">Recusar nota de CNPJ sem inscrição</span>
+                </div>
+                <div className="p-4 md:p-5 space-y-3">
+                    {cfgIe === null && <div className="text-sm text-gray-500 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Lendo a configuração…</div>}
+                    {cfgIe?.erro && <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800" role="alert">Não consegui ler esta configuração agora. Atualize a página; nada foi alterado.</div>}
+                    {cfgIe && !cfgIe.erro && (
+                        <>
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="text-sm text-gray-600 leading-snug min-w-0">
+                                    Com a chave <span className="font-semibold">ligada</span>, a nota fiscal de um CNPJ sem inscrição e sem “isento” <span className="font-semibold">não é emitida</span> (a tela de notas avisa qual cliente corrigir).
+                                    Desligada, a nota sai como sempre saiu. O cadastro novo já não aceita CNPJ sem inscrição, com a chave ligada ou não.
+                                </div>
+                                <button
+                                    type="button" role="switch" aria-checked={!!cfgIe.exigirNaNota}
+                                    aria-label="Recusar nota de CNPJ sem inscrição"
+                                    disabled={salvandoCfgIe || confirmandoLigar}
+                                    onClick={() => { if (cfgIe.exigirNaNota) salvarCfgIe(false); else setConfirmandoLigar(true); }}
+                                    className="shrink-0 min-h-[44px] min-w-[56px] flex items-center justify-center rounded-full disabled:opacity-60"
+                                >
+                                    <span className={`relative block h-7 w-12 rounded-full transition-colors ${cfgIe.exigirNaNota ? 'bg-primary' : 'bg-gray-300'}`}>
+                                        <span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${cfgIe.exigirNaNota ? 'translate-x-5' : 'translate-x-0'}`} />
+                                    </span>
+                                </button>
+                            </div>
+                            <div className="text-xs text-gray-500">
+                                Agora: <span className={`font-semibold ${cfgIe.exigirNaNota ? 'text-primaryDark' : 'text-gray-700'}`}>{cfgIe.exigirNaNota ? 'LIGADA — a nota de CNPJ pendente é recusada' : 'desligada — a nota sai normalmente'}</span>
+                                {cfgIe.atualizadoEm ? ` · alterada em ${new Date(cfgIe.atualizadoEm).toLocaleDateString('pt-BR')}${cfgIe.atualizadoPorNome ? ` por ${cfgIe.atualizadoPorNome}` : ''}` : ''}
+                            </div>
+                            {confirmandoLigar && (
+                                <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
+                                    <div className="text-sm font-semibold text-gray-800">Ligar a recusa de nota para CNPJ sem inscrição?</div>
+                                    <p className="text-xs text-gray-700">
+                                        {dados
+                                            ? (dados.pendentesComCompra > 0
+                                                ? <>Hoje há <span className="font-bold">{dados.pendentesComCompra} cliente(s) com compra nos últimos {dados.janelaDias} dias</span> ainda sem decisão (de {dados.pendentes} pendentes no total). A nota deles passa a ser <span className="font-bold">recusada</span> até a inscrição ser gravada ou o cliente ser marcado como isento.</>
+                                                : <>Hoje nenhum cliente que comprou nos últimos {dados.janelaDias} dias está sem decisão ({dados.pendentes} pendentes no total, sem compra recente). Pode ligar com tranquilidade.</>)
+                                            : 'Carregando a lista para contar quantos clientes seriam afetados…'}
+                                    </p>
+                                    <div className="flex gap-2">
+                                        <button onClick={() => salvarCfgIe(true)} disabled={salvandoCfgIe || !dados}
+                                            className="flex-1 md:flex-none px-4 py-2.5 min-h-[44px] bg-primary hover:bg-primaryDark text-white rounded-full font-semibold text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2">
+                                            {salvandoCfgIe && <Loader2 className="h-4 w-4 animate-spin" />} Sim, ligar
+                                        </button>
+                                        <button onClick={() => setConfirmandoLigar(false)} disabled={salvandoCfgIe}
+                                            className="flex-1 md:flex-none px-4 py-2.5 min-h-[44px] bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-full font-medium text-sm">Cancelar</button>
+                                    </div>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
             </div>
 
             {/* KPIs */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
-                    ['Sem inscrição (CNPJ ativos)', dados?.totalSemIe],
-                    ['Na lista, com os filtros', dados?.total],
-                    [`Compraram nos últimos ${dados?.janelaDias ?? filtros.dias} dias`, dados?.comFaturamentoNaJanela],
-                    ['Faturamento desses clientes', dados ? fmtMoeda(dados.faturamentoNaJanela) : null],
+                    ['Falta decidir (sem inscrição e sem isento)', dados?.pendentes],
+                    [`Falta decidir e compraram nos últimos ${dados?.janelaDias ?? filtros.dias} dias`, dados?.pendentesComCompra],
+                    ['Já marcados como isentos', dados?.isentos],
+                    ['Faturamento dos clientes da lista', dados ? fmtMoeda(dados.faturamentoNaJanela) : null],
                 ].map(([rotulo, valor]) => (
                     <div key={rotulo} className="bg-white rounded-xl border border-gray-200 shadow-sm p-3 md:p-4 min-w-0">
                         <div className="text-xs text-gray-500 leading-tight">{rotulo}</div>
@@ -372,16 +571,28 @@ const ClientesSemIe = () => {
                     </div>
                 </div>
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                    <label className="flex items-center gap-2 text-sm text-gray-700 min-h-[44px] md:min-h-0 cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={!!filtros.ocultarConfirmados}
-                            onChange={e => setFiltros(f => ({ ...f, ocultarConfirmados: e.target.checked }))}
-                            disabled={rodando}
-                            className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-                        />
-                        Ocultar quem já foi confirmado como sem inscrição
-                    </label>
+                    <div className="flex flex-col md:flex-row md:items-center gap-x-5">
+                        <label className="flex items-center gap-2 text-sm text-gray-700 min-h-[44px] md:min-h-0 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={!!filtros.ocultarConfirmados}
+                                onChange={e => setFiltros(f => ({ ...f, ocultarConfirmados: e.target.checked }))}
+                                disabled={rodando}
+                                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                            />
+                            Ocultar os já marcados como isentos
+                        </label>
+                        <label className="flex items-center gap-2 text-sm text-gray-700 min-h-[44px] md:min-h-0 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={!!filtros.soComprou}
+                                onChange={e => setFiltros(f => ({ ...f, soComprou: e.target.checked }))}
+                                disabled={rodando}
+                                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                            />
+                            Só quem comprou nos últimos {filtros.dias} dias
+                        </label>
+                    </div>
                     <div className="flex flex-col md:flex-row gap-2">
                         <button
                             onClick={carregar}
@@ -390,13 +601,20 @@ const ClientesSemIe = () => {
                         >
                             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /> Atualizar lista
                         </button>
+                        <button
+                            onClick={copiarCnpjs}
+                            disabled={carregando || rodando || !clientes.length}
+                            className="px-4 py-2.5 md:py-2 min-h-[44px] bg-white border border-primary text-primary hover:bg-mint/40 rounded-full font-medium text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                        >
+                            <Copy className="h-4 w-4" /> Copiar CNPJs
+                        </button>
                         {!rodando ? (
                             <button
                                 onClick={consultarTodos}
                                 disabled={carregando || !clientes.length}
                                 className="px-4 py-2.5 md:py-2 min-h-[44px] bg-primary hover:bg-primaryDark text-white rounded-full shadow-sm font-semibold text-sm disabled:opacity-50 inline-flex items-center justify-center gap-2"
                             >
-                                <Play className="h-4 w-4" /> Consultar todos da tela ({clientes.filter(c => estado[c.clienteUuid]?.fase !== 'gravado').length})
+                                <Play className="h-4 w-4" /> Consultar todos da tela ({clientes.filter(c => !resolvido(estado[c.clienteUuid])).length})
                             </button>
                         ) : (
                             <button
@@ -451,7 +669,7 @@ const ClientesSemIe = () => {
                                     <div><div className="text-gray-500">Último pedido</div><div className="font-semibold text-gray-900">{c.ultimoPedido ? `${fmtDataIso(c.ultimoPedido.data) || '—'}${c.ultimoPedido.numero != null ? ` · #${c.ultimoPedido.numero}` : ''}` : 'sem compra'}</div></div>
                                 </div>
                                 {c.vendedorNome && <div className="text-xs text-gray-500">Vendedor: {c.vendedorNome}</div>}
-                                {c.naoContribuinteConfirmado && <span className="inline-block px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">Já confirmado como sem inscrição</span>}
+                                <div><BadgeSituacao situacao={situacaoDa(c, estado[c.clienteUuid])} /></div>
                                 {botaoConsultar(c)}
                                 {temPainel(c) && <PainelCliente c={c} st={estado[c.clienteUuid]} gravando={!!estado[c.clienteUuid]?.gravando} {...painelProps} />}
                             </div>
@@ -476,7 +694,7 @@ const ClientesSemIe = () => {
                                                 <div className="font-semibold break-words">{c.nome}</div>
                                                 {c.nomeFantasia && c.nomeFantasia !== c.nome && <div className="text-xs text-gray-500 break-words">{c.nomeFantasia}</div>}
                                                 <div className="text-xs text-gray-500">CNPJ {c.cnpjFormatado}{c.cidade ? ` · ${c.cidade}` : ''}{c.uf ? `/${c.uf}` : ''}</div>
-                                                {c.naoContribuinteConfirmado && <span className="inline-block mt-1 px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">Já confirmado como sem inscrição</span>}
+                                                <div className="mt-1"><BadgeSituacao situacao={situacaoDa(c, estado[c.clienteUuid])} /></div>
                                             </td>
                                             <td className="px-5 py-3 text-gray-700">{c.vendedorNome || '—'}</td>
                                             <td className="px-5 py-3 text-gray-700 whitespace-nowrap">{c.ultimoPedido ? `${fmtDataIso(c.ultimoPedido.data) || '—'}${c.ultimoPedido.numero != null ? ` · #${c.ultimoPedido.numero}` : ''}` : 'sem compra'}</td>

@@ -7,6 +7,8 @@ const prisma = require('../config/database');
 const focusNfe = require('../services/focusNfeService');
 const emissao = require('../services/focusNfeEmissaoService');
 const elegibilidade = require('../services/devolucaoElegibilidadeService');
+const { ieNota: ieNotaCliente } = require('../utils/cadastroFiscal');
+const cadastroIeConfig = require('../services/cadastroIeConfigService');
 const notaEmail = require('../services/notaEmailService');
 
 const getPerms = async (userId) => {
@@ -117,7 +119,8 @@ router.get('/fila', checkVer, async (req, res) => {
                 ...(de || ate ? { dataVenda: { ...(de ? { gte: de } : {}), ...(ate ? { lte: ate } : {}) } } : {}),
             },
             include: {
-                cliente: { select: { Nome: true, Documento: true } },
+                // Indicador + IE só alimentam `cliente.ieNota` (CNPJ sem IE e sem isento) — a IE em si não sai na resposta
+                cliente: { select: { UUID: true, Nome: true, Documento: true, Indicador_Inscricao_Estadual: true, fiscal: { select: { inscricaoEstadual: true } } } },
                 itens: { select: { quantidade: true, valor: true } },
                 notasFiscaisApp: true,
                 avisosConversao: { select: { numeroAntigo: true }, orderBy: { createdAt: 'desc' }, take: 1 },
@@ -146,7 +149,8 @@ router.get('/fila', checkVer, async (req, res) => {
                 ...(idsDoPeriodo.size > 0 ? { id: { notIn: [...idsDoPeriodo] } } : {}),
             },
             include: {
-                cliente: { select: { Nome: true, Documento: true } },
+                // Indicador + IE só alimentam `cliente.ieNota` (CNPJ sem IE e sem isento) — a IE em si não sai na resposta
+                cliente: { select: { UUID: true, Nome: true, Documento: true, Indicador_Inscricao_Estadual: true, fiscal: { select: { inscricaoEstadual: true } } } },
                 itens: { select: { quantidade: true, valor: true } },
                 notasFiscaisApp: true,
                 avisosConversao: { select: { numeroAntigo: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 1 },
@@ -188,9 +192,14 @@ router.get('/fila', checkVer, async (req, res) => {
                 podeEmitir: !bloqueioEmissao,
                 bloqueioEmissao,
                 cliente: {
+                    // (12/2026, aditivo) id do cliente — a tela linka a ficha `/clientes/:uuid` dos CNPJs pendentes.
+                    uuid: p.cliente?.UUID || null,
                     nome: p.cliente?.Nome || '—',
                     documento: p.cliente?.Documento || null,
                     tipoDoc: /^\d{11}$/.test(doc) ? 'CPF' : 'CNPJ',
+                    // (12/2026, aditivo) { ok, motivo, status }: ok:false = CNPJ sem IE e sem "isento" — com a chave
+                    // `cadastro_ie_config.exigirNaNota` ligada a nota NÃO sai; a tela pode avisar antes do clique.
+                    ieNota: ieNotaCliente(p.cliente),
                 },
                 notaCA: p.nfeChave ? { chave: p.nfeChave, numero: p.nfeNumero } : null,
                 nota: nota && {
@@ -206,7 +215,11 @@ router.get('/fila', checkVer, async (req, res) => {
         });
         // truncado: o período pediu mais pedidos do que o backstop — a tela avisa o
         // usuário para escolher um período menor em vez de esconder notas em silêncio.
-        res.json({ ambiente, truncado: pedidos.length - convertidosPendentes.length === LIMITE, pedidos: resposta });
+        // (12/2026, aditivo) espelho da chave `cadastro_ie_config.exigirNaNota` para QUALQUER usuário da fila (a rota
+        // `GET /config-notas/cadastro-ie` é só admin): com ela ligada o "Emitir todas" pula os CNPJs `ieNota.ok === false`.
+        // Leitura fresca e FAIL-OPEN (erro/ausente = false) — o próprio service já engole a falha.
+        const exigirIeNaNota = (await cadastroIeConfig.lerConfigFresca()).exigirNaNota === true;
+        res.json({ ambiente, truncado: pedidos.length - convertidosPendentes.length === LIMITE, exigirIeNaNota, pedidos: resposta });
     } catch (e) {
         console.error('[NotasFiscais] fila:', e);
         res.status(500).json({ error: e.message });

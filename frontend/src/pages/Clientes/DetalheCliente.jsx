@@ -20,7 +20,7 @@ import ModalCidadeReceita from '../../components/ModalCidadeReceita';
 import { resolverCidadeDaReceita, erroCidadeNaoCadastrada } from '../../services/cidadeService';
 import CampoWhatsapps from '../../components/CampoWhatsapps';
 import SeloMatrizFilial from '../../components/SeloMatrizFilial';
-import { normalizarDoc, formatarDoc, mascaraDoc, validarDoc } from '../../utils/documento'; // inclui CNPJ ALFANUMÉRICO
+import { normalizarDoc, formatarDoc, mascaraDoc, validarDoc, validarIeCnpjNoCadastro, opcoesIndicadorIe, indicadorIeParaExibir } from '../../utils/documento'; // inclui CNPJ ALFANUMÉRICO
 import { validarNomeCadastro, rotulosNome, tipoDoc } from '../../utils/validarNomeCadastro';
 import toast from 'react-hot-toast';
 import gpsClientesService from '../../services/gpsClientesService';
@@ -127,6 +127,7 @@ const DetalheCliente = () => {
     const podeEditarPontoGps = !!(perms.admin || perms.Pode_Editar_GPS || perms.clientes?.edit || perms.Pode_Executar_Entregas);
     const [cliente, setCliente] = useState(null);
     const [atualizandoRegime, setAtualizandoRegime] = useState(false);
+    const [erroIe, setErroIe] = useState(''); // CNPJ sem inscrição estadual (nem isento) — mesma regra do servidor
     // Backend: admin OU clientes.edit (sem o Pode_Editar_GPS do podeEditarCadastroCA)
     const podeAtualizarRegime = !!(perms.admin || perms.clientes?.edit);
     const atualizarRegime = async () => {
@@ -422,6 +423,7 @@ const DetalheCliente = () => {
                 End_Estado: r.endereco?.uf || f.End_Estado,
                 End_CEP: r.endereco?.cep || f.End_CEP
             }));
+            if (r.inscricaoEstadual || r.indicadorIeSugerido) setErroIe('');
             // Cidade NUNCA entra fora do cadastro oficial (o resto do endereço já entrou acima).
             if (r.endereco?.cidade) {
                 const rc = await resolverCidadeDaReceita({ cidade: r.endereco.cidade, uf: r.endereco.uf });
@@ -430,7 +432,7 @@ const DetalheCliente = () => {
             }
             const ieMsg = r.inscricaoEstadual
                 ? `IE encontrada na SEFAZ: ${r.inscricaoEstadual}`
-                : (r.ieConsulta?.ok ? 'SEFAZ: sem IE (não contribuinte).' : 'IE não consultada automaticamente — confira manualmente.');
+                : (r.ieConsulta?.ok ? 'SEFAZ: sem IE — o indicador foi sugerido como "Isento de inscrição".' : 'IE não consultada automaticamente — confira manualmente.');
             alert(`Dados atualizados a partir da ${r.fonte} (situação: ${r.situacao || '?'}).\n${ieMsg}\n\nConfira os campos e clique em Salvar para gravar.`);
         } catch (e) {
             alert('Falha na consulta: ' + (e.response?.data?.erro || e.message));
@@ -471,8 +473,21 @@ const DetalheCliente = () => {
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) erros.push('E-mail inválido');
         if (celular && (celular.length < 10 || celular.length > 11)) erros.push('Celular deve ter 10 ou 11 dígitos (com DDD)');
         if (ie && uf === 'SC' && ie.length !== 9) erros.push('Inscrição Estadual de SC deve ter 9 dígitos');
+        // CNPJ sem inscrição: ou tem a IE ou é Isento. Mesmo critério do servidor — só confere quando documento,
+        // IE ou indicador MUDARAM em relação ao salvo (cadastro antigo pendente segue salvando outros campos).
+        const msgIe = podeEditarCadastroCA && doc && validarDoc(doc)
+            ? validarIeCnpjNoCadastro(
+                { documento: doc, inscricaoEstadual: ie, indicador: formData.Indicador_Inscricao_Estadual },
+                { documento: cliente.Documento, inscricaoEstadual: cliente.Inscricao_Estadual, indicador: cliente.Indicador_Inscricao_Estadual })
+            : null;
+        if (msgIe) erros.push(msgIe);
+        setErroIe(msgIe || '');
         if (erros.length) {
             alert('Corrija antes de salvar:\n• ' + erros.join('\n• '));
+            if (msgIe) {
+                setAbaAtiva('operacional');
+                setTimeout(() => document.getElementById('campo-ie-cliente')?.focus(), 80);
+            }
             return;
         }
 
@@ -507,6 +522,12 @@ const DetalheCliente = () => {
                 setAbrirCadastroCidade({ nome: ec.cidade, n: Date.now() });
                 return;
             }
+            if (error.response?.data?.codigo === 'CNPJ_SEM_IE') {
+                // Mensagem pronta do servidor — mostrada junto do campo da inscrição
+                setErroIe(error.response.data.error);
+                setAbaAtiva('operacional');
+                setTimeout(() => document.getElementById('campo-ie-cliente')?.focus(), 80);
+            }
             alert('Erro ao atualizar cliente: ' + (error.response?.data?.error || error.message));
         }
     };
@@ -540,6 +561,15 @@ const DetalheCliente = () => {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 el.focus();
             }
+        }, 80);
+    };
+
+    // "Corrigir agora" da faixa de CNPJ sem inscrição: abre a aba Cadastro e põe o cursor no campo da IE.
+    const irParaCampoIe = () => {
+        setAbaAtiva('operacional');
+        setTimeout(() => {
+            const el = document.getElementById('campo-ie-cliente');
+            if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
         }, 80);
     };
 
@@ -678,6 +708,26 @@ const DetalheCliente = () => {
                     </div>
                     {podeEditarCadastroCA && (
                         <button type="button" onClick={irParaCampoCorrigir}
+                            className="min-h-[44px] sm:min-h-0 px-4 py-2 rounded-full bg-white border border-current text-sm font-semibold shrink-0">
+                            Corrigir agora
+                        </button>
+                    )}
+                </div>
+            )}
+
+            {/* CNPJ sem inscrição estadual e sem "isento" — a nota não sai (quando a trava da nota está ligada). Não bloqueia salvar. */}
+            {cliente.ieNota && cliente.ieNota.ok === false && formData.ehCliente && (
+                <div data-faixa-ie-pendente
+                    className="mb-4 rounded-xl border bg-amber-50 border-amber-300 text-amber-900 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                    <div className="flex items-start gap-2 flex-1 min-w-0">
+                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                        <div className="text-sm min-w-0">
+                            <p className="font-bold">CNPJ sem inscrição estadual</p>
+                            <p className="text-xs opacity-90 mt-0.5">Preencha a inscrição estadual ou marque “Isento de inscrição” no cadastro. Sem isso a nota fiscal deste cliente pode ser recusada.</p>
+                        </div>
+                    </div>
+                    {podeEditarCadastroCA && (
+                        <button type="button" onClick={irParaCampoIe}
                             className="min-h-[44px] sm:min-h-0 px-4 py-2 rounded-full bg-white border border-current text-sm font-semibold shrink-0">
                             Corrigir agora
                         </button>
@@ -1636,12 +1686,13 @@ const DetalheCliente = () => {
                         </div>
                         <div>
                             <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Inscrição Estadual</label>
-                            <input type="text" inputMode="numeric" maxLength={14}
-                                className="block w-full border border-gray-200 rounded-lg p-2.5 text-sm bg-white text-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            <input id="campo-ie-cliente" type="text" inputMode="numeric" maxLength={14}
+                                className={`block w-full border rounded-lg p-2.5 text-sm bg-white text-gray-900 focus:ring-2 focus:ring-blue-500 focus:border-transparent ${erroIe ? 'border-red-500' : 'border-gray-200'}`}
                                 placeholder={(formData.End_Estado || '').toUpperCase() === 'SC' ? '9 dígitos (SC)' : 'Só números'}
                                 value={formData.Inscricao_Estadual}
-                                onChange={(e) => setFormData({ ...formData, Inscricao_Estadual: e.target.value.replace(/\D/g, '') })}
+                                onChange={(e) => { setFormData({ ...formData, Inscricao_Estadual: e.target.value.replace(/\D/g, '') }); setErroIe(''); }}
                             />
+                            {erroIe && <p className="mt-1 text-xs font-medium text-red-600" role="alert">{erroIe}</p>}
                             <button type="button" onClick={abrirSintegra}
                                 className="mt-1 inline-flex items-center text-xs text-blue-500 hover:text-blue-700 font-medium">
                                 <ExternalLink className="h-3 w-3 mr-1" /> Consultar Sintegra SC
@@ -1651,13 +1702,11 @@ const DetalheCliente = () => {
                             <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">Indicador de IE</label>
                             <SelectBusca
                                 className="w-full"
-                                value={formData.Indicador_Inscricao_Estadual}
-                                onChange={(e) => setFormData({ ...formData, Indicador_Inscricao_Estadual: e.target.value })}
+                                value={indicadorIeParaExibir(formData.Indicador_Inscricao_Estadual)}
+                                onChange={(e) => { setFormData({ ...formData, Indicador_Inscricao_Estadual: e.target.value }); setErroIe(''); }}
                             >
                                 <option value="">— Selecionar —</option>
-                                <option value="CONTRIBUINTE">Contribuinte</option>
-                                <option value="CONTRIBUINTE_ISENTO">Contribuinte Isento</option>
-                                <option value="NAO_CONTRIBUINTE">Não Contribuinte</option>
+                                {opcoesIndicadorIe(formData.Documento, formData.Indicador_Inscricao_Estadual).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                             </SelectBusca>
                         </div>
                         {clienteEhPJ(cliente) && (

@@ -14,12 +14,13 @@ process.env.FOCUS_NFE_AMBIENTE = 'producao';
 const CHAVE_V = '42' + '2701' + '08766459000102' + '55001' + '000000321' + '1' + '12345678' + '0';
 // textosLegais do banco REAL carrega a frase do Simples — no regime normal NÃO pode sair.
 const CFG_FOCUS = { aliquotaCreditoSimples: 3.82, ncmPadrao: '19022000', textosLegais: ['DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL.', 'NAO GERA DIREITO A CREDITO FISCAL DE IPI.'] };
-let cfgRegime = null, cfgReforma = null, notaOrigem = null, notaBonif = null, DEV = null, capturado = null, refItemModo = 'sempre';
+let cfgIe = null, cfgRegime = null, cfgReforma = null, notaOrigem = null, notaBonif = null, DEV = null, capturado = null, refItemModo = 'sempre';
 prisma.appConfig.findUnique = async ({ where }) => {
     if (where.key === 'focus_nfe_config') return { value: CFG_FOCUS };
     if (where.key === 'nfe_devolucao_ref_item') return { value: refItemModo };
     if (where.key === 'nfe_regime_emitente') return cfgRegime === undefined ? null : (cfgRegime === null ? null : { value: cfgRegime });
     if (where.key === 'nfe_reforma_aliquotas') return cfgReforma === null ? null : { value: cfgReforma };
+    if (where.key === 'cadastro_ie_config') return cfgIe === null ? null : { value: cfgIe };
     return null;
 };
 prisma.devolucao.findUnique = async () => DEV;
@@ -47,6 +48,8 @@ const CLI = {
     cnpjIE: { ...cliBase, Documento: '11222333000181', fiscal: { inscricaoEstadual: '255372744' } },
     cpf: { ...cliBase, Nome: 'JOAO DA SILVA', NomeFantasia: null, Documento: '12345678909', fiscal: null },
     cnpjSemIE: { ...cliBase, Documento: '11222333000181', fiscal: { inscricaoEstadual: '' } },
+    cnpjIsento: { ...cliBase, Documento: '11222333000181', Indicador_Inscricao_Estadual: 'CONTRIBUINTE_ISENTO', fiscal: null },
+    cnpjNaoContr: { ...cliBase, Documento: '11222333000181', Indicador_Inscricao_Estadual: 'NAO_CONTRIBUINTE', fiscal: { inscricaoEstadual: '' } },
     cnpjPR: { ...cliBase, Documento: '45111222000133', End_Estado: 'PR', End_Cidade: 'Curitiba', fiscal: { inscricaoEstadual: '9012345678' } },
 };
 const itens3 = (ncm3 = '19022000') => [
@@ -331,6 +334,86 @@ function resumo(nota) {
     e = await erroDe(() => svc.emitirDevolucao('dev1'));
     ok(/emitida no Simples/.test(e || ''), 'HOMOLOGAÇÃO: a data de virada da config vale também para classificar a nota de ORIGEM (nota de jan/2027 = Simples)');
     process.env.FOCUS_NFE_AMBIENTE = 'producao'; cfgRegime = null;
+
+    console.log('\n=== 14. CNPJ sem IE: isento (alíquota própria) e trava da nota (chave cadastro_ie_config) ===');
+    cfgRegime = null; cfgReforma = null; cfgIe = null;
+    t('2027-01-05T15:00:00Z');
+    // 14a: isento = 17% por padrão (herda o do CPF); com `icmsIsento` gravado vale o novo; CPF e CNPJ com IE não mudam
+    n = await svc.montarNotaVenda(ped('cnpjIsento'));
+    ok(n.items.every(i => i.icms_aliquota === 17), 'ISENTO: ICMS 17% por padrão');
+    ok(n.indicador_inscricao_estadual_destinatario === 2 && !('inscricao_estadual_destinatario' in n), 'ISENTO: payload do destinatário intocado (indicador 2, sem tag de IE)');
+    cfgReforma = { icmsConsumidorFinal: 18 };
+    n = await svc.montarNotaVenda(ped('cnpjIsento')); ok(n.items.every(i => i.icms_aliquota === 18), 'ISENTO sem `icmsIsento` gravado HERDA o ICMS do CPF (18%) — igual a hoje');
+    cfgReforma = { icmsIsento: 12 };
+    n = await svc.montarNotaVenda(ped('cnpjIsento')); ok(n.items.every(i => i.icms_aliquota === 12), 'ISENTO com `icmsIsento` = 12 sai a 12%');
+    n = await svc.montarNotaVenda(ped('cnpjNaoContr')); ok(n.items.every(i => i.icms_aliquota === 12), 'CNPJ sem IE (NAO_CONTRIBUINTE, pendente) usa a MESMA alíquota do isento');
+    n = await svc.montarNotaVenda(ped('cpf')); ok(n.items.every(i => i.icms_aliquota === 17), 'CPF NÃO é afetado por `icmsIsento` (17%)');
+    n = await svc.montarNotaVenda(ped('cnpjIE')); ok(n.items.every(i => i.icms_aliquota === 12), 'CNPJ com IE NÃO é afetado por `icmsIsento` (12%)');
+    // devolução espelha a nota original do isento (12%) mesmo depois de a config mudar
+    const vendaIsento = await svc.montarNotaVenda(ped('cnpjIsento'));
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 350, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: vendaIsento };
+    cfgReforma = { icmsIsento: 20 }; t('2027-01-09T15:00:00Z');
+    DEV = devDe('cnpjIsento'); capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado.items.every(i => i.icms_aliquota === 12), 'devolução do ISENTO espelha a alíquota da nota original (12%), não a da config atual (20%)');
+    cfgReforma = null;
+
+    // 14b: chave DESLIGADA (padrão) — CNPJ pendente emite exatamente como hoje (venda e devolução)
+    t('2027-01-05T15:00:00Z'); cfgIe = null;
+    n = await svc.montarNotaVenda(ped('cnpjSemIE'));
+    ok(n.indicador_inscricao_estadual_destinatario === 2 && n.items.every(i => i.icms_aliquota === 17), 'chave DESLIGADA: CNPJ sem IE emite como sempre (indicador 2, 17%)');
+    cfgIe = { exigirNaNota: false };
+    n = await svc.montarNotaVenda(ped('cnpjNaoContr')); ok(!!n.items.length, 'chave explicitamente false: também emite');
+    const vendaPend = await svc.montarNotaVenda(ped('cnpjSemIE'));
+    notaOrigem = { status: 'AUTORIZADO', chave: CHAVE_V, numero: 351, serie: 1, criadoEm: new Date('2027-01-05T15:00:00Z'), payloadEnviado: vendaPend };
+    t('2027-01-09T15:00:00Z');
+    DEV = devDe('cnpjSemIE'); capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado && capturado.items.every(i => i.icms_aliquota === 17), 'chave DESLIGADA: devolução de CNPJ sem IE sai como sempre');
+
+    // 14c: chave LIGADA — pendente é recusado; IE, isento e CPF seguem
+    cfgIe = { exigirNaNota: true }; t('2027-01-05T15:00:00Z');
+    const MSG = /Cliente "CLIENTE TESTE LTDA" com CNPJ sem inscrição estadual: preencha a inscrição ou marque como isento no cadastro/;
+    for (const cli of ['cnpjSemIE', 'cnpjNaoContr']) {
+        e = await erroDe(() => svc.montarNotaVenda(ped(cli))); console.log(`  venda ${cli}: ${e}`);
+        ok(MSG.test(e || ''), `chave LIGADA: venda de ${cli} é recusada com a mensagem`);
+    }
+    // bonificação: em regime normal ela já falha fechada (aguardando a contabilidade); a trava da IE é provada em dezembro (Simples)
+    t('2026-12-20T15:00:00Z');
+    e = await erroDe(() => svc.montarNotaBonificacao(ped('cnpjSemIE', { bonificacao: true }))); ok(MSG.test(e || ''), 'chave LIGADA: bonificação de CNPJ sem IE é recusada com a mensagem (dezembro/Simples)');
+    cfgIe = null; n = await svc.montarNotaBonificacao(ped('cnpjSemIE', { bonificacao: true })); ok(n.indicador_inscricao_estadual_destinatario === 2, 'chave desligada: a mesma bonificação emite como sempre');
+    cfgIe = { exigirNaNota: true }; t('2027-01-05T15:00:00Z');
+    for (const [cli, ind] of [['cnpjIE', 1], ['cnpjIsento', 2], ['cpf', 9]]) {
+        n = await svc.montarNotaVenda(ped(cli)); ok(n.indicador_inscricao_estadual_destinatario === ind, `chave LIGADA: ${cli} segue emitindo (indicador ${ind})`);
+    }
+    // devolução de venda: recusa, motivo gravado na NotaFiscalApp (aba Devoluções), travas do processo sensível intactas
+    t('2027-01-09T15:00:00Z');
+    DEV = devDe('cnpjSemIE'); ultimoErroGravado = null; capturado = null;
+    e = await erroDe(() => svc.emitirDevolucao('dev1')); console.log('  devolução cnpjSemIE: ' + e);
+    ok(MSG.test(e || ''), 'chave LIGADA: devolução de CNPJ sem IE é recusada com a mensagem');
+    ok(ultimoErroGravado === e, 'chave LIGADA: motivo GRAVADO na NotaFiscalApp (aba Devoluções mostra "Rejeitada: …" e oferece reemitir)');
+    ok(capturado === null, 'chave LIGADA: nada foi enviado/gravado como payload');
+    DEV = devDe('cnpjIsento'); notaOrigem = { ...notaOrigem, payloadEnviado: vendaIsento }; capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado && capturado.indicador_inscricao_estadual_destinatario === 2, 'chave LIGADA: devolução do ISENTO emite normalmente');
+    DEV = devDe('cnpjIE'); notaOrigem = { ...notaOrigem, payloadEnviado: await (async () => { t('2027-01-05T15:00:00Z'); const v = await svc.montarNotaVenda(ped('cnpjIE')); t('2027-01-09T15:00:00Z'); return v; })() }; capturado = null; await svc.emitirDevolucao('dev1');
+    ok(capturado && capturado.indicador_inscricao_estadual_destinatario === 1, 'chave LIGADA: devolução de CNPJ com IE emite normalmente');
+    DEV = devDe('cnpjSemIE', { especial: true }); ok(/especial/i.test(await erroDe(() => svc.emitirDevolucao('dev1')) || ''), 'chave LIGADA: trava "especial nunca emite" segue valendo (vem antes da IE)');
+    DEV = devDe('cnpjSemIE'); DEV.status = 'REVERTIDA'; ok(/revertida/i.test(await erroDe(() => svc.emitirDevolucao('dev1')) || ''), 'chave LIGADA: trava "só ATIVA" segue valendo');
+    // devolução de bonificação com a chave ligada: o motivo também fica gravado
+    t('2026-12-20T15:00:00Z'); process.env.FOCUS_NFE_AMBIENTE = 'homologacao';
+    const bonSimples = { id: 'nb2', pedidoId: 'ped1', status: 'AUTORIZADO', tipo: 'BONIFICACAO', chave: CHAVE_V, numero: 360, serie: 1, criadoEm: new Date('2026-12-14T15:00:00Z'), payloadEnviado: { items: [] } };
+    notaBonif = bonSimples;
+    DEV = { id: 'dev3', numero: 9, status: 'ATIVA', tipo: 'ESPECIAL', notaDevolucaoCA: null, cliente: CLI.cnpjSemIE, itens: itens3().map(i => ({ id: 'd' + i.id, produtoId: i.produtoId, quantidade: 1, valorUnitario: i.valor, produto: i.produto })), pedidoOriginal: { ...ped('cnpjSemIE', { bonificacao: true }), especial: false } };
+    ultimoErroGravado = null;
+    e = await erroDe(() => svc.emitirDevolucao('dev3')); console.log('  devolução de bonificação cnpjSemIE: ' + e);
+    ok(MSG.test(e || '') && ultimoErroGravado === e, 'chave LIGADA: devolução de BONIFICAÇÃO de CNPJ sem IE recusada e motivo gravado');
+    notaBonif = null; process.env.FOCUS_NFE_AMBIENTE = 'producao'; cfgIe = null; cfgReforma = null;
+    // chave ilegível = desligada (fail-open): erro ao ler NÃO derruba a emissão
+    const lerOrig = prisma.appConfig.findUnique;
+    prisma.appConfig.findUnique = async (a) => { if (a.where.key === 'cadastro_ie_config') throw new Error('banco fora'); return lerOrig(a); };
+    const errOrig = console.error; console.error = () => {};
+    t('2027-01-05T15:00:00Z');
+    n = await svc.montarNotaVenda(ped('cnpjSemIE'));
+    console.error = errOrig; prisma.appConfig.findUnique = lerOrig;
+    ok(n.items.length === 3, 'chave ilegível = DESLIGADA (fail-open): a nota sai');
 
     console.log(falhas ? `\nRESULTADO: ${falhas} FALHA(S)` : '\nRESULTADO: tudo certo');
     process.exit(falhas ? 1 : 0);

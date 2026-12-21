@@ -718,6 +718,10 @@ volta o erro com `sugestoes`; UF 2 letras; CEP 8 dígitos; grava a trilha do end
 (segmento, ativo; auditado como no app) e `tabelasPermitidas: [ids]` (ativas; a favorita entra junto).
 `contatos: [{ id, telefone?, nome?, papel? }]` corrige número e/ou nome/papel da pessoa do WhatsApp.
 Fica de fora: ponto GPS (aprovação do módulo de GPS), reativar, indicação, ciclo/insight e "também fornecedor".
+**21/12/2026 — CNPJ sem inscrição estadual.** Quando `documento`, `inscricaoEstadual` ou `indicadorIe` mudam e o resultado é um
+CNPJ sem inscrição e sem `CONTRIBUINTE_ISENTO`, o PATCH devolve `400 DADOS_INVALIDOS` com
+`erros: [{ campo: 'inscricaoEstadual', mensagem }]` e nada é gravado: ou informe a `inscricaoEstadual`, ou mande
+`indicadorIe: "CONTRIBUINTE_ISENTO"`. Cadastro legado sem IE segue aceitando edição de outros campos (observação, telefone etc.).
 `GET /v1/cadastro-opcoes` passou a trazer `categorias`, `canais` e `indicadoresIe`; a ficha (`GET /v1/clientes/:id/ficha`)
 traz em `cliente` os campos separados `nomeFantasia`, `enderecoCampos`, `inscricaoEstadual`, `indicadorIe`, `observacoes`,
 `observacaoComercial`, `canais` e `categoria`. A ficha da API da IA (`POST /cliente/ficha`) passou a trazer `cliente.id`.

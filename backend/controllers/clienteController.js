@@ -3,6 +3,7 @@ const prisma = require('../config/database');
 const consultaCnpjService = require('../services/consultaCnpjService');
 const { normalizarDoc, validarDoc, ehCnpj, ehCpf } = require('../utils/documento');
 const nomeCadastroSvc = require('../services/clienteNomeCadastroService'); // "cadastro a corrigir" derivado + chave + trava
+const { validarIeCnpjNoCadastro } = require('../utils/cadastroFiscal'); // CNPJ sem IE não entra no cadastro (21/12/2026)
 const nomeCadastro = require('../utils/nomeCadastro'); // regra única: CPF = nome+sobrenome; CNPJ = razão+fantasia
 const { normalizarCidade, chaveCidade } = require('../utils/cidade');
 const { agruparCidades, variantesDasCidades } = require('../utils/clienteCidadeFiltro'); // filtro/menu de cidade por CHAVE (Joinville = joinville = JOINVILLE) // grafia oficial da cidade (Fase 1 — blindagem da escrita)
@@ -322,8 +323,9 @@ const clienteController = {
                 take: Number(limit),
                 orderBy: { Nome: 'asc' },
                 include: {
-                    // Só os campos de regime (sem IE): achatado em `regimeFiscal` abaixo
-                    fiscal: { select: require('../services/regimeTributarioService').SELECT_REGIME },
+                    // Campos de regime (achatados em `regimeFiscal` abaixo) + a IE, que só alimenta `ieNota`
+                    // (a IE em si NÃO sai na lista — `fiscal` é removido do item antes da resposta).
+                    fiscal: { select: { ...require('../services/regimeTributarioService').SELECT_REGIME, inscricaoEstadual: true } },
                     vendedor: {
                         select: {
                             id: true,
@@ -389,7 +391,7 @@ const clienteController = {
             // escalares do Cliente e vêm no `include` acima).
             // Serve à bonificação COM NOTA: o vendedor vê na hora o que falta no
             // cadastro, em vez de descobrir com a nota travada no Financeiro.
-            const { fiscalApto } = require('../utils/cadastroFiscal');
+            const { fiscalApto, ieNota: ieNotaCliente } = require('../utils/cadastroFiscal');
             const { paraRegimeFiscal } = require('../services/regimeTributarioService');
             // `cadastroACorrigir` (11/2026, aditivo): null se ok; senão { tipo, campo, mensagem, bloqueia }.
             // Calculado do próprio registro (Documento/Nome/NomeFantasia) — sem query extra além da chave
@@ -406,6 +408,9 @@ const clienteController = {
                 aConfirmar: situacaoMap.get(c.UUID)?.aConfirmar || null,
                 bloqueiaVenda: situacaoMap.get(c.UUID)?.bloqueiaVenda || false,
                 fiscalApto: fiscalApto(c),
+                // `ieNota` (12/2026, aditivo): { ok, motivo, status } — CNPJ sem IE e sem "isento" = ok:false.
+                // Calculado do próprio registro (Documento + IE + indicador), sem query extra.
+                ieNota: ieNotaCliente({ ...c, fiscal }),
                 cadastroACorrigir: nomeCadastroSvc.cadastroACorrigir(c, cfgNome)
             }));
 
@@ -579,6 +584,8 @@ const clienteController = {
 
             // Pode receber nota fiscal? (só adição — ver comentário em `listar`)
             cliente.fiscalApto = require('../utils/cadastroFiscal').fiscalApto(cliente);
+            // Inscrição estadual para a nota (12/2026, aditivo): { ok, motivo, status } — `fiscal` já está carregado acima.
+            cliente.ieNota = require('../utils/cadastroFiscal').ieNota(cliente);
             // Cadastro a corrigir (11/2026, aditivo): null se ok
             cliente.cadastroACorrigir = nomeCadastroSvc.cadastroACorrigir(cliente, await nomeCadastroSvc.getConfig());
 
@@ -716,6 +723,16 @@ const clienteController = {
             if (erroIe) erros.push(erroIe);
             const whatsappsNorm = normalizarWhatsapps(b.Whatsapps, erros);
             if (erros.length) return res.status(400).json({ error: erros.join('; ') });
+
+            // CNPJ sem inscrição estadual NÃO entra no cadastro (regra do dono, 21/12/2026): ou tem IE ou é
+            // "Contribuinte Isento". CPF não muda. Só vale para quem vira CLIENTE (fornecedor puro fica de fora).
+            // Sem chave liga/desliga de propósito: é regra de cadastro, não de emissão.
+            if (criaCliente) {
+                const msgIe = validarIeCnpjNoCadastro(
+                    { Documento: docNorm, Indicador_Inscricao_Estadual: b.Indicador_Inscricao_Estadual || (ieNorm ? 'CONTRIBUINTE' : null), Inscricao_Estadual: ieNorm },
+                    null);
+                if (msgIe) return res.status(400).json({ error: msgIe, campo: 'Inscricao_Estadual', codigo: 'CNPJ_SEM_IE' });
+            }
 
             // Ponto GPS no cadastro novo: mesma validação do módulo de GPS
             // (duplicado/empresa bloqueiam; perto de outro cliente exige autorização)
@@ -1062,6 +1079,21 @@ const clienteController = {
             }
             const whatsappsNorm = normalizarWhatsapps(Whatsapps, erros);
             if (erros.length) return res.status(400).json({ error: erros.join('; ') });
+
+            // CNPJ sem inscrição estadual (regra do dono, 21/12/2026): só confere quando o PATCH REALMENTE muda
+            // documento, IE ou indicador — a ficha manda o formulário inteiro a cada Salvar, e cadastro legado sem
+            // IE tem de continuar salvando observação/vendedor/etc. Só vale com permissão de editar o cadastro
+            // (é ela que grava esses campos).
+            if (podeEditarCadastro && (docNorm !== undefined || ieNorm !== undefined || Indicador_Inscricao_Estadual !== undefined)) {
+                const msgIe = validarIeCnpjNoCadastro(
+                    {
+                        Documento: docNorm !== undefined ? docNorm : atual.Documento,
+                        Indicador_Inscricao_Estadual: Indicador_Inscricao_Estadual !== undefined ? (Indicador_Inscricao_Estadual || null) : atual.Indicador_Inscricao_Estadual,
+                        Inscricao_Estadual: ieNorm !== undefined ? ieNorm : (atual.fiscal?.inscricaoEstadual ?? ''),
+                    },
+                    { Documento: atual.Documento, Indicador_Inscricao_Estadual: atual.Indicador_Inscricao_Estadual, Inscricao_Estadual: atual.fiscal?.inscricaoEstadual ?? '' });
+                if (msgIe) return res.status(400).json({ error: msgIe, campo: 'Inscricao_Estadual', codigo: 'CNPJ_SEM_IE' });
+            }
 
             // WhatsApp NÃO é obrigatório aqui de propósito: várias telas fazem PATCH de um
             // campo só (dia de entrega, vendedor, observação) e passariam a quebrar. O que

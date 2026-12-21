@@ -247,7 +247,9 @@ async function consultarCnpj(documento) {
         ...receita,
         inscricaoEstadual: sefaz.ok ? (sefaz.ie || null) : null,
         indicadorIeSugerido: sefaz.ok
-            ? (sefaz.ie ? 'CONTRIBUINTE' : 'NAO_CONTRIBUINTE')
+            // Regra do dono (21/12/2026): CNPJ sem IE ou tem inscrição ou é ISENTO — a SEFAZ respondeu e não
+            // devolveu IE => sugere "Contribuinte Isento" (NAO_CONTRIBUINTE em CNPJ viraria cadastro pendente).
+            ? (sefaz.ie ? 'CONTRIBUINTE' : 'CONTRIBUINTE_ISENTO')
             : null,
         ieConsulta: {
             ok: sefaz.ok,

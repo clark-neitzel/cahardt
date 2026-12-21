@@ -218,6 +218,27 @@ const AcoesConfigSection = ({ titulo, subtitulo, icon, cor, acoes, novaAcao, set
     </div>
 );
 
+// Log de Auditoria: `detalhes` chega como OBJETO (ações de caixa) ou TEXTO (demais ações).
+const ROTULOS_AUDITORIA_TEXTO = {
+    ALTERAR_CADASTRO_IE_CONFIG: 'Recusa de nota para CNPJ sem inscrição',
+    REVISAO_IE_CLIENTE: 'Inscrição estadual gravada',
+    REVISAO_IE_CLIENTE_ISENTO: 'Cliente marcado como isento',
+    ALTERAR_NFE_REFORMA_ALIQUOTAS: 'Alíquotas da NF-e 2027',
+};
+const infoAuditoria = (log) => {
+    const d = log.detalhes;
+    if (typeof d === 'string') {
+        const rotulo = ROTULOS_AUDITORIA_TEXTO[log.acao];
+        return { rotulo: rotulo || log.acao, cor: rotulo ? 'bg-gray-100 text-gray-700' : 'bg-orange-100 text-orange-800', detalhe: d };
+    }
+    const rotulo = { REVERTER_CONFERENCIA: 'Reverter Conferência', REABRIR_CAIXA: 'Reabrir Caixa' }[log.acao] || log.acao;
+    const cor = log.acao === 'REABRIR_CAIXA' ? 'bg-amber-100 text-amber-800' : 'bg-orange-100 text-orange-800';
+    const vend = d && d.vendedor;
+    const data = d && d.data;
+    const detalhe = vend || data ? `${vend || '—'}${data ? ` — ${data}` : ''}` : '';
+    return { rotulo, cor, detalhe };
+};
+
 const Configuracoes = () => {
     const { user } = useAuth();
     const [categorias, setCategorias] = useState([]);
@@ -886,51 +907,62 @@ const Configuracoes = () => {
                             <ScrollText className="h-5 w-5 text-indigo-600" />
                             Log de Auditoria
                         </h2>
-                        <p className="text-sm text-gray-500 mt-0.5">Registro de ações administrativas no sistema (reversões de caixa, etc).</p>
+                        <p className="text-sm text-gray-500 mt-0.5">Registro de ações administrativas no sistema (reversões de caixa, inscrição estadual de clientes, alíquotas da NF-e 2027, etc).</p>
                     </div>
                     <div className="p-6">
                         {auditLogs.length === 0 ? (
                             <p className="text-sm text-gray-400 text-center py-4">Nenhuma ação registrada.</p>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm">
-                                    <thead>
-                                        <tr className="border-b border-gray-200 text-left text-gray-500">
-                                            <th className="py-2 pr-4 font-medium">Data/Hora</th>
-                                            <th className="py-2 pr-4 font-medium">Ação</th>
-                                            <th className="py-2 pr-4 font-medium">Caixa</th>
-                                            <th className="py-2 font-medium">Executado por</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {auditLogs.map(log => {
-                                            const acaoLabel = {
-                                                REVERTER_CONFERENCIA: 'Reverter Conferência',
-                                                REABRIR_CAIXA: 'Reabrir Caixa'
-                                            }[log.acao] || log.acao;
-                                            const acaoColor = log.acao === 'REABRIR_CAIXA'
-                                                ? 'bg-amber-100 text-amber-800'
-                                                : 'bg-orange-100 text-orange-800';
-                                            return (
-                                                <tr key={log.id} className="border-b border-gray-100 hover:bg-gray-50">
-                                                    <td className="py-2.5 pr-4 text-gray-600 whitespace-nowrap">
+                            <>
+                                {/* Mobile: cards */}
+                                <div className="md:hidden space-y-3">
+                                    {auditLogs.map(log => {
+                                        const info = infoAuditoria(log);
+                                        return (
+                                            <div key={log.id} className="bg-white rounded-xl border border-gray-200 shadow-sm p-3">
+                                                <div className="flex items-start justify-between gap-2 mb-1.5">
+                                                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${info.cor}`}>{info.rotulo}</span>
+                                                    <span className="text-xs text-gray-500 text-right shrink-0">
                                                         {new Date(log.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
-                                                    </td>
-                                                    <td className="py-2.5 pr-4">
-                                                        <span className={`text-xs font-bold px-2 py-0.5 rounded ${acaoColor}`}>
-                                                            {acaoLabel}
-                                                        </span>
-                                                    </td>
-                                                    <td className="py-2.5 pr-4 text-gray-700">
-                                                        {log.detalhes?.vendedor || '—'} — {log.detalhes?.data || ''}
-                                                    </td>
-                                                    <td className="py-2.5 text-gray-600">{log.usuarioNome}</td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
+                                                    </span>
+                                                </div>
+                                                {info.detalhe && <p className="text-sm text-gray-700 break-words">{info.detalhe}</p>}
+                                                <p className="text-xs text-gray-500 mt-1">Por {log.usuarioNome || '—'}</p>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                                {/* Desktop: tabela */}
+                                <div className="hidden md:block overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b border-gray-200 text-left text-gray-500">
+                                                <th className="py-2 pr-4 font-medium">Data/Hora</th>
+                                                <th className="py-2 pr-4 font-medium">Ação</th>
+                                                <th className="py-2 pr-4 font-medium">Detalhes</th>
+                                                <th className="py-2 font-medium">Executado por</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {auditLogs.map(log => {
+                                                const info = infoAuditoria(log);
+                                                return (
+                                                    <tr key={log.id} className="border-b border-gray-100 hover:bg-gray-50 align-top">
+                                                        <td className="py-2.5 pr-4 text-gray-600 whitespace-nowrap">
+                                                            {new Date(log.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}
+                                                        </td>
+                                                        <td className="py-2.5 pr-4">
+                                                            <span className={`text-xs font-bold px-2 py-0.5 rounded ${info.cor}`}>{info.rotulo}</span>
+                                                        </td>
+                                                        <td className="py-2.5 pr-4 text-gray-700 break-words max-w-md">{info.detalhe || '—'}</td>
+                                                        <td className="py-2.5 text-gray-600">{log.usuarioNome}</td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
                         )}
                     </div>
                 </div>

@@ -187,12 +187,20 @@ function semDatas(payload) {
         return;
     }
     const fixture = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
-    const antes = JSON.stringify(fixture.payload);
-    const agora = JSON.stringify(payloadVendaAgora);
+    // 21/12/2026: as informações complementares passaram de '#' para uma informação por LINHA ('\n'). A fixture é
+    // anterior à mudança, então o campo é comparado POR CONTEÚDO (mesmo conjunto de linhas, só o layout muda) e
+    // o RESTO do payload continua byte a byte igual.
+    const INFO = 'informacoes_adicionais_contribuinte';
+    const linhasAntigas = String(fixture.payload[INFO] || '').split(/#(?!\d)/).map(l => l.trim()).filter(Boolean).sort();
+    const linhasNovas = String(payloadVendaAgora[INFO] || '').split('\n').map(l => l.trim()).filter(Boolean).sort();
+    checar(JSON.stringify(linhasAntigas) === JSON.stringify(linhasNovas), `informações complementares: mesmas ${linhasAntigas.length} linhas de antes, agora uma por linha (antes: ${JSON.stringify(linhasAntigas)} | agora: ${JSON.stringify(linhasNovas)})`);
+    const semInfo = (o) => { const c = { ...o }; delete c[INFO]; return c; };
+    const antes = JSON.stringify(semInfo(fixture.payload));
+    const agora = JSON.stringify(semInfo(payloadVendaAgora));
     if (antes !== agora) {
         console.error('    DIFERENÇA — antes:\n' + antes + '\n    agora:\n' + agora);
     }
-    checar(antes === agora, `payload da devolução de VENDA é byte a byte igual à fixture (${agora.length} bytes; só data_emissao/data_entrada_saida excluídas)`);
+    checar(antes === agora, `payload da devolução de VENDA é byte a byte igual à fixture (${agora.length} bytes; só data_emissao/data_entrada_saida e o layout das informações complementares excluídos)`);
     checar(payloadVendaAgora.natureza_operacao === 'Devolucao de venda' && payloadVendaAgora.items[0].cfop === '1201' || payloadVendaAgora.items[0].cfop === '1202', 'venda: natOp "Devolucao de venda" e CFOP 1201/1202');
     checar(notaDevVenda.tipo === 'DEVOLUCAO' && notaDevVenda.status === 'AUTORIZADO', 'venda: NotaFiscalApp tipo DEVOLUCAO autorizada');
 
@@ -250,13 +258,14 @@ function semDatas(payload) {
     checar(JSON.stringify(p.formas_pagamento) === JSON.stringify([{ forma_pagamento: '90', valor_pagamento: 0 }]), 'tPag 90 valor 0');
     checar(!Object.keys(p).some(k => /fatura|duplicata/.test(k)), 'sem fatura/duplicatas');
     console.log('    infoAdic:', p.informacoes_adicionais_contribuinte);
-    // O separador de linha é '#', e os rótulos BN#/DEV# também levam '#' (mesma convenção
-    // do "Pedido #N" da venda; a DANFE só quebra '#' NÃO seguido de dígito) — por isso a
-    // conferência é por trecho, não por split. A 1ª linha pode ser o nome fantasia do cliente.
+    // Uma informação por LINHA ('\n'); os rótulos BN#/DEV# levam '#' (ficam inteiros em qualquer DANFE).
+    // A 1ª linha pode ser o nome fantasia do cliente; textos legais depois de uma linha em branco.
     const infoAdic = p.informacoes_adicionais_contribuinte;
-    checar(/^(?:[^#]*#)?DEVOLUCAO DE MERCADORIA RECEBIDA EM BONIFICACAO \(REMESSA CFOP 5910\) - REFERENTE A NF-e N 1-880002 DE 01\/09\/2026#/.test(infoAdic), 'linha 1: CFOP de origem lido do payload + nº/série/data da nota original');
-    checar(infoAdic.includes(`#Bonificação BN#9890102 - Devolução DEV#${devSC.numero}#`), 'linha 2: BN# e DEV#');
-    checar(infoAdic.includes('#SEM COBRANCA E SEM EFEITO FINANCEIRO - MERCADORIA HAVIA SIDO REMETIDA SEM ONUS AO DESTINATARIO.#'), 'linha 3: sem cobrança e sem efeito financeiro');
+    const linhasInfo = infoAdic.split('\n');
+    checar(linhasInfo.some(l => l === `Bonificação BN#9890102 - Devolução DEV#${devSC.numero}`), 'linha: BN# e DEV# (em linha própria)');
+    checar(linhasInfo.some(l => /^DEVOLUCAO DE MERCADORIA RECEBIDA EM BONIFICACAO \(REMESSA CFOP 5910\) - REFERENTE A NF-e N 1-880002 DE 01\/09\/2026$/.test(l)), 'linha: CFOP de origem lido do payload + nº/série/data da nota original');
+    checar(linhasInfo.includes('SEM COBRANCA E SEM EFEITO FINANCEIRO - MERCADORIA HAVIA SIDO REMETIDA SEM ONUS AO DESTINATARIO.'), 'linha: sem cobrança e sem efeito financeiro');
+    checar(linhasInfo.includes('') && linhasInfo.indexOf('') > linhasInfo.indexOf('SEM COBRANCA E SEM EFEITO FINANCEIRO - MERCADORIA HAVIA SIDO REMETIDA SEM ONUS AO DESTINATARIO.'), 'linha em branco separa os textos legais, que ficam embaixo');
     checar(!/APROVEITAMENTO DO CREDITO/.test(p.informacoes_adicionais_contribuinte), 'NUNCA a frase de aproveitamento de crédito de ICMS');
     checar(p.cnpj_destinatario === '98765432000110' && p.uf_destinatario === 'SC', 'destinatário = o cliente da bonificação');
     checar(notaDevSC.tipo === 'DEVOLUCAO' && notaDevSC.status === 'AUTORIZADO' && notaDevSC.numero === 900555, "NotaFiscalApp gravada com tipo 'DEVOLUCAO' e retorno da Focus aplicado");

@@ -48,3 +48,25 @@ test('leitura tolerante: ICMS 0 já gravado cai no padrão (nunca emite sem ICMS
     assert.equal(s.icmsConsumidorFinal, trib.REFORMA_PADRAO.icmsConsumidorFinal);
     assert.equal(s.cbs, 0);
 });
+
+// ── `icmsIsento` (CNPJ sem IE) — 21/12/2026 ──
+test('icmsIsento: mínimo 1, máximo 30, mesmas regras de formato dos outros ICMS; rótulos novos na tela', () => {
+    assert.equal(trib.LIMITES_REFORMA.icmsIsento.min, 1);
+    assert.equal(trib.LIMITES_REFORMA.icmsIsento.max, 30);
+    assert.equal(trib.LIMITES_REFORMA.icmsConsumidorFinal.rotulo, 'ICMS para CPF (%)');
+    for (const zero of [0, '0', '0,0']) {
+        const r = v({ icmsIsento: zero });
+        assert.equal(r.ok, false);
+        assert.match(r.erros[0].mensagem, /entre 1 e 30/);
+    }
+    for (const torto of ['1e1', '0x10', '.5', 31]) assert.equal(v({ icmsIsento: torto }).ok, false, String(torto));
+    assert.equal(v({ icmsIsento: '12,5' }).valor.icmsIsento, 12.5);
+});
+
+test('icmsIsento: padrão 17; ausente herda o ICMS do CPF (nota de hoje idêntica); gravado vale e a leitura tolera lixo', () => {
+    assert.equal(trib.REFORMA_PADRAO.icmsIsento, 17);
+    assert.equal(trib.sanearReformaConfig(null).icmsIsento, 17);
+    assert.equal(trib.sanearReformaConfig({ icmsConsumidorFinal: 19 }).icmsIsento, 19);
+    assert.equal(trib.sanearReformaConfig({ icmsConsumidorFinal: 19, icmsIsento: 13 }).icmsIsento, 13);
+    assert.equal(trib.sanearReformaConfig({ icmsIsento: 0 }).icmsIsento, 17, 'zero nunca vira ICMS zero');
+});

@@ -39,6 +39,7 @@ const esc = (v) => String(v == null ? '' : v)
 const toArray = (v) => (v == null ? [] : (Array.isArray(v) ? v : [v]));
 // CNPJ ALFANUMÉRICO: CNPJ e chave podem conter letras. normalizarDoc/formatarDoc preservam letras.
 const { normalizarDoc, normalizarChaveNFe, formatarDoc } = require('../utils/documento');
+const { quebrasReaisDoInfCpl } = require('../utils/infoComplementarNfe');
 const soDigitos = (v) => String(v == null ? '' : v).replace(/\D/g, ''); // CEP/telefone (numéricos)
 const S = (v) => (v == null ? '' : String(v).trim()); // string segura (nunca "undefined")
 
@@ -545,7 +546,7 @@ function montarNfe(nota) {
         const val = S(o && o.xTexto);
         return [campoNome, val].filter(Boolean).join(': ');
     }).filter(Boolean).join(' | ');
-    const infCplTxt = [S(infAdic.infCpl), obsConts].filter(Boolean).join(' | ');
+    const infCplTxt = [quebrasReaisDoInfCpl(S(infAdic.infCpl)), obsConts].filter(Boolean).join(' | '); // barra+n (como a Focus grava o '\n') vira quebra
     const blocoAdic = `
   <div class="grupo-titulo">DADOS ADICIONAIS</div>
   <div class="linha adic">
@@ -617,7 +618,7 @@ function montarNfce(nota) {
     }).join('');
 
     const protTxt = [S(prot.nProt), fmtDataHora(prot.dhRecbto)].filter(Boolean).join(' - ');
-    const infCpl = S((inf.infAdic || {}).infCpl);
+    const infCpl = quebrasReaisDoInfCpl(S((inf.infAdic || {}).infCpl));
 
     return `
 <div class="danfe nfce">

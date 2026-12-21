@@ -1,5 +1,9 @@
 // Revisão dos clientes CNPJ ATIVOS sem inscrição estadual (IE) no app — preparação da virada para o regime normal (01/01/2027).
 //
+// REGRA DO DONO (21/12/2026): CNPJ ou tem IE ou é ISENTO (indicador CONTRIBUINTE_ISENTO) — o resto é PENDENTE.
+// Esta tela lista os PENDENTES e os já marcados ISENTO; resolver = gravar a IE (`gravar`) ou marcar isento (`marcarIsento`).
+// `NAO_CONTRIBUINTE` em CNPJ sem IE conta como PENDENTE (continua sendo lido; só não vale mais como "confirmado").
+//
 // Por quê: em regime normal o ICMS depende de o destinatário ter IE (CNPJ com IE = 12%; CPF ou CNPJ sem IE = 17%) e a
 // SEFAZ rejeita (232) a nota para cliente que TEM IE ativa mas foi emitida como "sem IE". Esta tela lista quem está sem
 // IE no app para a equipe conferir e, se a SEFAZ confirmar uma IE habilitada, gravar.
@@ -16,6 +20,8 @@
 //     (clicar várias vezes / abrir em duas telas não martela o webservice).
 const prisma = require('../config/database');
 const { Prisma } = require('@prisma/client');
+const { normalizarIndicadorIe } = require('../utils/cadastroFiscal');
+const historico = require('./clienteHistoricoService');
 
 const INTERVALO_MIN_MS = 700;      // pausa entre duas consultas à SEFAZ (o diagnóstico em lote usa 500ms)
 const JANELA_PADRAO_DIAS = 90;
@@ -42,7 +48,9 @@ const soAlfanumerico = (s) => String(s || '').replace(/[^0-9A-Za-z]/g, '').toUpp
 const ehCnpj = (doc) => soAlfanumerico(doc).length === 14;
 const diaBrasilia = (d) => (d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : null);
 const fmtCnpj = (c) => (/^\d{14}$/.test(c) ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : c);
-const IE_NAO_CONTRIBUINTE = ['NAO_CONTRIBUINTE', 'CONTRIBUINTE_ISENTO'];
+const IE_NAO_CONTRIBUINTE = ['NAO_CONTRIBUINTE', 'CONTRIBUINTE_ISENTO'];   // legado: campo `naoContribuinteConfirmado` (mantido na resposta)
+const ehIsento = (c) => normalizarIndicadorIe(c.Indicador_Inscricao_Estadual) === 'CONTRIBUINTE_ISENTO';
+const situacaoIeDe = (c) => (ehIsento(c) ? 'ISENTO' : 'PENDENTE');
 
 /**
  * Lista os clientes ATIVOS com CNPJ e SEM IE, ordenados por faturamento recente (maior primeiro).
@@ -63,8 +71,9 @@ async function listar({ dias = JANELA_PADRAO_DIAS, uf = '', busca = '', ocultarC
             fiscal: { select: { regimeTributario: true, regimeConsultadoEm: true, regimeFonte: true, dataExclusaoSimples: true, porte: true } },
         },
     });
-    let clientes = candidatos.filter(c => ehCnpj(c.Documento));
-    const total = clientes.length;
+    const todos = candidatos.filter(c => ehCnpj(c.Documento));
+    const total = todos.length;
+    let clientes = todos;
     const ufFiltro = String(uf || '').trim().toUpperCase();
     if (ufFiltro) clientes = clientes.filter(c => String(c.End_Estado || '').toUpperCase() === ufFiltro);
     const q = String(busca || '').trim().toLowerCase();
@@ -73,10 +82,13 @@ async function listar({ dias = JANELA_PADRAO_DIAS, uf = '', busca = '', ocultarC
         clientes = clientes.filter(c => [c.Nome, c.NomeFantasia, c.End_Cidade, c.Codigo].some(v => String(v || '').toLowerCase().includes(q))
             || (qDoc.length >= 4 && soAlfanumerico(c.Documento).includes(qDoc)));
     }
-    if (ocultarConfirmados) clientes = clientes.filter(c => !IE_NAO_CONTRIBUINTE.includes(c.Indicador_Inscricao_Estadual));
+    // "Ocultar confirmados" esconde só o ISENTO (decisão tomada). NAO_CONTRIBUINTE em CNPJ sem IE continua PENDENTE.
+    if (ocultarConfirmados) clientes = clientes.filter(c => !ehIsento(c));
 
     // Faturamento por cliente, em UMA consulta agregada (pedidos COM NOTA: chave do CA gravada OU nota do app autorizada).
-    const uuids = clientes.map(c => c.UUID);
+    // Calculado para TODOS os candidatos (não só os da página/filtro) porque os totais do topo — `pendentesComCompra` — contam
+    // sobre o universo inteiro, antes dos filtros da tela.
+    const uuids = todos.map(c => c.UUID);
     const desde = new Date(Date.now() - janela * 24 * 3600 * 1000);
     const mapa = new Map();
     if (uuids.length) {
@@ -100,6 +112,8 @@ async function listar({ dias = JANELA_PADRAO_DIAS, uf = '', busca = '', ocultarC
               FROM ped GROUP BY cliente_id`);
         for (const l of linhas) mapa.set(l.clienteUuid, l);
     }
+    const pendentesTodos = todos.filter(c => !ehIsento(c));
+    const compraNaJanela = (c) => Number(mapa.get(c.UUID)?.pedidosJanela || 0) > 0;
 
     const itens = clientes.map(c => {
         const m = mapa.get(c.UUID);
@@ -124,7 +138,8 @@ async function listar({ dias = JANELA_PADRAO_DIAS, uf = '', busca = '', ocultarC
             porte: c.fiscal?.porte || null,
             dataExclusaoSimples: c.fiscal?.dataExclusaoSimples || null,
             indicadorIe: c.Indicador_Inscricao_Estadual || null,
-            naoContribuinteConfirmado: IE_NAO_CONTRIBUINTE.includes(c.Indicador_Inscricao_Estadual),
+            naoContribuinteConfirmado: IE_NAO_CONTRIBUINTE.includes(c.Indicador_Inscricao_Estadual),   // legado — prefira `situacaoIe`
+            situacaoIe: situacaoIeDe(c),                // 'PENDENTE' (precisa de IE ou isento) | 'ISENTO' (decidido)
         };
     });
     itens.sort((a, b) => (b.faturamentoRecente - a.faturamentoRecente)
@@ -132,7 +147,10 @@ async function listar({ dias = JANELA_PADRAO_DIAS, uf = '', busca = '', ocultarC
         || a.nome.localeCompare(b.nome, 'pt-BR'));
     return {
         janelaDias: janela,
-        totalSemIe: total,                         // todos os ativos CNPJ sem IE (antes dos filtros da tela)
+        totalSemIe: total,                         // todos os ativos CNPJ sem IE (antes dos filtros da tela) = pendentes + isentos
+        pendentes: pendentesTodos.length,          // sem IE e SEM isento — falta decidir (antes dos filtros)
+        isentos: total - pendentesTodos.length,    // sem IE e marcados Contribuinte Isento (antes dos filtros)
+        pendentesComCompra: pendentesTodos.filter(compraNaJanela).length,   // pendentes que compraram (com nota) na janela
         total: itens.length,                       // depois dos filtros
         comFaturamentoNaJanela: itens.filter(i => i.faturamentoRecente > 0).length,
         faturamentoNaJanela: Math.round(itens.reduce((s, i) => s + i.faturamentoRecente, 0) * 100) / 100,
@@ -157,6 +175,7 @@ async function carregarClienteSemIe(uuid) {
         ieAtual: String(c.fiscal?.inscricaoEstadual || '').replace(/\D/g, ''),
         temLinhaFiscal: !!c.fiscal,
         ieBruta: c.fiscal?.inscricaoEstadual ?? null,    // valor exatamente como está no banco (base da gravação condicional)
+        indicadorBruto: c.Indicador_Inscricao_Estadual ?? null,
     };
 }
 
@@ -261,8 +280,79 @@ async function gravar(uuid, { ie, origem = 'SEFAZ' } = {}, usuario = {}) {
             },
         });
     } catch (e) { console.error('[RevisaoIe] falha no audit log (a IE JÁ foi gravada):', e.message); }
+    // Histórico de alterações do cliente (quem/quando/antes→depois) — best-effort: `registrarDiff` nunca lança.
+    await historico.registrarDiff({
+        clienteId: c.UUID, ator: { id: usuario.id || null, nome: usuario.nome || null }, tela: 'Revisão de clientes sem IE',
+        antes: { Inscricao_Estadual: ieBruta ?? null, Indicador_Inscricao_Estadual: c.Indicador_Inscricao_Estadual ?? null },
+        depois: { Inscricao_Estadual: ieNova, Indicador_Inscricao_Estadual: 'CONTRIBUINTE' },
+        campos: ['Inscricao_Estadual', 'Indicador_Inscricao_Estadual'],
+    });
     try { console.log(`[RevisaoIe] IE ${ieNova} gravada no cliente ${c.Nome} (${cnpj}) por ${usuario.nome || usuario.id} · origem ${modo}`); } catch { /* log não bloqueia */ }
     return { ok: true, clienteUuid: c.UUID, cnpj, inscricaoEstadual: ieNova, origem: modo, situacao };
 }
 
-module.exports = { listar, consultar, gravar, ErroRevisaoIe, INTERVALO_MIN_MS, _injetarConsultor };
+/**
+ * Marca UM cliente CNPJ sem IE como CONTRIBUINTE ISENTO (indicador `CONTRIBUINTE_ISENTO`) — a outra saída da regra do dono
+ * ("ou tem inscrição estadual ou é ISENTO"). Antes de gravar consulta a SEFAZ: se ela devolver uma IE HABILITADA para o CNPJ,
+ * RECUSA (409) mandando gravar a IE — marcar isento quem tem IE geraria nota errada (rejeição 232). SEFAZ fora do ar, CNPJ
+ * alfanumérico ou cliente sem UF: aceita e registra `origem: 'MANUAL'` (decisão da equipe, sem confirmação).
+ * Idempotente (já isento → `jaEstava: true`, nada gravado, sem AuditLog) e com gravação CONDICIONAL (só grava se o indicador e
+ * a IE continuam como lidos — a consulta à SEFAZ leva segundos e outro admin pode ter mexido). Nunca mexe no que já tem IE.
+ */
+async function marcarIsento(uuid, usuario = {}) {
+    const { c, cnpj, ieAtual, indicadorBruto } = await carregarClienteSemIe(uuid);
+    if (ieAtual) throw new ErroRevisaoIe(409, `Este cliente já tem inscrição estadual gravada (${ieAtual}) — não precisa ser marcado como isento. Nada foi alterado.`);
+    if (normalizarIndicadorIe(indicadorBruto) === 'CONTRIBUINTE_ISENTO') {
+        return { ok: true, jaEstava: true, clienteUuid: c.UUID, cnpj, indicador: 'CONTRIBUINTE_ISENTO', origem: null, situacao: null };
+    }
+    let origem = 'MANUAL';
+    let situacao = null;
+    const uf = ufDoCliente(c);
+    if (/^\d{14}$/.test(cnpj) && uf) {
+        const r = await naFila(() => consultarIeSefaz(cnpj, uf));
+        if (r.ok && r.ie && r.situacaoIe === 'HABILITADO') {
+            throw new ErroRevisaoIe(409, `A SEFAZ informa que este CNPJ TEM inscrição estadual habilitada (${r.ie}). Grave a inscrição estadual em vez de marcar como isento. Nada foi alterado.`);
+        }
+        if (r.ok) { origem = 'SEFAZ'; situacao = r.ie ? (r.situacaoIe || null) : 'SEM_IE'; }
+    }
+    // Gravação condicional (compare-and-swap): indicador e IE ainda como lidos.
+    const r = await prisma.cliente.updateMany({
+        where: {
+            UUID: c.UUID,
+            Indicador_Inscricao_Estadual: indicadorBruto,
+            OR: [{ fiscal: null }, { fiscal: { inscricaoEstadual: null } }, { fiscal: { inscricaoEstadual: '' } }],
+        },
+        data: { Indicador_Inscricao_Estadual: 'CONTRIBUINTE_ISENTO' },
+    });
+    if (r.count !== 1) {
+        const agora = await prisma.cliente.findUnique({ where: { UUID: c.UUID }, select: { Indicador_Inscricao_Estadual: true, fiscal: { select: { inscricaoEstadual: true } } } });
+        const x = String(agora?.fiscal?.inscricaoEstadual || '').replace(/\D/g, '');
+        if (!x && normalizarIndicadorIe(agora?.Indicador_Inscricao_Estadual) === 'CONTRIBUINTE_ISENTO') {
+            return { ok: true, jaEstava: true, clienteUuid: c.UUID, cnpj, indicador: 'CONTRIBUINTE_ISENTO', origem: null, situacao: null };   // outra pessoa marcou no mesmo instante
+        }
+        throw new ErroRevisaoIe(409, x
+            ? `Outra pessoa acabou de gravar a inscrição estadual deste cliente (${x}). Nada foi alterado — atualize a lista.`
+            : 'O cadastro deste cliente mudou enquanto a SEFAZ era consultada. Nada foi alterado — atualize a lista e tente de novo.');
+    }
+    try {
+        await prisma.auditLog.create({
+            data: {
+                acao: 'REVISAO_IE_CLIENTE_ISENTO',
+                entidade: 'Cliente',
+                entidadeId: c.UUID,
+                detalhes: `Cliente marcado como Contribuinte Isento pela revisão de clientes sem IE: ${c.Nome} (CNPJ ${cnpj}) · indicador antes: ${indicadorBruto || 'vazio'} · origem ${origem}${origem === 'SEFAZ' ? ` (SEFAZ: ${situacao === 'SEM_IE' ? 'sem inscrição estadual' : `IE não habilitada (${situacao})`})` : ' (decisão manual, sem confirmação da SEFAZ)'}`.slice(0, 1900),
+                usuarioId: usuario.id || 'desconhecido',
+                usuarioNome: usuario.nome || '(sem nome)',
+            },
+        });
+    } catch (e) { console.error('[RevisaoIe] falha no audit log (o cliente JÁ foi marcado isento):', e.message); }
+    await historico.registrarDiff({
+        clienteId: c.UUID, ator: { id: usuario.id || null, nome: usuario.nome || null }, tela: 'Revisão de clientes sem IE',
+        antes: { Indicador_Inscricao_Estadual: indicadorBruto }, depois: { Indicador_Inscricao_Estadual: 'CONTRIBUINTE_ISENTO' },
+        campos: ['Indicador_Inscricao_Estadual'],
+    });
+    try { console.log(`[RevisaoIe] ${c.Nome} (${cnpj}) marcado CONTRIBUINTE_ISENTO por ${usuario.nome || usuario.id} · origem ${origem}`); } catch { /* log não bloqueia */ }
+    return { ok: true, jaEstava: false, clienteUuid: c.UUID, cnpj, indicador: 'CONTRIBUINTE_ISENTO', origem, situacao };
+}
+
+module.exports = { listar, consultar, gravar, marcarIsento, ErroRevisaoIe, INTERVALO_MIN_MS, _injetarConsultor };

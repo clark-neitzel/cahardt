@@ -8,6 +8,7 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../config/database');
+const { montarInfoComplementar, numeroPedidoDoInfCpl } = require('../utils/infoComplementarNfe');
 const clienteInsightService = require('../services/clienteInsightService');
 const orientacaoService = require('../services/orientacaoService');
 const estoqueService = require('../services/estoqueService');
@@ -103,7 +104,7 @@ router.get('/ping', (req, res) => {
         ok: true,
         // Marcador de deploy: bumpar a cada mudança de backend que precise de confirmação
         // em produção (não há outro jeito de saber de fora qual versão está no ar).
-        deployMarker: 'nfe-2027-rodada2-2026-12-19',
+        deployMarker: 'cnpj-ie-nota-linhas-2026-12-21',
         uptimeSegundos: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
         openaiConfigurada: !!process.env.OPENAI_API_KEY,
@@ -1613,9 +1614,9 @@ router.post('/focus-nfe-emitir-teste', async (req, res) => {
             valor_produtos: valor,
             valor_total: valor,
             formas_pagamento: [{ forma_pagamento: '01', valor_pagamento: valor }],
-            // Separador '#' como o CA fazia: a Focus converte '\n' em '\\n' literal no XML,
-            // e a nossa DANFE converte '#' (não seguido de dígito) em quebra de linha (patch da DANFE).
-            informacoes_adicionais_contribuinte: ['Pedido TESTE (nota de ensaio do app)', ...textosLegais].join('#'),
+            // Uma informação por linha ('\n') + textos legais embaixo — o mesmo formato das notas reais
+            // (utils/infoComplementarNfe.js). O DANFE da Focus só quebra linha com '\n'.
+            informacoes_adicionais_contribuinte: montarInfoComplementar({ proprias: ['Pedido TESTE (nota de ensaio do app)'], legais: textosLegais }),
             items: [item],
         };
 
@@ -10597,12 +10598,12 @@ router.get('/contabilidade-diag-xml-nnf/:numero', async (req, res) => {
             const mVal = xml.match(/<vNF>([\d.]+)<\/vNF>/);
             const mData = xml.match(/<dhEmi>([\d-]{10})/) || xml.match(/<dEmi>([\d-]{10})/);
             const mTp = xml.match(/<tpNF>(\d)<\/tpNF>/);
-            const mRef = xml.match(/(?:^|[#>])\s*(?:Referente ao )?pedido\s*#?(\d+)/i);
+            const refPedidoNoXml = numeroPedidoDoInfCpl(xml);
             const dono = await prisma.pedido.findFirst({ where: { nfeChave: chave }, select: { numero: true } });
             achados.push({
                 chave, tpNF: mTp?.[1] ?? null, destDoc: mDest?.[2] ?? null, destNome: mNome?.[1] ?? null,
                 vNF: mVal?.[1] ?? null, emissao: mData?.[1] ?? null,
-                referenciaPedidoNoXml: mRef ? parseInt(mRef[1], 10) : null,
+                referenciaPedidoNoXml: refPedidoNoXml,
                 pedidoQueUsaAChave: dono?.numero ?? null
             });
         }
@@ -10771,10 +10772,10 @@ router.get('/contabilidade-verifica-nfe-cache', async (req, res) => {
             const arq = path.join(DIR, `${p.nfeChave}.xml`);
             if (!fs.existsSync(arq)) { resultado.xmlAusente++; continue; }
             const xml = fs.readFileSync(arq, 'utf8');
-            const mPed = xml.match(/(?:^|[#>])\s*(?:Referente ao )?pedido\s*#?(\d+)/i);
-            if (!mPed) { resultado.semReferenciaNoXml++; continue; }
-            if (parseInt(mPed[1], 10) === p.numero) resultado.conferidos++;
-            else resultado.divergentes.push({ pedido: p.numero, nfeNumero: p.nfeNumero, xmlDizPedido: parseInt(mPed[1], 10) });
+            const xmlDizPedido = numeroPedidoDoInfCpl(xml);
+            if (xmlDizPedido === null) { resultado.semReferenciaNoXml++; continue; }
+            if (xmlDizPedido === p.numero) resultado.conferidos++;
+            else resultado.divergentes.push({ pedido: p.numero, nfeNumero: p.nfeNumero, xmlDizPedido });
         }
         resultado.divergentes = resultado.divergentes.slice(0, 50);
         res.json({ ok: true, horas, ...resultado });

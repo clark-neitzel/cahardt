@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: CNPJ sem inscrição estadual — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem de propósito: cartão compacto) -->
+<meta property="og:title" content="🧾 Novidade no Hardt App: todo CNPJ precisa de inscrição estadual (ou ser isento)">
+<meta property="og:description" content="Cliente CNPJ agora só é cadastrado com inscrição estadual ou marcado como isento. Os antigos sem nenhuma das duas coisas aparecem para o escritório decidir. Veja como fica.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary: #00754A;
+    --primary-dark: #006241;
+    --house: #1E3932;
+    --mint: #d4e9e2;
+    --cream: #f2f0eb;
+    --gold: #cba258;
+    --ink: rgba(0,0,0,.87);
+    --ink-soft: #5f6b66;
+    letter-spacing: -0.01em;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; padding: 0 16px 56px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(168deg, var(--house) 0%, #16302a 100%);
+    color: #fff;
+    padding: 40px 16px 96px;
+  }
+  .hero-inner { max-width: 620px; margin: 0 auto; text-align: center; }
+  .eyebrow {
+    display: inline-block;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    margin-bottom: 18px;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 7vw, 40px);
+    font-weight: 800;
+    line-height: 1.12;
+    margin: 0 0 12px;
+    text-wrap: balance;
+  }
+  .hero p {
+    color: rgba(255,255,255,.75);
+    font-size: 16px;
+    max-width: 46ch;
+    margin: 0 auto;
+    text-wrap: balance;
+  }
+
+  /* mock da tela flutuando sobre o hero */
+  .mock {
+    max-width: 420px;
+    margin: -68px auto 28px;
+    background: #fff;
+    border-radius: 20px;
+    box-shadow: 0 18px 44px rgba(20,40,34,.28);
+    overflow: hidden;
+    text-align: left;
+  }
+  .mock-top {
+    background: var(--house);
+    color: #fff;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mock-top small {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .14em;
+    color: rgba(255,255,255,.55);
+  }
+  .mock-top strong { font-size: 16px; line-height: 1.2; }
+  .mock-ico { font-size: 24px; }
+  .mock-body { padding: 16px 18px 18px; }
+  .mock-label {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--ink-soft);
+    margin-bottom: 4px;
+  }
+  .mock-input {
+    border: 1.5px solid #d8d5cc;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 15px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--ink);
+    background: #fff;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .mock-input.focado { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0,117,74,.14); }
+  .cursor { display: inline-block; width: 2px; height: 18px; background: var(--primary); margin-left: 2px; animation: pisca 1s steps(1) infinite; }
+  @keyframes pisca { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+  .mock-campos { margin-top: 14px; display: grid; gap: 9px; }
+  .campo {
+    background: #f6f5f1;
+    border-radius: 9px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #b9b5aa;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background .4s, color .4s;
+  }
+  .campo b { font-weight: 700; }
+  .campo.cheio { background: var(--mint); color: var(--primary-dark); }
+  .campo .ck { opacity: 0; transition: opacity .4s; }
+  .campo.cheio .ck { opacity: 1; }
+  .mock-status {
+    margin-top: 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .mock-status.ok { color: var(--primary-dark); }
+
+  /* botão de demo */
+  .demo-cta {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto 8px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    padding: 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,117,74,.35);
+  }
+  .demo-cta:hover { background: var(--primary-dark); }
+  .demo-cta:focus-visible, .acc-head:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .demo-hint { text-align: center; font-size: 12px; color: var(--ink-soft); margin: 0 0 34px; }
+
+  /* ── SEÇÕES / ACCORDION ── */
+  .sec-label {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    color: var(--primary-dark);
+    margin: 34px 4px 12px;
+  }
+  .acc {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    padding: 15px 16px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .acc-ico {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .acc-head strong { flex: 1; font-size: 15.5px; font-weight: 700; }
+  .acc-seta { color: #9aa5a0; transition: transform .2s; font-size: 13px; }
+  .acc.aberto .acc-seta { transform: rotate(180deg); }
+  .acc-corpo { display: none; padding: 0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display: block; }
+  .acc-corpo p, .acc-corpo li { font-size: 14px; color: var(--ink-soft); }
+  .acc-corpo p { margin: 0 0 10px; }
+  .acc-corpo ul { margin: 0; padding-left: 18px; }
+  .acc-corpo li { margin-bottom: 7px; }
+  .acc-corpo b { color: var(--ink); }
+  @media (max-width: 420px) { .acc-corpo { padding-left: 16px; } }
+
+  /* passos */
+  .passos { background: #fff; border: 1px solid #e3e1da; border-radius: 16px; padding: 18px 16px; }
+  .passo { display: flex; gap: 14px; padding: 10px 0; }
+  .passo + .passo { border-top: 1px dashed #e3e1da; }
+  .passo-n {
+    width: 30px; height: 30px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .passo div { font-size: 14px; color: var(--ink-soft); }
+  .passo b { color: var(--ink); }
+
+  .rodape {
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 40px;
+  }
+  .rodape strong { color: var(--primary-dark); }
+
+  /* ── MOCKUPS DAS TELAS DO APP ── */
+  .tela {
+    background: #fff;
+    border: 1px solid #e3e1da;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(30,57,50,.05);
+  }
+  .tela-titulo {
+    background: var(--house);
+    color: #fff;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tela-corpo { padding: 16px; background: #f7f6f2; }
+  .app-card {
+    background: #fff;
+    border: 1px solid #e5e3dc;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .app-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #f0efe9;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: #6b756f;
+  }
+  .app-card-body { padding: 12px; }
+  .app-input {
+    border: 1px solid #d8d5cc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: #fff;
+    margin-bottom: 8px;
+  }
+  .app-input small { display: block; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #9aa5a0; margin-bottom: 2px; }
+  .app-input.ok { background: var(--mint); border-color: rgba(0,117,74,.25); }
+  .app-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+  }
+  .app-btn.claro { background: #fff; border: 1.5px solid var(--primary); color: var(--primary); }
+  .app-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .app-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1.5px solid #d8d5cc;
+    color: #6b756f;
+    background: #fff;
+  }
+  .app-pill.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .app-busca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .app-busca .app-input { flex: 1; margin-bottom: 0; color: #9aa5a0; }
+  .app-toggle-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f7f6f2;
+    border: 1px solid #edece6;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  .app-toggle-linha small { display: block; font-size: 10.5px; color: #9aa5a0; }
+  .app-toggle {
+    width: 38px; height: 22px; flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--primary);
+    position: relative;
+  }
+  .app-toggle::after {
+    content: '';
+    position: absolute;
+    top: 3px; right: 3px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #2b230f;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    vertical-align: 2px;
+    margin-left: 6px;
+  }
+  .legenda { padding: 12px 16px 16px; }
+  .legenda div { display: flex; gap: 8px; font-size: 13px; color: var(--ink-soft); margin-bottom: 7px; align-items: flex-start; }
+  .legenda .pin { margin: 1px 0 0; }
+  .legenda b { color: var(--ink); }
+
+  /* extras desta página */
+  .app-input.erro { border-color: #dc2626; background: #fef2f2; }
+  .app-erro { color: #dc2626; font-size: 11px; font-weight: 700; margin: -4px 0 8px; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+  .badge.ambar { background: #fef3c7; color: #b45309; }
+  .badge.verde { background: #dcfce7; color: #166534; }
+  .app-btn.cinza { background: #fff; border: 1.5px solid #d1d5db; color: #374151; }
+  .faixa-ambar { background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; border-radius: 12px; padding: 10px 12px; font-size: 12px; margin-bottom: 10px; }
+  .faixa-ambar b { display: block; font-size: 12.5px; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .kpi { background: #fff; border: 1px solid #e5e3dc; border-radius: 10px; padding: 8px 10px; font-size: 10.5px; color: #6b756f; }
+  .kpi b { display: block; font-size: 18px; color: var(--ink); }
+  .linha-cli { background: #fff; border: 1px solid #e5e3dc; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 12.5px; }
+  .linha-cli small { display: block; color: #9aa5a0; font-size: 10.5px; margin: 2px 0 6px; }
+  .linha-cli .acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✦ Novidade no Hardt App</span>
+    <h1>CNPJ: ou tem inscrição estadual<br>ou é isento</h1>
+    <p>Para a nota fiscal sair certa, todo cliente CNPJ precisa ter a inscrição estadual preenchida ou estar marcado como isento. CPF não muda nada.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="sec-label" style="margin-top:28px;">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🏢</span>
+      <strong>Cadastro de CNPJ exige uma das duas coisas</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Ao cadastrar um cliente com <b>CNPJ</b>, é preciso preencher a <b>Inscrição Estadual</b> <b>ou</b> escolher <b>"Isento de inscrição"</b> no campo ao lado.</li>
+        <li>Se o CNPJ não tem inscrição na SEFAZ, a consulta automática já deixa marcado <b>"Isento de inscrição"</b> para você.</li>
+        <li>Sem uma das duas, o app avisa no próprio campo e <b>não salva</b>.</li>
+        <li>Na ficha de um cliente que já existe, o aviso só aparece se você <b>mudar</b> o CNPJ, a inscrição ou o isento. Outras edições (vendedor, observação…) continuam salvando normalmente.</li>
+        <li><b>CPF não muda nada.</b></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🛠️</span>
+      <strong>Clientes antigos: o escritório decide um por um</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Em <b>Configurações → Notas → Clientes sem inscrição estadual</b> (só administrador) aparecem os CNPJs antigos que estão sem inscrição e sem isento, marcados <b>"Falta decidir: inscrição ou isento"</b>.</li>
+        <li>O botão <b>Copiar CNPJs</b> junta os CNPJs da lista, um por linha, para consultar a inscrição no Sintegra.</li>
+        <li>Cliente tem inscrição? <b>Grave a inscrição.</b> Não tem? Use <b>"Marcar como isento"</b> — o app confere na SEFAZ antes e recusa se ela mostrar uma inscrição.</li>
+        <li>Dá para ver só quem <b>comprou</b> nos últimos dias, para começar pelos mais importantes.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🚦</span>
+      <strong>A nota de CNPJ pendente pode ser recusada</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Existe uma chave, <b>"Recusar nota de CNPJ sem inscrição"</b>, que só o administrador liga. <b>Ela nasce desligada</b> — enquanto estiver desligada, as notas saem como sempre saíram.</li>
+        <li>Ao ligar, o app mostra quantos clientes que compraram ainda estão sem decisão. Ligada, a nota desses clientes <b>não é emitida</b> até o cadastro ser corrigido.</li>
+        <li>Na tela <b>Notas Fiscais</b> o pedido desse cliente já mostra o aviso <b>"CNPJ sem inscrição — corrigir"</b>, que leva ao cadastro. Assim ninguém descobre só na hora de emitir.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">💰</span>
+      <strong>E o imposto (ICMS) do isento?</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Em Configurações há um campo novo, <b>"CNPJ isento de inscrição (%)"</b>, ao lado do campo do CPF.</li>
+        <li>A alíquota do isento é <b>a que a contabilidade definir</b> — quando ela confirmar, é só ajustar ali, sem esperar atualização do app. O campo do CPF não muda.</li>
+        <li>O valor cobrado do cliente <b>não muda</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sec-label">As telas do app, sem mistério</div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 1 · Cadastro do cliente (CNPJ)</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">🏢 Identificação</div>
+        <div class="app-card-body">
+          <div class="app-input erro"><small>Inscrição Estadual</small>(vazio)<span class="pin">1</span></div>
+          <div class="app-input"><small>Indicador de IE</small>— Selecionar — ▾<span class="pin">2</span></div>
+          <div class="app-erro">Cliente com CNPJ sem inscrição estadual: preencha a inscrição ou marque como isento no cadastro<span class="pin">3</span></div>
+        </div>
+      </div>
+      <div style="text-align:right;"><span class="app-btn">💾 Cadastrar Cliente</span></div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Inscrição Estadual:</b> só números. Se o CNPJ tem inscrição, preencha aqui.</span></div>
+      <div><span class="pin">2</span><span><b>Indicador de IE:</b> para CNPJ o menu oferece <b>"Contribuinte (exige inscrição)"</b> ou <b>"Isento de inscrição"</b>. Cadastro antigo marcado "Não contribuinte" aparece como <b>"Não contribuinte — corrigir"</b>.</span></div>
+      <div><span class="pin">3</span><span>Se faltar as duas coisas, o aviso vermelho aparece e o cadastro <b>não é salvo</b> até você escolher uma.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 2 · Configurações → Clientes sem inscrição estadual</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <div class="app-card-head">🛡️ Recusar nota de CNPJ sem inscrição<span class="pin">1</span></div>
+        <div class="app-card-body">
+          <div class="app-toggle-linha">
+            <span><b>Recusar a nota desses clientes</b><small>Desligada: a nota sai como sempre saiu</small></span>
+            <span class="app-toggle" style="background:#d1d5db;"></span>
+          </div>
+        </div>
+      </div>
+      <div class="kpis">
+        <div class="kpi">Falta decidir<b>—</b></div>
+        <div class="kpi">Falta decidir e compraram<b>—</b></div>
+        <div class="kpi">Já marcados como isentos<b>—</b></div>
+        <div class="kpi">Faturamento da lista<b>—</b></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <span class="app-btn claro">📋 Copiar CNPJs<span class="pin">2</span></span>
+        <span class="app-pill on">Só quem comprou<span class="pin">3</span></span>
+      </div>
+      <div class="linha-cli">
+        <b>PADARIA EXEMPLO LTDA</b>
+        <small>CNPJ 00.000.000/0001-00 · Cidade Exemplo/SC</small>
+        <span class="badge ambar">Falta decidir: inscrição ou isento<span class="pin">4</span></span>
+        <div class="acoes">
+          <span class="app-btn claro">🔎 Consultar na SEFAZ</span>
+          <span class="app-btn cinza">Marcar como isento<span class="pin">5</span></span>
+        </div>
+      </div>
+      <div class="linha-cli">
+        <b>MERCADO MODELO LTDA</b>
+        <small>CNPJ 00.000.000/0002-90 · Cidade Exemplo/SC</small>
+        <span class="badge verde">Isento</span>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span><b>Chave de recusa:</b> só o administrador liga. Ao ligar, o app mostra quantos clientes que compraram ainda estão sem decisão e pede confirmação.</span></div>
+      <div><span class="pin">2</span><span><b>Copiar CNPJs:</b> copia, um por linha, os CNPJs da lista que ainda faltam decidir — é só colar no Sintegra.</span></div>
+      <div><span class="pin">3</span><span><b>Só quem comprou:</b> mostra apenas os clientes que compraram nos últimos dias (os demais ficam escondidos). A escolha fica lembrada.</span></div>
+      <div><span class="pin">4</span><span><b>Falta decidir</b> (âmbar) ou <b>Isento</b> (verde) — o selo mostra em que pé está cada cliente.</span></div>
+      <div><span class="pin">5</span><span><b>Marcar como isento:</b> pede confirmação, confere na SEFAZ e grava. Se a SEFAZ mostrar uma inscrição, o app recusa e manda gravar a inscrição.</span></div>
+    </div>
+  </div>
+
+  <div class="tela">
+    <div class="tela-titulo">📱 Tela 3 · Notas Fiscais — o aviso na fila</div>
+    <div class="tela-corpo">
+      <div class="faixa-ambar"><b>⚠ 2 pedido(s) da fila são de CNPJ sem inscrição estadual.<span class="pin">1</span></b>Abra o cadastro do cliente e preencha a inscrição ou marque “Isento de inscrição”.</div>
+      <div class="linha-cli">
+        <b>#12480</b> · PADARIA EXEMPLO LTDA
+        <small>CNPJ 00.000.000/0001-00</small>
+        <span class="badge ambar">⚠ CNPJ sem inscrição — corrigir<span class="pin">2</span></span>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><span>No topo da fila, o app conta quantos pedidos são de CNPJ pendente.</span></div>
+      <div><span class="pin">2</span><span>O selo âmbar na linha do pedido leva direto ao cadastro do cliente. Com a chave ligada, o <b>"Emitir todas"</b> pula esses pedidos e avisa quantos ficaram de fora.</span></div>
+    </div>
+  </div>
+
+  <div class="sec-label">O que cada pessoa faz</div>
+  <div class="passos">
+    <div class="passo">
+      <span class="passo-n">1</span>
+      <div><b>Atualize o app:</b> toque no ícone de atualizar ↻ (ou feche e abra o app).</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">2</span>
+      <div><b>Cadastrando um CNPJ novo?</b> Preencha a inscrição estadual ou escolha "Isento de inscrição".</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">3</span>
+      <div><b>Viu "CNPJ sem inscrição — corrigir" na fila de notas?</b> Toque no aviso, abra o cadastro e complete.</div>
+    </div>
+    <div class="passo">
+      <span class="passo-n">4</span>
+      <div><b>Administrador:</b> em Configurações → Clientes sem inscrição estadual, decida os antigos e, por fim, avalie ligar a chave de recusa.</div>
+    </div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece as telas.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    const acc = btn.parentElement;
+    const abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+</script>
+</body>
+</html>

@@ -10,7 +10,7 @@ import ModalCidadeReceita from '../../components/ModalCidadeReceita';
 import { resolverCidadeDaReceita, erroCidadeNaoCadastrada } from '../../services/cidadeService';
 import CampoWhatsapps from '../../components/CampoWhatsapps';
 import ModalPontoGps from '../../components/ModalPontoGps';
-import { mascaraDoc, normalizarDoc, validarDoc } from '../../utils/documento';
+import { mascaraDoc, normalizarDoc, validarDoc, validarIeCnpjNoCadastro, opcoesIndicadorIe, indicadorIeParaExibir } from '../../utils/documento';
 import { validarNomeCadastro, rotulosNome } from '../../utils/validarNomeCadastro';
 import whatsappClientesService from '../../services/whatsappClientesService';
 
@@ -70,6 +70,7 @@ const NovoCliente = () => {
     // Serve para os dois: mostra o texto E marca o campo de vermelho.
     const [erroWhatsapp, setErroWhatsapp] = useState('');
     const [erroNome, setErroNome] = useState(''); // regra CPF/CNPJ do nome (mesma mensagem do servidor)
+    const [erroIe, setErroIe] = useState(''); // CNPJ sem inscrição estadual (nem isento) — mesma regra do servidor
     // Cidade da Receita fora do cadastro oficial → modal "cadastrar ou escolher outra".
     // Enquanto não resolver, End_Cidade fica vazio e o campo marcado.
     const [cidadeReceita, setCidadeReceita] = useState(null); // { nome, uf, sugestoes }
@@ -108,6 +109,7 @@ const NovoCliente = () => {
     const docNorm = normalizarDoc(documento);
     const docCompleto = docNorm.length === 11 || docNorm.length === 14;
     const docValido = docCompleto && validarDoc(docNorm);
+    const ehCnpjDoc = docNorm.length === 14; // CNPJ: o dropdown de IE oferece só "contribuinte" ou "isento"
     const rotulos = rotulosNome(documento);
     // Exige WhatsApp só quando o módulo está LIGADO e o cadastro é (também) de cliente.
     // Fornecedor puro não vende e não recebe aviso de pedido — nunca exige.
@@ -138,6 +140,7 @@ const NovoCliente = () => {
                     End_Estado: r.endereco?.uf || f.End_Estado,
                     End_CEP: r.endereco?.cep || f.End_CEP
                 }));
+                if (r.inscricaoEstadual || r.indicadorIeSugerido) setErroIe('');
                 // Cidade NUNCA entra fora do cadastro oficial: existe → grava o nome oficial;
                 // não existe → modal pergunta "cadastrar ou escolher outra" (o resto já entrou).
                 if (r.endereco?.cidade) {
@@ -188,11 +191,18 @@ const NovoCliente = () => {
 
         const ie = form.Inscricao_Estadual.replace(/\D/g, '');
         if (ie && form.End_Estado === 'SC' && ie.length !== 9) erros.push('Inscrição Estadual de SC deve ter 9 dígitos');
+        // CNPJ sem inscrição estadual: ou tem a IE ou é Isento (fornecedor puro fica de fora, como no servidor)
+        const msgIe = perfil !== 'FORNECEDOR' && docValido
+            ? validarIeCnpjNoCadastro({ documento: docNorm, inscricaoEstadual: ie, indicador: ie && !form.Indicador_Inscricao_Estadual ? 'CONTRIBUINTE' : form.Indicador_Inscricao_Estadual }, null)
+            : null;
+        if (msgIe) erros.push(msgIe);
+        setErroIe(msgIe || '');
         if (erros.length) {
             alert('Corrija antes de salvar:\n• ' + erros.join('\n• '));
             // Depois do alerta: leva o cursor direto ao campo marcado
             // Foca o primeiro campo marcado na ordem da tela (Nome vem antes do WhatsApp)
             if (msgNome) document.getElementById('campoNomeCliente')?.focus();
+            else if (msgIe) document.getElementById('campoIeCliente')?.focus();
             else if (msgWhatsapp) document.getElementById('campoCelularCliente')?.focus();
             return;
         }
@@ -231,6 +241,10 @@ const NovoCliente = () => {
                 // Mesma regra validada no servidor — mostra a mensagem dele junto do campo
                 setErroNome(resp.error);
                 document.getElementById('campoNomeCliente')?.focus();
+            } else if (resp?.codigo === 'CNPJ_SEM_IE') {
+                // Mensagem pronta do servidor — mostrada junto do campo da inscrição
+                setErroIe(resp.error);
+                document.getElementById('campoIeCliente')?.focus();
             } else if (resp?.codigo === 'WHATSAPP_NAO_EXISTE') {
                 // Mensagem pronta do backend — mostrada com destaque no campo do celular
                 setErroWhatsapp(resp.error);
@@ -331,7 +345,7 @@ const NovoCliente = () => {
                                     {consulta.inscricaoEstadual
                                         ? `Inscrição Estadual encontrada na SEFAZ: ${consulta.inscricaoEstadual}`
                                         : (consulta.ieConsulta?.ok
-                                            ? 'SEFAZ: CNPJ sem Inscrição Estadual (não contribuinte).'
+                                            ? 'SEFAZ: CNPJ sem Inscrição Estadual — o indicador foi sugerido como "Isento de inscrição".'
                                             : `Não foi possível consultar a IE automaticamente${consulta.ieConsulta?.motivo ? ` (${consulta.ieConsulta.motivo})` : ''} — confira e preencha abaixo.`)}
                                 </p>
                             </div>
@@ -364,20 +378,25 @@ const NovoCliente = () => {
                                 <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> <span>{erroNome}</span>
                             </p>
                         )}
-                        <Campo label="Inscrição Estadual" hint={form.End_Estado === 'SC' ? '9 dígitos (SC). Vazio = sem IE.' : 'Só números. Vazio = sem IE.'}>
-                            <input type="text" inputMode="numeric" maxLength={14} className={inputCls}
+                        <Campo label="Inscrição Estadual"
+                            hint={erroIe ? undefined : (ehCnpjDoc ? 'Só números. CNPJ: preencha a inscrição ou marque "Isento de inscrição".' : (form.End_Estado === 'SC' ? '9 dígitos (SC). Vazio = sem IE.' : 'Só números. Vazio = sem IE.'))}>
+                            <input id="campoIeCliente" type="text" inputMode="numeric" maxLength={14}
+                                className={`${inputCls} ${erroIe ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`}
                                 value={form.Inscricao_Estadual}
-                                onChange={(e) => set('Inscricao_Estadual', e.target.value.replace(/\D/g, ''))} />
+                                onChange={(e) => { set('Inscricao_Estadual', e.target.value.replace(/\D/g, '')); setErroIe(''); }} />
                         </Campo>
                         <Campo label="Indicador de IE">
-                            <SelectBusca className="w-full" value={form.Indicador_Inscricao_Estadual}
-                                onChange={(e) => set('Indicador_Inscricao_Estadual', e.target.value)}>
+                            <SelectBusca className="w-full" value={indicadorIeParaExibir(form.Indicador_Inscricao_Estadual)}
+                                onChange={(e) => { set('Indicador_Inscricao_Estadual', e.target.value); setErroIe(''); }}>
                                 <option value="">— Selecionar —</option>
-                                <option value="CONTRIBUINTE">Contribuinte</option>
-                                <option value="CONTRIBUINTE_ISENTO">Contribuinte Isento</option>
-                                <option value="NAO_CONTRIBUINTE">Não Contribuinte</option>
+                                {opcoesIndicadorIe(documento, form.Indicador_Inscricao_Estadual).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                             </SelectBusca>
                         </Campo>
+                        {erroIe && (
+                            <p className="md:col-span-2 text-sm font-medium text-red-600 flex items-start gap-1.5" role="alert">
+                                <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /> <span>{erroIe}</span>
+                            </p>
+                        )}
                         {perfil !== 'FORNECEDOR' && (
                             <Campo label="Vendedor Responsável">
                                 <SelectBusca className="w-full" value={idVendedor} onChange={(e) => setIdVendedor(e.target.value)}>

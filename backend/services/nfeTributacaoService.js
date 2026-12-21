@@ -2,7 +2,7 @@
 //
 // A Hardt sai do Simples Nacional em 01/01/2027 (resposta da contabilidade, 18/12/2026):
 //   - regime normal (CRT 3) a partir de 01/01/2027;
-//   - ICMS origem 0 + CST 00; cliente CNPJ com IE = 12%; CPF ou CNPJ sem IE = 17%; sem ST;
+//   - ICMS origem 0 + CST 00; cliente CNPJ com IE = 12%; CPF = 17%; CNPJ sem IE (isento) = 17% (alíquota própria `icmsIsento`); sem ST;
 //   - PIS/Cofins "não existe em 2027" (o schema da NF-e ainda exige o grupo → CST configurável, valores zero);
 //   - IBS/CBS: CST 200 + cClassTrib 200034 (alíquota reduzida), redução de 60%, só NCM 1902.20.00;
 //   - sem frases do Simples nas informações complementares.
@@ -24,7 +24,8 @@ const REGIME_PADRAO = Object.freeze({ modo: 'auto', dataVirada: DATA_VIRADA_OFIC
 // vivem em configuração (`nfe_reforma_aliquotas`), não em constante espalhada pelo código.
 const REFORMA_PADRAO = Object.freeze({
     icmsContribuinte: 12,
-    icmsConsumidorFinal: 17,
+    icmsConsumidorFinal: 17,       // CPF (pessoa física, não contribuinte)
+    icmsIsento: 17,                // CNPJ SEM IE (contribuinte isento). Ausente na config gravada → herda `icmsConsumidorFinal`
     cbs: 10.4,
     ibsUf: 0.05,
     ibsMun: 0.05,
@@ -90,6 +91,11 @@ function sanearReformaConfig(valor) {
             const n = _num(s[campo], min, max);
             if (n !== null) cfg[campo] = n;
         }
+        // `icmsIsento` (CNPJ sem IE): ausente/torto na config gravada → HERDA `icmsConsumidorFinal` (comportamento de antes
+        // desta chave existir: CNPJ sem IE sempre saiu com a alíquota do CPF). `icmsIsentoHerdado` diz isso à tela e ao PUT.
+        const isento = _num(s.icmsIsento, 1, 40);
+        cfg.icmsIsento = isento !== null ? isento : cfg.icmsConsumidorFinal;
+        cfg.icmsIsentoHerdado = isento === null;
         const cst = _cod(s.cst, 3); if (cst) cfg.cst = cst;
         const cc = _cod(s.cClassTrib, 6); if (cc) cfg.cClassTrib = cc;
         const pc = _cod(s.pisCofinsCst, 2); if (pc) cfg.pisCofinsCst = pc;
@@ -108,7 +114,8 @@ function sanearReformaConfig(valor) {
 // é RECUSADO com a lista de erros — nunca vira padrão em silêncio nem zero.
 const LIMITES_REFORMA = Object.freeze({
     icmsContribuinte: { min: 1, max: 30, rotulo: 'ICMS para cliente CNPJ com IE (%)' },
-    icmsConsumidorFinal: { min: 1, max: 30, rotulo: 'ICMS para CPF ou CNPJ sem IE (%)' },
+    icmsConsumidorFinal: { min: 1, max: 30, rotulo: 'ICMS para CPF (%)' },
+    icmsIsento: { min: 1, max: 30, rotulo: 'ICMS para CNPJ sem IE — isento (%)' },
     cbs: { min: 0, max: 30, rotulo: 'Alíquota da CBS (%)' },
     ibsUf: { min: 0, max: 30, rotulo: 'Alíquota do IBS estadual (%)' },
     ibsMun: { min: 0, max: 30, rotulo: 'Alíquota do IBS municipal (%)' },
@@ -127,6 +134,10 @@ function validarReformaConfig(body, atual) {
     const b = (body && typeof body === 'object' && !Array.isArray(body)) ? body : null;
     if (!b) return { ok: false, erros: [{ campo: '(corpo)', mensagem: 'Envie um objeto JSON com os campos a alterar.' }] };
     const novo = { ...atual, ncmsComReducao: [...atual.ncmsComReducao] };
+    // `icmsIsento` HERDADO (nunca gravado) continua herdado: só vira número gravado se o PUT o enviar. Senão, mexer só
+    // no ICMS do CPF "congelaria" o do isento no valor antigo e mudaria a nota do CNPJ sem IE sem ninguém pedir.
+    const icmsIsentoHerdado = atual.icmsIsentoHerdado === true;
+    delete novo.icmsIsentoHerdado;
     const conhecidos = new Set([...Object.keys(LIMITES_REFORMA), 'cst', 'cClassTrib', 'ncmsComReducao', 'pisCofinsCst', 'pisCofinsCstDevolucao', 'baseIbsCbsExcluiIcms']);
     const enviados = Object.keys(b).filter(k => b[k] !== undefined);
     for (const k of enviados) if (!conhecidos.has(k)) erros.push({ campo: k, mensagem: 'Campo desconhecido.' });
@@ -183,6 +194,7 @@ function validarReformaConfig(body, atual) {
             }
         }
     }
+    if (icmsIsentoHerdado && b.icmsIsento === undefined) delete novo.icmsIsento;
     return erros.length ? { ok: false, erros } : { ok: true, valor: novo };
 }
 
@@ -256,9 +268,14 @@ const baseCalculoItem = (bruto) => round2(bruto);
 const baseIbsCbsItem = (bruto, icmsValor, reforma) =>
     (reforma && reforma.baseIbsCbsExcluiIcms === false) ? round2(bruto) : round2(round2(bruto) - icmsValor);
 
-/** Alíquota de ICMS: CNPJ com IE (contribuinte) = 12%; CPF ou CNPJ sem IE = 17%. */
+/**
+ * Alíquota de ICMS: CPF = `icmsConsumidorFinal` (17%); CNPJ com IE (contribuinte) = `icmsContribuinte` (12%);
+ * CNPJ SEM IE (isento) = `icmsIsento` (17% — e, se a config não o traz, herda o do CPF, como sempre foi).
+ */
 function aliquotaIcms({ ehCPF, temIE }, reforma) {
-    return (!ehCPF && temIE) ? reforma.icmsContribuinte : reforma.icmsConsumidorFinal;
+    if (ehCPF) return reforma.icmsConsumidorFinal;
+    if (temIE) return reforma.icmsContribuinte;
+    return reforma.icmsIsento ?? reforma.icmsConsumidorFinal;
 }
 
 /**

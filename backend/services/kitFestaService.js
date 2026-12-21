@@ -1367,6 +1367,9 @@ const kitFestaService = {
 
         try { require('./clienteNomeCadastroService').limparCache(); } catch (_) { /* cache de 60s se recupera sozinho */ }
         await this.adminVincularCliente(id, cliente.UUID);
+        // Regra do dono (21/12/2026): CNPJ ou tem inscrição estadual ou é "isento". O pré-cadastro NÃO é bloqueado
+        // (o pedido do cliente já existe) — só avisa a equipe, que completa no cadastro do cliente.
+        if (doc.length > 11) avisos.push('CNPJ cadastrado sem inscrição estadual: preencha a inscrição ou marque como isento no cadastro do cliente (sem isso a nota fica pendente).');
         return {
             ok: true,
             criado: true,

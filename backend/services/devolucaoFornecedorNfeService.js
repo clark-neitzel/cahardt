@@ -15,6 +15,7 @@ const emissao = require('./focusNfeEmissaoService');
 const { parseNfeOrigem } = require('./nfeOrigemParser');
 const { assertNaoAgente } = require('../utils/agenteContexto');
 const { normalizarChaveNFe } = require('../utils/documento');
+const { montarInfoComplementar } = require('../utils/infoComplementarNfe');
 
 const { EMITENTE } = emissao;
 const TIPO = 'DEVOLUCAO_FORNECEDOR';
@@ -301,13 +302,15 @@ function montar({ origem, devolvido, selecionados, cfop, motivo, usarRefItem, cf
 
     const data = String(origem.dataEmissao || '').slice(0, 10).split('-').reverse().join('/');
     const motivoLinha = emissao.obsEmUmaLinha(motivo);
-    const linhas = [
+    // Uma informação por linha; textos legais separados embaixo (utils/infoComplementarNfe.js).
+    const proprias = [
         `DEVOLUCAO DE COMPRA REFERENTE A NF-e N ${origem.serie || 1}-${origem.numero || ''} DE ${data} CHAVE ${chaveOrigem}`,
         motivoLinha ? `MOTIVO: ${motivoLinha}` : null,
         soma.valorIcms > 0 ? 'ICMS DESTACADO CONFORME NF-e DE ORIGEM' : null,
-        // nunca a frase do crédito do CSOSN 101, mesmo que alguém a tenha posto nos textos legais
-        ...cfg.textosLegais.filter((t) => !/APROVEITAMENTO DO CR[EÉ]DITO/i.test(t)),
     ].filter(Boolean);
+    // nunca a frase do crédito do CSOSN 101, mesmo que alguém a tenha posto nos textos legais
+    const legais = cfg.textosLegais.filter((t) => !/APROVEITAMENTO DO CR[EÉ]DITO/i.test(t));
+    const linhas = [...proprias, ...legais];
 
     const forn = origem.emitente;
     const ie = String(forn.ie || '').replace(/\D/g, '');
@@ -346,7 +349,7 @@ function montar({ origem, devolvido, selecionados, cfop, motivo, usarRefItem, cf
         valor_total: valorNota,
         formas_pagamento: [{ forma_pagamento: '90', valor_pagamento: 0 }],
         ...(usarRefItem ? {} : { notas_referenciadas: [{ chave_nfe: chaveOrigem }] }),
-        informacoes_adicionais_contribuinte: linhas.join('#'),
+        informacoes_adicionais_contribuinte: montarInfoComplementar({ proprias, legais }),
         items,
     };
 

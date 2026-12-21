@@ -305,3 +305,36 @@ test('cadastro-opcoes (13/11): categorias ativas, canais e indicadores de IE', a
         assert.ok(r.body.indicadoresIe.some((i) => i.valor === 'NAO_CONTRIBUINTE'));
     });
 });
+
+// ── regra do dono (21/12/2026): CNPJ sem IE não entra no cadastro — ou tem IE ou é ISENTO ──
+test('editar (21/12): CNPJ sem IE e sem isento → 400 no campo inscricaoEstadual e nada é gravado', async () => {
+    const mem = banco({ Documento: '11222333000181', Indicador_Inscricao_Estadual: 'NAO_CONTRIBUINTE' });
+    await comApp(mem, async (request) => {
+        // muda o indicador para outro não-isento, continua sem IE
+        let r = await request('PATCH', '/api/analytics/v1/clientes/cli-1/cadastro', { headers: PAINEL, body: { indicadorIe: 'CONTRIBUINTE' } });
+        assert.equal(r.status, 400);
+        assert.deepEqual(r.body.erros.map((e) => e.campo), ['inscricaoEstadual']);
+        assert.match(r.body.erros[0].mensagem, /CNPJ sem inscrição estadual: preencha a inscrição ou marque como isento/);
+        assert.equal(mem.c.Indicador_Inscricao_Estadual, 'NAO_CONTRIBUINTE');
+        assert.equal(mem.historico.length, 0);
+        // trocar o documento para outro CNPJ sem IE também bloqueia
+        r = await request('PATCH', '/api/analytics/v1/clientes/cli-1/cadastro', { headers: PAINEL, body: { documento: '45.111.222/0001-33' } });
+        assert.equal(r.status, 400);
+        assert.equal(mem.c.Documento, '11222333000181');
+    });
+});
+
+test('editar (21/12): CNPJ legado sem IE segue salvando outros campos; ISENTO ou IE nova resolve', async () => {
+    const mem = banco({ Documento: '11222333000181', Indicador_Inscricao_Estadual: 'NAO_CONTRIBUINTE' });
+    await comApp(mem, async (request) => {
+        let r = await request('PATCH', '/api/analytics/v1/clientes/cli-1/cadastro', { headers: PAINEL, body: { observacoes: 'só a observação', documento: '11.222.333/0001-81', indicadorIe: 'NAO_CONTRIBUINTE' } });
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        assert.equal(mem.c.Observacoes_Gerais, 'só a observação');
+        r = await request('PATCH', '/api/analytics/v1/clientes/cli-1/cadastro', { headers: PAINEL, body: { indicadorIe: 'CONTRIBUINTE_ISENTO' } });
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        assert.equal(mem.c.Indicador_Inscricao_Estadual, 'CONTRIBUINTE_ISENTO');
+        r = await request('PATCH', '/api/analytics/v1/clientes/cli-1/cadastro', { headers: PAINEL, body: { inscricaoEstadual: '123456789', indicadorIe: 'CONTRIBUINTE' } });
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        assert.equal(mem.fiscal, '123456789');
+    });
+});

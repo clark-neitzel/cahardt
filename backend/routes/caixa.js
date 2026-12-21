@@ -32,6 +32,7 @@ const cfgConferencia = require('../config/caixaConferenciaConfig');
 const { intervaloDoCaixa, ehFimDeSemana, dataCaixaDe } = require('../utils/diasUteisCaixa');
 // Clientes da rota sem atendimento + finalização em lote pelo Caixa (não é Atendimento)
 const caixaAtendimentoService = require('../services/caixaAtendimentoService');
+const { lerDetalhesAudit } = require('../utils/detalhesAudit');
 const { camposNomeSaida } = require('../utils/nomeCliente'); // clienteRazao/clienteFantasia (12/2026)
 
 // ── Helpers ──
@@ -2839,7 +2840,7 @@ router.get('/audit-logs', async (req, res) => {
 
         res.json(logs.map(l => ({
             ...l,
-            detalhes: l.detalhes ? JSON.parse(l.detalhes) : null
+            detalhes: lerDetalhesAudit(l.detalhes) // texto puro de algumas ações não pode derrubar a rota
         })));
     } catch (error) {
         console.error('Erro ao buscar audit logs:', error);

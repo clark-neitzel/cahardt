@@ -181,9 +181,11 @@ test('payload: saída, devolução, CSOSN 900, destinatário Seara, sem IBS/CBS/
         `DEVOLUCAO DE COMPRA REFERENTE A NF-e N 1-1558113 DE 16/12/2026 CHAVE ${CHAVE}`,
         'MOTIVO: faltou 1 na entrega',
         'ICMS DESTACADO CONFORME NF-e DE ORIGEM',
+        '', // linha em branco: textos legais separados embaixo
         'DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL.',
         'NAO GERA DIREITO A CREDITO FISCAL DE IPI.',
-    ].join('#'));
+    ].join('\n'));
+    assert.doesNotMatch(p.informacoes_adicionais_contribuinte, /#/, 'sem "#" como separador (o DANFE da Focus imprimiria o # literal)');
     assert.doesNotMatch(p.informacoes_adicionais_contribuinte, /3,82|APROVEITAMENTO/);
 });
 
