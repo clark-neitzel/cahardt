@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Loader2, Clock, Plus, Trash2, Calendar, Cale
 import toast from 'react-hot-toast';
 import { kitFestaService } from '../../services/kitFestaService';
 import CampoNumero from '../../components/CampoNumero';
+import SeletorIntervalo from '../../components/SeletorIntervalo';
 
 const MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DOW = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -101,6 +102,7 @@ function LoteConfig({ onAplicado }) {
 
   const datasNoPeriodo = () => {
     const out = [];
+    if (!de || !ate) return out;
     let d = new Date(de + 'T12:00:00');
     const dFim = new Date(ate + 'T12:00:00');
     if (d > dFim) return out;
@@ -143,15 +145,14 @@ function LoteConfig({ onAplicado }) {
       <div className="grid md:grid-cols-2 gap-4">
         {/* Esquerda: período + dias + modo + capacidade */}
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs text-gray-500">De</label>
-              <input type="date" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" value={de} onChange={e => setDe(e.target.value)} />
-            </div>
-            <div>
-              <label className="text-xs text-gray-500">Até</label>
-              <input type="date" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" value={ate} onChange={e => setAte(e.target.value)} />
-            </div>
+          <div>
+            <label className="text-xs text-gray-500">Período</label>
+            <SeletorIntervalo
+              className="mt-1"
+              rotulo="Período"
+              value={{ de, ate }}
+              onChange={({ de: d1, ate: d2 }) => { setDe(d1); setAte(d2); }}
+            />
           </div>
           <div>
             <label className="text-xs text-gray-500">Dias da semana</label>

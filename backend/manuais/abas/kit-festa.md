@@ -60,7 +60,7 @@ Os horários são definidos **por data** (não é mais um template que vale pra 
 **Fechamento automático (antecedência mínima)** (bloco do topo): campo em **horas** que fecha sozinho os horários perto demais do agora. Ex.: com **3 horas**, quem entrar no site às 05:30 **não** consegue pedir para as 08:00 (só a partir das 08:30) — evita pedido que a cozinha não teria tempo de atender. No site esses horários aparecem como **"encerrado"**. Use **0** para desligar. Vale para retirada e entrega.
 
 **Configurar horários em lote** (bloco de cima):
-- Escolha o **período** (De / Até — quantos dias quiser) e os **dias da semana** que entram.
+- Escolha o **período** num único campo **Período** (aparece como `21/12/2026 → 20/01/2027`): ao clicar, abre o calendário — **clique no dia inicial e depois no dia final** (2 meses lado a lado no computador; painel na base da tela, 1 mês, no celular; use as setas para mudar de mês). Um dia só: clique duas vezes no mesmo dia. Se clicar o final antes do inicial, o sistema inverte sozinho. Ao abrir a tela o período já vem de **hoje até 30 dias depois** e **não fica salvo** entre visitas. Não há limite de dias nem bloqueio de datas passadas. Abaixo do botão aparece quantos dias (dentro dos dias da semana marcados) entram no período. Depois escolha os **dias da semana** que entram.
 - Escolha o **tipo** (Retirada ou Entrega — são configurados separadamente, podem ter horários diferentes).
 - Defina a **capacidade** (pedidos por horário) e selecione os **horários** na grade de **06:00 às 20:00** (de 30 em 30 min). Atalhos: Todos / Comercial / Limpar.
 - **Aplicar horários ao período:** grava esses horários em todos os dias escolhidos.

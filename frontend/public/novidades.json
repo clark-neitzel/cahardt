@@ -8,7 +8,7 @@
   {
     "slug": "calendario-periodo",
     "titulo": "Filtro de data com calendário",
-    "resumo": "Nos filtros de data do sistema não precisa mais preencher duas datas: abra o filtro, toque no primeiro dia e no último dia no calendário e o período já fica aplicado (um dia só: toque duas vezes no mesmo dia). Os atalhos (Hoje, Últimos 7 dias, Este mês...) e as setas ‹ › que pulam o período continuam, e o sistema lembra a sua escolha. Relatório de Pedidos, Atendimentos, Análise IA e Histórico de Entregas também ganharam o padrão.",
+    "resumo": "Nos filtros de data do sistema não precisa mais preencher duas datas: abra o filtro, toque no primeiro dia e no último dia no calendário e o período já fica aplicado (um dia só: toque duas vezes no mesmo dia). Os atalhos (Hoje, Últimos 7 dias, Este mês...) e as setas ‹ › que pulam o período continuam, e o sistema lembra a sua escolha. Relatório de Pedidos, Atendimentos, Análise IA, Histórico de Entregas e a Agenda do Kit Festa (período do \"configurar horários em lote\") também ganharam o padrão.",
     "data": "2026-12-21"
   },
   {

@@ -101,6 +101,7 @@ const [periodo, periodoCtl] = usePeriodoSalvo('contas-pagar');   // preset padr�
 - **Persistência por usuário é do PRESET** (recalculado a cada abertura — "Este mês" salvo em julho abre agosto em agosto); só o personalizado salva datas exatas. Isso torna seguro persistir o filtro de data (a proibição acima é só para datas absolutas com padrão calculado).
 - Preset padrão da tela = 2º argumento de `usePeriodoSalvo(chave, presetPadrao)` (`'mes'` se omitido); "limpar filtros" chama `periodoCtl.limpar()`.
 - No botão "N filtros ativos", conte o período com `if (!periodo.padrao) n++`.
+- **Intervalo dentro de FORMULÁRIO de ação** (ex.: aplicar horários em lote na Agenda do Kit Festa): use `frontend/src/components/SeletorIntervalo.jsx` (`value={{de, ate}}`, `onChange`, `min`/`max` opcionais) — mesmo calendário, sem presets/setas/persistência. O miolo comum mora em `CalendarioIntervalo.jsx` (usado também pelo FiltroPeriodo).
 
 ### Dropdowns/menus — usar SEMPRE `SelectBusca`, nunca `<select>` nativo
 O `<select>` nativo renderiza como um menu escuro do sistema (macOS/iOS), sem busca — ruim de usar em lista longa. **Todo menu suspenso novo deve usar `frontend/src/components/SelectBusca.jsx`** (menu branco no tema, com busca no topo quando há muitas opções; renderiza em portal, então não é cortado dentro de modais e abre para cima quando falta espaço). É drop-in do `<select>` — mesma API:
