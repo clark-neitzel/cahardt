@@ -1,5 +1,11 @@
 [
   {
+    "slug": "calendario-periodo",
+    "titulo": "Filtro de data com calendário",
+    "resumo": "Nos filtros de data do sistema não precisa mais preencher duas datas: abra o filtro, toque no primeiro dia e no último dia no calendário e o período já fica aplicado (um dia só: toque duas vezes no mesmo dia). Os atalhos (Hoje, Últimos 7 dias, Este mês...) e as setas ‹ › que pulam o período continuam, e o sistema lembra a sua escolha. Relatório de Pedidos, Atendimentos, Análise IA e Histórico de Entregas também ganharam o padrão.",
+    "data": "2026-12-21"
+  },
+  {
     "slug": "nota-fiscal-2027",
     "titulo": "O PDF da nota fiscal mudou",
     "resumo": "O DANFE (PDF da nota) já sai no layout novo desde dezembro, com os mesmos dados — campos de IBS/CBS zerados enquanto estamos no Simples. Em 01/01/2027 a Hardt passa ao regime normal e a nota destaca ICMS, IBS e CBS. O valor cobrado do cliente não muda. Em alguns casos a nota ainda não sai (\"aguardando orientação da contabilidade\"): cliente de fora de SC; bonificação com nota (e a devolução dela); devolução, em 2027, de venda emitida antes de 2027; produto com NCM diferente do padrão (raro). A devolução fica registrada normalmente — é só avisar o escritório.",

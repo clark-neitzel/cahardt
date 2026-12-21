@@ -31,7 +31,7 @@ precisa ser cancelado/excluído).
 - Filtrar por: data (período), tipo de atendimento, vendedor, cidade, ação e filtros especiais
 - Filtrar **"Só pedidos"** no menu de tipo (ou clicar no cartão **Pedidos**) para ver apenas as vendas
 - Filtrar por canal (ex.: WhatsApp) — traz os atendimentos **e** os pedidos feitos por aquele canal
-- Navegar entre períodos com as setas (avança/recua o mesmo número de dias)
+- Navegar entre períodos com as setas ‹ › da pílula do período (pulam o período inteiro: de dia em dia em "Hoje", de 7 em 7 em "Últimos 7 dias", mês a mês em "Este mês")
 - Buscar por nome do cliente ou texto nas observações
 - Expandir uma linha para ver todos os detalhes (na linha de pedido: valor, condição de pagamento,
   canal informado na venda, status de envio e GPS de onde o pedido foi feito)
@@ -124,8 +124,10 @@ WhatsApp → WHATSAPP, Ligação → TELEFONE, Kit Festa/site → SITE.
 3. A lista mostra todos os atendimentos registrados no dia
 
 ### Mudar o período
-- Use as setas `<` e `>` ao lado do período para navegar
-- Ou altere diretamente os campos de data início e fim
+- O período é uma **pílula única** `[‹] [Hoje ▾] [›]` (começa em **Hoje**). Clique no meio para abrir o menu: à esquerda os atalhos (Hoje, Últimos 7 dias, Últimos 30 dias, Este mês, Este ano, Todo o período) e, ao lado, um **calendário**.
+- Para um período próprio, no calendário clique no **dia inicial** e depois no **dia final**: o período é aplicado na hora e o menu fecha (não há campos de data nem botão Aplicar). No celular o menu sobe como um painel na base da tela, com um mês por vez.
+- As setas `‹` e `›` da pílula pulam o período inteiro. **Para ver ontem:** a partir de "Hoje", toque em `‹` (não existe mais o botão "Ontem").
+- A escolha do período fica **lembrada** por usuário (o atalho, recalculado a cada abertura; só o período próprio guarda as datas exatas).
 
 ### Filtrar por vendedor (admin)
 - Selecione o vendedor no filtro de vendedores

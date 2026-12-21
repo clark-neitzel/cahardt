@@ -8,6 +8,7 @@ import {
 import toast from 'react-hot-toast';
 import SelectBusca from '../../components/SelectBusca';
 import { useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
+import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import { opcoesVendedorFiltro } from '../../utils/vendedoresFiltro';
 import { normalizarDoc } from '../../utils/documento'; // busca por CPF/CNPJ (inclui alfanumérico)
 import { nomesSaida } from '../../utils/nomeNotaSaida';
@@ -46,13 +47,11 @@ const RelatorioPedidos = () => {
 
     const [vendedores, setVendedores] = useState([]);
 
-    const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-    const inicioMes = hoje.slice(0, 8) + '01';
-    // Datas de criação têm padrão calculado (mês corrente) — não persistem; o resto fica salvo por usuário
-    const [dataCriacaoDe, setDataCriacaoDe] = useState(inicioMes);
-    const [dataCriacaoAte, setDataCriacaoAte] = useState(hoje);
-    const [dataVendaDe, setDataVendaDe] = useFiltroSalvo('relatorio-pedidos:dataVendaDe', '');
-    const [dataVendaAte, setDataVendaAte] = useFiltroSalvo('relatorio-pedidos:dataVendaAte', '');
+    // Períodos pelo FiltroPeriodo (salva o preset, nunca a data absoluta). Criação: padrão "Este mês"; Venda: "Todo o período"
+    const [periodoCriacao, periodoCriacaoCtl] = usePeriodoSalvo('relatorio-pedidos:criacao', 'mes');
+    const [periodoVenda, periodoVendaCtl] = usePeriodoSalvo('relatorio-pedidos:venda', 'todo');
+    const dataCriacaoDe = periodoCriacao.de, dataCriacaoAte = periodoCriacao.ate;
+    const dataVendaDe = periodoVenda.de, dataVendaAte = periodoVenda.ate;
     const [vendedorId, setVendedorId] = useFiltroSalvo('relatorio-pedidos:vendedorId', '');
     const [statusEnvio, setStatusEnvio] = useFiltroSalvo('relatorio-pedidos:statusEnvio', '');
     const [especial, setEspecial] = useFiltroSalvo('relatorio-pedidos:especial', '');
@@ -193,14 +192,8 @@ const RelatorioPedidos = () => {
                 <div className="bg-white rounded-lg shadow-sm border p-3 sm:p-4 mb-4 sm:mb-6">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         <div>
-                            <label className="text-xs text-gray-500 font-medium">Data Criação - De</label>
-                            <input type="date" value={dataCriacaoDe} onChange={(e) => setDataCriacaoDe(e.target.value)}
-                                className="w-full mt-1 px-3 py-2 text-sm border rounded-md bg-white text-gray-900" />
-                        </div>
-                        <div>
-                            <label className="text-xs text-gray-500 font-medium">Data Criação - Até</label>
-                            <input type="date" value={dataCriacaoAte} onChange={(e) => setDataCriacaoAte(e.target.value)}
-                                className="w-full mt-1 px-3 py-2 text-sm border rounded-md bg-white text-gray-900" />
+                            <label className="block text-xs text-gray-500 font-medium">Data de criação</label>
+                            <FiltroPeriodo periodo={periodoCriacao} controle={periodoCriacaoCtl} className="w-full md:w-auto mt-1" />
                         </div>
                         {podeVerTodos && (
                             <div>
@@ -213,14 +206,8 @@ const RelatorioPedidos = () => {
                             </div>
                         )}
                         <div>
-                            <label className="text-xs text-gray-500 font-medium">Data Venda - De</label>
-                            <input type="date" value={dataVendaDe} onChange={(e) => setDataVendaDe(e.target.value)}
-                                className="w-full mt-1 px-3 py-2 text-sm border rounded-md bg-white text-gray-900" />
-                        </div>
-                        <div>
-                            <label className="text-xs text-gray-500 font-medium">Data Venda - Até</label>
-                            <input type="date" value={dataVendaAte} onChange={(e) => setDataVendaAte(e.target.value)}
-                                className="w-full mt-1 px-3 py-2 text-sm border rounded-md bg-white text-gray-900" />
+                            <label className="block text-xs text-gray-500 font-medium">Data da venda</label>
+                            <FiltroPeriodo periodo={periodoVenda} controle={periodoVendaCtl} className="w-full md:w-auto mt-1" />
                         </div>
                         <div>
                             <label className="text-xs text-gray-500 font-medium">Cliente</label>
@@ -287,8 +274,8 @@ const RelatorioPedidos = () => {
                     <div className="flex justify-end gap-2 mt-4">
                         <button
                             onClick={() => {
-                                setDataCriacaoDe(inicioMes); setDataCriacaoAte(hoje);
-                                setDataVendaDe(''); setDataVendaAte('');
+                                periodoCriacaoCtl.limpar();
+                                periodoVendaCtl.limpar();
                                 setVendedorId(''); setStatusEnvio(''); setEspecial('');
                                 setSituacaoCA(''); setStatusEntrega(''); setBuscaCliente('');
                                 setFiltroFlex('');

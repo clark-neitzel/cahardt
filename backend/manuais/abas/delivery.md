@@ -140,7 +140,7 @@ Cada card tem um **ícone de impressora** (primeiro ícone da linha, antes do de
 
 ### Buscar / filtrar
 - Use a caixa de busca para encontrar por nome do cliente ou número do pedido (a busca vale por cima do período)
-- Use o **seletor de período da entrega** (estilo Conta Azul, com setas para pular o período): **Hoje · Amanhã · Próximos 7 dias · Próximos 30 dias · Este mês · Todo o período · Período personalizado** (De/Até). Vale para as 4 etapas, inclusive Entregue. O sistema **abre em "Hoje"** e **lembra a última escolha** de cada usuário; se a tela ficar aberta de um dia para o outro, o "Hoje" acompanha a virada do dia
+- Use o **seletor de período da entrega** (estilo Conta Azul, com setas para pular o período): **Hoje · Amanhã · Próximos 7 dias · Próximos 30 dias · Este mês · Todo o período** e, no mesmo menu, um **calendário** (clique no dia inicial e depois no dia final: aplica na hora, sem De/Até nem Aplicar). Vale para as 4 etapas, inclusive Entregue. O sistema **abre em "Hoje"** e **lembra a última escolha** de cada usuário; se a tela ficar aberta de um dia para o outro, o "Hoje" acompanha a virada do dia
 - **Pedido atrasado nunca some:** se a data de entrega já passou e o pedido ainda não foi entregue, ele aparece sempre (em vermelho), mesmo fora do período. Aparece também o selo **"⚠ N atrasados"**
 - A linha **"+N em outras datas · ver"** avisa quantos pedidos (que passam na busca) estão fora do período; tocar nela mostra **todas as datas só nesta visita** (nada é gravado como preferência) e aparece o botão **"Mostrando todas as datas · Voltar ao período"**; mexer no seletor de período também volta ao período
 - As contagens dos botões de etapa seguem exatamente o que a lista mostra (período + busca + atrasados)

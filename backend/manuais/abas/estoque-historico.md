@@ -18,7 +18,7 @@ Registro completo de todas as movimentações de estoque (entradas e saídas), c
 - Ver os **totais do filtro** no cabeçalho: nº de movimentações, quantas caixas entraram (+), quantas saíram (−) e o saldo do período — somados no servidor, contando todas as páginas (não só o que está carregado na tela)
 - Nos títulos das colunas Entradas/Saídas: nº de lançamentos e total de caixas de cada lado
 - Filtrar por **produto escolhendo da lista** (menu com busca — não é mais texto digitado solto). A lista inclui os produtos do **imobilizado** (categorias com "Vende" desligado), para dar para auditar a movimentação de um freezer ou painel LED
-- Filtrar por: tipo (entrada/saída), motivo e **período no padrão do sistema** (pílula com presets: Hoje · 7 dias · 30 dias · Este mês · Este ano · Todo o período · Personalizado, com setas ‹ › para pular de período; a escolha fica salva por usuário; padrão: todo o período)
+- Filtrar por: tipo (entrada/saída), motivo e **período no padrão do sistema** (pílula com presets: Hoje · 7 dias · 30 dias · Este mês · Este ano · Todo o período, mais um calendário para escolher os dias (clique no dia inicial e no dia final), com setas ‹ › para pular de período; a escolha fica salva por usuário; padrão: todo o período)
 - Ver para cada movimentação: produto, tipo, quantidade, responsável, motivo, data, estoque antes/depois
 - Carregar mais registros (paginação infinita — 60 por vez)
 
@@ -57,7 +57,7 @@ Registro completo de todas as movimentações de estoque (entradas e saídas), c
 
 ### Filtrar por período
 1. Clique em **Filtros**
-2. No campo **Período**, escolha um preset (Hoje, Últimos 7 dias, Este mês…) ou "Período personalizado" com De/Até
+2. No campo **Período**, escolha um preset (Hoje, Últimos 7 dias, Este mês…) ou, no calendário do mesmo menu, clique no dia inicial e depois no dia final
 3. Use as setas **‹ ›** da pílula para pular para o período anterior/seguinte
 4. O período aplica na hora (tipo e motivo aplicam no botão **Aplicar**)
 

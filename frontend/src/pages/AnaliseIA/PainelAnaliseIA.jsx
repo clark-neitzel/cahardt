@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import iaLogService from '../../services/iaLogService';
 import vendedorService from '../../services/vendedorService';
@@ -10,6 +10,7 @@ import {
 import toast from 'react-hot-toast';
 import SelectBusca from '../../components/SelectBusca';
 import { useFiltrosSalvos } from '../../hooks/useFiltrosSalvos';
+import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 
 const DISPARADO_POR_OPTIONS = [
     { value: '', label: 'Todos os disparos' },
@@ -114,7 +115,11 @@ const DetalhesLog = ({ log }) => {
 // ─── Página principal ────────────────────────────────────────────────────────
 const PainelAnaliseIA = () => {
     const { user } = useAuth();
-    const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    // Período pelo FiltroPeriodo (preset salvo por usuário; padrão: Hoje)
+    const [periodo, periodoCtl] = usePeriodoSalvo('painel-analise-ia', 'hoje', { virarDia: true });
+
+    // 'Todo o período' não existe nesta tela (o backend cairia em HOJE): quem tinha isso salvo volta ao padrão
+    useEffect(() => { if (periodo.preset === 'todo') periodoCtl.limpar(); }, [periodo.preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const [data, setData] = useState([]);
     const [resumo, setResumo] = useState({ total: 0, sucesso: 0, erro: 0, tokensTotal: 0, duracaoMedia: null });
@@ -132,79 +137,69 @@ const PainelAnaliseIA = () => {
     });
     const [filtros, setFiltros] = useState({
         ...filtrosSalvos,
-        dataInicio: hoje,
-        dataFim: hoje,
         busca: '',
         page: 1,
         limit: 50,
     });
+    // Mudou o período → volta para a página 1 NA MESMA renderização (ajuste de estado durante o
+    // render): sai UMA consulta só, já com as datas novas e page=1 (antes saía uma com page antiga).
+    const chavePeriodo = `${periodo.de}|${periodo.ate}`;
+    const [chavePeriodoVista, setChavePeriodoVista] = useState(chavePeriodo);
+    if (chavePeriodoVista !== chavePeriodo) {
+        setChavePeriodoVista(chavePeriodo);
+        setFiltros(prev => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+    }
+    // Resposta atrasada de uma consulta antiga nunca sobrescreve a mais nova
+    const seqConsulta = useRef(0);
 
     useEffect(() => {
         vendedorService.listar().then(v => setVendedores(v.filter(x => x.ativo))).catch(console.error);
     }, []);
 
     const carregar = useCallback(async () => {
+        if (periodo.preset === 'todo') return; // preset antigo salvo: o efeito acima já devolve ao padrão
+        const minhaSeq = ++seqConsulta.current;
         try {
             setLoading(true);
-            const params = { ...filtros };
+            const params = { ...filtros, dataInicio: periodo.de, dataFim: periodo.ate };
+            if (!params.dataInicio)   delete params.dataInicio;
+            if (!params.dataFim)      delete params.dataFim;
             if (!params.vendedorId)   delete params.vendedorId;
             if (!params.disparadoPor) delete params.disparadoPor;
             if (params.sucesso === '') delete params.sucesso;
             if (!params.busca)        delete params.busca;
 
             const result = await iaLogService.listar(params);
+            if (minhaSeq !== seqConsulta.current) return; // chegou depois de uma consulta mais nova: descarta
             setData(result.data || []);
             setTotal(result.total || 0);
             setTotalPages(result.totalPages || 1);
             if (result.resumo) setResumo(result.resumo);
         } catch (err) {
+            if (minhaSeq !== seqConsulta.current) return;
             console.error(err);
             toast.error('Erro ao carregar logs de análise da IA.');
         } finally {
-            setLoading(false);
+            if (minhaSeq === seqConsulta.current) setLoading(false);
         }
-    }, [filtros]);
+    }, [filtros, periodo.preset, periodo.de, periodo.ate]);
 
     useEffect(() => { carregar(); }, [carregar]);
 
     useEffect(() => {
-        const { busca, dataInicio, dataFim, page, limit, ...persistiveis } = filtros;
+        const { busca, page, limit, ...persistiveis } = filtros;
         setFiltrosSalvos(persistiveis);
     }, [filtros]);
 
     const handleFiltro = (campo, valor) => {
-        setFiltros(prev => ({ ...prev, [campo]: valor, page: 1 }));
+        // trocar qualquer filtro volta à página 1 — menos quando o próprio campo é a página (antes o "Próxima" nunca saía da 1)
+        setFiltros(prev => ({ ...prev, [campo]: valor, ...(campo === 'page' ? {} : { page: 1 }) }));
     };
 
     const limparFiltros = () => {
-        setFiltros({ dataInicio: hoje, dataFim: hoje, vendedorId: '', disparadoPor: '', sucesso: '', busca: '', page: 1, limit: 50 });
+        setFiltros({ vendedorId: '', disparadoPor: '', sucesso: '', busca: '', page: 1, limit: 50 });
+        periodoCtl.limpar();
     };
-
-    const navegarPeriodo = (dir) => {
-        const inicio = new Date(filtros.dataInicio + 'T00:00:00');
-        const fim = new Date(filtros.dataFim + 'T00:00:00');
-        const dias = Math.max(1, Math.round((fim - inicio) / 86400000) + 1);
-        inicio.setDate(inicio.getDate() + dir * dias);
-        fim.setDate(fim.getDate() + dir * dias);
-        setFiltros(prev => ({
-            ...prev,
-            dataInicio: inicio.toISOString().split('T')[0],
-            dataFim: fim.toISOString().split('T')[0],
-            page: 1,
-        }));
-    };
-
-    const labelPeriodo = useMemo(() => {
-        if (filtros.dataInicio === filtros.dataFim) {
-            if (filtros.dataInicio === hoje) return 'Hoje';
-            const ontem = new Date(); ontem.setDate(ontem.getDate() - 1);
-            if (filtros.dataInicio === ontem.toISOString().split('T')[0]) return 'Ontem';
-            return new Date(filtros.dataInicio + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
-        }
-        const di = new Date(filtros.dataInicio + 'T12:00:00');
-        const df = new Date(filtros.dataFim + 'T12:00:00');
-        return `${di.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} - ${df.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
-    }, [filtros.dataInicio, filtros.dataFim, hoje]);
 
     const nomeCliente = (log) =>
         log.cliente?.NomeFantasia || log.cliente?.Nome || log.clienteId;
@@ -271,44 +266,8 @@ const PainelAnaliseIA = () => {
             {/* Filtros */}
             <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                    {/* Seletor de data */}
-                    <div className="flex items-center gap-1">
-                        <button onClick={() => navegarPeriodo(-1)}
-                            className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors">
-                            <ChevronLeft className="h-4 w-4 text-gray-600" />
-                        </button>
-                        <div className="flex items-center gap-1.5">
-                            <input type="date" value={filtros.dataInicio} onChange={e => handleFiltro('dataInicio', e.target.value)}
-                                className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm w-[130px] focus:ring-2 focus:ring-violet-500 focus:border-violet-500" />
-                            <span className="text-gray-400 text-sm">-</span>
-                            <input type="date" value={filtros.dataFim} onChange={e => handleFiltro('dataFim', e.target.value)}
-                                className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm w-[130px] focus:ring-2 focus:ring-violet-500 focus:border-violet-500" />
-                        </div>
-                        <button onClick={() => navegarPeriodo(1)}
-                            className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors">
-                            <ChevronRight className="h-4 w-4 text-gray-600" />
-                        </button>
-                        <span className="text-xs font-semibold text-gray-500 ml-1 hidden sm:inline">{labelPeriodo}</span>
-                    </div>
-
-                    {/* Atalhos */}
-                    <div className="flex gap-1.5 flex-wrap">
-                        {[
-                            { label: 'Hoje', fn: () => setFiltros(p => ({ ...p, dataInicio: hoje, dataFim: hoje, page: 1 })) },
-                            { label: 'Ontem', fn: () => { const d = new Date(); d.setDate(d.getDate() - 1); const o = d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); setFiltros(p => ({ ...p, dataInicio: o, dataFim: o, page: 1 })); } },
-                            { label: '7d', fn: () => { const d = new Date(); d.setDate(d.getDate() - 7); setFiltros(p => ({ ...p, dataInicio: d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), dataFim: hoje, page: 1 })); } },
-                            { label: '30d', fn: () => { const d = new Date(); d.setDate(d.getDate() - 30); setFiltros(p => ({ ...p, dataInicio: d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), dataFim: hoje, page: 1 })); } },
-                        ].map(({ label, fn }) => (
-                            <button key={label} onClick={fn}
-                                className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
-                                    label === 'Hoje' && filtros.dataInicio === hoje && filtros.dataFim === hoje
-                                        ? 'bg-violet-600 text-white border-violet-600'
-                                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-                                }`}>
-                                {label}
-                            </button>
-                        ))}
-                    </div>
+                    {/* Período (calendário de intervalo + presets + setas) */}
+                    <FiltroPeriodo periodo={periodo} controle={periodoCtl} ocultarPresets={['todo']} className="w-full sm:w-auto shrink-0" />
 
                     {/* Selects */}
                     <div className="flex gap-2 flex-1 min-w-0 flex-wrap sm:flex-nowrap">

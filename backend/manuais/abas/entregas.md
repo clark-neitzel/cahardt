@@ -15,7 +15,7 @@ Histórico gerencial de todas as entregas realizadas pelo sistema. Mostra cada b
 ## O que dá pra fazer aqui
 
 - Listar todas as entregas com paginação
-- Filtrar por: texto livre (cliente/CNPJ), período (data início/fim), vendedor, entregador e status de entrega
+- Filtrar por: texto livre (cliente/CNPJ), período (pílula única com atalhos e calendário; começa em "Todo o período"), vendedor, entregador e status de entrega
 - Os menus de **vendedor e entregador incluem os inativos** (quem saiu da empresa), no fim da lista e marcados "(inativo)" — entrega antiga continua no nome de quem atendeu na época
 - Ver status de cada entrega: Entregue, Entregue Parcial, Devolvido, Pendente
 - Entregas do **Delivery/balcão** (sem carga) aparecem com o selo **Delivery / Balcão**; o filtro de entregador também as encontra por quem recebeu
@@ -39,7 +39,7 @@ Histórico gerencial de todas as entregas realizadas pelo sistema. Mostra cada b
 
 ### Consultar entregas de um dia
 1. Abra a aba Entregas
-2. Informe a data de início e fim (ou deixe em branco para ver todas)
+2. No filtro **Período**, escolha um atalho (Hoje, Últimos 7 dias, Este mês…) ou abra o calendário do menu e clique no **dia inicial** e depois no **dia final** (aplica e fecha na hora; para um dia só, clique duas vezes no mesmo dia). As setas ‹ › da pílula pulam o período inteiro. Em "Todo o período" vê todas
 3. A lista mostra as entregas com status colorido
 
 ### Filtrar por motorista

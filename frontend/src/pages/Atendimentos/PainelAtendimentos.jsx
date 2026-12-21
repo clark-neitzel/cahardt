@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { abrirLinkExterno } from '../../utils/linkExterno';
 import { useAuth } from '../../contexts/AuthContext';
 import atendimentoService from '../../services/atendimentoService';
@@ -7,6 +7,7 @@ import SelectBusca from '../../components/SelectBusca';
 import SeloWhatsappCliente, { LegendaSeloWhatsapp } from '../../components/SeloWhatsappCliente';
 import whatsappClientesService from '../../services/whatsappClientesService';
 import { useFiltrosSalvos, useFiltroSalvo } from '../../hooks/useFiltrosSalvos';
+import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo';
 import { LeadsParados, ClientesPausados } from './ListasParadosPausados';
 import ClientePopup from '../Rota/ClientePopup';
 import SeloInadimplencia from '../../components/SeloInadimplencia';
@@ -74,7 +75,8 @@ const PainelAtendimentosLista = () => {
     const { user } = useAuth();
     const isAdmin = !!user?.permissoes?.admin;
 
-    const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    // Período pelo FiltroPeriodo (preset salvo por usuário; padrão: Hoje) — virarDia: tela que fica aberta de um dia p/ o outro
+    const [periodo, periodoCtl] = usePeriodoSalvo('painel-atendimentos', 'hoje', { virarDia: true });
 
     const [data, setData] = useState([]);
     const [clientesComPedido, setClientesComPedido] = useState(new Set());
@@ -105,11 +107,19 @@ const PainelAtendimentosLista = () => {
     const [filtros, setFiltros] = useState({
         ...filtrosSalvos,
         busca: '',
-        dataInicio: hoje,
-        dataFim: hoje,
         page: 1,
         limit: 50,
     });
+    // Mudou o período → volta para a página 1 NA MESMA renderização (ajuste de estado durante o
+    // render): sai UMA consulta só, já com as datas novas e page=1 (antes saía uma com page antiga).
+    const chavePeriodo = `${periodo.de}|${periodo.ate}`;
+    const [chavePeriodoVista, setChavePeriodoVista] = useState(chavePeriodo);
+    if (chavePeriodoVista !== chavePeriodo) {
+        setChavePeriodoVista(chavePeriodo);
+        setFiltros(prev => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+    }
+    // Resposta atrasada de uma consulta antiga nunca sobrescreve a mais nova
+    const seqConsulta = useRef(0);
 
     // Selo de WhatsApp na linha — aqui é SOMENTE LEITURA (acompanhamento do
     // escritório, não campo de cadastro). Falha na leitura = selo não aparece,
@@ -133,17 +143,19 @@ const PainelAtendimentosLista = () => {
     }, []);
 
     const carregar = useCallback(async () => {
+        const minhaSeq = ++seqConsulta.current;
         try {
             setLoading(true);
             const params = {};
             if (filtros.vendedorId) params.vendedorId = filtros.vendedorId;
             if (filtros.tipo) params.tipo = filtros.tipo;
-            if (filtros.dataInicio) params.dataInicio = filtros.dataInicio;
-            if (filtros.dataFim) params.dataFim = filtros.dataFim;
+            if (periodo.de) params.dataInicio = periodo.de;
+            if (periodo.ate) params.dataFim = periodo.ate;
             params.page = filtros.page;
             params.limit = filtros.limit;
 
             const result = await atendimentoService.listarComFiltros(params);
+            if (minhaSeq !== seqConsulta.current) return; // chegou depois de uma consulta mais nova: descarta
             setData(result.data || []);
             setClientesComPedido(new Set(result.clientesComPedido || []));
             setTotal(result.total || 0);
@@ -154,17 +166,18 @@ const PainelAtendimentosLista = () => {
                 setTiposVistos(prev => (vistos.every(t => prev.includes(t)) ? prev : [...new Set([...prev, ...vistos])]));
             }
         } catch (error) {
+            if (minhaSeq !== seqConsulta.current) return;
             console.error(error);
             toast.error('Erro ao carregar atendimentos.');
         } finally {
-            setLoading(false);
+            if (minhaSeq === seqConsulta.current) setLoading(false);
         }
-    }, [filtros]);
+    }, [filtros, periodo.de, periodo.ate]);
 
     useEffect(() => { carregar(); }, [carregar]);
 
     useEffect(() => {
-        const { busca, dataInicio, dataFim, page, limit, ...persistiveis } = filtros;
+        const { busca, page, limit, ...persistiveis } = filtros;
         setFiltrosSalvos(persistiveis);
     }, [filtros]);
 
@@ -180,45 +193,11 @@ const PainelAtendimentosLista = () => {
             filtroEspecial: '',
             cidade: '',
             acao: '',
-            dataInicio: hoje,
-            dataFim: hoje,
             page: 1,
             limit: 50,
         });
+        periodoCtl.limpar();
     };
-
-    const navegarPeriodo = (direcao) => {
-        const inicio = new Date(filtros.dataInicio + 'T00:00:00');
-        const fim = new Date(filtros.dataFim + 'T00:00:00');
-        const diffMs = fim.getTime() - inicio.getTime();
-        const diffDias = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1);
-
-        const novoInicio = new Date(inicio);
-        const novoFim = new Date(fim);
-        novoInicio.setDate(novoInicio.getDate() + (direcao * diffDias));
-        novoFim.setDate(novoFim.getDate() + (direcao * diffDias));
-
-        setFiltros(prev => ({
-            ...prev,
-            dataInicio: novoInicio.toISOString().split('T')[0],
-            dataFim: novoFim.toISOString().split('T')[0],
-            page: 1,
-        }));
-    };
-
-    const labelPeriodo = useMemo(() => {
-        if (filtros.dataInicio === filtros.dataFim) {
-            const hj = new Date().toISOString().split('T')[0];
-            if (filtros.dataInicio === hj) return 'Hoje';
-            const ontem = new Date(); ontem.setDate(ontem.getDate() - 1);
-            if (filtros.dataInicio === ontem.toISOString().split('T')[0]) return 'Ontem';
-            const d = new Date(filtros.dataInicio + 'T12:00:00');
-            return d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
-        }
-        const di = new Date(filtros.dataInicio + 'T12:00:00');
-        const df = new Date(filtros.dataFim + 'T12:00:00');
-        return `${di.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} - ${df.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
-    }, [filtros.dataInicio, filtros.dataFim]);
 
     // Opções do select de tipo: lista fixa + tipos configurados que apareceram
     const opcoesTipo = useMemo(() => {
@@ -308,12 +287,12 @@ const PainelAtendimentosLista = () => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `atendimentos_${filtros.dataInicio}_${filtros.dataFim}.csv`;
+        a.download = `atendimentos_${periodo.de || 'inicio'}_${periodo.ate || 'fim'}.csv`;
         a.click();
         URL.revokeObjectURL(url);
     };
 
-    const temFiltroAtivo = filtros.vendedorId || filtros.tipo || filtros.busca || filtros.filtroEspecial || filtros.cidade || filtros.acao;
+    const temFiltroAtivo = !periodo.padrao || filtros.vendedorId || filtros.tipo || filtros.busca || filtros.filtroEspecial || filtros.cidade || filtros.acao;
 
     const TipoIcon = ({ tipo }) => {
         const Icon = TIPO_ICON[tipo] || ClipboardList;
@@ -350,40 +329,8 @@ const PainelAtendimentosLista = () => {
 
                     {/* Linha 1: período + atalhos + vendedor + tipo */}
                     <div className="flex flex-wrap items-center gap-2">
-                        {/* Navegação data */}
-                        <div className="flex items-center gap-1 shrink-0">
-                            <button onClick={() => navegarPeriodo(-1)} className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors">
-                                <ChevronLeft className="h-4 w-4 text-gray-600" />
-                            </button>
-                            <input type="date" value={filtros.dataInicio} onChange={e => handleFiltro('dataInicio', e.target.value)}
-                                className="border border-gray-300 rounded-lg px-2 py-1 text-sm w-[120px] focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
-                            <span className="text-gray-400 text-sm">-</span>
-                            <input type="date" value={filtros.dataFim} onChange={e => handleFiltro('dataFim', e.target.value)}
-                                className="border border-gray-300 rounded-lg px-2 py-1 text-sm w-[120px] focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
-                            <button onClick={() => navegarPeriodo(1)} className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors">
-                                <ChevronRight className="h-4 w-4 text-gray-600" />
-                            </button>
-                        </div>
-
-                        {/* Atalhos período */}
-                        <div className="flex gap-1 shrink-0">
-                            <button onClick={() => setFiltros(prev => ({ ...prev, dataInicio: hoje, dataFim: hoje, page: 1 }))}
-                                className={`px-2 py-1 text-xs font-semibold rounded-lg border transition-colors ${filtros.dataInicio === hoje && filtros.dataFim === hoje ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'}`}>
-                                Hoje
-                            </button>
-                            <button onClick={() => { const d = new Date(); d.setDate(d.getDate() - 1); const o = d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); setFiltros(prev => ({ ...prev, dataInicio: o, dataFim: o, page: 1 })); }}
-                                className="px-2 py-1 text-xs font-semibold bg-white text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-                                Ontem
-                            </button>
-                            <button onClick={() => { const d = new Date(); d.setDate(d.getDate() - 7); setFiltros(prev => ({ ...prev, dataInicio: d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), dataFim: hoje, page: 1 })); }}
-                                className="px-2 py-1 text-xs font-semibold bg-white text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-                                7d
-                            </button>
-                            <button onClick={() => { const d = new Date(); d.setDate(d.getDate() - 30); setFiltros(prev => ({ ...prev, dataInicio: d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }), dataFim: hoje, page: 1 })); }}
-                                className="px-2 py-1 text-xs font-semibold bg-white text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-                                30d
-                            </button>
-                        </div>
+                        {/* Período (calendário de intervalo + presets + setas) */}
+                        <FiltroPeriodo periodo={periodo} controle={periodoCtl} className="w-full md:w-auto shrink-0" />
 
                         {/* Vendedor */}
                         <SelectBusca value={filtros.vendedorId} onChange={e => handleFiltro('vendedorId', e.target.value)}

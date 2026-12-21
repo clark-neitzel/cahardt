@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Novidade: Calendário nos filtros de data — Hardt App</title>
+<link rel="icon" href="/logo-192.png">
+<!-- Preview do link no WhatsApp (sem imagem de propósito: cartão compacto no grupo) -->
+<meta property="og:title" content="📅 Novidade no Hardt App: filtro de data com calendário">
+<meta property="og:description" content="Chega de preencher duas datas: toque no primeiro dia, toque no último e pronto. O período já fica aplicado. Vale em todos os filtros de data do sistema.">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --primary:#00754A; --primary-dark:#006241; --house:#1E3932; --mint:#d4e9e2;
+    --cream:#f2f0eb; --gold:#cba258; --ink:rgba(0,0,0,.87); --ink-soft:#5f6b66;
+    letter-spacing:-0.01em;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--cream); color:var(--ink); line-height:1.55; overflow-x:hidden;
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing:antialiased; font-variant-numeric:tabular-nums; }
+  .wrap { max-width:620px; margin:0 auto; padding:0 16px 56px; }
+
+  /* HERO */
+  .hero { background:linear-gradient(168deg, var(--house) 0%, #16302a 100%); color:#fff; padding:40px 16px 92px; text-align:center; }
+  .hero-inner { max-width:620px; margin:0 auto; }
+  .eyebrow { display:inline-block; background:var(--gold); color:#2b230f; font-size:11px; font-weight:800; text-transform:uppercase;
+    letter-spacing:.14em; padding:6px 14px; border-radius:999px; margin-bottom:16px; }
+  .hero h1 { font-size:clamp(27px,7vw,38px); font-weight:800; line-height:1.14; margin:0 0 12px; text-wrap:balance; }
+  .hero p { color:rgba(255,255,255,.78); font-size:16px; max-width:46ch; margin:0 auto; text-wrap:balance; }
+
+  .cartao { background:#fff; border:1px solid #e3e1da; border-radius:18px; box-shadow:0 14px 36px rgba(20,40,34,.16); padding:18px; margin-top:-62px; }
+  .sec-label { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.16em; color:var(--primary-dark); margin:34px 4px 12px; }
+
+  /* PÍLULA (a mesma do app) */
+  .fp { display:flex; align-items:stretch; height:44px; background:#fff; border:1.5px solid #d1d5db; border-radius:999px; position:relative; max-width:100%; }
+  .fp.verde { border-color:var(--primary); }
+  .fp .s { width:40px; flex:none; display:flex; align-items:center; justify-content:center; color:var(--primary); font-weight:800; font-size:18px; }
+  .fp .m { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; gap:7px; padding:0 8px; border-left:1px solid #e5e7eb; border-right:1px solid #e5e7eb;
+    font-size:13.5px; font-weight:800; color:var(--house); white-space:nowrap; overflow:hidden; }
+  .fp.verde .m { color:var(--primary-dark); }
+  .fp .m span.t { overflow:hidden; text-overflow:ellipsis; }
+  .fp .m small { color:#6b7280; font-weight:500; font-size:12px; }
+  .fp .m .v { color:#9ca3af; font-size:9px; flex:none; }
+  @media (max-width:420px) { .fp .m small.dt { display:none; } }
+
+  /* CALENDÁRIO (demo e mockups usam as mesmas classes) */
+  .mes { min-width:0; flex:1; }
+  .mes-topo { display:flex; align-items:center; justify-content:space-between; height:32px; margin-bottom:4px; }
+  .mes-topo strong { font-size:13px; color:var(--house); }
+  .nav { width:30px; height:30px; border-radius:999px; display:flex; align-items:center; justify-content:center; color:var(--primary); font-size:18px; font-weight:800; }
+  .nav.vz { visibility:hidden; }
+  .sem { display:grid; grid-template-columns:repeat(7,1fr); }
+  .sem i { font-style:normal; text-align:center; font-size:9.5px; font-weight:800; text-transform:uppercase; color:#6b7280; padding:3px 0; letter-spacing:.03em; }
+  .dias { display:grid; grid-template-columns:repeat(7,1fr); row-gap:2px; }
+  .d { height:30px; display:flex; align-items:center; justify-content:center; font-size:12px; color:#1f2937; }
+  .d span { width:28px; max-width:100%; height:28px; border-radius:999px; display:flex; align-items:center; justify-content:center; }
+  .d.in { background:var(--mint); }
+  .d.in.esq { border-radius:999px 0 0 999px; }
+  .d.in.dir { border-radius:0 999px 999px 0; }
+  .d.in.esq.dir { border-radius:999px; }
+  .d.ini { background:linear-gradient(to right, transparent 50%, var(--mint) 50%); }
+  .d.fim { background:linear-gradient(to left, transparent 50%, var(--mint) 50%); }
+  .d.ponta span { background:var(--primary); color:#fff; font-weight:800; }
+  .d.hoje:not(.ponta) span { box-shadow:inset 0 0 0 1px rgba(0,117,74,.5); font-weight:700; }
+  .d.vazio { visibility:hidden; }
+
+  /* DEMO interativa */
+  .demo-cal { margin-top:14px; border:1px solid #ecebe5; border-radius:14px; padding:10px 10px 12px; background:#fff; }
+  .demo-cal .d { height:40px; cursor:pointer; font-size:14px; -webkit-tap-highlight-color:transparent; }
+  .demo-cal .d span { width:38px; height:38px; }
+  .demo-cal .d:not(.vazio):not(.ponta):hover span { background:#f3f4f6; }
+  .demo-cal .d.in:hover span { background:rgba(255,255,255,.7); }
+  .demo-cal .nav { cursor:pointer; width:40px; height:40px; background:none; border:0; font-family:inherit; }
+  .demo-cal .mes-topo { height:40px; }
+  .demo-cal .sem i { font-size:11px; }
+  .demo-passo { margin:12px 2px 0; font-size:14px; color:var(--ink-soft); text-align:center; min-height:44px; }
+  .demo-passo b { color:var(--primary-dark); }
+  .btn-refazer { display:block; margin:8px auto 0; background:#fff; border:1px solid var(--primary); color:var(--primary); border-radius:999px; font:inherit; font-weight:700; font-size:14px; padding:10px 20px; min-height:44px; cursor:pointer; }
+  .btn-refazer[hidden] { display:none; }
+
+  /* ACCORDION (sempre aberto por padrão) */
+  .acc { background:#fff; border:1px solid #e3e1da; border-radius:16px; margin-bottom:10px; overflow:hidden; box-shadow:0 1px 2px rgba(30,57,50,.05); }
+  .acc-head { width:100%; display:flex; align-items:center; gap:12px; background:none; border:none; font:inherit; text-align:left; padding:15px 16px; cursor:pointer; min-height:56px; }
+  .acc-ico { width:38px; height:38px; border-radius:11px; background:var(--mint); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .acc-head strong { flex:1; font-size:15.5px; font-weight:700; }
+  .acc-seta { color:#9aa5a0; transition:transform .2s; font-size:13px; }
+  .acc.aberto .acc-seta { transform:rotate(180deg); }
+  .acc-corpo { display:none; padding:0 16px 16px 66px; }
+  .acc.aberto .acc-corpo { display:block; }
+  .acc-corpo p, .acc-corpo li { font-size:14px; color:var(--ink-soft); }
+  .acc-corpo p { margin:0 0 10px; }
+  .acc-corpo ul { margin:0; padding-left:18px; }
+  .acc-corpo li { margin-bottom:7px; }
+  .acc-corpo b { color:var(--ink); }
+  @media (max-width:420px) { .acc-corpo { padding-left:16px; } }
+
+  /* MOCKUPS DAS TELAS */
+  .tela { background:#fff; border:1px solid #e3e1da; border-radius:16px; margin-bottom:16px; overflow:hidden; box-shadow:0 1px 2px rgba(30,57,50,.05); }
+  .tela-titulo { padding:12px 16px; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.12em; color:var(--primary-dark); background:var(--mint); }
+  .tela-corpo { padding:16px; background:#f7f6f2; }
+  .app-card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:12px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+  .mock-label { font-size:10px; font-weight:800; color:#6b7280; text-transform:uppercase; letter-spacing:.08em; margin:0 0 5px; }
+  .pin { position:absolute; width:22px; height:22px; border-radius:999px; background:var(--gold); color:#fff; display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:800; box-shadow:0 2px 6px rgba(0,0,0,.25); z-index:5; }
+  .pin.p-a { top:-10px; right:-4px; }
+  .legenda { padding:12px 16px 16px; }
+  .legenda div { display:flex; gap:9px; font-size:13.5px; color:var(--ink-soft); margin-bottom:8px; align-items:flex-start; }
+  .legenda .pin { position:static; flex:none; margin-top:1px; box-shadow:none; }
+  .legenda b { color:var(--ink); }
+
+  /* Tela 2: menu no computador */
+  .menu-pc { position:relative; background:#fff; border:1px solid #e5e7eb; border-radius:12px; box-shadow:0 10px 26px rgba(0,0,0,.14); display:flex; flex-direction:column; margin-top:8px; }
+  .menu-pc .atalhos { padding:8px; display:flex; flex-wrap:wrap; gap:6px; border-bottom:1px solid #f0efea; }
+  .menu-pc .atalhos span { font-size:12.5px; color:#374151; padding:6px 10px; border-radius:8px; }
+  .menu-pc .atalhos span.at { background:var(--mint); color:var(--primary-dark); font-weight:800; }
+  .menu-pc .meses { display:flex; gap:14px; padding:10px; position:relative; }
+  .menu-pc .meses .mes:nth-child(2) { display:none; }
+  .menu-pc .resumo { text-align:center; font-size:11.5px; color:#6b7280; padding:6px 10px 10px; border-top:1px solid #f3f4f6; margin:0 10px; }
+  @media (min-width:560px) {
+    .menu-pc { flex-direction:row; flex-wrap:wrap; }
+    .menu-pc .atalhos { flex-direction:column; flex-wrap:nowrap; width:128px; border-bottom:0; border-right:1px solid #f0efea; gap:2px; }
+    .menu-pc .meses { flex:1; min-width:0; }
+    .menu-pc .meses .mes:nth-child(2) { display:block; }
+    .menu-pc .resumo { flex-basis:100%; margin:0; padding-left:138px; }
+  }
+
+  /* Tela 3: painel no celular */
+  .cel { max-width:340px; margin:0 auto; }
+  .cel-fundo { background:#8f8f8f; border-radius:18px 18px 0 0; padding:14px 14px 0; height:64px; }
+  .cel-fundo i { display:block; height:12px; width:60%; border-radius:6px; background:rgba(255,255,255,.35); }
+  .painel-cel { background:#fff; border-radius:18px 18px 0 0; margin-top:-10px; position:relative; box-shadow:0 -8px 24px rgba(0,0,0,.18); padding-bottom:12px; }
+  .painel-cel .topo { display:flex; justify-content:space-between; align-items:center; padding:0 6px 0 16px; height:44px; border-bottom:1px solid #f0efea; font-size:11px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#4b5563; }
+  .painel-cel .topo b { width:36px; height:36px; display:flex; align-items:center; justify-content:center; color:#6b7280; font-size:18px; }
+  .painel-cel .grade { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:10px 12px; }
+  .painel-cel .grade span { border:1px solid #d1d5db; border-radius:999px; text-align:center; font-size:12px; padding:9px 4px; color:#374151; font-weight:500; }
+  .painel-cel .grade span.at { background:var(--mint); border-color:var(--primary); color:var(--primary-dark); font-weight:800; }
+  .painel-cel .ou { padding:6px 14px 0; font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#4b5563; border-top:1px solid #f0efea; margin-top:2px; padding-top:10px; }
+  .painel-cel .meses1 { padding:6px 10px 0; position:relative; }
+  .painel-cel .d { height:32px; }
+
+  /* passos */
+  .passos { background:#fff; border:1px solid #e3e1da; border-radius:16px; padding:18px 16px; }
+  .passo { display:flex; gap:14px; padding:10px 0; }
+  .passo + .passo { border-top:1px dashed #e3e1da; }
+  .passo-n { width:30px; height:30px; flex-shrink:0; border-radius:50%; background:var(--primary); color:#fff; font-weight:800; font-size:14px; display:flex; align-items:center; justify-content:center; }
+  .passo div { font-size:14px; color:var(--ink-soft); }
+  .passo b { color:var(--ink); }
+  .rodape { text-align:center; font-size:13px; color:var(--ink-soft); margin-top:40px; }
+  .rodape strong { color:var(--primary-dark); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">✨ Novidade no app</span>
+    <h1>📅 Filtro de data com calendário</h1>
+    <p>Chega de preencher duas datas. Agora é só <b>tocar no primeiro dia</b> e <b>tocar no último</b> — o período já fica aplicado.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- ══════════ DEMO ══════════ -->
+  <div class="cartao">
+    <p class="mock-label" style="margin-bottom:8px">🖐️ Experimente aqui (demonstração)</p>
+    <div class="fp" id="fp">
+      <span class="s">‹</span>
+      <span class="m"><span class="t" id="fpTexto">Período</span> <small class="dt" id="fpDatas"></small></span>
+      <span class="s">›</span>
+    </div>
+    <div class="demo-cal" id="demoCal"></div>
+    <p class="demo-passo" id="demoPasso"></p>
+    <button class="btn-refazer" id="btnRefazer" onclick="refazer()" hidden>🔄 Escolher de novo</button>
+  </div>
+
+  <!-- ══════════ O QUE MUDOU ══════════ -->
+  <div class="sec-label">O que mudou</div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">👆</span>
+      <strong>Dois toques e pronto</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Antes, para um período próprio, você escolhia o <b>"Período personalizado"</b>, preenchia <b>duas datas</b> (De e Até) e ainda tocava em <b>Aplicar</b>.</li>
+        <li>Agora o menu do filtro abre com um <b>calendário</b>: toque no <b>primeiro dia</b>, depois no <b>último dia</b>. O período <b>é aplicado na hora</b> e o menu fecha sozinho.</li>
+        <li>Quer um dia só? Toque <b>duas vezes no mesmo dia</b>.</li>
+        <li>Tocou no último dia antes do primeiro? Sem problema: o sistema <b>inverte sozinho</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">⚡</span>
+      <strong>Os atalhos continuam</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>Os atalhos de sempre estão lá, do lado do calendário: <b>Hoje, Últimos 7 dias, Últimos 30 dias, Este mês, Este ano</b> e <b>Todo o período</b> (nas telas em que faz sentido).</li>
+        <li>Toque num atalho e o filtro já aplica e fecha, como antes.</li>
+        <li>No <b>computador</b> o calendário mostra <b>dois meses lado a lado</b>. No <b>celular</b> o menu sobe de baixo como um painel, com um mês por vez.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">↔️</span>
+      <strong>As setas ‹ › pulam o período inteiro</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>As setas nas pontas da pílula andam <b>o período todo</b>: em "Hoje" vão de dia em dia (é assim que você vê <b>ontem</b>: toque em ‹); em "Este mês", mês a mês; em um período escolhido no calendário, pulam do <b>mesmo tamanho</b>.</li>
+        <li>Em "Todo o período" as setas ficam apagadas, porque não há para onde pular.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧠</span>
+      <strong>O sistema lembra a sua escolha</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li>O que você escolheu <b>fica salvo para você</b>: ao voltar na tela, o filtro está do jeito que deixou.</li>
+        <li>Se você deixou um atalho (por exemplo "Este mês"), ele <b>sempre abre no período atual</b>: em janeiro abre em janeiro, ninguém fica preso numa data velha.</li>
+        <li>Quando o filtro está diferente do padrão da tela, a pílula ganha <b>borda verde</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc aberto">
+    <button class="acc-head" onclick="alternar(this)" aria-expanded="true">
+      <span class="acc-ico">🧩</span>
+      <strong>Em quais telas?</strong>
+      <span class="acc-seta">▼</span>
+    </button>
+    <div class="acc-corpo">
+      <ul>
+        <li><b>Em todos os filtros de período do sistema</b> (Contas a Pagar, Contas a Receber, Pedidos, Delivery, Conciliação, Notas Recebidas, Histórico de Estoque e outros): o calendário já vale neles.</li>
+        <li><b>Telas que ganharam o padrão agora</b>, que ainda tinham campos de data soltos: <b>Relatório de Pedidos</b> (Data de criação e Data da venda), <b>Atendimentos</b>, <b>Análise IA</b> e <b>Histórico de Entregas</b>.</li>
+        <li>Na <b>Análise IA</b> não existe "Todo o período": a tela sempre precisa de um intervalo.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ AS TELAS DO APP ══════════ -->
+  <div class="sec-label">As telas do app</div>
+
+  <!-- TELA 1 -->
+  <div class="tela">
+    <div class="tela-titulo">Tela 1 · O filtro fechado</div>
+    <div class="tela-corpo">
+      <div class="app-card">
+        <p class="mock-label">Data de criação</p>
+        <div style="position:relative">
+          <div class="fp verde">
+            <span class="s">‹</span>
+            <span class="m"><span class="t">08/12/2026 até 17/12/2026</span> <span class="v">▼</span></span>
+            <span class="s">›</span>
+          </div>
+          <span class="pin p-a">1</span>
+          <span class="pin" style="bottom:-10px; left:46%">3</span>
+        </div>
+        <p class="mock-label" style="margin-top:12px">Data da venda</p>
+        <div class="fp" style="position:relative">
+          <span class="s" style="color:#c9ccd1">‹</span>
+          <span class="m"><span class="t">Todo o período</span> <span class="v">▼</span></span>
+          <span class="s" style="color:#c9ccd1">›</span>
+          <span class="pin" style="top:-10px; right:-4px">2</span>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><p style="margin:0"><b>Pílula com borda verde</b> = o filtro não está no padrão da tela. Ela mostra o período escolhido: aqui, de 08/12 até 17/12/2026. Se for um dia só, mostra só a data.</p></div>
+      <div><span class="pin">2</span><p style="margin:0"><b>Setas ‹ ›</b> nas pontas pulam o período inteiro. Em "Todo o período" (pílula de baixo) ficam apagadas.</p></div>
+      <div><span class="pin">3</span><p style="margin:0"><b>Toque no meio</b> para abrir o menu com os atalhos e o calendário (telas 2 e 3).</p></div>
+    </div>
+  </div>
+
+  <!-- TELA 2 -->
+  <div class="tela">
+    <div class="tela-titulo">Tela 2 · Menu aberto no computador</div>
+    <div class="tela-corpo">
+      <div class="menu-pc">
+        <div class="atalhos" style="position:relative">
+          <span>Hoje</span><span>Últimos 7 dias</span><span>Últimos 30 dias</span><span>Este mês</span><span>Este ano</span><span>Todo o período</span>
+          <span class="pin" style="top:-10px; left:-8px">1</span>
+        </div>
+        <div class="meses">
+          <div class="mes"><div class="mes-topo"><b class="nav">‹</b><strong>Dezembro 2026</strong><b class="nav vz"></b></div><div class="sem"><i>Dom</i><i>Seg</i><i>Ter</i><i>Qua</i><i>Qui</i><i>Sex</i><i>Sáb</i></div><div class="dias"><div class="d vazio"></div><div class="d vazio"></div><div class="d"><span>1</span></div><div class="d"><span>2</span></div><div class="d"><span>3</span></div><div class="d"><span>4</span></div><div class="d"><span>5</span></div><div class="d"><span>6</span></div><div class="d"><span>7</span></div><div class="d ini ponta"><span>8</span></div><div class="d in"><span>9</span></div><div class="d in"><span>10</span></div><div class="d in"><span>11</span></div><div class="d in dir"><span>12</span></div><div class="d in esq"><span>13</span></div><div class="d in"><span>14</span></div><div class="d in"><span>15</span></div><div class="d in"><span>16</span></div><div class="d fim ponta"><span>17</span></div><div class="d"><span>18</span></div><div class="d"><span>19</span></div><div class="d"><span>20</span></div><div class="d"><span>21</span></div><div class="d"><span>22</span></div><div class="d"><span>23</span></div><div class="d"><span>24</span></div><div class="d"><span>25</span></div><div class="d"><span>26</span></div><div class="d"><span>27</span></div><div class="d"><span>28</span></div><div class="d"><span>29</span></div><div class="d"><span>30</span></div><div class="d"><span>31</span></div></div></div>
+          <div class="mes"><div class="mes-topo"><b class="nav vz"></b><strong>Janeiro 2027</strong><b class="nav">›</b></div><div class="sem"><i>Dom</i><i>Seg</i><i>Ter</i><i>Qua</i><i>Qui</i><i>Sex</i><i>Sáb</i></div><div class="dias"><div class="d vazio"></div><div class="d vazio"></div><div class="d vazio"></div><div class="d vazio"></div><div class="d vazio"></div><div class="d"><span>1</span></div><div class="d"><span>2</span></div><div class="d"><span>3</span></div><div class="d"><span>4</span></div><div class="d"><span>5</span></div><div class="d"><span>6</span></div><div class="d"><span>7</span></div><div class="d"><span>8</span></div><div class="d"><span>9</span></div><div class="d"><span>10</span></div><div class="d"><span>11</span></div><div class="d"><span>12</span></div><div class="d"><span>13</span></div><div class="d"><span>14</span></div><div class="d"><span>15</span></div><div class="d"><span>16</span></div><div class="d"><span>17</span></div><div class="d"><span>18</span></div><div class="d"><span>19</span></div><div class="d"><span>20</span></div><div class="d"><span>21</span></div><div class="d"><span>22</span></div><div class="d"><span>23</span></div><div class="d"><span>24</span></div><div class="d"><span>25</span></div><div class="d"><span>26</span></div><div class="d"><span>27</span></div><div class="d"><span>28</span></div><div class="d"><span>29</span></div><div class="d"><span>30</span></div><div class="d"><span>31</span></div></div></div>
+          <span class="pin" style="top:-10px; right:-6px">2</span>
+        </div>
+        <div class="resumo" style="position:relative">08/12/2026 → 17/12/2026<span class="pin" style="top:2px; right:14px">3</span></div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><p style="margin:0"><b>Atalhos à esquerda</b>: um toque aplica e fecha. Quando o período vem de um atalho, ele aparece marcado com ✓.</p></div>
+      <div><span class="pin">2</span><p style="margin:0"><b>Dois meses lado a lado</b> (no celular desta página, para caber, o desenho mostra um só). Toque no primeiro dia e depois no último: o trecho fica <b>pintado de verde-claro</b> e as duas pontas ganham um <b>círculo verde</b>. As setas ‹ › do calendário trocam de mês.</p></div>
+      <div><span class="pin">3</span><p style="margin:0"><b>Resumo embaixo</b>: mostra o período e, depois do primeiro toque, avisa "toque no dia final". Ao tocar no último dia, o filtro <b>aplica e o menu fecha sozinho</b>.</p></div>
+    </div>
+  </div>
+
+  <!-- TELA 3 -->
+  <div class="tela">
+    <div class="tela-titulo">Tela 3 · Painel no celular</div>
+    <div class="tela-corpo">
+      <div class="cel">
+        <div class="cel-fundo"><i></i></div>
+        <div class="painel-cel">
+          <div class="topo"><span>Período</span><b style="position:relative">✕<span class="pin" style="top:-6px; right:-6px">1</span></b></div>
+          <div class="grade" style="position:relative">
+            <span>Hoje</span><span>Últimos 7 dias</span><span>Últimos 30 dias</span><span>Este mês</span><span>Este ano</span><span>Todo o período</span>
+            <span class="pin" style="top:-8px; left:-6px">2</span>
+          </div>
+          <div class="ou">Ou escolha os dias</div>
+          <div class="meses1"><div class="mes"><div class="mes-topo"><b class="nav">‹</b><strong>Dezembro 2026</strong><b class="nav">›</b></div><div class="sem"><i>Dom</i><i>Seg</i><i>Ter</i><i>Qua</i><i>Qui</i><i>Sex</i><i>Sáb</i></div><div class="dias"><div class="d vazio"></div><div class="d vazio"></div><div class="d"><span>1</span></div><div class="d"><span>2</span></div><div class="d"><span>3</span></div><div class="d"><span>4</span></div><div class="d"><span>5</span></div><div class="d"><span>6</span></div><div class="d"><span>7</span></div><div class="d ini ponta"><span>8</span></div><div class="d in"><span>9</span></div><div class="d in"><span>10</span></div><div class="d in"><span>11</span></div><div class="d in dir"><span>12</span></div><div class="d in esq"><span>13</span></div><div class="d in"><span>14</span></div><div class="d in"><span>15</span></div><div class="d in"><span>16</span></div><div class="d fim ponta"><span>17</span></div><div class="d"><span>18</span></div><div class="d"><span>19</span></div><div class="d"><span>20</span></div><div class="d"><span>21</span></div><div class="d"><span>22</span></div><div class="d"><span>23</span></div><div class="d"><span>24</span></div><div class="d"><span>25</span></div><div class="d"><span>26</span></div><div class="d"><span>27</span></div><div class="d"><span>28</span></div><div class="d"><span>29</span></div><div class="d"><span>30</span></div><div class="d"><span>31</span></div></div></div><span class="pin" style="top:2px; right:2px">3</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="legenda">
+      <div><span class="pin">1</span><p style="margin:0"><b>Painel que sobe de baixo</b>, com o título "Período" e o botão ✕ sempre à vista, mesmo quando você rola o painel.</p></div>
+      <div><span class="pin">2</span><p style="margin:0"><b>Atalhos em botões grandes</b>, fáceis de tocar com o dedo.</p></div>
+      <div><span class="pin">3</span><p style="margin:0"><b>Calendário de um mês</b>, com dias grandes: toque no primeiro dia, depois no último. Aplica e o painel fecha.</p></div>
+    </div>
+  </div>
+
+  <!-- ══════════ PARA COMEÇAR ══════════ -->
+  <div class="sec-label">Para começar a usar</div>
+  <div class="passos">
+    <div class="passo"><span class="passo-n">1</span><div>Abra qualquer tela com filtro de data (por exemplo <b>Relatório de Pedidos</b>).</div></div>
+    <div class="passo"><span class="passo-n">2</span><div>Toque no <b>meio da pílula</b> do período.</div></div>
+    <div class="passo"><span class="passo-n">3</span><div>Escolha um <b>atalho</b> ou, no calendário, toque no <b>primeiro dia</b> e depois no <b>último dia</b>. Pronto! ✅</div></div>
+    <div class="passo"><span class="passo-n">4</span><div>Para ver o período anterior ou o próximo, use as setas <b>‹ ›</b> da pílula.</div></div>
+  </div>
+
+  <p class="rodape">Dúvidas? Pergunte ao <strong>Clippy</strong> dentro do app — ele já conhece o filtro novo.<br>— Hardt Salgados</p>
+</div>
+
+<script>
+  function alternar(btn) {
+    var acc = btn.parentElement;
+    var abriu = !acc.classList.contains('aberto');
+    acc.classList.toggle('aberto');
+    btn.setAttribute('aria-expanded', abriu ? 'true' : 'false');
+  }
+
+  /* ── Demo: toque no 1º dia, toque no último ── */
+  var NOMES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  var hoje = new Date(2026, 11, 21);               // dia fixo de lançamento, para a demo ficar igual para todo mundo
+  var mes = { ano: 2026, mes: 11 };              // dezembro/2026 (mes 0-11)
+  var inicio = null, fim = null;
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(a, m, d) { return a + '-' + p2(m + 1) + '-' + p2(d); }
+  function dmy(s) { return s.slice(8,10) + '/' + s.slice(5,7) + '/' + s.slice(0,4); }
+
+  function desenhar() {
+    var a = mes.ano, m = mes.mes;
+    var dow = new Date(a, m, 1).getDay(), total = new Date(a, m + 1, 0).getDate();
+    var temFaixa = inicio && fim && inicio !== fim;
+    var html = '<div class="mes"><div class="mes-topo"><button class="nav" aria-label="Mês anterior" onclick="trocarMes(-1)">‹</button><strong>' + NOMES[m] + ' ' + a + '</strong><button class="nav" aria-label="Próximo mês" onclick="trocarMes(1)">›</button></div>';
+    html += '<div class="sem"><i>Dom</i><i>Seg</i><i>Ter</i><i>Qua</i><i>Qui</i><i>Sex</i><i>Sáb</i></div><div class="dias">';
+    for (var i = 0; i < dow; i++) html += '<div class="d vazio"></div>';
+    for (var d = 1; d <= total; d++) {
+      var s = ymd(a, m, d), col = (dow + d - 1) % 7, cls = 'd';
+      var isIni = s === inicio, isFim = s === fim;
+      if (temFaixa && isIni) cls += ' ini';
+      else if (temFaixa && isFim) cls += ' fim';
+      else if (temFaixa && s > inicio && s < fim) { cls += ' in'; if (col === 0 || d === 1) cls += ' esq'; if (col === 6 || d === total) cls += ' dir'; }
+      if (isIni || isFim) cls += ' ponta';
+      if (a === hoje.getFullYear() && m === hoje.getMonth() && d === hoje.getDate()) cls += ' hoje';
+      html += '<div class="' + cls + '" role="button" tabindex="0" aria-label="' + p2(d) + '/' + p2(m + 1) + '/' + a + '" onclick="tocar(\'' + s + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();tocar(\'' + s + '\');}"><span>' + d + '</span></div>';
+    }
+    html += '</div></div>';
+    document.getElementById('demoCal').innerHTML = html;
+  }
+
+  function atualizarTexto() {
+    var t = document.getElementById('fpTexto'), dt = document.getElementById('fpDatas'), pill = document.getElementById('fp');
+    var passo = document.getElementById('demoPasso'), refazerBtn = document.getElementById('btnRefazer');
+    if (!inicio) {
+      t.textContent = 'Período'; dt.textContent = ''; pill.classList.remove('verde');
+      passo.innerHTML = '👆 <b>Passo 1:</b> toque no <b>primeiro dia</b> do período.'; refazerBtn.hidden = true;
+    } else if (!fim) {
+      t.textContent = 'Início ' + dmy(inicio); dt.textContent = ''; pill.classList.remove('verde');
+      passo.innerHTML = '👆 <b>Passo 2:</b> agora toque no <b>último dia</b>. (Para um dia só, toque nele de novo.)'; refazerBtn.hidden = false;
+    } else {
+      t.textContent = inicio === fim ? dmy(inicio) : dmy(inicio) + ' até ' + dmy(fim); dt.textContent = ''; pill.classList.add('verde');
+      passo.innerHTML = '✅ <b>Pronto!</b> O período já está aplicado e o menu fecharia sozinho. Sem campo De/Até, sem botão Aplicar.'; refazerBtn.hidden = false;
+    }
+  }
+
+  function tocar(s) {
+    if (!inicio || (inicio && fim)) { inicio = s; fim = null; }
+    else if (s < inicio) { fim = inicio; inicio = s; }   // 2º toque antes do 1º: o sistema inverte
+    else { fim = s; }
+    desenhar(); atualizarTexto();
+  }
+  function trocarMes(n) {
+    var t = mes.ano * 12 + mes.mes + n; mes = { ano: Math.floor(t / 12), mes: ((t % 12) + 12) % 12 };
+    desenhar();
+  }
+  function refazer() { inicio = null; fim = null; desenhar(); atualizarTexto(); }
+  desenhar(); atualizarTexto();
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ Quando o motorista fecha a entrega e o cliente não paga, quem confere marca **"
 
 ## Filtros e ordenação
 
-- **Vencimento** — filtro de período no padrão do sistema (pílula com Hoje, Últimos 7 dias, Últimos 30 dias, Este mês, Este ano, Todo o período e Período personalizado). **Abre em "Todo o período" de propósito**: recortar por data esconderia a dívida velha, que é justamente a que precisa aparecer no fechamento. A escolha fica salva por usuário e volta ao reabrir a tela.
+- **Vencimento** — filtro de período no padrão do sistema (pílula com Hoje, Últimos 7 dias, Últimos 30 dias, Este mês, Este ano, Todo o período, e um calendário no mesmo menu: clique no dia inicial e depois no final para um período próprio). **Abre em "Todo o período" de propósito**: recortar por data esconderia a dívida velha, que é justamente a que precisa aparecer no fechamento. A escolha fica salva por usuário e volta ao reabrir a tela.
 - **Ordenar por** — **Maior valor** (padrão), **Mais antigo** (quem tem o título mais velho na frente) ou **Nome**. Também fica salvo.
 - **Atualizar** recarrega do servidor; **Expandir todos** / **Recolher todos** abrem e fecham todos os cards de uma vez.
 

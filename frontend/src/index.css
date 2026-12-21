@@ -152,3 +152,6 @@ button:active:not(:disabled) { transform: scale(0.97); }
   60% { transform: translateX(-6px); }
   80% { transform: translateX(6px); }
 }
+
+/* FiltroPeriodo — painel do celular: 92vh de fallback, 92dvh onde o navegador conhece (barra do Safari/iOS) */
+.painel-periodo-mobile { max-height: 92vh; max-height: 92dvh; }

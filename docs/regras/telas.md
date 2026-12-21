@@ -88,7 +88,7 @@ const [soAtivos, setSoAtivos] = useFiltroSalvo('produtos:soAtivos', true);      
 
 ### Filtro de DATA — SEMPRE usar `FiltroPeriodo` (padrão adotado em 07/2026, pedido do usuário)
 
-**Todo filtro de data/período (novo ou tela que estiver sendo mexida) usa `frontend/src/components/FiltroPeriodo.jsx`** — um controle só em pílula `[‹] [Este mês · 01/07 – 31/07 ▾] [›]` com presets (Hoje · Últimos 7 dias · Últimos 30 dias · Este mês · Este ano · Todo o período · Período personalizado com De/Até dentro do menu). NÃO criar mais pares de `<input type="date">` soltos; migrar os existentes conforme cada tela for tocada (primeira tela: Contas a Pagar).
+**Todo filtro de data/período (novo ou tela que estiver sendo mexida) usa `frontend/src/components/FiltroPeriodo.jsx`** — um controle só em pílula `[‹] [Este mês · 01/07 – 31/07 ▾] [›]` com presets (Hoje · Últimos 7 dias · Últimos 30 dias · Este mês · Este ano · Todo o período) e, no mesmo menu, um **calendário de intervalo** — clicar no dia inicial e no dia final aplica o período personalizado (2 meses no desktop, painel na base com 1 mês no celular; sem campos De/Até, desde 12/2026). NÃO criar mais pares de `<input type="date">` soltos; migrar os existentes conforme cada tela for tocada (primeira tela: Contas a Pagar).
 
 ```jsx
 import FiltroPeriodo, { usePeriodoSalvo } from '../../components/FiltroPeriodo'; // ajuste o caminho

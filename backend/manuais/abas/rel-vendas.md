@@ -14,7 +14,7 @@ Relatório analítico de itens vendidos (não de pedidos, mas de linhas de produ
 
 ## O que dá pra fazer aqui
 
-- Filtrar por **período da venda** e **período da criação** com o seletor de período em pílula (Hoje, Últimos 7/30 dias, Este mês, Este ano, Todo o período, Período personalizado; setas ‹ › pulam o período). Padrão: venda = todo o período, criação = este mês. O app lembra o tipo de período escolhido (não a data)
+- Filtrar por **período da venda** e **período da criação** com o seletor de período em pílula (Hoje, Últimos 7/30 dias, Este mês, Este ano, Todo o período, mais um calendário no menu — clique no dia inicial e depois no final; setas ‹ › pulam o período). Padrão: venda = todo o período, criação = este mês. O app lembra o tipo de período escolhido (não a data)
 - Filtros em **múltipla escolha**: Cidade, Condição de pagamento, Categoria comercial e Tipo de pedido (Normal/Especial/Bonificação). Mais Vendedor, Situação e Bonificações (menus de escolha única)
 - O menu de vendedor traz **também os vendedores inativos** (quem saiu da empresa), no fim da lista e marcados "(inativo)" — é assim que se levanta o que um ex-vendedor vendeu
 - O relatório **atualiza sozinho** ao mudar qualquer filtro (e ao abrir a tela); o botão **Gerar** serve para recarregar. As opções dos menus já vêm preenchidas, sem precisar gerar antes

@@ -22,7 +22,8 @@ Esta tela é principalmente para o administrador monitorar o funcionamento e o c
   - **Resposta da IA**: o conteúdo gerado (orientação, ação sugerida, etc.)
   - **Prompt enviado**: o texto exato que foi enviado para o modelo
   - **Dados de entrada**: os dados do cliente usados para montar o prompt
-- Navegar entre períodos com as setas
+- Filtrar o período pela **pílula única** `[‹] [Hoje ▾] [›]` (começa em **Hoje**): clique no meio, escolha um atalho (Hoje, Últimos 7 dias, Últimos 30 dias, Este mês, Este ano) ou, no calendário do mesmo menu, clique no **dia inicial** e depois no **dia final** — aplica e fecha na hora, sem campos de data. Aqui **não existe "Todo o período"** (a tela sempre precisa de um intervalo; sem ele o servidor mostraria só hoje)
+- Navegar entre períodos com as setas ‹ › da pílula (pulam o período inteiro). A escolha fica lembrada por usuário
 
 ---
 

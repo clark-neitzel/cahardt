@@ -555,7 +555,7 @@ const CanhotosTab = ({ periodo, onTotal }) => {
                 <div className="font-bold text-gray-900">{dados.aviso}</div>
                 <p className="text-sm text-gray-600 mt-1 max-w-md mx-auto">
                     O arquivo dos canhotos é organizado por mês, igual à pasta física.
-                    Selecione, por exemplo, <b>Este mês</b> — ou um mês específico em <b>Período personalizado</b>.
+                    Selecione, por exemplo, <b>Este mês</b> — ou escolha, no calendário do filtro de período, os dias de um mês específico.
                 </p>
             </div>
         );

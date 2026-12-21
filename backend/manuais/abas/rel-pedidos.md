@@ -14,7 +14,7 @@ Relatório detalhado de pedidos com filtros avançados. Diferente da aba Pedidos
 
 ## O que dá pra fazer aqui
 
-- Filtrar pedidos por data de criação, data de venda, vendedor, status de envio, tipo (normal/especial), situação de faturamento, status de entrega e **flex (positivo/negativo/sem flex)**
+- Filtrar pedidos por período de criação, período de venda (pílulas com calendário), vendedor, status de envio, tipo (normal/especial), situação de faturamento, status de entrega e **flex (positivo/negativo/sem flex)**
 - O menu de vendedor traz **também os vendedores inativos** (quem saiu da empresa), no fim da lista e marcados "(inativo)" — é assim que se levanta o que um ex-vendedor vendeu
 - Buscar por nome do cliente ou CNPJ/CPF
 - Ver resumo quantitativo no topo: total de pedidos, itens, valor e ticket médio
@@ -33,7 +33,7 @@ Relatório detalhado de pedidos com filtros avançados. Diferente da aba Pedidos
 ### Gerar um relatório
 1. Abra a aba Relatório de Pedidos
 2. O painel de filtros abre automaticamente
-3. Ajuste as datas de criação (padrão: início do mês até hoje)
+3. Ajuste o período de **Data de criação** (padrão: **Este mês**) e, se quiser, o de **Data da venda** (padrão: **Todo o período**). Cada um é uma pílula `[‹] [Este mês ▾] [›]`: clique no meio, escolha um atalho (Hoje, Últimos 7/30 dias, Este mês, Este ano, Todo o período) ou, no calendário do menu, clique no **dia inicial** e depois no **dia final** — aplica na hora, sem campos De/Até. As setas ‹ › pulam o período inteiro. A escolha de atalho fica lembrada por usuário; **Limpar** volta aos dois padrões
 4. Aplique outros filtros opcionais (vendedor, status, tipo, flex)
 5. Clique em **Gerar Relatório**
 6. Os pedidos aparecem em lista; o painel de filtros fecha

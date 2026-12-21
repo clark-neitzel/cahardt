@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Filter, RefreshCw, X, Truck, Calendar, User, AlertTriangle } from 'lucide-react';
 import entregasService from '../../../services/entregasService';
@@ -7,6 +7,7 @@ import SelectBusca from '../../../components/SelectBusca';
 import { opcoesVendedorFiltro } from '../../../utils/vendedoresFiltro';
 import ModalDetalheEntrega from './ModalDetalheEntrega';
 import { useFiltroSalvo } from '../../../hooks/useFiltrosSalvos';
+import FiltroPeriodo, { usePeriodoSalvo } from '../../../components/FiltroPeriodo';
 import { cidadeDaEntrega, foraDoCadastro, rotuloDaFaixa } from '../../../components/LocalEntrega/lojaUtils';
 import NomeClienteSaida from '../../../components/NomeClienteSaida';
 
@@ -30,8 +31,9 @@ const ListaEntregasGerencial = () => {
 
     // Filter states (persistidos por usuário; a URL tem prioridade — ver effect abaixo)
     const [search, setSearch] = useState(searchParams.get('search') || ''); // busca livre — não persiste
-    const [dataInicio, setDataInicio] = useFiltroSalvo('entregas-gerencial:dataInicio', '');
-    const [dataFim, setDataFim] = useFiltroSalvo('entregas-gerencial:dataFim', '');
+    // Período pelo FiltroPeriodo (preset salvo por usuário; padrão antigo = sem limite de datas → "Todo o período")
+    const [periodo, periodoCtl] = usePeriodoSalvo('entregas-gerencial', 'todo');
+    const dataInicio = periodo.de, dataFim = periodo.ate;
     const [vendedorId, setVendedorId] = useFiltroSalvo('entregas-gerencial:vendedorId', '');
     const [entregadorId, setEntregadorId] = useFiltroSalvo('entregas-gerencial:entregadorId', '');
     const [status, setStatus] = useFiltroSalvo('entregas-gerencial:status', '');
@@ -41,8 +43,9 @@ const ListaEntregasGerencial = () => {
 
     // Se a URL veio com filtros (link compartilhado), eles têm prioridade sobre o salvo
     useEffect(() => {
-        if (searchParams.get('dataInicio') !== null) setDataInicio(searchParams.get('dataInicio'));
-        if (searchParams.get('dataFim') !== null) setDataFim(searchParams.get('dataFim'));
+        // Link com período na URL (datas exatas) → entra como período personalizado
+        const diUrl = searchParams.get('dataInicio'), dfUrl = searchParams.get('dataFim');
+        if (diUrl && dfUrl) periodoCtl.escolher('perso', diUrl, dfUrl);
         if (searchParams.get('vendedorId') !== null) setVendedorId(searchParams.get('vendedorId'));
         if (searchParams.get('entregadorId') !== null) setEntregadorId(searchParams.get('entregadorId'));
         if (searchParams.get('status') !== null) setStatus(searchParams.get('status'));
@@ -71,15 +74,20 @@ const ListaEntregasGerencial = () => {
     useEffect(() => {
         const params = {};
         if (search) params.search = search;
-        if (dataInicio) params.dataInicio = dataInicio;
-        if (dataFim) params.dataFim = dataFim;
         if (vendedorId) params.vendedorId = vendedorId;
         if (entregadorId) params.entregadorId = entregadorId;
         if (status) params.status = status;
         if (page > 1) params.page = page;
         if (limit !== 20) params.limit = limit;
         setSearchParams(params, { replace: true });
-    }, [search, dataInicio, dataFim, vendedorId, entregadorId, status, page, limit, setSearchParams]);
+    }, [search, vendedorId, entregadorId, status, page, limit, setSearchParams]);
+
+    // Mudou o período → volta para a página 1
+    const periodoAnt = useRef(`${dataInicio}|${dataFim}`);
+    useEffect(() => {
+        const k = `${dataInicio}|${dataFim}`;
+        if (periodoAnt.current !== k) { periodoAnt.current = k; setPage(1); }
+    }, [dataInicio, dataFim]);
 
     const fetchEntregas = async () => {
         setLoading(true);
@@ -107,8 +115,7 @@ const ListaEntregasGerencial = () => {
 
     const handleClearFilters = () => {
         setSearch('');
-        setDataInicio('');
-        setDataFim('');
+        periodoCtl.limpar();
         setVendedorId('');
         setEntregadorId('');
         setStatus('');
@@ -177,24 +184,9 @@ const ListaEntregasGerencial = () => {
                         </SelectBusca>
                     </div>
 
-                    <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">Data Início</label>
-                        <input
-                            type="date"
-                            className="w-full border border-gray-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary"
-                            value={dataInicio}
-                            onChange={(e) => { setDataInicio(e.target.value); setPage(1); }}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">Data Fim</label>
-                        <input
-                            type="date"
-                            className="w-full border border-gray-300 rounded-md p-2 text-sm focus:ring-primary focus:border-primary"
-                            value={dataFim}
-                            onChange={(e) => { setDataFim(e.target.value); setPage(1); }}
-                        />
+                    <div className="sm:col-span-2 md:col-span-3 xl:col-span-2">
+                        <label className="block text-xs font-medium text-gray-700 mb-1">Período</label>
+                        <FiltroPeriodo periodo={periodo} controle={periodoCtl} className="w-full md:w-auto" />
                     </div>
 
                     <div>

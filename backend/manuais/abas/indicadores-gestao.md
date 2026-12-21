@@ -22,7 +22,7 @@ Quem tem **só** a permissão de produção abre direto nessa visão, sem o bot�
 
 ## Filtros do topo
 
-- **Período** (Hoje, 7 dias, 30 dias, Este mês, Este ano, personalizado, com setas). Fica lembrado por usuário.
+- **Período** (Hoje, 7 dias, 30 dias, Este mês, Este ano, ou um calendário no menu — clique no dia inicial e depois no final —, com setas). Fica lembrado por usuário.
 - **Comparação automática:** não há filtro para escolher; tudo é comparado com o período anterior, do mesmo tamanho (mês cheio contra o mês anterior cheio; mês em andamento contra os mesmos dias do mês anterior).
 - **⚙ (engrenagem)** — só **administrador**, só na visão Dono: define a **alíquota de imposto sobre a venda** (veja abaixo).
 - **Metas** — só **administrador**: define a meta de cada indicador (veja a seção **Metas** abaixo).
