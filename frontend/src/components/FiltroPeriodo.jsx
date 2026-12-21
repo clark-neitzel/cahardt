@@ -85,26 +85,45 @@ export function resolverPeriodo(preset, off = 0, deBase = '', ateBase = '') {
     }
 }
 
-/** Rótulo humano do período atual (nome do preset ou o intervalo concreto). */
+// Intervalo curto para o celular: mesmo ano → "18/12 – 28/12/26"; anos diferentes → "18/12/26 – 05/01/27".
+// Devolve as DUAS pontas separadas (cada uma é um bloco que não quebra): quando a pílula for estreita
+// o texto desce para a 2ª linha entre elas, nunca corta a data final.
+const aa = (s) => s.slice(2, 4);
+function intervaloCurto(de, ate) {
+    if (!de || !ate) return null;
+    if (de === ate) return [dmy(de)];
+    if (de.slice(0, 4) === ate.slice(0, 4)) return [`${dm(de)} –`, `${dm(ate)}/${aa(ate)}`];
+    return [`${dm(de)}/${aa(de)} –`, `${dm(ate)}/${aa(ate)}`];
+}
+
+/**
+ * Rótulo humano do período atual.
+ *  nome   = texto completo (desktop)
+ *  curto  = pontas do intervalo para o celular (null quando o nome já é curto: "Este mês", "Hoje"...)
+ *  datas  = complemento só do desktop ("01/12 – 31/12")
+ *  completo = frase com o período inteiro, para title/aria-label (sempre sem cortes)
+ */
 function rotuloPeriodo(preset, off, de, ate) {
-    if (preset === 'todo') return { nome: 'Todo o período', datas: '' };
-    if (preset === 'hoje') return off === 0 ? { nome: 'Hoje', datas: dmy(de) } : { nome: dmy(de), datas: '' };
-    if (preset === 'amanha') return off === 0 ? { nome: 'Amanhã', datas: dmy(de) } : { nome: dmy(de), datas: '' };
+    const intervaloLongo = de ? (de === ate ? dmy(de) : `${dmy(de)} até ${dmy(ate)}`) : '';
+    const comDatas = (nome, datas, curto = null) => ({ nome, datas, curto, completo: intervaloLongo && nome !== intervaloLongo ? `${nome} (${intervaloLongo})` : (nome || intervaloLongo) });
+    if (preset === 'todo') return comDatas('Todo o período', '');
+    if (preset === 'hoje') return off === 0 ? comDatas('Hoje', dmy(de)) : comDatas(dmy(de), '');
+    if (preset === 'amanha') return off === 0 ? comDatas('Amanhã', dmy(de)) : comDatas(dmy(de), '');
     if (preset === 'prox7' || preset === 'prox30') {
-        const nome = off === 0 ? `Próximos ${preset === 'prox7' ? 7 : 30} dias` : `${dmy(de)} até ${dmy(ate)}`;
-        return { nome, datas: off === 0 ? `${dm(de)} – ${dm(ate)}` : '' };
+        const nome = off === 0 ? `Próximos ${preset === 'prox7' ? 7 : 30} dias` : intervaloLongo;
+        return comDatas(nome, off === 0 ? `${dm(de)} – ${dm(ate)}` : '', off === 0 ? null : intervaloCurto(de, ate));
     }
     if (preset === 'mes') {
         const d = parseYMD(de);
         const nome = off === 0 ? 'Este mês' : `${MESES[d.getMonth()]}/${d.getFullYear()}`;
-        return { nome, datas: `${dm(de)} – ${dm(ate)}` };
+        return comDatas(nome, `${dm(de)} – ${dm(ate)}`);
     }
-    if (preset === 'ano') return { nome: off === 0 ? 'Este ano' : de.slice(0, 4), datas: `${dm(de)} – ${dm(ate)}` };
+    if (preset === 'ano') return comDatas(off === 0 ? 'Este ano' : de.slice(0, 4), `${dm(de)} – ${dm(ate)}`);
     if (preset === '7d' || preset === '30d') {
-        const nome = off === 0 ? `Últimos ${preset === '7d' ? 7 : 30} dias` : `${dmy(de)} até ${dmy(ate)}`;
-        return { nome, datas: off === 0 ? `${dm(de)} – ${dm(ate)}` : '' };
+        const nome = off === 0 ? `Últimos ${preset === '7d' ? 7 : 30} dias` : intervaloLongo;
+        return comDatas(nome, off === 0 ? `${dm(de)} – ${dm(ate)}` : '', off === 0 ? null : intervaloCurto(de, ate));
     }
-    return { nome: de ? (de === ate ? dmy(de) : `${dmy(de)} até ${dmy(ate)}`) : 'Período personalizado', datas: '' };
+    return comDatas(de ? intervaloLongo : 'Período personalizado', '', de ? intervaloCurto(de, ate) : null);
 }
 
 /**
@@ -426,9 +445,19 @@ const FiltroPeriodo = ({ periodo, controle, rotulo, className = '', ocultarPrese
                 type="button"
                 onClick={() => setAberto(a => !a)}
                 aria-expanded={aberto}
+                aria-label={`${rotulo ? `${rotulo}: ` : ''}${r.completo}`}
+                title={`${rotulo ? `${rotulo}: ` : ''}${r.completo}`}
                 className="flex-1 md:flex-none flex items-center justify-center gap-2 px-2.5 min-w-0 md:min-w-[190px] border-x border-gray-200 hover:bg-gray-50"
             >
-                <span className={`text-[13px] font-bold whitespace-nowrap truncate ${destacado ? 'text-primaryDark' : 'text-house'}`}>
+                {/* Celular: intervalo curto ("18/12/26 – 05/01/27"); se faltar espaço, o texto (data final ou nome
+                    do atalho) desce para a 2ª linha em vez de ser cortado. Desktop: texto completo, como sempre. */}
+                <span className={`min-w-0 text-[13px] font-bold md:hidden text-center leading-[1.15] ${destacado ? 'text-primaryDark' : 'text-house'}`}>
+                    {rotulo ? <><span className="whitespace-nowrap">{rotulo}:</span>{' '}</> : null}
+                    {r.curto
+                        ? r.curto.map((p, i) => <React.Fragment key={i}>{i > 0 ? ' ' : ''}<span className="whitespace-nowrap">{p}</span></React.Fragment>)
+                        : r.nome}
+                </span>
+                <span className={`hidden md:inline text-[13px] font-bold whitespace-nowrap truncate ${destacado ? 'text-primaryDark' : 'text-house'}`}>
                     {rotulo ? `${rotulo}: ` : ''}{r.nome}
                 </span>
                 {r.datas && <span className="hidden md:inline text-xs text-gray-500 whitespace-nowrap">{r.datas}</span>}

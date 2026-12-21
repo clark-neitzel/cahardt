@@ -266,7 +266,7 @@
         <div style="position:relative">
           <div class="fp verde">
             <span class="s">‹</span>
-            <span class="m"><span class="t">08/12/2026 até 17/12/2026</span> <span class="v">▼</span></span>
+            <span class="m"><span class="t">08/12 – 17/12/26</span> <span class="v">▼</span></span>
             <span class="s">›</span>
           </div>
           <span class="pin p-a">1</span>
@@ -282,7 +282,7 @@
       </div>
     </div>
     <div class="legenda">
-      <div><span class="pin">1</span><p style="margin:0"><b>Pílula com borda verde</b> = o filtro não está no padrão da tela. Ela mostra o período escolhido: aqui, de 08/12 até 17/12/2026. Se for um dia só, mostra só a data.</p></div>
+      <div><span class="pin">1</span><p style="margin:0"><b>Pílula com borda verde</b> = o filtro não está no padrão da tela. Ela mostra o período escolhido: aqui, de 08/12 até 17/12/2026. No celular o texto vem abreviado para caber inteiro (<b>08/12 – 17/12/26</b>; se os anos forem diferentes, <b>18/12/26 – 05/01/27</b>); no computador aparece por extenso. Se for um dia só, mostra só a data.</p></div>
       <div><span class="pin">2</span><p style="margin:0"><b>Setas ‹ ›</b> nas pontas pulam o período inteiro. Em "Todo o período" (pílula de baixo) ficam apagadas.</p></div>
       <div><span class="pin">3</span><p style="margin:0"><b>Toque no meio</b> para abrir o menu com os atalhos e o calendário (telas 2 e 3).</p></div>
     </div>
@@ -364,6 +364,11 @@
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function ymd(a, m, d) { return a + '-' + p2(m + 1) + '-' + p2(d); }
   function dmy(s) { return s.slice(8,10) + '/' + s.slice(5,7) + '/' + s.slice(0,4); }
+  function dmCurto(s) { return s.slice(8,10) + '/' + s.slice(5,7); }
+  function intervaloCurto(a, b) {   // igual à pílula do app no celular
+    if (a === b) return dmy(a);
+    return a.slice(0,4) === b.slice(0,4) ? dmCurto(a) + ' – ' + dmCurto(b) + '/' + b.slice(2,4) : dmCurto(a) + '/' + a.slice(2,4) + ' – ' + dmCurto(b) + '/' + b.slice(2,4);
+  }
 
   function desenhar() {
     var a = mes.ano, m = mes.mes;
@@ -396,7 +401,7 @@
       t.textContent = 'Início ' + dmy(inicio); dt.textContent = ''; pill.classList.remove('verde');
       passo.innerHTML = '👆 <b>Passo 2:</b> agora toque no <b>último dia</b>. (Para um dia só, toque nele de novo.)'; refazerBtn.hidden = false;
     } else {
-      t.textContent = inicio === fim ? dmy(inicio) : dmy(inicio) + ' até ' + dmy(fim); dt.textContent = ''; pill.classList.add('verde');
+      t.textContent = intervaloCurto(inicio, fim); dt.textContent = ''; pill.classList.add('verde');
       passo.innerHTML = '✅ <b>Pronto!</b> O período já está aplicado e o menu fecharia sozinho. Sem campo De/Até, sem botão Aplicar.'; refazerBtn.hidden = false;
     }
   }

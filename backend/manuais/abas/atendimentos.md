@@ -125,7 +125,7 @@ WhatsApp → WHATSAPP, Ligação → TELEFONE, Kit Festa/site → SITE.
 
 ### Mudar o período
 - O período é uma **pílula única** `[‹] [Hoje ▾] [›]` (começa em **Hoje**). Clique no meio para abrir o menu: à esquerda os atalhos (Hoje, Últimos 7 dias, Últimos 30 dias, Este mês, Este ano, Todo o período) e, ao lado, um **calendário**.
-- Para um período próprio, no calendário clique no **dia inicial** e depois no **dia final**: o período é aplicado na hora e o menu fecha (não há campos de data nem botão Aplicar). No celular o menu sobe como um painel na base da tela, com um mês por vez.
+- Para um período próprio, no calendário clique no **dia inicial** e depois no **dia final**: o período é aplicado na hora e o menu fecha (não há campos de data nem botão Aplicar). No celular o menu sobe como um painel na base da tela, com um mês por vez. No celular, a pílula mostra o período personalizado abreviado para caber inteiro (ex.: `18/12 – 28/12/26`, ou `18/12/26 – 05/01/27` quando os anos são diferentes); em telas muito estreitas a data final desce para a 2ª linha, nunca fica cortada.
 - As setas `‹` e `›` da pílula pulam o período inteiro. **Para ver ontem:** a partir de "Hoje", toque em `‹` (não existe mais o botão "Ontem").
 - A escolha do período fica **lembrada** por usuário (o atalho, recalculado a cada abertura; só o período próprio guarda as datas exatas).
 
